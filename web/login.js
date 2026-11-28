@@ -45,6 +45,11 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
       document.getElementById('pwait').textContent = 'Waiting for your phone…';
       clearInterval(timer);
       timer = setInterval(poll, 2000);
+      // (How long this code lasts: a new one comes by itself before it runs out.)
+      clearInterval(start._tick);
+      var renew = Date.now() + Math.max(60000, j.expires - Date.now() - 15000);
+      var tick = function () { var s = Math.max(0, Math.round((renew - Date.now()) / 1000)); document.getElementById('pexp').textContent = 'A new code comes in ' + Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); };
+      tick(); start._tick = setInterval(tick, 1000);
       setTimeout(function () { if (cur === j) start(); }, Math.max(60000, j.expires - Date.now() - 15000));
     }).catch(function (e) {
       // Couldn't get a code (offline, or too many asked for): say so and try again in a little while.
@@ -63,8 +68,10 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
   }
   function show(phone) {
     f.classList.toggle('hide', phone); pair.classList.toggle('hide', !phone);
-    if (phone) { start(); document.getElementById('usepw').focus(); } else { clearInterval(timer); cur = null; pw.focus(); }
+    if (phone) { start(); document.getElementById('usepw').focus(); } else { clearInterval(timer); clearInterval(start._tick); cur = null; pw.focus(); }
   }
+  // (On a phone, "your phone" is this one: the other device is what approves it.)
+  if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) && Math.min(screen.width, screen.height) < 820) document.getElementById('usephone-t').textContent = 'Sign in with another device';
   document.getElementById('usephone').onclick = function () { show(true); };
   document.getElementById('usepw').onclick = function () { show(false); };
   // TVs: typing a password with a remote is no fun — start with the code.

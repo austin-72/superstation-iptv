@@ -273,8 +273,10 @@ V.itemMenu = function (anchor, it, opts) {
     items = items.filter(function (x) { return !x || x.sep || x.header || !onPage[x.icon]; });
     // (No separator first or last, nor two in a row.)
     items = items.filter(function (x, i, a) { return x && !(x.sep && (i === 1 || i === a.length - 1 || (a[i - 1] && a[i - 1].sep))); });
-    if (items.length <= 1) { V.toast('Everything for this is on the page'); return; }
+    if (items.length <= 1 && !(opts.first && opts.first.filter(Boolean).length)) { V.toast('Everything for this is on the page'); return; }
   }
+  // (A page's own choices that live in its More menu — a title's "Not for me", Download — come first.)
+  if (opts.first && opts.first.filter(Boolean).length) Array.prototype.splice.apply(items, [1, 0].concat(opts.first.filter(Boolean), items.length > 1 ? [{ sep: true }] : []));
   V.menu(anchor, items, { align: 'left' });
 };
 

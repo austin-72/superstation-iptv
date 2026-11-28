@@ -46,6 +46,8 @@ V._enterApp = function () {
     if (!location.hash || location.hash === '#' || location.hash === '#/') location.replace('#/home');
     V.router.stack = [];
     V.router.render();
+    // Every device opens with Home picked in the top bar — and a remote or keyboard starts from there.
+    if (location.hash === '#/home' && (V.tvMode || !V.device.touch) && V.focusHomeTab) V.focusHomeTab();
     if (V.startupPlay) V.startupPlay();
     // Episodes in your progress/history that aren't loaded yet (Xtream series): fetch, then re-draw the rows they belong in.
     // A new profile with nothing watched yet: ask what it likes (once).

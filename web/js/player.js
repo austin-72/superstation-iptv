@@ -2646,9 +2646,20 @@ PP._titles = function () {
   var it = this.it;
   var t = V.$('.vp-title', this.host), s = V.$('.vp-sub', this.host);
   if (!it) { t.textContent = ''; s.textContent = ''; return; }
+  var pp0 = V.$('.vp-pprog', this.host); if (pp0 && it.t !== 'live' && it.t !== 'radio') pp0.hidden = true;
   if (it.t === 'episode') { var show = V.showOf(it); t.textContent = show ? show.n : it.n; s.textContent = V.epLabel(it) + (it.et ? ' · ' + it.et : ''); }
   else if (it.t === 'catchup') { t.textContent = it.channelName; s.textContent = it.n + ' · ' + V.fmtDay(it.prog.s) + ' ' + V.fmtClock(it.prog.s); }
-  else if (it.t === 'live' || it.t === 'radio') { t.textContent = (it.no ? it.no + '  ' : '') + it.n; var nn = V.epg.nowNext(it); s.textContent = nn.now ? nn.now.t : ''; }
+  else if (it.t === 'live' || it.t === 'radio') {
+    // (2.9: what's on, its times, how far through it is, and what's next — kept current by _tick.)
+    t.textContent = (it.no ? it.no + '  ' : '') + it.n;
+    var nn = V.epg.nowNext(it), now = nn.now && !nn.now.ph ? nn.now : null, nx = nn.next && !nn.next.ph ? nn.next : null;
+    s.innerHTML = now ? V.esc(now.t) + ' <span class="vp-ptime num">' + V.fmtClock(now.s) + '–' + V.fmtClock(now.e) + '</span>' + (nx ? '<span class="vp-pnext"> · Next ' + V.fmtClock(nx.s) + ' ' + V.esc(nx.t) + '</span>' : '') : '';
+    var pb = V.$('.vp-pprog', this.host);
+    if (!pb) { pb = document.createElement('div'); pb.className = 'vp-pprog'; pb.innerHTML = '<i></i>'; s.parentNode.appendChild(pb); }
+    pb.hidden = !now;
+    if (now) V.$('i', pb).style.width = V.clamp((Date.now() - now.s) / (now.e - now.s), 0, 1) * 100 + '%';
+    this._ptAt = Date.now();
+  }
   else { t.textContent = it.n; s.textContent = [it.y, it.d ? V.fmtLen(it.d).trim() : ''].filter(Boolean).join(' · '); }
   V.$('.vp-ttl', this.host).textContent = '';
   document.title = it.n + ' · ' + ((S.settings && S.settings.brand && S.settings.brand.name) || '');
@@ -2676,6 +2687,8 @@ PP._tick = function () {
   var v = this.video;
   var t1 = V.$('.vp-t1', this.host), t2 = V.$('.vp-t2', this.host), seek = V.$('.vp-seek', this.host);
   if (!this.started) { t1.textContent = ''; t2.textContent = ''; return; }
+  // (Live: the programme line and its bar moved on every quarter minute.)
+  if (this.it && (this.it.t === 'live' || this.it.t === 'radio') && Date.now() - (this._ptAt || 0) > 15000) this._titles();
   if (this.vod) {
     var pos = this.position, tot = this.duration;
     t1.textContent = V.fmtDur(pos);

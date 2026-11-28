@@ -67,8 +67,11 @@
     "palette.js",
     "dvr.js",
     "easy.js",
+    "settingsnav.js",
     "guest.js",
     "endcard.js",
+    "adminnav.js",
+    "look.js",
     "main.js"
   ],
   "css": [
@@ -101,6 +104,7 @@
     "p24.css",
     "p25.css",
     "p26.css",
-    "p27.css"
+    "p27.css",
+    "p28.css"
   ]
 }

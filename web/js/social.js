@@ -9,7 +9,11 @@ V.route('messages', function (view, r) {
   var msgOff = V.areaOff('messages');
   if (msgOff) conv = 'alerts';
   var wide = window.innerWidth >= 860;
-  view.innerHTML = '<div class="msg-page' + (conv ? ' has-conv' : '') + (msgOff ? ' alerts-only' : '') + '"><aside class="convs"><h1>' + (msgOff ? 'New for you' : 'Messages') + '</h1><div class="presence"></div><div class="conv-list"><div class="spinner"></div></div></aside><section class="thread" aria-live="polite"></section></div>';
+  // 2.9: Chats and Updates (new episodes, wishlist arrivals) as two tabs; "New message" by the heading.
+  var upd = conv === 'alerts';
+  view.innerHTML = '<div class="msg-page' + (conv ? ' has-conv' : '') + (msgOff ? ' alerts-only' : '') + '"><aside class="convs"><div class="convs-h"><h1>' + (msgOff ? 'New for you' : 'Messages') + '</h1>' + (msgOff ? '' : '<button class="btn sm" data-newmsg>' + V.icon('plus') + ' New message</button>') + '</div>' +
+    (!msgOff && V.alertsThread ? '<div class="tabs msg-tabs" role="tablist"><a role="tab" class="tab' + (upd ? '' : ' on') + '" aria-selected="' + !upd + '" href="#/messages">Chats</a><a role="tab" class="tab' + (upd ? ' on' : '') + '" aria-selected="' + upd + '" href="#/messages/alerts">Updates <span class="msg-upd-n"></span></a></div>' : '') +
+    '<div class="presence"></div><div class="conv-list"><div class="spinner"></div></div></aside><section class="thread" aria-live="polite"></section></div>';
   var listBox = V.$('.conv-list', view), thread = V.$('.thread', view);
   V.loadSharedLists().then(function (soc) {
     if (!document.contains(view)) return; // (another page by now: nothing to draw, and its clean-up isn't ours)
@@ -21,13 +25,17 @@ V.route('messages', function (view, r) {
       entries.sort(function (a, b) { var x = byId[a.id], y = byId[b.id]; return (y ? y.last.at : 0) - (x ? x.last.at : 0); });
       // Alerts (new episodes, wishlist arrivals) sit at the top: homelists.js.
       var alertsRow = V.alertsThread ? '<a class="conv' + (conv === 'alerts' ? ' on' : '') + '" href="#/messages/alerts"><span class="avatar sm all">' + V.icon('bell') + '</span><span class="conv-b"><b class="truncate">New for you</b><span class="truncate dim">' + V.esc(V.alertsPreview()) + '</span></span>' + (S.alertsUnread ? '<span class="badge-n">' + S.alertsUnread + '</span>' : '') + '</a>' : '';
-      listBox.innerHTML = alertsRow + entries.map(function (p) {
+      // The order (2.9): the household chat first, then the ones you've talked in, newest first; everyone you haven't
+      // talked to yet is one row of faces at the end ("Start a chat"), not a row each saying "Say hi".
+      var everyone = entries.filter(function (p) { return p.all; }), talked = entries.filter(function (p) { return !p.all && byId[p.id] && byId[p.id].last; }), fresh = entries.filter(function (p) { return !p.all && !(byId[p.id] && byId[p.id].last); });
+      var un = V.$('.msg-upd-n', view); if (un) un.textContent = S.alertsUnread ? '(' + S.alertsUnread + ')' : '';
+      listBox.innerHTML = (V.$('.msg-tabs', view) ? '' : alertsRow) + everyone.concat(talked).map(function (p) {
         var c = byId[p.id];
         var last = c ? c.last : null;
         var preview = last ? (last.from === S.profile.id ? 'You: ' : '') + (last.party ? 'Watch party invite' : last.item ? 'Sent “' + last.item.n + '”' : last.text) : p.all ? 'The household chat' : 'Say hi';
         return '<a class="conv' + (p.id === conv ? ' on' : '') + '" href="#/messages/' + p.id + '">' + (p.all ? '<span class="avatar sm all">' + V.icon('users') + '</span>' : V.avatar(p.avatar, 'sm') + (p.online ? '<i class="online" title="Online"></i>' : '')) +
-          '<span class="conv-b"><b class="truncate">' + V.esc(p.name) + '</b><span class="truncate dim">' + V.esc(preview) + '</span></span>' + (c && c.unread ? '<span class="badge-n">' + c.unread + '</span>' : last ? '<small class="dim">' + V.fmtAgo(last.at) + '</small>' : '') + '</a>';
-      }).join('');
+          '<span class="conv-b"><span class="conv-top"><b class="truncate">' + V.esc(p.name) + '</b>' + (last ? '<small class="dim conv-at">' + V.fmtAgo(last.at) + '</small>' : '') + '</span><span class="truncate dim">' + V.esc(preview) + '</span></span>' + (c && c.unread ? '<span class="badge-n">' + c.unread + '</span>' : '') + '</a>';
+      }).join('') + (fresh.length ? '<div class="conv-new"><h2 class="small dim">Start a chat</h2><div class="conv-faces">' + fresh.map(function (p) { return '<a class="conv-face' + (p.id === conv ? ' on' : '') + '" href="#/messages/' + p.id + '" title="Message ' + V.esc(p.name) + '">' + V.avatar(p.avatar, 'sm') + (p.online ? '<i class="online" title="Online"></i>' : '') + '<span class="truncate">' + V.esc(p.name) + '</span></a>'; }).join('') + '</div></div>' : '');
       var pres = msgOff ? [] : soc.presence || [];
       V.$('.presence', view).innerHTML = pres.length ? '<h2 class="small dim">Watching now</h2>' + pres.map(function (x) { var p = V.profileById(x.pid); return '<button class="pres" data-k="' + V.esc(x.k) + '">' + V.avatar(p ? p.avatar : 0, 'xs') + '<span class="truncate"><b>' + V.esc(p ? p.name : '') + '</b> ' + V.esc(x.n) + '</span></button>'; }).join('') : '';
     };
@@ -36,7 +44,22 @@ V.route('messages', function (view, r) {
     if (conv === 'alerts' && V.alertsThread) V.alertsThread(thread, drawList);
     else if (msgOff) thread.innerHTML = V.empty('Nothing new', '');
     else if (conv) openThread(conv, soc, drawList);
-    else if (wide) thread.innerHTML = V.empty('Pick a conversation', 'Send messages, share what you’re watching, or start a watch party.');
+    else if (wide) {
+      // (Nothing open: what's going on and what you can start — not an empty page. Nothing is opened for you, so
+      // nothing is marked read before you've looked.)
+      var pres2 = soc.presence || [], unread = soc.conversations.filter(function (c) { return c.unread > 0; });
+      thread.innerHTML = '<div class="msg-idle"><h2>' + (unread.length ? V.plural(unread.reduce(function (a, c) { return a + c.unread; }, 0), 'new message') : 'Messages') + '</h2>' +
+        (pres2.length ? '<h3 class="small dim">Watching now</h3><div class="msg-watching">' + pres2.slice(0, 4).map(function (x) { var pp = V.profileById(x.pid); return '<button class="msg-w" data-k="' + V.esc(x.k) + '">' + V.avatar(pp ? pp.avatar : 0, 'sm') + '<span><b>' + V.esc(pp ? pp.name : '') + '</b><small class="dim truncate">' + V.esc(x.n) + '</small></span>' + V.icon('play') + '</button>'; }).join('') + '</div>' : '') +
+        '<p class="dim">Send a message, share what you’re watching, or start a watch party.</p><div class="btn-row"><button class="btn primary" data-newmsg>' + V.icon('plus') + ' New message</button>' + (S.settings.allowParties ? '<a class="btn" href="#/together">' + V.icon('party') + ' Pick something together</a>' : '') + '</div></div>';
+      thread.onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) { var it = V.entry(b.dataset.k); if (it) V.play(it); } };
+    }
+    // New message: who to.
+    V.$$('[data-newmsg]', view).forEach(function (b) {
+      b.onclick = function () {
+        var ppl = [{ id: 'all', name: 'Everyone' }].concat(soc.profiles.filter(function (p) { return p.id !== S.profile.id; }));
+        V.menu(b, [{ header: 'Message…' }].concat(ppl.map(function (p) { return { label: p.name, icon: p.id === 'all' ? 'users' : 'chat', fn: function () { V.router.go('#/messages/' + p.id); } }; })));
+      };
+    });
     var offs = [
       V.on('message', function (m) { var c = m.to === 'all' ? 'all' : m.from === S.profile.id ? m.to : m.from; var cv = soc.conversations.filter(function (x) { return x.id === c; })[0]; if (!cv) soc.conversations.push(cv = { id: c, unread: 0, count: 0 }); cv.last = m; if (c !== conv && m.from !== S.profile.id) cv.unread++; drawList(); }),
     ];

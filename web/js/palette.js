@@ -58,6 +58,7 @@
     var find = function () {
       var el = V.$(sel);
       if (!el) return false;
+      if (V.settingsReveal && V.settingsReveal(el)) return false; // (its section opened: looked for again once it's drawn)
       var target = el.closest('label, .field, section') || el;
       target.scrollIntoView({ block: 'center' });
       target.classList.add('pal-flash');
@@ -67,7 +68,7 @@
       return true;
     };
     if (document.body.dataset.page === 'settings' && find()) return;
-    V.router.go('#/settings');
+    if (document.body.dataset.page !== 'settings') V.router.go('#/settings');
     var n = 0;
     (function again() { if (!find() && ++n < 20) setTimeout(again, 60); })();
   }

@@ -23,12 +23,13 @@ V.route('guide', function (view, r) {
   view.innerHTML = V.pageHead('TV guide', '<div class="page-tools">' +
     '<select class="input" data-day aria-label="Day">' + dayOpts.join('') + '</select>' +
     '<select class="input" data-grp aria-label="Group">' + V.groupOptions(V.channelGroups('live', { recent: false, empty: true }).map(function (x) { return x.head ? x : { v: x.v, l: x.l, kind: x.kind }; }), g) + '</select>' +
-    '<label class="check"><input type="checkbox" data-only' + (onlyEpg ? ' checked' : '') + '><span>Only with listings</span></label>' +
+    // (2.9: one line — day, group, Now, search, and Options for the rest: only channels with listings, the genre
+    // colours, On later.)
     '<button class="btn" data-now>' + V.icon('clock') + ' Now</button>' +
-    '<form class="inline" data-sf><input class="input" type="search" placeholder="Search listings" aria-label="Search listings" data-sq><button class="btn" aria-label="Search">' + V.icon('search') + '</button></form>' +
-    '<a class="btn" href="#/onlater">' + V.icon('bell') + ' On later</a></div>') + V.guideLegend(colours) +
+    '<form class="inline g-sf" data-sf><input class="input" type="search" placeholder="Search listings" aria-label="Search listings" data-sq><button class="btn" aria-label="Search">' + V.icon('search') + '</button></form>' +
+    '<button class="btn" data-gopts aria-haspopup="menu">' + V.icon('sliders') + '<span class="g-opt-l"> Options</span></button></div>') + (colours ? V.guideLegend(colours) : '') +
     '<div class="guide" tabindex="-1"><div class="g-corner">' + V.esc(V.fmtDay(start + 3600e3)) + '</div><div class="g-times"></div><div class="g-chans"></div><div class="g-body"><div class="g-canvas"></div><div class="g-nowline"></div></div></div>';
-  if (!chans.length) { V.$('.guide', view).outerHTML = V.empty('No guide listings', S.live.length ? 'None of these channels have TV listings. Untick “Only with listings” to see them anyway.' : 'There are no live channels.'); bindTools(); return; }
+  if (!chans.length) { V.$('.guide', view).outerHTML = V.empty('No guide listings', S.live.length ? 'None of these channels have TV listings. Turn off “Only channels with listings” in Options to see them anyway.' : 'There are no live channels.'); bindTools(); return; }
   var body = V.$('.g-body', view), canvas = V.$('.g-canvas', view), times = V.$('.g-times', view), side = V.$('.g-chans', view), nowline = V.$('.g-nowline', view);
   var width = (end - start) / 60000 * PX;
   canvas.style.width = width + 'px';
@@ -170,7 +171,14 @@ V.route('guide', function (view, r) {
     var go = function (k, v) { var q = new URLSearchParams(r.q); if (v) q.set(k, v); else q.delete(k); V.router.go('#/guide' + (q.toString() ? '?' + q : ''), true); };
     V.$('[data-day]', view).onchange = function (e) { go('d', e.target.value === '0' ? '' : e.target.value); };
     V.$('[data-grp]', view).onchange = function (e) { V.ls.set('guidegroup', e.target.value); go('g', e.target.value); };
-    V.$('[data-only]', view).onchange = function (e) { V.ls.set('guideOnlyEpg', e.target.checked); V.router.refresh(); };
+    V.$('[data-gopts]', view).onclick = function (e) {
+      V.menu(e.currentTarget, [
+        { label: 'Only channels with listings', checked: onlyEpg, fn: function () { V.ls.set('guideOnlyEpg', !onlyEpg); V.router.refresh(); } },
+        { label: 'Colours for sport, films, news…', checked: colours, fn: function () { V.setPref('guideColours', !colours); V.router.refresh(); } },
+        { sep: true },
+        { label: 'On later: films and sport', icon: 'bell', fn: function () { V.router.go('#/onlater'); } },
+      ]);
+    };
     V.$('[data-now]', view).onclick = function () { if (dayOff) go('d', ''); else if (typeof scrollNow === 'function') scrollNow(); }; // (the empty guide has none)
     var lc = V.$('[data-colours]', view);
     if (lc) lc.onchange = function () { V.setPref('guideColours', lc.checked); V.router.refresh(); };

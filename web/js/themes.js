@@ -1,7 +1,9 @@
 /* Colour themes. Each is a set of CSS variables; the player always stays dark. */
 'use strict';
 V.THEMES = [
-  { id: 'midnight', name: 'Midnight', dark: true, c: { bg: '#0b0d12', bg2: '#141720', card: '#1b1f2a', card2: '#262b38', text: '#eef0f5', dim: '#a3abbd', faint: '#8b92a2', line: '#2a2f3d', accent: '#e50914', on: '#ffffff' } },
+  // The default look (2.9): charcoal, one red for what you do (Play, progress, Live), white for what's chosen.
+  { id: 'midnight', name: 'Midnight', dark: true, c: { bg: '#0e0f13', bg2: '#15171d', card: '#1b1e25', card2: '#262a33', text: '#f3f4f6', dim: '#aab0bc', faint: '#8d93a0', line: '#2a2e38', accent: '#e50914', on: '#ffffff' } },
+  { id: 'classic', name: 'Midnight blue (before 2.9)', dark: true, c: { bg: '#0b0d12', bg2: '#141720', card: '#1b1f2a', card2: '#262b38', text: '#eef0f5', dim: '#a3abbd', faint: '#8b92a2', line: '#2a2f3d', accent: '#e50914', on: '#ffffff' } },
   { id: 'cinema', name: 'Cinema', dark: true, c: { bg: '#000000', bg2: '#121212', card: '#1c1c1c', card2: '#2a2a2a', text: '#ffffff', dim: '#b3b3b3', faint: '#929292', line: '#2e2e2e', accent: '#e50914', on: '#ffffff' } },
   { id: 'oled', name: 'OLED black', dark: true, c: { bg: '#000000', bg2: '#0a0a0a', card: '#111111', card2: '#1d1d1d', text: '#f5f5f5', dim: '#a0a0a0', faint: '#858585', line: '#1f1f1f', accent: '#ffffff', on: '#000000' } },
   { id: 'ocean', name: 'Ocean', dark: true, c: { bg: '#07131f', bg2: '#0d1d2e', card: '#13283d', card2: '#1c3651', text: '#e6f1fb', dim: '#9cb6cf', faint: '#87a0b7', line: '#1d3550', accent: '#2fa8ff', on: '#03121f' } },

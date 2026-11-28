@@ -157,15 +157,20 @@ V.movingBg = function () { var pf = (S.data && S.data.prefs) || {}; return pf.mo
 V.applyLook = function () {
   var pf = (S.data && S.data.prefs) || {};
   var r = document.documentElement;
-  r.style.fontSize = (16 * (+pf.uiScale || 1)) + 'px';
+  var tv = pf.tvMode === 'on' || (pf.tvMode !== 'off' && V.device.tv);
+  // On a TV everything is drawn to the screen's width (1/80 of it: 24 px at 1920, as big as it looks on a computer
+  // from arm's length, seen from the sofa); elsewhere 16 px. Text size scales either.
+  var base = tv ? Math.max(16, Math.min(40, (window.innerWidth || 1280) / 80)) : 16;
+  r.style.fontSize = Math.round(base * (+pf.uiScale || 1) * 100) / 100 + 'px';
   r.classList.toggle('reduce-motion', !!pf.reduceMotion);
   r.classList.toggle('bg-still', !V.movingBg()); // (Settings → Look → Moving background: web/css/p27.css)
   // Lite: a device that's slow to draw (V.lite) — no poster animations (web/js/motion.js).
   r.classList.toggle('lite', V.lite());
-  var tv = pf.tvMode === 'on' || (pf.tvMode !== 'off' && V.device.tv);
   r.classList.toggle('tv', tv);
   V.tvMode = tv;
 };
+// (A TV browser that changes its window size — rarely — is drawn to the new width.)
+window.addEventListener('resize', V.debounce(function () { if (V.tvMode && S.data) V.applyLook(); }, 300));
 
 /**
  * Settings → "Direct streaming on this computer". Desktop browsers only: phones, tablets and TVs have built-in

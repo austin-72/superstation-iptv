@@ -94,7 +94,7 @@ Most IPTV players are an app you install and set up again on every device. Media
 </tr>
 </table>
 
-**Phones.** The full app works on a phone. The tab bar has Home, Live TV, Movies, Series and My List, with search and messages at the top. Any phone can also be a **remote** for the TV:
+**Phones.** The full app works on a phone. The menu is at the top, as on every device: your name row (search, messages, you), and under it every section — Home, Live TV, Guide, Movies, Series, My List — in a strip you swipe sideways. Any phone can also be a **remote** for the TV:
 
 ![Four phone screens: home, a series page, the TV remote, and the TV guide](docs/screenshots/phones.jpg)
 
@@ -206,7 +206,7 @@ At home, plain `http://` is fine. To watch away from home, and for a few things 
 - **A frozen picture is noticed.** When the sound carries on but the picture stops or goes black, the player switches to another way of playing it. Slow, dark scenes don't count; it waits until it has seen the picture change before judging, and on TVs whose frame counter can't be trusted it stops checking.
 - **Resume anywhere.** Progress syncs live between devices, and the next episode autoplays with a countdown (an *Autoplay* switch on the screen and in the player's menu turns it off).
 - **When something ends:** an episode shows the next one with its picture and story, plus *Previous episode*, *Random episode* and *All episodes*. A film shows the next film of its series first, then films like it.
-- **Play queue:** *Play next* or *Add to queue* on any film, series or episode; they play one after another with the same countdown. Reorder it in My stuff → Queue or from the player; it's the same on all your devices.
+- **Play queue:** *Play next* or *Add to queue* on any film, series or episode; they play one after another with the same countdown. Reorder it in My List → Queue or from the player; it's the same on all your devices.
 - **Clear dialogue and night mode** in the player's menu: speech lifted above the music and effects, and loud scenes quieter with quiet speech louder. Remembered per profile.
 - **Skip intro and skip credits.** Found automatically by comparing episodes, read from chapter names, or marked by hand.
 - **Subtitles and audio tracks:** built-in, from the file or from subtitle files next to it (`Film.en.srt`, `.vtt`, `.ass`), with adjustable style. Subtitles can be set to "only when the audio isn't in my language".

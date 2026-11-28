@@ -140,6 +140,15 @@
       var pl = V.$('#player-layer');
       if (pl && !pl.hidden && !pl.classList.contains('mini')) return;
       e.preventDefault();
+      // On one of the main sections (the ones in the top bar), Back goes up to that section's name in the bar first,
+      // then from the bar to Home, then (at Home, in one of the TV apps) twice to leave — so Back never jumps out of a
+      // section to wherever you happened to be before it. A page opened from one (a title, a channel) goes back to it.
+      var page = document.body.dataset.page || 'home';
+      var tab = V.$('#topbar .mainnav a[data-nav="' + page + '"]:not([hidden])');
+      var inBar = !!(t && t.closest && t.closest('#topbar'));
+      if (V.tvMode && tab && !inBar) { window.scrollTo(0, 0); tab.focus({ preventScroll: true }); return; }
+      if (V.tvMode && inBar && page !== 'home') { V.router.go('#/home'); V.focusHomeTab(); return; }
+      if (V.tvMode && inBar && page === 'home' && !V.inTvApp()) return;
       // (Opened straight on this page, with nothing of the app's to go back to: Home, rather than leaving the app.)
       if (location.hash && location.hash !== '#/home') V.router.back('#/home');
       // At Home inside one of the TV apps (tv-apps/): Back twice leaves, as TV apps do.
@@ -209,6 +218,15 @@
       if (window.pageYOffset !== y) e.preventDefault();
     }
   });
+  /** Home in the top bar takes focus (the app opening, or Back from the bar): where a remote starts, on every device. */
+  V.focusHomeTab = function () {
+    var go = function (n) {
+      var a = V.$('#topbar .mainnav a[data-nav=home]');
+      if (a && a.offsetParent && !V.$('dialog[open]') && (V.$('#player-layer') || {}).hidden !== false) { a.focus({ preventScroll: true }); return; }
+      if (n < 20) setTimeout(function () { go(n + 1); }, 150);
+    };
+    go(0);
+  };
   /** Moves focus with the arrow keys from `from` (for pages that handle arrows themselves, at their edges). */
   V.tvMove = function (dir, from) { return move(dir, from); };
 })();

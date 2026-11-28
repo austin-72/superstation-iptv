@@ -1,0 +1,472 @@
+/* 2.9: the new look, part 1 — typeface, colours that mean one thing each, the top bar on every device, TV sizing.
+   (The default theme's colours are in web/js/themes.js, the TV's text size in web/js/settings.js V.applyLook.) */
+
+/* ---- Typeface: Schibsted Grotesk, bundled (public/vendor, VENDOR.md) — nothing fetched from elsewhere. */
+@font-face { font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 400 900; font-display: swap; src: url(/vendor/schibsted-grotesk-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 400 900; font-display: swap; src: url(/vendor/schibsted-grotesk-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+:root { --font: 'Schibsted Grotesk', system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif; }
+body { font-feature-settings: 'tnum' 0; }
+h1, h2, h3 { letter-spacing: -.012em; }
+h1 { font-weight: 800; }
+.num, time { font-variant-numeric: tabular-nums; }
+
+/* ---- One colour, one meaning. Red (the accent) is for doing: Play, progress, Live, the name. What's chosen or
+   switched on is white (the text colour), and the keyboard's focus ring is white too — red rings read as errors. */
+:focus-visible { outline-color: var(--text); }
+.chip-check input:checked + span { background: var(--text); color: var(--bg); border-color: var(--text); }
+.chip-check input:focus-visible + span { outline-color: var(--text); }
+.switch input:checked + .sw { background: var(--text); border-color: var(--text); }
+.switch input:checked + .sw::after { background: var(--bg); }
+.switch input:focus-visible + .sw { outline-color: var(--text); }
+.tab.on, .tab[aria-selected=true] { border-bottom-color: var(--text); }
+.chip.accent { background: var(--card); border-color: var(--line); color: var(--text); }
+.chip.accent .i { color: var(--accent); }
+.badge.new { background: rgba(255,255,255,.94); color: #111; }
+.badge-n { background: var(--text); color: var(--bg); }
+.unread-badge { background: var(--accent); color: #fff; }
+/* (Light themes and High contrast keep their own: their accent is chosen for that.) */
+.theme-light .chip-check input:checked + span, html[data-theme=contrast] .chip-check input:checked + span { background: var(--accent); color: var(--on); border-color: var(--accent); }
+
+/* ---- The top bar: the sections, then Search, Messages and you. Admin and "use as a remote" are in your menu
+   (the avatar), and voice search and the on-screen keyboard are on the Search page. */
+#topbar { gap: .25rem; }
+.brand-name { font-weight: 850; letter-spacing: -.02em; }
+.mainnav { gap: .2rem; }
+.mainnav a { position: relative; color: var(--dim); }
+.mainnav a.on { color: var(--text); }
+.mainnav a.on::after { content: ''; position: absolute; left: .7rem; right: .7rem; bottom: .12rem; height: 2px; border-radius: 2px; background: var(--accent); }
+#topbar [data-nav=admin], #topbar #remote-btn { display: none !important; }
+#topbar .hdr-search .hs-acts { display: none !important; }
+#topbar .hdr-search.has-acts > .hs-in { padding-right: .9rem; }
+#topbar .icon-btn { width: 2.6rem; height: 2.6rem; }
+#topbar .icon-btn.on { color: var(--text); background: var(--card2); }
+
+/* ---- Phones: the top bar has two rows — the name, Search, Messages and you, then every section (Guide too), a strip
+   that scrolls sideways. Scrolling down slides the name row away (web/js/look.js), the sections stay. No bar at the
+   bottom any more. */
+@media (max-width: 760px) {
+  :root { --top: calc(100px + env(safe-area-inset-top)); --tab: 0px; }
+  #tabbar { display: none !important; }
+  #topbar { flex-wrap: wrap; align-content: flex-start; height: var(--top); padding: env(safe-area-inset-top) 0 0; gap: 0; background: var(--bg) !important; box-shadow: 0 1px 0 var(--line); transition: transform .22s ease; }
+  body[data-page=home]:not(.scrolled) #topbar { background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 96%, transparent), color-mix(in srgb, var(--bg) 80%, transparent)) !important; box-shadow: none; }
+  #topbar > .brand { height: 54px; padding-left: 16px; margin-right: auto; }
+  #topbar > .icon-btn, #topbar > .me-btn { height: 54px; }
+  #topbar > .me-btn { padding: 0 12px 0 4px; margin: 0; align-items: center; }
+  #topbar > .sp { display: none; }
+  .brand-name { font-size: 1.12rem; max-width: 11rem; }
+  #topbar .mainnav { display: flex; order: 10; flex: 0 0 100%; height: 46px; align-items: center; gap: 0; padding: 0 10px; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
+  #topbar .mainnav::-webkit-scrollbar { display: none; }
+  #topbar .mainnav a { flex: none; padding: .55rem .75rem; min-height: 44px; display: flex; align-items: center; font-size: .97rem; font-weight: 650; }
+  #topbar .mainnav a.on::after { left: .75rem; right: .75rem; bottom: 4px; }
+  /* (Phones keep "use as a remote" in the bar: a phone is where you'd use it.) */
+  #topbar #remote-btn:not([hidden]) { display: inline-flex !important; }
+  body.hdr-up #topbar { transform: translateY(calc(-54px - env(safe-area-inset-top))); }
+  body.watching #topbar { display: none; }
+}
+
+/* ---- TVs: everything is drawn to the screen's width (V.applyLook), kept 5% in from the edges the TV may crop, with no
+   scroll bars (a remote can't use them) and one strong focus: a white pill in the top bar, a ring on everything else. */
+html.tv { --gutter: 5vw; --top: calc(3.4rem + 3vh); scrollbar-width: none; }
+html.tv *, html.tv { scrollbar-width: none; }
+html.tv ::-webkit-scrollbar { display: none; width: 0; height: 0; }
+html.tv #topbar { padding-top: 2.2vh; gap: .35rem; }
+html.tv .view { padding-bottom: calc(5vh + 2rem); }
+html.tv .brand-name { font-size: 1.15rem; }
+html.tv .mainnav a { font-size: .95rem; padding: .35rem .8rem; border-radius: 999px; transition: background .12s, color .12s, transform .12s; }
+html.tv .mainnav a:focus { background: #fff; color: #0b0b0d; box-shadow: 0 0 0 3px rgba(0,0,0,.35); transform: scale(1.06); outline: none; }
+html.tv .mainnav a.on:focus::after { background: var(--accent); }
+html.tv .mainnav a.on::after { bottom: -.15rem; }
+/* (The search box becomes the Search button: a remote types on the Search page's own keyboard.) */
+html.tv #topbar .hdr-search { display: none !important; }
+html.tv #topbar [data-nav=search] { display: inline-flex !important; }
+html.tv #topbar .icon-btn:focus, html.tv #topbar .me-btn:focus { background: #fff; color: #0b0b0d; box-shadow: none; outline: none; }
+html.tv .card .card-art { transition: transform .12s ease-out, box-shadow .12s; }
+
+/* ---- The phone-remote tip on a TV: a note in the corner, never in the way. */
+.tv-tip { position: fixed; top: calc(var(--top) + .8rem); right: var(--gutter); z-index: 300; display: flex; align-items: center; gap: .6rem; max-width: 30rem; padding: .7rem 1rem; border-radius: 12px; background: color-mix(in srgb, var(--card2) 94%, transparent); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: .9rem; pointer-events: none; animation: toastIn .25s ease-out; transition: opacity .35s; }
+.tv-tip .i { color: var(--accent); }
+.tv-tip.out { opacity: 0; }
+
+/* ---- Home's lower rows: drawn when they come near (web/js/look.js). */
+.rows > .row.cv { content-visibility: auto; }
+
+/* =================================================================================================== part 2: pages */
+
+/* ---- Home: "Right now" is a row (web/js/rightnow.js V.rightNow.strip): who's watching, a party, a message, a reminder
+   and channels on now — each a tile, side by side — ending with the guide. */
+.rn.rn-strip { position: static; z-index: auto; flex: none; width: auto; max-width: none; margin: 0 0 1.8rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.rn.rn-strip .rn-secs { display: flex; gap: .75rem; overflow-x: auto; scrollbar-width: none; padding: .2rem 0 .4rem; scroll-snap-type: x proximity; }
+.rn.rn-strip .rn-secs::-webkit-scrollbar { display: none; }
+.rn.rn-strip .rn-sec, .rn.rn-strip .rn-sec:first-child, .rn.rn-strip .rn-sec:last-child { flex: none; display: flex; flex-direction: column; justify-content: center; gap: .4rem; width: min(22rem, 82vw); padding: .85rem 1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--card); scroll-snap-align: start; }
+.rn.rn-strip .rn-sec.rn-now { display: contents; }
+.rn.rn-strip .rn-ch, .rn.rn-strip .rn-guide { position: relative; flex: none; width: min(17rem, 70vw); min-height: 5.2rem; margin: 0; padding: .85rem 1rem 1.1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--card); cursor: pointer; scroll-snap-align: start; overflow: hidden; }
+.rn.rn-strip .rn-row + .rn-row { margin-top: 0; }
+.rn.rn-strip .rn-ch:hover, .rn.rn-strip .rn-guide:hover { background: var(--card2); }
+.rn.rn-strip .rn-tx small, .rn.rn-strip .rn-left { color: var(--dim); }
+.rn.rn-strip .rn-left { position: static; align-self: flex-start; flex: none; max-width: 5.5rem; text-align: right; font-size: .76rem; line-height: 1.25; padding-top: .1rem; }
+.rn.rn-strip .rn-logo { width: 3rem; height: 3rem; background: var(--card2); }
+.rn.rn-strip .rn-pg { position: absolute; left: 1rem; right: 1rem; bottom: .6rem; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--text) 16%, transparent); overflow: hidden; }
+.rn.rn-strip .rn-pg i { display: block; height: 100%; background: var(--accent); }
+.rn.rn-strip .rn-guide { display: flex; align-items: center; }
+.rn.rn-strip .rn-guide .rn-i { color: var(--accent); margin: 0 .3rem 0 0; }
+.rn.rn-strip .rn-i { color: var(--text); }
+.rn.rn-strip .btn { color: var(--text); background: var(--card2); border-color: var(--line); }
+.rn.rn-strip .btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+.rn.rn-strip .rn-row .icon-btn { background: var(--card2); border-color: var(--line); color: var(--text); }
+.rn.rn-strip .rn-av .rn-dot { border-color: var(--card); }
+.rn.rn-strip :focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+html.tv .rn.rn-strip .rn-ch:focus, html.tv .rn.rn-strip .rn-guide:focus { outline: none; box-shadow: 0 0 0 4px #fff; transform: scale(1.04); }
+html.tv .rn.rn-strip .rn-sec, html.tv .rn.rn-strip .rn-ch, html.tv .rn.rn-strip .rn-guide { width: 15rem; }
+
+/* ---- Home: the moods are a row of their own (under My List), Surprise me and Pick for several of us first. */
+.moods-row .moods { margin: 0; }
+.row-more { margin-left: auto; font-size: .9rem; font-weight: 650; color: var(--dim); text-decoration: none; display: inline-flex; align-items: center; gap: .2rem; }
+.row-more:hover { color: var(--text); }
+.row-more .i { width: 1rem; height: 1rem; }
+.row-h .row-more + .row-pg { margin-left: .8rem; }
+html.tv .moods .chip { font-size: 1rem; padding: .6rem 1.2rem; }
+
+/* ---- Home on a phone: the banner takes about half the screen, so Continue watching shows without scrolling. */
+@media (max-width: 760px) {
+  .view-home .hero { min-height: 0; height: auto; max-height: 58vh; padding-top: calc(var(--top) + 1rem); padding-bottom: 1.6rem; }
+  .view-home .hero .hero-t { font-size: clamp(1.6rem, 8vw, 2.3rem); }
+  .view-home .hero-acts { flex-wrap: nowrap; }
+  .view-home .hero-acts .btn.primary { flex: 1; }
+  .view-home .hero-more span { display: inline !important; }
+}
+
+/* ---- Movies and Series: no list down the side — a strip of category chips under the title (More categories opens
+   the full list), then rows (or the grid of a category) across the whole width. */
+.lib { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: .6rem; }
+.lib-side { display: none !important; }
+.lib-h { margin: 0 0 .7rem; }
+.lib-chips { display: flex; gap: .45rem; overflow-x: auto; scrollbar-width: none; padding: .15rem .1rem .3rem; margin: 0 0 .9rem; -webkit-mask-image: linear-gradient(to right, #000 92%, transparent); mask-image: linear-gradient(to right, #000 92%, transparent); }
+.lib-chips::-webkit-scrollbar { display: none; }
+.lib-chips .chip { flex: none; font-size: .92rem; padding: .45rem .95rem; }
+.lib-chips .chip small { opacity: .7; margin-left: .15rem; }
+.lib-chips .lib-more { cursor: pointer; font: inherit; font-size: .92rem; color: var(--text); }
+.lib-chips .lib-more .i { width: 1rem; height: 1rem; }
+.lib-rows { margin-top: .4rem; }
+.lib-allbtn { margin: .4rem 0 2rem; }
+/* (The full list of categories: a panel down the right on a computer or TV, a sheet from the bottom on a phone.) */
+@media (min-width: 761px) {
+  dialog.lib-sheet { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(26rem, 92vw); border-radius: 16px 0 0 16px; }
+  dialog.lib-sheet .lib-list, dialog.lib-sheet .lib-found { max-height: calc(100vh - 11rem); }
+}
+/* (Phones: three posters across, TVs: six, bigger, read from the sofa.) */
+@media (max-width: 760px) {
+  .lib .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .55rem; }
+  .lib .grid .card-meta { font-size: .78rem; }
+  .lib-tools { gap: .4rem; }
+  .lib-sort > span { display: none; }
+}
+html.tv .lib .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2rem 1.2rem; }
+html.tv .lib-chips { -webkit-mask-image: none; mask-image: none; flex-wrap: wrap; }
+
+/* ---- Live TV: channel rows in tight columns (number, logo, name over what's on, time left, next, heart) — no empty
+   gap in the middle — and on a wide screen a panel on the right about the channel you're on. */
+.grp-h { color: var(--faint); }
+.chr { grid-template-columns: 2.6rem 4.4rem minmax(0, 28rem) minmax(0, 1fr) auto; }
+.chr-prog { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.chr .chr-prog .bar { flex: 0 1 9rem; max-width: 9rem; }
+.chr-left { flex: none; font-size: .78rem; }
+.chr .bar i { background: var(--accent); }
+.chr.on { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.ch-info { display: none; }
+@media (min-width: 1400px) {
+  .live-layout { grid-template-columns: 15rem minmax(0, 1fr) 21rem; }
+  .ch-info:not([hidden]) { display: block; position: sticky; top: calc(var(--top) + 12px); padding: 1.1rem 1.2rem 1.2rem; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+  .chr { grid-template-columns: 2.6rem 4.4rem minmax(0, 1fr) minmax(0, 15rem) auto; }
+}
+.ci-head { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem; }
+.ci-logo { width: 4.4rem; height: 2.6rem; border-radius: 8px; background: var(--card2); display: flex; align-items: center; justify-content: center; overflow: hidden; flex: none; }
+.ci-logo img { width: 88%; height: 88%; object-fit: contain; }
+.ci-ch { display: flex; flex-direction: column; min-width: 0; }
+.ci-kick { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: .2rem; }
+.ci-t { font-size: 1.25rem; margin: 0 0 .25rem; }
+.ci-time { font-size: .85rem; margin-bottom: .5rem; }
+.ci-bar { height: 4px; margin-bottom: .8rem; }
+.ci-bar i { background: var(--accent); }
+.ci-d { font-size: .9rem; color: var(--dim); margin-bottom: .8rem; }
+.ci-next { font-size: .88rem; padding: .6rem 0; border-top: 1px solid var(--line); margin-bottom: .6rem; }
+.ci-acts { display: flex; flex-direction: column; gap: .45rem; }
+.ci-acts .btn { justify-content: flex-start; }
+html.tv .chr { padding: .7rem .8rem; }
+/* (A TV: the panel is where the heart and "next" are — Right from a channel reaches its buttons — so each row has
+   room for its name and what's on.) */
+@media (min-width: 1400px) {
+  html.tv .live-layout { grid-template-columns: 11.5rem minmax(0, 1fr) 17rem; gap: 1.4rem; }
+  html.tv .chr { grid-template-columns: 2.2rem 4.4rem minmax(0, 1fr); }
+  html.tv .chr .chr-next, html.tv .chr [data-fav] { display: none; }
+}
+
+/* ---- The guide: what's on now is lighter with a red edge (not all red), what's over is dimmed, and the now line runs
+   behind the programmes' names (it shows between them). Genre colours, when on, are a stripe down each one's side. */
+.gp.now { background: var(--card2); border-color: color-mix(in srgb, var(--text) 22%, var(--line)); box-shadow: inset 3px 0 0 var(--accent); }
+.gp.past { opacity: .55; }
+.gp.past.arch { opacity: .7; }
+.gp { z-index: 1; }
+.g-nowline { z-index: 0; width: 2px; background: var(--accent); }
+.g-legend { margin: -.2rem 0 .6rem; }
+.page-tools .g-sf .input { width: 11rem; }
+@media (max-width: 760px) {
+  /* (A phone: day, group, Now and Options on one line, the search under them — two lines, not four.) */
+  .view-guide .page-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; gap: .4rem; flex: 1 1 100%; min-width: 0; }
+  .view-guide .page-tools select.input { min-width: 0; width: 100%; }
+  .view-guide .page-tools .g-sf { grid-column: 1 / -1; display: flex; }
+  .view-guide .page-tools .g-sf .input { flex: 1; width: auto; }
+  .page-tools .g-opt-l { display: none; }
+}
+/* (Live TV's groups: on a computer and TV the list down the side, on a phone the first three as chips, the one chosen,
+   and "All groups", which opens every group with a search.) */
+.live-catbtn { display: none; }
+@media (max-width: 760px) {
+  .groups .grp:nth-of-type(n+4):not(.on):not(.live-catbtn) { display: none; }
+  .groups .live-catbtn { display: inline-flex; gap: .4rem; color: var(--text); }
+  .groups .live-catbtn .i { width: 1rem; height: 1rem; }
+}
+.live-sheet .grp { border: 0; border-radius: 8px; padding: .55rem .7rem; white-space: normal; }
+.page-tools .g-sf { flex-wrap: nowrap; }
+@media (max-width: 760px) {
+  .view-guide .page-tools .g-sf { order: 10; }
+  .groups .live-catbtn { order: -1; }
+}
+
+/* ---- My List: Saved opens with what you're in the middle of and new episodes, then everything saved (films, series
+   or both), then the household's shared lists. History starts with your week. */
+.mine-all { margin-top: .4rem; }
+.mine-all h2 { margin-bottom: .2rem; }
+.mine-tools { margin: .2rem 0 1rem; }
+.mine-tools .chips { margin: 0; }
+.mine-shared { margin-top: 2.4rem; }
+.mine-shared > .row-h h2 { font-size: 1.3rem; }
+.week-card { display: flex; align-items: center; gap: .9rem; padding: .9rem 1.1rem; margin: 0 0 1.2rem; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--text); text-decoration: none; max-width: 40rem; }
+.week-card:hover { background: var(--card2); }
+.week-card > span { flex: 1; display: flex; flex-direction: column; }
+.week-card > .i:first-child { color: var(--accent); width: 1.5rem; height: 1.5rem; }
+@media (max-width: 760px) {
+  .tabs { -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
+  .view-mine .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .55rem; }
+}
+html.tv .view-mine .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2rem 1.2rem; }
+
+/* ---- A title's page: one clear Play (red, bigger, saying what it plays and how long), a shorter banner so what's
+   under it shows, and — on a TV, and for a film everywhere — the parts one under another instead of tabs. */
+.tp-a .tp-hero { min-height: min(58vh, 38rem); }
+.tp-acts .tp-play { min-height: 3.3rem; padding: .7rem 1.6rem; font-size: 1.08rem; border-radius: 10px; box-shadow: 0 6px 24px color-mix(in srgb, var(--accent) 35%, transparent); }
+.tp-acts .tp-play:hover { filter: brightness(1.08); }
+.tp-pill[data-dot]::after { content: ''; width: .45rem; height: .45rem; border-radius: 50%; background: var(--accent); margin-left: .2rem; }
+.title-page.tp-stacked { display: flex; flex-direction: column; }
+.tp-stacked > .tp-panel { order: 5; margin: 0 0 2.6rem; }
+.tp-stacked > .tp-panel[data-panel=eps] { order: 1; }
+.tp-stacked > .tp-panel[data-panel=bm] { order: 1; }
+.tp-stacked > .tp-panel[data-panel=more] { order: 2; }
+.tp-stacked > .tp-panel[data-panel=cast] { order: 3; }
+.tp-stacked > .tp-panel[data-panel=reviews] { order: 4; }
+.tp-stacked > .tp-panel[data-panel=details] { order: 6; }
+.tp-stacked > .tp-hero { order: 0; margin-bottom: 1.6rem; }
+.tp-ph { font-size: clamp(1.1rem, 1.6vw, 1.35rem); margin: 0 0 .8rem; }
+html.tv .tp-acts .tp-play { min-height: 3rem; font-size: 1.05rem; }
+html.tv .tp-plot { font-size: 1rem; max-width: 42rem; -webkit-line-clamp: 3; }
+@media (max-width: 760px) {
+  .tp-acts .tp-play { width: 100%; justify-content: center; min-height: 3.25rem; }
+}
+/* (Play is red — the one thing on the page to do, what's switched on — In My List, Liked, Alerts on — is white.) */
+.tp-acts .btn.primary, .hero-acts .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.hero-acts .btn.primary { box-shadow: 0 6px 24px color-mix(in srgb, var(--accent) 35%, transparent); }
+.tp-pill[aria-pressed=true] { background: rgba(255,255,255,.94); color: #111; border-color: #fff; }
+@media (max-width: 760px) {
+  .tp-pill[aria-pressed=true] { background: none; color: inherit; }
+  .tp-pill[aria-pressed=true] .i { background: #fff; border-color: #fff; color: #111; }
+  /* (A phone: the picture on top, 16:9, and the words under it on the page's own colour — not over a busy picture.) */
+  .tp-a .tp-hero { display: block; min-height: 0; padding: var(--top) var(--gutter) 1rem; background: var(--bg); }
+  .tp-a .tp-bg { position: relative; inset: auto; aspect-ratio: 16 / 9; margin: 0 calc(var(--gutter) * -1) -1.6rem; }
+  .tp-a .tp-bg::after { background: linear-gradient(to top, var(--bg) 0, color-mix(in srgb, var(--bg) 0%, transparent) 45%); }
+  .tp-a .tp-main { color: var(--text); }
+  .tp-a .tp-poster { display: none; }
+}
+
+/* ---- The player. Every button has its name (a tooltip on a computer — title — and under it on a TV when the remote
+   is on it). Live TV says what's on, its times, how far through it is and what's next. On a TV: everything inside the
+   edges the TV may crop, bigger, and no buttons a TV can't use (full screen, picture in picture, volume — the
+   remote's own — casting, the small player). */
+.vp-sub .vp-ptime { color: rgba(255,255,255,.7); margin-left: .35rem; }
+.vp-sub .vp-pnext { color: rgba(255,255,255,.62); }
+.vp-pprog { height: 3px; width: min(22rem, 60vw); margin-top: .45rem; border-radius: 2px; background: rgba(255,255,255,.22); overflow: hidden; }
+.vp-pprog i { display: block; height: 100%; background: var(--accent); }
+.vp-top { background: linear-gradient(to bottom, rgba(0,0,0,.72), rgba(0,0,0,0)); }
+.vp-ctrl { background: linear-gradient(to top, rgba(0,0,0,.78), rgba(0,0,0,0)); }
+html.tv .vp [data-a=pip], html.tv .vp [data-a=fs], html.tv .vp .vol-wrap, html.tv .vp [data-a=cast], html.tv .vp [data-a=hidectl], html.tv .vp [data-a=mini] { display: none !important; }
+html.tv .vp-top { padding: 5.4vh 5vw 3rem; }
+html.tv .vp-ctrl { padding: 3rem 5vw 5.4vh; }
+html.tv .vp-title { font-size: 1.5rem; }
+html.tv .vp-sub { font-size: 1rem; }
+html.tv .vp .pbtn { width: 2.9rem; height: 2.9rem; transition: transform .12s, background .12s; }
+html.tv .vp .pbtn .i { width: 1.45rem; height: 1.45rem; }
+html.tv .vp .pbtn:focus { background: #fff; color: #000; transform: scale(1.1); outline: none; box-shadow: none; }
+html.tv .vp .vz .pbtn:focus::after { content: attr(aria-label); position: absolute; top: calc(100% + .45rem); left: 50%; transform: translateX(-50%); padding: .2rem .55rem; border-radius: 6px; background: rgba(0,0,0,.8); color: #fff; font-size: .72rem; font-weight: 650; white-space: nowrap; pointer-events: none; }
+html.tv .vp-top .vz .pbtn:focus::after { top: calc(100% + .45rem); }
+html.tv .vp-ctrl .vz .pbtn:focus::after { top: auto; bottom: calc(100% + .5rem); }
+html.tv .vp-seek { height: 2rem; }
+/* (A phone held upright, the video on top of its page — the YouTube way: the channel's page under live TV says
+   "Start over" rather than Watch, which is already happening.) */
+body.docked .view-channel .acts [data-a=play] { display: none; }
+body.docked .view-channel .acts [data-a=start] { background: var(--accent); color: #fff; border-color: var(--accent); }
+body.docked .tp-a .tp-bg { display: none; }
+/* (A film playing on top of its own page: no Play button under it — it's playing. A series keeps its, for another
+   episode. A phone's volume is its own buttons: no volume button on the video.) */
+body.docked .tp-stacked .tp-acts .tp-play, body.docked .tp-stacked .tp-acts [data-a=restart] { display: none; }
+@media (max-width: 760px) and (pointer: coarse) { .vp .vol-wrap { display: none !important; } }
+
+/* ---- Settings: seven sections, one at a time (web/js/settingsnav.js) — a list down the side on a computer or TV, on a
+   phone, the list first, then the section with a way back. */
+.st-wrap { display: grid; grid-template-columns: 17rem minmax(0, 46rem); gap: 2rem; align-items: start; }
+.st-nav { position: sticky; top: calc(var(--top) + 1rem); display: flex; flex-direction: column; gap: 2px; }
+.st-n { display: flex; align-items: center; gap: .75rem; padding: .7rem .8rem; border-radius: 10px; color: var(--dim); text-decoration: none; }
+.st-n:hover { background: var(--card); color: var(--text); }
+.st-n.on { background: var(--card2); color: var(--text); }
+.st-n > .i:first-child { width: 1.25rem; height: 1.25rem; flex: none; }
+.st-n.on > .i:first-child { color: var(--accent); }
+.st-n span { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.st-n b { font-weight: 650; }
+.st-n small { display: none; font-size: .78rem; color: var(--faint); }
+.st-chev { display: none; width: 1rem; height: 1rem; }
+.st-wrap .settings { min-width: 0; }
+.st-back { display: none; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 0; padding: 3px; border-radius: 10px; background: var(--card2); border: 1px solid var(--line); }
+.seg-b { border: 0; background: none; color: var(--dim); font: inherit; font-weight: 600; font-size: .92rem; padding: .45rem .9rem; border-radius: 8px; cursor: pointer; }
+.seg-b[aria-pressed=true] { background: var(--text); color: var(--bg); }
+.seg-b:hover:not([aria-pressed=true]) { color: var(--text); }
+html.tv .seg-b:focus { outline: none; box-shadow: 0 0 0 4px #fff; }
+html.tv .st-n:focus { outline: none; background: #fff; color: #0b0b0d; }
+html.tv .st-n:focus > .i:first-child { color: #0b0b0d; }
+.themes .th-more { display: none; }
+.themes.show-all .th-more { display: flex; }
+.th-all { margin: .2rem 0 1rem; }
+.st-auto { display: none !important; }
+.lang-pick.lp-short label.chip-check:not(:has(input:checked)), .lang-pick.lp-short details { display: none; }
+.lang-find { display: flex; gap: .5rem; align-items: center; margin: .3rem 0 .8rem; }
+.lang-find .input { max-width: 20rem; }
+.st-jump { display: none !important; }
+@media (max-width: 760px) {
+  .st-wrap { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .st-wrap:not(.st-listing) .st-nav { display: none; }
+  .st-wrap.st-listing .settings { display: none; }
+  .st-nav { position: static; gap: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
+  .st-n { padding: .95rem 1rem; border-radius: 0; color: var(--text); border-top: 1px solid var(--line); }
+  .st-n:first-child { border-top: 0; }
+  .st-n.on { background: none; }
+  .st-n small { display: block; }
+  .st-chev { display: block; color: var(--faint); }
+  .st-back { display: inline-flex; align-items: center; gap: .3rem; margin: 0 0 .8rem; color: var(--dim); text-decoration: none; font-weight: 600; }
+  .st-wrap .settings > .card-sec { border-radius: 0; border-left: 0; border-right: 0; margin-left: calc(var(--gutter) * -1); margin-right: calc(var(--gutter) * -1); }
+}
+html.tv .st-wrap { grid-template-columns: 15rem minmax(0, 1fr); }
+.lang-pick[hidden] + .lang-find { display: none; }
+input[type=radio], input[type=checkbox] { accent-color: var(--text); }
+.theme-light input[type=radio], .theme-light input[type=checkbox] { accent-color: var(--accent); }
+
+/* ---- Admin: one "Needs attention" list (most serious first, a button each), the figures as one strip of links, the
+   phone's section picker, and Playback's three ways to deliver streams as cards. (web/js/adminnav.js) */
+.adm-title { display: none; }
+.adm-attn h2 { display: flex; align-items: center; gap: .5rem; }
+.attn-list { display: flex; flex-direction: column; gap: .5rem; }
+.adm-attn .note.attn { margin: 0; align-items: center; color: var(--text); background: var(--bg2); border: 1px solid var(--line); border-left: 4px solid var(--faint); font-size: .95rem; }
+.adm-attn .note.attn.sev-hi { border-left-color: var(--danger); }
+.adm-attn .note.attn.sev-mid { border-left-color: var(--warn); }
+.adm-attn .note.attn.sev-hi > .i { color: var(--danger); }
+.adm-attn .note.attn.sev-mid > .i { color: var(--warn); }
+.adm-attn .note.attn > span:not(.attn-acts) { flex: 1; min-width: 0; }
+.attn-acts { display: flex; gap: .4rem; flex: none; }
+.attn-acts .btn { text-decoration: none; }
+.attn-ok { display: flex; align-items: center; gap: .5rem; color: var(--dim); margin: 0 0 1rem; }
+.stats.stat-strip { display: flex; flex-wrap: wrap; gap: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); overflow: hidden; }
+.stat-strip .stat { flex: 1 1 8rem; border: 0; border-radius: 0; background: none; border-right: 1px solid var(--line); padding: .75rem 1rem; text-decoration: none; color: var(--text); }
+.stat-strip .stat:last-child { border-right: 0; }
+.stat-strip a.stat:hover { background: var(--card); }
+.stat-strip .stat b { font-size: 1.25rem; }
+.stat-strip .stat.zero b { color: var(--faint); }
+.adm-pick { display: none; }
+@media (max-width: 899px) {
+  .adm-groups, .adm-sub { display: none !important; }
+  .adm-pick { display: flex; align-items: center; gap: .8rem; width: 100%; margin: 0 0 1rem; padding: .65rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .adm-pick span { flex: 1; display: flex; flex-direction: column; }
+  .adm-pick small { font-size: .75rem; color: var(--faint); font-weight: 650; }
+  .adm-pick b { font-size: 1.05rem; }
+  .stat-strip .stat { flex: 1 1 33%; border-bottom: 1px solid var(--line); }
+}
+.adm-nav-sheet { display: block !important; position: static !important; max-height: none !important; }
+.adm-sheet .adm-nav-sheet { max-height: calc(100vh - 8rem) !important; overflow: auto; }
+.adm-gh { color: var(--faint) !important; }
+.route-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .7rem; margin: .4rem 0 1rem; }
+.route-cards .route-card { display: flex; gap: .6rem; align-items: flex-start; margin: 0; padding: .9rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); cursor: pointer; font-size: .88rem; color: var(--dim); }
+.route-cards .route-card b { display: block; font-size: 1rem; color: var(--text); margin-bottom: .2rem; }
+.route-cards .route-card:has(input:checked) { border-color: var(--text); background: var(--card2); }
+.route-cards .route-card.rec b::after { content: 'Recommended'; margin-left: .5rem; padding: .05rem .45rem; border-radius: 999px; background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ok); font-size: .7rem; font-weight: 750; vertical-align: .12em; }
+.adm-adv { margin: .4rem 0 1rem; }
+.adm-adv > summary { cursor: pointer; color: var(--dim); font-weight: 600; }
+.switch.sw-long small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.switch.sw-long:hover small, .switch.sw-long:focus-within small { -webkit-line-clamp: unset; display: block; }
+html.tv .route-card:focus-within { box-shadow: 0 0 0 4px #fff; }
+.adm-chev { transform: rotate(90deg); color: var(--faint); }
+.route-cards .route-card > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+.route-cards .route-card:hover > span, .route-cards .route-card:focus-within > span { -webkit-line-clamp: unset; display: block; }
+@media (max-width: 760px) {
+  .adm-attn .note.attn { flex-wrap: wrap; }
+  .attn-acts { width: 100%; padding-left: 1.85rem; }
+}
+
+/* ---- Messages: Chats and Updates as tabs, the household chat first, then your chats (the time on the name's line,
+   so the preview has the room), then one row of faces to start a chat, with nothing open, what's going on. */
+.convs-h { display: flex; align-items: center; gap: .6rem; margin-bottom: .6rem; }
+.convs-h h1 { flex: 1; margin: 0; }
+.msg-tabs { margin: 0 0 .8rem; }
+.msg-upd-n { color: var(--accent); font-weight: 700; }
+.conv-top { display: flex; align-items: baseline; gap: .5rem; min-width: 0; }
+.conv-top b { flex: 1; min-width: 0; }
+.conv-at { flex: none; font-size: .75rem; }
+.conv-new { margin-top: 1.2rem; }
+.conv-new h2 { margin: 0 0 .5rem .2rem; }
+.conv-faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr)); gap: .4rem; }
+.conv-face { position: relative; display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .5rem .2rem; border-radius: 12px; text-decoration: none; color: var(--text); font-size: .8rem; min-width: 0; max-width: 100%; }
+.conv-face:hover, .conv-face.on { background: var(--card); }
+.conv-face .truncate { max-width: 100%; }
+.conv-face .online { position: absolute; top: .4rem; left: calc(50% + .7rem); width: .65rem; height: .65rem; border-radius: 50%; background: var(--ok); border: 2px solid var(--bg); }
+.msg-idle { max-width: 34rem; margin: 3rem auto 0; padding: 0 1rem; }
+.msg-watching { display: flex; flex-direction: column; gap: .4rem; margin: .4rem 0 1.2rem; }
+.msg-w { display: flex; align-items: center; gap: .7rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.msg-w span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.msg-w > .i:last-child { color: var(--accent); }
+html.tv .msg-page { grid-template-columns: 24rem 1fr; }
+html.tv .conv:focus, html.tv .conv-face:focus { outline: none; box-shadow: 0 0 0 4px #fff; }
+@media (max-width: 760px) { .msg-page { height: auto; min-height: calc(100vh - var(--top) - 2rem); } .convs { overflow: visible; } }
+
+/* ---- Who's watching: a strict grid (six across on a computer and TV, three on a phone, the last row starts at the
+   left), Guest and Add profile in it like the others, one ring for where you are, the lock after the name, Kids and
+   Admin as labels under the picture, and "Last watched" in words. */
+.pf-grid { display: grid; grid-template-columns: repeat(6, max-content); justify-content: center; gap: 1.6rem 1.8rem; }
+.pf-grid > li { display: flex; justify-content: center; }
+.pf-lock, .pf-admin { position: static; width: auto; height: auto; background: none; border-radius: 0; }
+.pf-nl { display: inline-flex; align-items: center; gap: .3rem; max-width: 9rem; }
+.pf-nl .pf-n { min-width: 0; }
+.pf-lock { color: var(--faint); flex: none; }
+.pf-lock .i { width: .9rem; height: .9rem; }
+.pf-tags { display: flex; gap: .3rem; margin-top: -.45rem; }
+.pf-kids { position: static; transform: none; }
+.pf-admin { background: var(--card2); color: var(--text); font-size: .7rem; font-weight: 800; padding: 1px 8px; border-radius: 9px; }
+.pf-last { margin-top: -.5rem; font-size: .75rem; color: var(--faint); }
+.pf-n { color: #c2c6d0; }
+.pf:hover .pf-n, .pf:focus-visible .pf-n { color: var(--text); font-weight: 650; }
+html.tv .pf:focus .avatar { box-shadow: 0 0 0 4px #fff, 0 0 30px rgba(255,255,255,.25); transform: scale(1.08); }
+html.tv .pf:focus { outline: none; box-shadow: none; }
+html.tv .pf:focus .pf-n { color: #fff; font-weight: 700; }
+html.tv .pf-wrap h1 { font-size: 2.2rem; }
+html.tv #profiles { overflow: hidden; }
+html.tv .pf .avatar.xl { width: 6.2rem; height: 6.2rem; }
+html.tv .pf-grid { gap: 1.2rem 2rem; margin-bottom: 1.5rem; }
+@media (max-width: 1100px) { .pf-grid { grid-template-columns: repeat(4, max-content); } }
+@media (max-width: 600px) { .pf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2rem .6rem; width: 100%; } .pf-nl { max-width: 100%; } .pf .avatar.xl { width: 5.5rem; height: 5.5rem; } }
+.pf-brand { font-weight: 850; letter-spacing: -.02em; font-size: 1.5rem; }
+/* (A TV: the pointer resting on a picture doesn't light it up as well — one ring, where the remote is.) */
+html.tv .pf:hover:not(:focus) .avatar { box-shadow: none; transform: none; }
+html.tv .pf:hover:not(:focus) { color: var(--dim); }

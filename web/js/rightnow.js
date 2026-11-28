@@ -49,7 +49,7 @@ V.rightNow = (function () {
   }
 
   /** The parts with something in them, in the order they matter: { id, html, sum }. */
-  function parts(s) {
+  function parts(s, strip) {
     var out = [], now = Date.now(), me = S.profile.id;
     var name = function (pid) { var p = (s.profiles || []).filter(function (x) { return x.id === pid; })[0]; return p ? p.name : 'Someone'; };
     var av = function (pid) { var p = (s.profiles || []).filter(function (x) { return x.id === pid; })[0]; return V.avatar(p ? p.avatar : 0, 'sm'); };
@@ -96,28 +96,31 @@ V.rightNow = (function () {
 
     // 5. On now: your channels first (favourites, then the ones watched lately), then the first with a guide
     if (S.live.length) {
-      var got = {}, chans = [], want = out.length ? 2 : 3; // (three when they're all there is to show)
+      var got = {}, chans = [], want = strip ? 8 : out.length ? 2 : 3; // (three when they're all there is to show; a row on Home: eight)
       var take = function (c) { if (c && c.t === 'live' && !got[c.k] && chans.length < want) { got[c.k] = 1; chans.push(c); } };
       (S.data.favs || []).map(V.entry).forEach(take);
       V.recentChannels().forEach(take);
       for (var i = 0, looked = 0; chans.length < want && i < S.live.length && looked < 60; i++) { if (V.epg.nowNext(S.live[i]).now) { looked++; take(S.live[i]); } }
       for (var j = 0; chans.length < want && j < S.live.length; j++) take(S.live[j]);
       if (chans.length) {
-        out.push({ id: 'now', sum: '', html: '<div class="rn-h"><h3>On now</h3><a href="#/guide">Guide</a></div>' + chans.map(function (c) {
+        out.push({ id: 'now', sum: '', html: (strip ? '' : '<div class="rn-h"><h3>On now</h3><a href="#/guide">Guide</a></div>') + chans.map(function (c) {
           var nn = V.epg.nowNext(c), left = nn.now ? V.fmtLeft((nn.now.e - now) / 1000) : '';
-          return '<button class="rn-row rn-ch" data-rn-play="' + V.esc(c.k) + '"><span class="rn-logo">' + (c.i ? '<img src="' + V.esc(c.i) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : V.icon('tv')) + '</span><span class="rn-tx"><b>' + V.esc(nn.now ? nn.now.t : c.n) + '</b><small>' + V.esc(nn.now ? c.n : c.g || '') + '</small></span>' + (left ? '<span class="rn-left">' + V.esc(left) + '</span>' : '') + '</button>';
-        }).join('') });
+          // (In the row: how far through the programme is, as a bar.)
+          var pct = nn.now && nn.now.e > nn.now.s ? Math.max(0, Math.min(100, Math.round((now - nn.now.s) / (nn.now.e - nn.now.s) * 100))) : 0;
+          return '<button class="rn-row rn-ch" data-rn-play="' + V.esc(c.k) + '"><span class="rn-logo">' + (c.i ? '<img src="' + V.esc(c.i) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : V.icon('tv')) + '</span><span class="rn-tx"><b>' + V.esc(nn.now ? nn.now.t : c.n) + '</b><small>' + V.esc(nn.now ? c.n : c.g || '') + '</small></span>' + (left ? '<span class="rn-left">' + V.esc(left) + '</span>' : '') + (strip && pct ? '<span class="rn-pg"><i style="width:' + pct + '%"></i></span>' : '') + '</button>';
+        }).join('') + (strip ? '<a class="rn-row rn-guide" href="#/guide">' + V.icon('clock', 'rn-i') + '<span class="rn-tx"><b>Full guide</b><small>Everything on now and later</small></span>' + V.icon('next') + '</a>' : '') });
       }
     }
     return out;
   }
 
   function draw(el, s) {
-    var ps = parts(s);
+    var strip = el.classList.contains('rn-strip');
+    var ps = parts(s, strip);
     if (!ps.length) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
     var sums = ps.map(function (p) { return p.sum; }).filter(Boolean);
-    var isFolded = folded();
+    var isFolded = !strip && folded();
     el.classList.toggle('rn-folded', isFolded);
     if (isFolded) {
       el.innerHTML = '<button class="rn-pill" data-rn-fold="0" aria-expanded="false">' + (sums.length ? '<i class="rn-dot" aria-hidden="true"></i>' : '') + '<span>' + V.esc(sums.length ? sums.join(' · ') : 'Right now') + '</span>' + V.icon('next', 'rn-chev down') + '</button>';
@@ -125,7 +128,8 @@ V.rightNow = (function () {
     }
     // (Redrawn each minute: keep the keyboard's place.)
     var had = document.activeElement && el.contains(document.activeElement) ? (document.activeElement.getAttribute('data-rn-play') || document.activeElement.getAttribute('href') || '') : null;
-    el.innerHTML = '<div class="rn-top"><h2>Right now</h2><button class="icon-btn sm" data-rn-fold="1" aria-expanded="true" aria-label="Fold Right now away">' + V.icon('next', 'rn-chev up') + '</button></div>' +
+    // (A row on Home — 2.9 — has no folding: it's one row like the others, its parts side by side.)
+    el.innerHTML = (strip ? '<div class="row-h"><h2>Right now</h2></div>' : '<div class="rn-top"><h2>Right now</h2><button class="icon-btn sm" data-rn-fold="1" aria-expanded="true" aria-label="Fold Right now away">' + V.icon('next', 'rn-chev up') + '</button></div>') +
       '<div class="rn-secs">' + ps.map(function (p) { return '<section class="rn-sec rn-' + p.id + '">' + p.html + '</section>'; }).join('') + '</div>';
     if (had) { var again = V.$$('[data-rn-play], a[href]', el).filter(function (x) { return (x.getAttribute('data-rn-play') || x.getAttribute('href')) === had; })[0]; if (again) again.focus({ preventScroll: true }); }
   }
@@ -160,6 +164,8 @@ V.rightNow = (function () {
     wanted: wanted,
     /** The empty panel, for home.js to put in the banner (solo: there's no banner). */
     html: function (solo) { return wanted() ? '<aside class="rn' + (solo ? ' rn-solo' : '') + '" aria-label="Right now" hidden></aside>' : ''; },
+    /** Home's "Right now" row (2.9): the same parts, side by side, with up to eight channels and the guide. */
+    strip: function () { return wanted() ? '<section class="rn rn-strip row" aria-label="Right now" hidden></section>' : ''; },
     mount: mount,
     _parts: parts, // (tests)
   };

@@ -97,6 +97,9 @@ function vodPage(view, r, type, title) {
   var curGroup = groups.filter(function (x) { return x.name === g; })[0] || null;
   var hidden = new Set(S.data.hidden);
   var dec = r.q.get('dec') || '', minR = +(r.q.get('rmin') || 0), maxLen = +(r.q.get('len') || 0);
+  // 2.9: the page opens on rows (what you're in the middle of, My List, picks, the biggest categories), each with
+  // "See all"; "All movies" (?all=1), a category, a filter or a sort is the grid of every title, as before.
+  var landing = !g && !genre && !dec && !minR && !maxLen && !r.q.get('sort') && !r.q.get('all');
   var decOk = function (x) {
     if (!dec) return true;
     if (!x.y) return false;
@@ -172,22 +175,31 @@ function vodPage(view, r, type, title) {
   var SORTS = [['default', chart ? 'Chart order' : mineCur ? 'Their own order' : 'Suggested'], ['pop', 'Popular worldwide'], ['new', 'Newest here'], ['az', 'A–Z'], ['za', 'Z–A'], ['year', 'Release year'], ['rating', 'Rating'], ['genre', 'Genre']];
   var az = sortBy === 'az' || sortBy === 'za';
   var canPin = g && !mineCur;
-  var catBtn = '<button type="button" class="lib-catbtn" data-cats aria-haspopup="dialog"><span class="lib-cb-t"><small>' + V.esc(crumb || title) + '</small><b>' + V.esc(label) + ' <span class="dim">· ' + inCat.length.toLocaleString() + '</span></b></span><span class="lib-cb-all">All categories</span>' + V.icon('next', 'lib-chev') + '</button>' +
-    (recent.length > 1 ? '<div class="lib-recent" role="group" aria-label="Lately"><span class="dim small">Lately</span>' + recent.filter(function (x) { return x !== g; }).slice(0, 5).map(function (x) {
-      var m = mine.filter(function (y) { return y.v === x; })[0], gg = groups.filter(function (y) { return y.name === x; })[0];
-      var l = m ? m.l : gg ? gg.label : V.smart && V.smart.isId(x) ? V.smart.label(x, type) : x;
-      return '<a class="chip sm" href="' + hrefG(x) + '">' + V.esc(l) + '</a>';
-    }).join('') + '</div>' : '');
+  // The categories (2.9): one strip of chips under the title — Featured, All, your own (in progress, My List…), the
+  // ones chosen lately — and "More categories", which opens the full list with its search (a sheet on a phone, a
+  // panel elsewhere). No list down the side: the titles get the width.
+  var labelOf = function (x) {
+    var m = mine.filter(function (y) { return y.v === x; })[0], gg = groups.filter(function (y) { return y.name === x; })[0];
+    return m ? m.l : gg ? gg.label : V.smart && V.smart.isId(x) ? V.smart.label(x, type) : x;
+  };
+  var chipLink = function (href, l, on, n) { return '<a class="chip lib-c' + (on ? ' on' : '') + '" href="' + href + '"' + (on ? ' aria-current="page"' : '') + '>' + V.esc(l) + (n ? ' <small>' + n.toLocaleString() + '</small>' : '') + '</a>'; };
+  var allHref = (function () { var q = new URLSearchParams(); q.set('all', '1'); var s2 = r.q.get('sort'); if (s2) q.set('sort', s2); return '#/' + r.name + '?' + q; })();
+  var listed = {};
+  var catChips = chipLink('#/' + r.name, 'Featured', landing) + chipLink(allHref, 'All ' + noun, !landing && !g && !genre, 0) +
+    mine.map(function (x, i) { listed[x.v] = 1; return mineN[i] ? chipLink(hrefG(x.v), x.l, x.v === g) : ''; }).join('') +
+    recent.filter(function (x) { return !listed[x]; }).slice(0, 3).map(function (x) { listed[x] = 1; return chipLink(hrefG(x), labelOf(x), x === g); }).join('') +
+    (g && !listed[g] ? chipLink(hrefG(g), label, true) : '') +
+    '<button type="button" class="chip lib-more" data-cats aria-haspopup="dialog">' + V.icon('stack') + ' More categories</button>';
+  var catBtn = '<div class="lib-chips" role="group" aria-label="' + V.esc(title) + ' categories">' + catChips + '</div>';
   view.innerHTML = '<div class="lib" data-type="' + type + '">' +
     '<nav class="lib-side groups" aria-label="' + V.esc(title) + ' categories"><label class="lib-find">' + V.icon('search') + '<input type="search" class="input" data-cat-find placeholder="Find a category" aria-label="Find a category"></label><div class="lib-list">' + rail + '</div></nav>' +
-    '<div class="lib-main">' + catBtn +
-    '<div class="lib-crumb dim">' + V.esc(title) + (crumb ? ' › ' + V.esc(crumb) : '') + '</div>' +
-    '<header class="lib-h"><h1>' + V.esc(label) + '</h1><span class="lib-count dim">' + (filtered ? items.length.toLocaleString() + ' of ' + V.plural(inCat.length, noun1, noun) : V.plural(items.length, noun1, noun)) + '</span></header>' +
+    '<div class="lib-main">' +
+    '<header class="lib-h"><h1>' + V.esc(landing ? title : label) + '</h1><span class="lib-count dim">' + (landing ? V.plural(all.length, noun1, noun) : filtered ? items.length.toLocaleString() + ' of ' + V.plural(inCat.length, noun1, noun) : V.plural(items.length, noun1, noun)) + '</span></header>' + catBtn +
     '<div class="lib-tools">' + chips.map(function (c) { return '<button type="button" class="chip on lib-chip" data-unf="' + c[0] + '" aria-label="Remove filter: ' + V.esc(c[1]) + '">' + V.esc(c[1]) + V.icon('x') + '</button>'; }).join('') +
     '<button type="button" class="chip lib-addf" data-addf>' + V.icon('plus') + ' Filter</button>' + (filtered ? '<button type="button" class="linkish" data-clear-f>Clear filters</button>' : '') + '<span class="sp"></span>' +
     '<label class="lib-sort"><span aria-hidden="true">Sort</span><select class="input" data-f="sort" aria-label="Sort">' + SORTS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === sort ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
     (canPin ? '<button class="btn sm" data-pin-g>' + V.icon('pin') + ' Pin to Home</button>' : '') +
-    '<a class="btn sm" href="#/trailers?t=' + (type === 'show' ? 'show' : 'movie') + '">' + V.icon('film') + ' Trailers</a></div>' +
+    '<a class="btn sm lib-trailers" href="#/trailers?t=' + (type === 'show' ? 'show' : 'movie') + '">' + V.icon('film') + ' Trailers</a></div>' +
     '<div class="lib-body"><div class="grid-host"></div>' + (az && items.length > 30 ? '<nav class="lib-az" aria-label="Jump to a letter"></nav>' : '') + '</div></div></div>';
 
   // ---- the list: finding a category, opening a kind, "All 84"
@@ -259,6 +271,7 @@ function vodPage(view, r, type, title) {
   var pin = V.$('[data-pin-g]', view);
   if (pin) pin.onclick = function () { var id = type + '|' + g; if (S.data.home.pinned.indexOf(id) < 0) { S.data.home.pinned.push(id); V.saveHome(); } V.toast('Pinned to your home page'); };
   if (!all.length) { V.$('.grid-host', view).innerHTML = V.empty('No ' + title.toLowerCase() + ' yet', 'None of the lists have any, or your language settings hide them.', '<div class="btn-row empty-acts"><a class="btn" href="#/settings">Language settings</a></div>'); return; }
+  if (landing) { landingRows(V.$('.grid-host', view), type, title, noun, mine, groups, hrefG, allHref, hidden); return; }
   var grid = V.grid(V.$('.grid-host', view), items, { empty: mineCur ? mineCur.empty : 'Nothing matches.' });
 
   // ---- letters to jump to (A–Z): the first title under each; letters with none can't be picked
@@ -277,6 +290,32 @@ function vodPage(view, r, type, title) {
     };
   }
 }
+/**
+ * Movies and Series open on rows (2.9): what you're in the middle of, My List, picks for you, then the biggest
+ * categories — popular worldwide, the networks, the genres — a row each, each with "See all" (its full grid), then
+ * every title, newest first. Rows with nothing in them aren't there.
+ */
+function landingRows(host, type, title, noun, mine, groups, hrefG, allHref, hidden) {
+  var ok = function (x) { return x && !hidden.has(x.k); };
+  var out = [];
+  mine.forEach(function (x) { if (x.v === '__unw') return; var its = x.items().filter(ok); if (its.length) out.push({ title: x.l, items: its, more: hrefG(x.v) }); });
+  // (The categories: a kind at a time in the order they're listed — popular first — its biggest two or three.)
+  var byKind = [], seen = {};
+  groups.forEach(function (x) { var k = x.kind || 'prov'; if (!seen[k]) { seen[k] = []; byKind.push(k); } seen[k].push(x); });
+  var PER = { top: 3, net: 2, genre: 3 };
+  byKind.forEach(function (k) {
+    if (out.length >= 11) return;
+    seen[k].filter(function (x) { return x.items.length >= 6; }).sort(function (a, b) { return b.items.length - a.items.length; }).slice(0, PER[k] || 2).forEach(function (x) {
+      if (out.length < 11) out.push({ title: x.label, items: x.items.filter(ok).slice(0, 40), more: hrefG(x.name) });
+    });
+  });
+  var newest = V.topN([type === 'movie' ? S.movies : S.shows], 40, function (x) { return x.ad && ok(x) ? x.ad : 0; });
+  if (newest.length) out.push({ title: 'New here', items: newest, more: allHref.replace('all=1', 'all=1&sort=new') });
+  host.innerHTML = '<div class="rows lib-rows"></div><div class="lib-allbtn"><a class="btn" href="' + allHref + '">' + V.icon('stack') + ' All ' + V.esc(noun) + '</a></div>';
+  var rows = V.$('.rows', host);
+  out.forEach(function (o, i) { var el = V.row({ id: 'lib' + i, title: o.title, items: o.items, more: o.more, extra: '<a class="row-more" href="' + o.more + '">See all ' + V.icon('next') + '</a>' }); if (el) rows.appendChild(el); });
+  if (!rows.children.length) rows.innerHTML = V.empty('Nothing here yet', 'No ' + noun + ' are in the lists yet.');
+}
 V.route('movies', function (view, r) { vodPage(view, r, 'movie', 'Movies'); });
 V.route('series', function (view, r) { vodPage(view, r, 'show', 'Series'); });
 
@@ -293,15 +332,24 @@ function channelsPage(view, r, type) {
   var showEmpty = !hideByAdmin || V.ls.get('showEmptyEvents', false);
   var emptyN = hideByAdmin ? list.filter(V.eventEmpty).length : 0;
   if (!showEmpty && g !== '__fav') list = list.filter(function (c) { return !V.eventEmpty(c) || V.inList('favs', c.k); });
-  view.innerHTML = V.pageHead(type === 'radio' ? 'Radio' : 'Live TV', '<div class="page-tools"><input class="input" type="search" data-filter placeholder="Find a channel or number" aria-label="Find a channel"><span class="pt-links">' + (type === 'live' ? '<a class="btn" href="#/guide">' + V.icon('clock') + ' TV guide</a><a class="btn" href="#/onlater">' + V.icon('bell') + ' On later</a>' + (V.dvr && V.dvr.visible() ? '<a class="btn" href="#/recordings">' + V.icon('rec') + ' Recordings</a>' : '') : '') + '<a class="btn" href="#/mychannels">' + V.icon('list') + ' Your lists</a>' +
-    (type === 'live' && V.multiview && all.length > 1 ? '<a class="btn" href="#/multiview">' + V.icon('grid') + ' Multiview</a>' : '') +
-    // Radio and live TV link to each other (on phones the tab bar has one Live TV tab for both).
-    (type === 'live' && S.radio.length ? '<a class="btn" href="#/radio">' + V.icon('radio') + ' Radio</a>' : '') +
-    (type === 'radio' && S.live.length ? '<a class="btn" href="#/live">' + V.icon('tv') + ' Live TV</a><a class="btn" href="#/guide">' + V.icon('clock') + ' TV guide</a>' : '') + '</span></div>') +
-    '<div class="live-layout"><nav class="groups" aria-label="Channel groups">' +
-    V.channelGroups(type)
-      .map(function (x) { if (x.head) return '<div class="grp-h">' + V.esc(x.head) + '</div>'; return '<button class="grp' + (x.v === g ? ' on' : '') + '" data-g="' + V.esc(x.v) + '"' + (x.v === g ? ' aria-current="true"' : '') + '><span class="truncate">' + V.esc(x.l) + '</span><small>' + x.n + '</small></button>'; }).join('') +
-    '</nav><div class="ch-col">' + (emptyN ? '<label class="check small ev-toggle"><input type="checkbox" data-empty-ev' + (showEmpty ? ' checked' : '') + '><span>Show ' + V.plural(emptyN, 'event channel') + ' with nothing on</span></label>' : '') + '<div class="ch-list" data-list></div></div></div>';
+  // (2.9: the guide is in the top bar on every device, so no button for it here; the rest — On later, recordings, your
+  // lists, multiview, radio — are one "More" menu.)
+  var moreItems = [];
+  if (type === 'live') { moreItems.push({ label: 'On later', icon: 'bell', href: '#/onlater' }); if (V.dvr && V.dvr.visible()) moreItems.push({ label: 'Recordings', icon: 'rec', href: '#/recordings' }); }
+  moreItems.push({ label: 'Your lists', icon: 'list', href: '#/mychannels' });
+  if (type === 'live' && V.multiview && all.length > 1) moreItems.push({ label: 'Multiview', icon: 'grid', href: '#/multiview' });
+  if (type === 'live' && S.radio.length) moreItems.push({ label: 'Radio', icon: 'radio', href: '#/radio' });
+  if (type === 'radio' && S.live.length) { moreItems.push({ label: 'Live TV', icon: 'tv', href: '#/live' }); moreItems.push({ label: 'TV guide', icon: 'clock', href: '#/guide' }); }
+  var grpHtml = V.channelGroups(type)
+    .map(function (x) { if (x.head) return '<div class="grp-h">' + V.esc(x.head) + '</div>'; return '<button class="grp' + (x.v === g ? ' on' : '') + '" data-g="' + V.esc(x.v) + '"' + (x.v === g ? ' aria-current="true"' : '') + '><span class="truncate">' + V.esc(x.l) + '</span><small>' + x.n + '</small></button>'; }).join('');
+  view.innerHTML = V.pageHead(type === 'radio' ? 'Radio' : 'Live TV', '<div class="page-tools"><input class="input" type="search" data-filter placeholder="Find a channel or number" aria-label="Find a channel"><span class="pt-links">' +
+    '<button class="btn" data-live-more aria-haspopup="menu">' + V.icon('dots') + ' More</button></span></div>') +
+    '<div class="live-layout"><nav class="groups" aria-label="Channel groups">' + grpHtml +
+    // (A phone: the first few as chips, then every group in a list of its own.)
+    '<button class="grp live-catbtn" data-live-cats aria-haspopup="dialog">' + V.icon('stack') + '<span>All groups</span></button>' +
+    '</nav><div class="ch-col">' + (emptyN ? '<label class="check small ev-toggle"><input type="checkbox" data-empty-ev' + (showEmpty ? ' checked' : '') + '><span>Show ' + V.plural(emptyN, 'event channel') + ' with nothing on</span></label>' : '') + '<div class="ch-list" data-list></div></div>' +
+    '<aside class="ch-info" aria-live="polite" hidden></aside></div>';
+  V.$('[data-live-more]', view).onclick = function (e) { V.menu(e.currentTarget, moreItems.map(function (m) { return { label: m.label, icon: m.icon, fn: function () { V.router.go(m.href); } }; })); };
   var box = V.$('.ch-list', view);
   var et = V.$('[data-empty-ev]', view);
   if (et) et.onchange = function () { V.ls.set('showEmptyEvents', et.checked); V.router.refresh(); };
@@ -324,7 +372,17 @@ function channelsPage(view, r, type) {
     curIo = io;
   };
   render(list);
-  V.$$('[data-g]', view).forEach(function (b) { b.onclick = function () { V.ls.set('livegroup.' + type, b.dataset.g); V.router.go('#/' + r.name + (b.dataset.g ? '?g=' + encodeURIComponent(b.dataset.g) : ''), true); }; });
+  var pickG = function (v) { V.ls.set('livegroup.' + type, v); V.router.go('#/' + r.name + (v ? '?g=' + encodeURIComponent(v) : ''), true); };
+  V.$$('[data-g]', view).forEach(function (b) { b.onclick = function () { pickG(b.dataset.g); }; });
+  V.$('[data-live-cats]', view).onclick = function () {
+    V.dialog({ title: 'Channel groups', cls: 'lib-sheet live-sheet', body: '<label class="lib-find">' + V.icon('search') + '<input type="search" class="input" data-gfind placeholder="Find a group" aria-label="Find a group"></label><div class="lib-list">' + grpHtml + '</div>',
+      onOpen: function (d) {
+        d.addEventListener('click', function (e) { var b = e.target.closest('[data-g]'); if (b) { d.close(); pickG(b.dataset.g); } });
+        var inp = V.$('[data-gfind]', d);
+        inp.addEventListener('input', function () { var q = inp.value.trim().toLowerCase(); V.$$('.grp', d).forEach(function (b) { b.hidden = !!q && b.textContent.toLowerCase().indexOf(q) < 0; }); V.$$('.grp-h', d).forEach(function (h) { h.hidden = !!q; }); });
+        var on = V.$('.grp.on', d); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'center' });
+      } });
+  };
   V.$('[data-filter]', view).addEventListener('input', V.debounce(function (e) {
     var q = e.target.value.trim();
     render(q ? V.search.find(q, { types: [type], limit: 500 }) : list);
@@ -343,10 +401,41 @@ function channelsPage(view, r, type) {
       if (el._ns !== undefined && el._ns !== ns && it && document.activeElement !== el && !el.contains(document.activeElement)) { var tmp = document.createElement('div'); tmp.innerHTML = V.channelRow(it); var fresh = tmp.firstElementChild; if (fresh) { fresh._ns = ns; el.parentNode.replaceChild(fresh, el); } return; }
       el._ns = ns;
       var b = V.$('.bar i', el); if (b && nn.now) b.style.width = V.clamp((Date.now() - nn.now.s) / (nn.now.e - nn.now.s), 0, 1) * 100 + '%';
+      var lf = V.$('.chr-left', el); if (lf && nn.now) lf.textContent = V.fmtLeft((nn.now.e - Date.now()) / 1000);
     });
   }, 30000);
-  V.pageCleanup = function () { clearInterval(tick); if (curIo) curIo.disconnect(); };
+  // On a wide screen (1400 px and up), the channel under the pointer or the remote is told about on the right: what's
+  // on, how long is left, what's next, and its buttons. (A moment after it's reached, so moving down a list is calm.)
+  var info = V.$('.ch-info', view), infoK = '', infoT = null;
+  var showInfo = function (k) {
+    if (!info || k === infoK || !window.matchMedia || !matchMedia('(min-width: 1400px)').matches) return;
+    infoK = k;
+    clearTimeout(infoT);
+    infoT = setTimeout(function () { var c = V.entry(k); if (c && info.isConnected) { info.innerHTML = V.channelInfo(c); info.hidden = false; } }, 180);
+  };
+  box.addEventListener('focusin', function (e) { var row = e.target.closest('.chr'); if (row) showInfo(row.dataset.k); });
+  box.addEventListener('mouseover', function (e) { var row = e.target.closest('.chr'); if (row) showInfo(row.dataset.k); });
+  if (info) {
+    info.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-ci]'); if (!b) return;
+      var c = V.entry(infoK); if (!c) return;
+      if (b.dataset.ci === 'play') V.play(c, { list: box._items });
+      else if (b.dataset.ci === 'fav') V.toggle('favs', c.k).then(function (on) { info.innerHTML = V.channelInfo(c); var row = V.$('.chr[data-k="' + c.k.replace(/"/g, '\\"') + '"] [data-fav]', box); if (row) { row.innerHTML = V.icon(on ? 'heartf' : 'heart'); row.setAttribute('aria-pressed', on); } });
+    });
+    var firstRow = V.$('.chr', box); if (firstRow) showInfo(firstRow.dataset.k);
+  }
+  V.pageCleanup = function () { clearInterval(tick); clearTimeout(infoT); if (curIo) curIo.disconnect(); };
 }
+/** The Live TV page's panel about one channel (wide screens): now, time left, next, and Watch / Favourite / its page. */
+V.channelInfo = function (c) {
+  var nn = V.epg.nowNext(c), now = nn.now && !nn.now.ph ? nn.now : null, next = nn.next && !nn.next.ph ? nn.next : null;
+  var pct = now ? V.clamp((Date.now() - now.s) / (now.e - now.s), 0, 1) : 0, fav = V.inList('favs', c.k);
+  return '<div class="ci-head">' + V.art(c.i, c.n, 'art ci-logo') + '<div class="ci-ch"><b>' + V.esc(c.n) + '</b><small class="dim">' + V.esc([c.no ? 'Channel ' + c.no : '', c.g].filter(Boolean).join(' · ')) + '</small></div></div>' +
+    (now ? '<div class="ci-kick">On now</div><h3 class="ci-t">' + V.esc(now.t) + '</h3><div class="ci-time dim num">' + V.fmtClock(now.s) + '–' + V.fmtClock(now.e) + ' · ' + V.esc(V.fmtLeft((now.e - Date.now()) / 1000)) + '</div><div class="bar ci-bar"><i style="width:' + pct * 100 + '%"></i></div>' + (now.d ? '<p class="ci-d clamp3">' + V.esc(now.d) + '</p>' : '')
+      : '<div class="ci-kick">On now</div><p class="dim">No information about what’s on.</p>') +
+    (next ? '<div class="ci-next"><span class="chr-nl">Next</span> <span class="num">' + V.fmtClock(next.s) + '</span> ' + V.esc(next.t) + '</div>' : '') +
+    '<div class="ci-acts"><button class="btn primary" data-ci="play">' + V.icon('play') + ' Watch</button><button class="btn" data-ci="fav" aria-pressed="' + fav + '">' + V.icon(fav ? 'heartf' : 'heart') + (fav ? ' Favourite' : ' Add to favourites') + '</button><a class="btn" href="#/channel/' + encodeURIComponent(c.k) + '">' + V.icon('clock') + ' Its programmes</a></div>';
+};
 /** An event channel with nothing on: its name says so, or its event (from its name) is over and nothing follows. */
 V.eventEmpty = function (c) {
   if (c.es === 'none' || c.es === 'ended') return true;
@@ -362,7 +451,7 @@ V.channelRow = function (c) {
   return '<a class="chr' + (playing ? ' on' : '') + '" href="#/channel/' + encodeURIComponent(c.k) + '" data-k="' + V.esc(c.k) + '" aria-label="' + V.esc((c.no ? 'Channel ' + c.no + ', ' : '') + c.n + (V.isDown && V.isDown(c.k) ? ' (may be down)' : '') + (nn.now ? ', now: ' + nn.now.t : '')) + '">' +
     '<span class="chr-no num">' + (c.no || '') + '</span>' + V.art(c.i, c.n, 'art chr-logo') +
     '<span class="chr-main"><span class="dn-row"><span class="chr-name truncate">' + V.esc(c.n) + (c.cu ? ' ' + V.icon('archive', 'tiny') : '') + '</span>' + (V.downMark ? V.downMark(c) : '') + '</span>' +
-    (c.lk && !V.parental.open(c) ? '<span class="chr-now dim truncate">' + V.icon('lock', 'tiny') + ' Locked</span>' : nn.now ? '<span class="chr-now truncate' + (nn.now.ph ? ' ph' : '') + '">' + V.esc(nn.now.t) + '</span><span class="bar"><i style="width:' + pct * 100 + '%"></i></span>' : c.ev ? '<span class="chr-now truncate">' + V.eventLabel(c) + '</span>' : '<span class="chr-now dim truncate">' + V.esc(c.es === 'none' ? 'No event right now' : c.g) + '</span>') + '</span>' +
+    (c.lk && !V.parental.open(c) ? '<span class="chr-now dim truncate">' + V.icon('lock', 'tiny') + ' Locked</span>' : nn.now && nn.now.ph ? '<span class="chr-now dim truncate">No information</span>' : nn.now ? '<span class="chr-now truncate">' + V.esc(nn.now.t) + '</span><span class="chr-prog"><span class="bar"><i style="width:' + pct * 100 + '%"></i></span><span class="chr-left dim num">' + V.esc(V.fmtLeft((nn.now.e - Date.now()) / 1000)) + '</span></span>' : c.ev ? '<span class="chr-now truncate">' + V.eventLabel(c) + '</span>' : '<span class="chr-now dim truncate">' + V.esc(c.es === 'none' ? 'No event right now' : c.g) + '</span>') + '</span>' +
     '<span class="chr-next dim truncate">' + (nn.next && !nn.next.ph ? '<span class="chr-nl">Next</span> ' + V.fmtClock(nn.next.s) + ' ' + V.esc(nn.next.t) : '') + '</span>' +
     '<button class="icon-btn" data-fav="' + V.esc(c.k) + '" aria-pressed="' + fav + '" aria-label="Favourite">' + V.icon(fav ? 'heartf' : 'heart') + '</button></a>';
 };

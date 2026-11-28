@@ -97,7 +97,16 @@
     setTimeout(function () {
       if (!isTV() || V.ls.get('tipPhoneRemote', false) || (V.player && V.player.started)) return;
       V.ls.set('tipPhoneRemote', true);
-      V.toast('Tip: you can use your phone as the remote', { ms: 10000, action: { label: 'Show me', fn: V.phoneRemoteDialog } });
+      // (A note in the corner that can't take focus or cover what's on screen: it goes after 8 s, or on any key.
+      // Settings → Phone and TV has it for good.)
+      var tip = document.createElement('div');
+      tip.className = 'tv-tip';
+      tip.setAttribute('role', 'status');
+      tip.innerHTML = V.icon('remote') + '<span>Tip: you can use your phone as the remote — <b>Settings → Phone and TV</b></span>';
+      document.body.appendChild(tip);
+      var gone = function () { document.removeEventListener('keydown', gone, true); tip.classList.add('out'); setTimeout(function () { tip.remove(); }, 400); };
+      setTimeout(gone, 8000);
+      setTimeout(function () { document.addEventListener('keydown', gone, true); }, 600);
     }, 25000);
   };
   V.on('rt:connected', tipLater);
@@ -132,7 +141,7 @@
     if (!r || r.name !== 'settings') return;
     setTimeout(function () {
       var view = V.$('#view'), box = V.$('.settings', view);
-      if (!box || V.$('.st-jump', view)) return;
+      if (!box || V.$('.st-jump', view) || V.settingsGroups) return; // (2.9: settingsnav.js has the sections instead)
       var secs = V.$$('.settings > .card-sec', view).filter(function (s) { var h = V.$('h2', s); return h && h.textContent.trim(); });
       if (secs.length < 4) return;
       var short = { 'Remote and keyboard': 'Remote buttons', 'Phone and TV': 'Phone remote', 'Remove this profile': '' };

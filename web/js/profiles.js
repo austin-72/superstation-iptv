@@ -20,8 +20,12 @@ V.showProfiles = function () {
   var last = V.ls.get('lastProfile');
   scr.innerHTML = '<div class="pf-wrap"><div class="pf-brand">' + V.esc(brand.name || '') + '</div><h1>Who’s watching?</h1><ul class="pf-grid" role="list">' +
     b.profiles.map(function (p) {
-      return '<li><button class="pf" data-id="' + p.id + '"' + (p.id === last ? ' data-last' : '') + ' aria-label="' + V.esc(p.name) + (p.hasPin ? ', PIN protected' : '') + (p.kids ? ', kids profile' : '') + '">' + V.avatar(p.avatar, 'xl') + '<span class="pf-n">' + V.esc(p.name) + '</span>' +
-        (p.hasPin ? '<span class="pf-lock">' + V.icon('lock') + '</span>' : '') + (p.kids ? '<span class="pf-kids">Kids</span>' : '') + (p.admin ? '<span class="pf-admin" title="Admin">' + V.icon('shield') + '</span>' : '') + '</button></li>';
+      return '<li><button class="pf" data-id="' + p.id + '"' + (p.id === last ? ' data-last' : '') + ' aria-label="' + V.esc(p.name) + (p.hasPin ? ', PIN protected' : '') + (p.kids ? ', kids profile' : '') + '">' + V.avatar(p.avatar, 'xl') +
+        // (2.9: the lock after the name and "Admin" as a label like "Kids" — nothing on top of the picture; and which
+        // profile was used last here, said in words — it's the one a remote starts on.)
+        '<span class="pf-nl"><span class="pf-n">' + V.esc(p.name) + '</span>' + (p.hasPin ? '<span class="pf-lock" aria-hidden="true">' + V.icon('lock') + '</span>' : '') + '</span>' +
+        (p.kids || p.admin ? '<span class="pf-tags">' + (p.kids ? '<span class="pf-kids">Kids</span>' : '') + (p.admin ? '<span class="pf-admin">Admin</span>' : '') + '</span>' : '') +
+        (p.id === last && b.profiles.length > 1 ? '<span class="pf-last">Last watched</span>' : '') + '</button></li>';
     }).join('') +
     '<li><button class="pf add" data-add aria-label="Add a profile"><span class="avatar xl add-av">' + V.icon('plus') + '</span><span class="pf-n">Add profile</span></button></li></ul>' +
     '<div class="pf-foot"><button class="btn ghost" data-signout>' + V.icon('logout') + ' Sign out of this device</button></div></div>';

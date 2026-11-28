@@ -3,6 +3,66 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 2.9.0
+
+A new look and an easier app on computers, phones and TVs — each screen reviewed for each kind of device.
+
+- **The look.** A new typeface (Schibsted Grotesk, bundled with the app: nothing is fetched from elsewhere) and calmer
+  colours: charcoal, with red kept for what you do — Play, progress, Live, the name — and white for what's chosen or
+  switched on (chips, switches, In My List, the focus ring). The default look (Midnight) is the new one. The old one is
+  still there as "Midnight blue (before 2.9)", with all the other looks.
+- **The menu is at the top on every device.** Phones have no bar at the bottom any more: the name row (search,
+  messages, you) and under it every section — Guide included, which phones didn't have — in a strip you swipe
+  sideways; scrolling down slides the name row away and keeps the sections. The top bar has the sections, then Search,
+  Messages and you: Admin and "use as a remote" are in your menu (phones keep the remote button), and voice search
+  and the on-screen keyboard are on the Search page.
+- **Every device opens with Home picked**, and a remote starts there. On a TV, Back on a main section goes up to its
+  name in the top bar, then to Home, then (in the TV apps) asks to leave.
+- **TVs are drawn for the sofa.** Everything is sized to the screen (text as big at 1920 wide as it looks on a
+  computer), kept inside the edges a TV may crop, with no scroll bars and one strong focus: a white pill in the top
+  bar, a ring on everything else. The tip about the phone remote is a note in the corner that can't take focus.
+- **Home**: what you're in the middle of is one row right under the banner (no "Also in progress" in the banner).
+  "Right now" is a row of its own under it — who's watching, a party, a message, a reminder, channels on now with how
+  far through they are, and the guide. Then My List, then the moods (Surprise me and Pick for several of us first).
+  The picks for you are real rows — top picks and up to two "Because you watched…" — with the rest under "More for you".
+  On a phone the banner takes about half the screen. Rows further down are drawn as they come near.
+- **Movies and Series** open on rows — in progress, My List, picks, the biggest categories, what's new — each with
+  "See all". The list of categories down the side is a strip of chips (Featured, All, yours, the ones chosen lately)
+  and "More categories", which opens the full list with its search. Phones show three posters across, TVs six.
+- **Live TV**: the guide is in the menu, so no button for it here; On later, Recordings, Your lists, Multiview and
+  Radio are one "More". Channel rows are tight columns with how long is left, and "No information" instead of the
+  channel's name in italics when there's no listing. On a wide screen a panel on the right tells you about the channel
+  you're on, with its buttons. On a phone, the first few groups as chips and "All groups" for the rest.
+- **The guide**: its controls on one line (Options has "only channels with listings", the colours and On later);
+  what's on now has a red edge instead of being all red, what's over is dimmer, and the now line runs behind the names.
+- **My List** is called that everywhere, with five tabs: Saved, Queue, Channels, Bookmarks, History. Saved starts
+  with what you're in the middle of and new episodes, then everything saved (films, series or both), then the shared
+  lists. History starts with your week.
+- **Messages**: Chats and Updates as tabs, the household chat first, the time on each chat's name line, everyone you
+  haven't talked to yet as one row of faces, a "New message" button, and something useful in the empty space.
+- **Admin**: the Overview opens with one "Needs attention" list, the most serious first, each with its button; the
+  figures are one strip of links. On a phone, one button opens every section. Playback's three ways to deliver
+  streams are cards, the User-Agent is under Advanced, and long explanations fold to two lines until you look.
+- **Settings** are seven sections, one at a time — You, Look, Watching, Sports, Notifications, Privacy & parental,
+  This device — a list down the side on a computer or TV, and on a phone a list that opens each one. Short choices
+  (text size, TV mode…) are buttons instead of drop-down lists, the looks show the main few with "All looks", your
+  name saves as you leave the box, and your languages show the chosen ones with "Add a language".
+- **A title's page**: Play is red and says what it plays — "Play S1:E1", "Play · 1 h 30 min", "Resume · 12 min left".
+  The other buttons are Trailer, My List, Like, a series' alerts and More (with Not for me and Download). The banner is
+  shorter. On a TV, and for a film on every device, the parts are one under another instead of tabs. On a phone the
+  picture is on top and the words under it.
+- **Episode names lose the file name round them**: "FR - Detectorists - S01E01 - Épisode 1" is just episode 1;
+  "Show - S01E02 - The Mole" is "The Mole".
+- **The player**: live TV says what's on, its times, how far through it is and what's next. On a TV the buttons are
+  bigger, say their name when the remote is on them, and the ones a TV can't use (full screen, picture in picture,
+  volume, casting, the small player) aren't there. Shading behind the controls keeps them readable on a bright
+  picture. A phone held upright keeps the video on top of its page (as on YouTube), now without a volume button (the
+  phone's own) and without a Play button under a film that's already playing; a channel's page says Start over.
+- **Signing in**: a calmer page with a red Sign in; on a TV, the QR code and a much bigger code side by side, one plain
+  instruction, and how long until a new code comes. On a phone the other way in is "Sign in with another device".
+- **Who's watching**: a strict grid (six across, three on a phone) with Add profile and Guest in it, one ring for where
+  you are, the lock after the name and Kids and Admin as labels — nothing on top of the pictures.
+
 ## 2.8.18
 
 - **On a TV, a drop-down list opens in the look's colours.** Clicking the TV guide's group list (with a remote's pointer

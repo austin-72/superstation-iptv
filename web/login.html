@@ -10,10 +10,14 @@
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #0b0d12; color: #e8eaf0; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  @font-face { font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 400 900; font-display: swap; src: url(/vendor/schibsted-grotesk-latin.woff2) format('woff2'); }
+  html, body { margin: 0; height: 100%; background: #0e0f13; color: #f3f4f6; font: 16px/1.45 'Schibsted Grotesk', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  /* (2.9: a calm glow of the app's red behind the card — no pictures to load before signing in.) */
+  html { background: radial-gradient(1200px 700px at 15% -10%, rgba(229,9,20,.22), transparent 60%), radial-gradient(900px 600px at 110% 110%, rgba(229,9,20,.10), transparent 60%), #0e0f13; }
+  body { background: transparent; }
   body { display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
-  form { width: 100%; max-width: 360px; background: #151821; border: 1px solid #262b38; border-radius: 16px; padding: 28px 24px; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
-  h1 { margin: 0 0 4px; font-size: 22px; font-weight: 650; }
+  form { width: 100%; max-width: 380px; background: rgba(23,25,31,.92); border: 1px solid #2a2e38; border-radius: 18px; padding: 32px 28px; box-shadow: 0 24px 70px rgba(0,0,0,.5); }
+  h1 { margin: 0 0 4px; font-size: 26px; font-weight: 800; letter-spacing: -.015em; }
   p { margin: 0 0 20px; color: #9aa3b5; font-size: 14px; }
   label { display: block; font-size: 13px; color: #9aa3b5; margin-bottom: 6px; }
   .pw { position: relative; }
@@ -21,14 +25,24 @@
   input:focus { border-color: #8ab4ff; box-shadow: 0 0 0 3px rgba(138,180,255,.25); }
   .eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: #9aa3b5; padding: 8px; cursor: pointer; border-radius: 8px; }
   .eye:focus-visible { outline: 2px solid #8ab4ff; }
-  button[type=submit] { margin-top: 18px; width: 100%; font: inherit; font-weight: 600; color: #0b0d12; background: #e8eaf0; border: 0; border-radius: 10px; padding: 12px; cursor: pointer; }
+  button[type=submit] { margin-top: 18px; width: 100%; font: inherit; font-weight: 700; color: #fff; background: #e50914; border: 0; border-radius: 10px; padding: 13px; cursor: pointer; }
+  .or { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; color: #8d93a0; font-size: 13px; }
+  .or::before, .or::after { content: ''; flex: 1; height: 1px; background: #2a2e38; }
   button[type=submit]:focus-visible { outline: 3px solid #8ab4ff; outline-offset: 2px; }
   button[disabled] { opacity: .6; cursor: progress; }
   .err { min-height: 20px; margin-top: 12px; color: #ff8a8a; font-size: 14px; }
   .alt { margin-top: 6px; width: 100%; font: inherit; font-size: 14px; color: inherit; background: none; border: 1px solid #2c3242; border-radius: 10px; padding: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
   .alt:focus-visible { outline: 3px solid #8ab4ff; outline-offset: 2px; }
-  #pair { width: 100%; max-width: 420px; background: #151821; border: 1px solid #262b38; border-radius: 16px; padding: 28px 24px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+  #pair { width: 100%; max-width: 420px; background: rgba(23,25,31,.92); border: 1px solid #2a2e38; border-radius: 18px; padding: 28px 24px; text-align: center; box-shadow: 0 24px 70px rgba(0,0,0,.5); }
   #pair .code { font: 700 44px/1.1 ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: .08em; margin: 14px 0 6px; }
+  #pair .ways p { margin: 0 0 10px; color: #aab0bc; font-size: 15px; text-align: left; }
+  #pair .exp { color: #8d93a0; font-size: 13px; margin-top: 2px; }
+  /* (A wide screen — a TV: the QR code on the left, the code and what to do on the right; the code as big as can be.) */
+  @media (min-width: 900px) {
+    #pair { max-width: 860px; display: grid; grid-template-columns: auto 1fr; grid-template-areas: 'qr h' 'qr code' 'qr ways' 'qr wait' 'qr btn'; column-gap: 40px; text-align: left; padding: 36px 40px; align-items: center; }
+    #pair h1 { grid-area: h; } #pair .code { grid-area: code; font-size: 72px; margin: 6px 0 10px; } #pair .qr { grid-area: qr; margin: 0; } #pair .qr svg { width: 240px; height: 240px; }
+    #pair .ways { grid-area: ways; } #pair .wait { grid-area: wait; } #pair #usepw { grid-area: btn; margin-top: 14px; }
+  }
   #pair .qr { display: inline-block; background: #fff; padding: 10px; border-radius: 12px; margin: 10px 0 4px; }
   #pair .qr svg { display: block; width: 200px; height: 200px; }
   #pair ol { text-align: left; color: #9aa3b5; font-size: 14px; padding-left: 20px; margin: 14px 0; }
@@ -41,11 +55,14 @@
     form { background: #fff; border-color: #dfe2ea; box-shadow: 0 20px 60px rgba(20,25,40,.08); }
     input { background: #f7f8fb; border-color: #d4d8e2; }
     p, label, .eye { color: #5b6476; }
-    button[type=submit] { background: #15171c; color: #fff; }
+    button[type=submit] { background: #d10a14; color: #fff; }
     #pair { background: #fff; border-color: #dfe2ea; }
     .alt { border-color: #d4d8e2; }
     .err { color: #c62828; }
-    #pair ol, #pair .wait { color: #5b6476; }
+    #pair ol, #pair .wait, #pair .ways p, #pair .exp, .or { color: #5b6476; }
+    html { background: #f2f3f7; }
+    form, #pair { background: #fff; }
+    .or::before, .or::after { background: #dfe2ea; }
     #pair .link { color: #1a5fd0; }
   }
   /* A TV is read from across the room: everything bigger. */
@@ -56,8 +73,8 @@
 <body>
 <main style="display:contents">
 <form id="f" autocomplete="on">
-  <h1>Sign in</h1>
-  <p>Enter the password for this server.</p>
+  <h1>Welcome</h1>
+  <p>Enter your household’s password.</p>
   <label for="pw">Password</label>
   <div class="pw">
     <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
@@ -67,17 +84,18 @@
   </div>
   <button type="submit" id="go">Sign in</button>
   <div class="err" id="err" role="alert" aria-live="assertive"></div>
-  <button type="button" class="alt" id="usephone"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg> Sign in with your phone instead</button>
+  <div class="or">or</div>
+  <button type="button" class="alt" id="usephone"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg> <span id="usephone-t">Sign in with your phone</span></button>
 </form>
 <section id="pair" class="hide" aria-live="polite">
   <h1>Sign in with your phone</h1>
   <div class="code" id="code">···-···</div>
   <div class="qr" id="qr" aria-hidden="true"></div>
-  <ol>
-    <li>On a phone that's already signed in, scan the code above — or open <span class="link" id="plink"></span></li>
-    <li>Or in the app on your phone: <b>Settings → Sign in a TV</b>, and type the code.</li>
-  </ol>
-  <div class="wait" id="pwait">Waiting for your phone…</div>
+  <div class="ways">
+    <p>On a phone that’s already signed in, scan the QR code — or open <span class="link" id="plink"></span></p>
+    <p>Or in the app on your phone: <b>Settings → Sign in a TV</b>, and type this code.</p>
+  </div>
+  <div class="wait"><span id="pwait">Waiting for your phone…</span><div class="exp" id="pexp"></div></div>
   <button type="button" class="alt" id="usepw">Use the password instead</button>
 </section>
 </main>

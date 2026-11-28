@@ -31,8 +31,13 @@ V.route('title', function (view, r) {
   if (!isShow && it.lz && !it.u && V.fetchAddresses) V.fetchAddresses([it.k]).catch(function () {});
   var p = V.progressOf(it.k);
   var TABS = [[isShow ? 'eps' : 'bm', isShow ? 'Episodes' : 'Bookmarks'], ['details', 'Details'], ['cast', 'Cast'], ['reviews', 'Reviews'], ['more', 'More like this']];
-  var panel = function (id, html) { return '<section class="tp-panel" data-panel="' + id + '" id="tpp-' + id + '" role="tabpanel" aria-labelledby="tpt-' + id + '" tabindex="-1" hidden>' + html + '</section>'; };
-  view.innerHTML = '<article class="title-page tp-a">' +
+  // 2.9: on a TV — and for a film on every device — no tabs: the parts one under another, each with its heading, so a
+  // remote goes straight down them (and a film's page, with no episodes, isn't mostly one tab). A series on a computer
+  // or phone keeps its tabs: the episodes are what it's for.
+  var stack = !!V.tvMode || !isShow;
+  var PNAME = { eps: 'Episodes', bm: 'Your bookmarks', details: 'About', cast: 'Cast & crew', reviews: 'Reviews', more: 'More like this' };
+  var panel = function (id, html) { return '<section class="tp-panel" data-panel="' + id + '" id="tpp-' + id + '"' + (stack ? ' aria-label="' + PNAME[id] + '"' : ' role="tabpanel" aria-labelledby="tpt-' + id + '"') + ' tabindex="-1" hidden>' + (stack && id !== 'eps' ? '<h2 class="tp-ph">' + PNAME[id] + '</h2>' : '') + html + '</section>'; };
+  view.innerHTML = '<article class="title-page tp-a' + (stack ? ' tp-stacked' : '') + '">' +
     '<div class="tp-hero' + (it.bd ? '' : ' no-bd') + '" style="--tint:' + V.tint(it.n) + '"><div class="tp-bg">' + (it.bd || it.i ? '<img src="' + V.esc(it.bd || it.i) + '" alt="" referrerpolicy="no-referrer"' + (it.bd ? '' : ' class="blur"') + '>' : '') + '</div>' +
     '<div class="tp-main">' + (it.i ? '<div class="tp-poster">' + V.art(it.i, it.n, 'art') + '</div>' : '') + '<div class="tp-info">' +
     '<div class="tp-kind">' + V.esc(isShow ? 'Series' : 'Movie') + (V.catLabel && V.catLabel(it) ? ' · ' + V.esc(V.catLabel(it)) : it.g ? ' · ' + V.esc(it.g) : '') + '</div><h1>' + V.esc(it.n) + '</h1>' +
@@ -62,7 +67,7 @@ V.route('title', function (view, r) {
     cur = id; tabMemo[it.k] = id;
     if (byUser) wanted = '';
     V.$$('[role=tab]', tabsEl).forEach(function (t) { t.setAttribute('aria-selected', String(t === b)); t.classList.toggle('on', t === b); });
-    V.$$('.tp-panel', view).forEach(function (pn) { pn.hidden = pn.dataset.panel !== id; });
+    if (!stack) V.$$('.tp-panel', view).forEach(function (pn) { pn.hidden = pn.dataset.panel !== id; });
     if (focus) b.focus();
     // (A phone: the chosen tab scrolled into the strip's view.)
     if (tabsEl.scrollWidth > tabsEl.clientWidth) tabsEl.scrollLeft = Math.max(0, b.offsetLeft - tabsEl.offsetLeft - (tabsEl.clientWidth - b.offsetWidth) / 2);
@@ -74,6 +79,7 @@ V.route('title', function (view, r) {
     if (!b) return;
     b.hidden = !on;
     V.$('.tab-n', b).textContent = on && n ? ' ' + n : '';
+    if (stack) { var pn = V.$('.tp-panel[data-panel="' + id + '"]', view); if (pn) pn.hidden = !on; }
     if (!on && cur === id) select(isShow ? 'eps' : 'details');
     // (The tab chosen last time on this page comes back once it has something in it.)
     if (on && wanted === id && cur !== id) select(id);
@@ -113,27 +119,29 @@ V.route('title', function (view, r) {
       var rp = V.resumePoint(it, eps || []);
       if (rp.ep && V.warmPlay) V.warmPlay(rp.ep);
       var pe = rp.ep ? V.progressOf(rp.ep.k) : null;
-      html += '<button class="btn primary lg tp-play" data-a="play"' + (rp.ep ? '' : ' disabled') + '>' + V.icon('play') + '<span class="tp-pl"><span>' + V.esc(rp.label) + '</span>' + bar(rp.ep ? V.pctOf(rp.ep.k) : 0) + '</span></button>';
+      // (It says which episode: "Play S1:E1", "Resume S2:E4".)
+      var rpl = rp.label; if (rp.ep && /^Play$/i.test(rpl)) rpl = 'Play ' + V.epLabel(rp.ep);
+      html += '<button class="btn primary lg tp-play" data-a="play"' + (rp.ep ? '' : ' disabled') + '>' + V.icon('play') + '<span class="tp-pl"><span>' + V.esc(rpl) + '</span>' + bar(rp.ep ? V.pctOf(rp.ep.k) : 0) + '</span></button>';
       if (V.shuffleShow && eps && eps.length > 1) html += '<button class="btn lg" data-a="shuffle">' + V.icon('shuffle') + ' Shuffle</button>';
       if (pe && !pe.w && pe.d && pe.p > 20) html += '<span class="tp-left">' + V.esc(V.fmtLeft(pe.d - pe.p)) + (rp.ep.et ? ' in “' + V.esc(rp.ep.et) + '”' : '') + '</span>';
     } else {
       var resume = p && !p.w && p.p > 20;
       if (V.warmPlay) V.warmPlay(it);
-      html += '<button class="btn primary lg tp-play" data-a="play">' + V.icon('play') + '<span class="tp-pl"><span>' + (resume ? 'Resume' + (p.d ? ' · ' + V.esc(V.fmtLeft(p.d - p.p)) : '') : 'Play') + '</span>' + bar(resume ? V.pctOf(it.k) : 0) + '</span></button>';
+      html += '<button class="btn primary lg tp-play" data-a="play">' + V.icon('play') + '<span class="tp-pl"><span>' + (resume ? 'Resume' + (p.d ? ' · ' + V.esc(V.fmtLeft(p.d - p.p)) : '') : 'Play' + (it.d ? ' · ' + V.esc(V.fmtLen(it.d)) : '')) + '</span>' + bar(resume ? V.pctOf(it.k) : 0) + '</span></button>';
       if (resume) html += '<button class="btn lg" data-a="restart">' + V.icon('restart') + ' From the start</button>';
     }
     html += '</div>';
     // Each with its name (it used to be a row of round icons): only what's used most; Queue, Send and Watch together
     // are under More.
     var inList = V.inList('list', it.k), rate = V.ratingOf(it.k);
+    // (2.9: four or five — Trailer, My List, Like, a series' alerts, More. "Not for me" and Download are under More,
+    // first, with Queue, Send and Watch together.)
     html += '<div class="tp-pills">' +
+      (trailer ? pill('trailer', 'film', 'Trailer') : '') +
       pill('list', inList ? 'check' : 'plus', inList ? 'In My List' : 'My List', inList) +
       pill('up', rate > 0 ? 'thumbupf' : 'thumbup', rate > 0 ? 'Liked' : 'Like', rate > 0) +
-      pill('down', rate < 0 ? 'thumbdownf' : 'thumbdown', 'Not for me', rate < 0) +
-      (trailer ? pill('trailer', 'film', 'Trailer') : '') +
-      ((S.settings.allowDownloads || S.profile.admin) && !V.device.tv ? pill('dl', 'download', 'Download', undefined, isShow ? ' aria-label="Download episodes"' : '') : '') +
       (isShow && V.bellButton ? V.bellButton(it, true) : '') + // (alerts for new episodes: homelists.js)
-      pill('more', 'dots', 'More', undefined, ' aria-haspopup="menu" title="Queue, send, watch together…"') + '</div>';
+      pill('more', 'dots', 'More', undefined, ' aria-haspopup="menu" title="Not for me, download, queue, send, watch together…"' + (rate < 0 ? ' data-dot="1"' : '')) + '</div>';
     // (Drawn again — the episodes arrived, a rating — the button that had the focus keeps it: on a TV it would be lost.)
     var had = document.activeElement && V.$('.tp-acts', view).contains(document.activeElement) ? document.activeElement.getAttribute('data-a') : null;
     V.$('.tp-acts', view).innerHTML = html;
@@ -158,7 +166,13 @@ V.route('title', function (view, r) {
     else if (a === 'share') V.shareDialog(it);
     else if (a === 'party') V.party.startDialog(it);
     else if (a === 'dl') { if (isShow) { var ss = V.$('[data-season]', view); V.downloads.chooseSeries(it, ss && ss.value !== '' ? +ss.value : undefined); } else V.downloads.start(it); }
-    else if (a === 'more') V.itemMenu(b, it, { onPage: true });
+    else if (a === 'more') {
+      var r0 = V.ratingOf(it.k);
+      V.itemMenu(b, it, { onPage: true, first: [
+        { label: r0 < 0 ? 'Not for me (undo)' : 'Not for me', icon: r0 < 0 ? 'thumbdownf' : 'thumbdown', checked: r0 < 0, fn: function () { V.rate(it.k, r0 < 0 ? 0 : -1); again(); if (r0 >= 0) V.toast('Got it — you’ll see less like this'); } },
+        (S.settings.allowDownloads || S.profile.admin) && !V.device.tv ? { label: isShow ? 'Download episodes…' : 'Download', icon: 'download', fn: function () { if (isShow) { var ss = V.$('[data-season]', view); V.downloads.chooseSeries(it, ss && ss.value !== '' ? +ss.value : undefined); } else V.downloads.start(it); } } : null,
+      ] });
+    }
     else if (a === 'bell' && V.toggleBell) V.toggleBell(it, b);
     else if (a === 'queue') V.queue.menu(b, it);
   });
@@ -393,6 +407,12 @@ V.route('title', function (view, r) {
   // else Details.
   var first = isShow ? 'eps' : !tabBtn('bm').hidden ? 'bm' : 'details';
   select(wanted && tabBtn(wanted) && !tabBtn(wanted).hidden ? wanted : first);
+  // (Stacked: every part that has something in it shows, More like this straight away.)
+  if (stack) {
+    tabsEl.hidden = true;
+    V.$$('.tp-panel', view).forEach(function (pn) { var b = tabBtn(pn.dataset.panel); pn.hidden = !b || b.hidden; });
+    loadAlike();
+  }
   // (Until the remembered tab has something in it — the cast and reviews come a moment later — it isn't forgotten.)
   if (wanted && cur !== wanted) tabMemo[it.k] = wanted;
 });

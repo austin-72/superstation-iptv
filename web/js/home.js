@@ -93,17 +93,9 @@ V.route('home', function (view) {
     var pr = V.progressOf(resumeIt.k), left = pr && pr.d && !pr.w ? Math.max(1, Math.round((pr.d - pr.p) / 60)) : 0;
     return [resumeIt.t === 'episode' ? V.epLabel(resumeIt) + (resumeIt.et ? ' · ' + resumeIt.et : '') : heroIt.y, resumeNext ? 'Next episode' : left ? left + ' min left' : ''].filter(Boolean);
   };
-  // Beside what you're resuming: the next two things you're in the middle of (wide screens only: p27.css .hero-also).
-  // (What the banner shows isn't shown again in the Continue watching row right under it: inBanner.)
-  var WIDE = '(min-width: 1240px)', inBanner = {};
-  var alsoOn = !!(window.matchMedia && window.matchMedia(WIDE).matches);
-  var alsoHtml = function () {
-    if (!resumeIt || !alsoOn) return '';
-    var rest = V.continueWatching().slice(1, 3).filter(function (c) { return c.it && (c.it.t === 'movie' || c.it.t === 'episode'); });
-    if (!rest.length) return '';
-    rest.forEach(function (c) { inBanner[c.it.k] = 1; });
-    return '<div class="hero-also"><div class="hero-kicker">Also in progress</div><div class="hero-also-c">' + rest.map(function (c) { return V.card(c.it, { shape: 'wide', showName: true, next: c.next }); }).join('') + '</div></div>';
-  };
+  // (What the banner shows isn't shown again in the Continue watching row right under it: inBanner. Everything else
+  // you're in the middle of is in that one row — 2.9: no "Also in progress" in the banner.)
+  var inBanner = {};
   if (!heroIt && hasVod) { var pool = S.movies.concat(S.shows).filter(function (x) { return x.i; }); heroIt = pool[Math.floor(Math.random() * Math.min(pool.length, 200))]; }
   var html = '';
   if ((S.data.home.hidden || []).indexOf('hero') >= 0) { heroIt = null; resumeIt = null; } // (Customise → "The big banner at the top": off)
@@ -116,9 +108,9 @@ V.route('home', function (view) {
       '<p class="hero-plot" hidden></p>' +
       '<div class="hero-acts"><button class="btn primary lg" data-hero="play">' + V.icon('play') + (resumeIt ? (resumeNext ? ' Play ' : ' Resume ') + (resumeIt.t === 'episode' ? V.esc(V.epLabel(resumeIt)) : '') : ' Play') + '</button><a class="btn lg hero-more" href="' + V.hrefOf(heroIt) + '" aria-label="More info">' + V.icon('info') + '<span> More info</span></a>' +
       '<button class="icon-btn lg" data-hero="list" aria-label="My List">' + V.icon(V.inList('list', heroIt.k) ? 'check' : 'plus') + '</button></div></div>' +
-      alsoHtml() + V.rightNow.html(false) + '</section>';
-  } else html += V.rightNow.html(true); // (no banner — nothing but live TV, or switched off in Customise: the panel stands by itself)
-  if (hasVod && !V.areaOff('moods')) html += '<div class="moods"><button class="chip accent" data-home="surprise">' + V.icon('sparkle') + ' Surprise me</button>' + (S.boot && S.boot.profiles && S.boot.profiles.length > 1 ? '<a class="chip" href="#/together">' + V.icon('party') + ' Pick for several of us</a>' : '') + V.MOODS.filter(function (m) { return !(S.profile && S.profile.kids && (m.id === 'scary' || m.id === 'kids')); }).map(function (m) { return '<a class="chip" href="#/mood/' + m.id + '">' + V.esc(m.label) + '</a>'; }).join('') /* (a kids' profile: no "Something scary", and everything is for kids already) */ + '</div>';
+      '</section>';
+  }
+  if (hasVod && !V.areaOff('moods')) html += '<section class="row moods-row" aria-label="Moods"><div class="row-h"><h2>In the mood for…</h2></div><div class="moods"><button class="chip accent" data-home="surprise">' + V.icon('sparkle') + ' Surprise me</button>' + (S.boot && S.boot.profiles && S.boot.profiles.length > 1 ? '<a class="chip" href="#/together">' + V.icon('party') + ' Pick for several of us</a>' : '') + V.MOODS.filter(function (m) { return !(S.profile && S.profile.kids && (m.id === 'scary' || m.id === 'kids')); }).map(function (m) { return '<a class="chip" href="#/mood/' + m.id + '">' + V.esc(m.label) + '</a>'; }).join('') /* (a kids' profile: no "Something scary", and everything is for kids already) */ + '</div></section>';
   html += '<div class="rows"></div><div class="home-foot"><button class="btn ghost" data-home="customize">' + V.icon('sliders') + ' Customise this page</button>' + (V.homeFootExtra ? V.homeFootExtra() : '') + '</div>';
   view.innerHTML = '<h1 class="sr-only">Home</h1>' + html;
   if (heroIt) {
@@ -148,14 +140,6 @@ V.route('home', function (view) {
     Promise.all(heroWait).then(hbShow, hbShow);
   }
   V.$('[data-home=customize]', view).onclick = V.customizeHome;
-  // The window grew or shrank past where the banner has room for "Also in progress": drawn again, so those titles are
-  // in the banner or in the row, never in neither.
-  if (resumeIt && window.matchMedia) {
-    var mq = window.matchMedia(WIDE), onMq = function () { if (mq.matches !== alsoOn) V.router.refresh(); };
-    if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-    V.pageCleanup = function () { if (mq.removeEventListener) mq.removeEventListener('change', onMq); else if (mq.removeListener) mq.removeListener(onMq); };
-  }
-  V.rightNow.mount(V.$('.rn', view));
   var sb = V.$('[data-home=surprise]', view);
   if (sb) sb.onclick = function () { V.surprise(); };
 
@@ -238,33 +222,31 @@ V.route('home', function (view) {
     },
   };
   order.forEach(function (id) { curId = id; if (!hid.has(id) && builders[id]) { try { builders[id](); } catch (e) { console.error(e); } } else if (!hid.has(id) && V.homeRowBuilder) { try { V.homeRowBuilder(id, add); } catch (e) { console.error(e); } } }); // (rows from lists: homelists.js)
-  // "For you": the chip chosen last time (this visit) stays chosen.
-  var forYou = function (i) {
-    var set = recSets[i] || recSets[0];
-    var el = V.row({ id: 'foryou', title: 'For ' + S.profile.name, items: set.items, track: true });
-    if (!el) return null;
-    if (recSets.length > 1) {
-      var chips = document.createElement('div');
-      chips.className = 'chips fy-chips'; chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Which picks');
-      chips.innerHTML = recSets.slice(0, 12).map(function (r, j) { return '<button class="chip sm' + (r === set ? ' on' : '') + '" data-fy="' + j + '" aria-pressed="' + (r === set) + '">' + V.esc(r.title) + '</button>'; }).join('');
-      el.insertBefore(chips, V.$('.row-wrap', el));
-      chips.onclick = function (e) {
-        var b = e.target.closest('[data-fy]');
-        if (!b || !el.parentNode) return;
-        V.ls.session('home.fy', recSets[+b.dataset.fy].id);
-        var nu = forYou(+b.dataset.fy);
-        if (nu) { nu._hid = 'foryou'; el.parentNode.replaceChild(nu, el); var on = V.$('.fy-chips .on', nu); if (on && on.focus) on.focus(); }
-      };
-    }
-    return el;
+  // "For you" (2.9): real rows, not one row with a chip for each set — the top picks, then up to two "Because you
+  // watched…" rows (the most recent first). The rest are on their own page (#/foryou), from "More for you".
+  V.forYouSets = recSets;
+  var fyRows = function () {
+    if (!recSets.length) return [];
+    var top = recSets.filter(function (r) { return r.id === 'top'; })[0] || recSets[0];
+    var because = recSets.filter(function (r) { return r !== top && r.id.indexOf('because:') === 0; }).slice(0, 2);
+    var shownSets = [top].concat(because);
+    var seenK = {};
+    return shownSets.map(function (r, i) {
+      // (A title already in a row above isn't repeated in the next.)
+      var items = r.items.filter(function (it) { if (seenK[it.k]) return false; seenK[it.k] = 1; return true; });
+      return V.row({ id: 'foryou', title: i ? r.title : 'Top picks for ' + S.profile.name, items: items, track: true, extra: !i && recSets.length > shownSets.length ? '<a class="row-more" href="#/foryou">More for you ' + V.icon('next') + '</a>' : '' });
+    }).filter(Boolean);
   };
+  var expanded = [];
   built.forEach(function (b) {
-    if (b.ph === 'foryou') { var want = V.ls.session('home.fy'), at = 0; recSets.forEach(function (r, j) { if (r.id === want) at = j; }); b.el = forYou(at); }
+    if (b.ph === 'foryou') { fyRows().forEach(function (el) { expanded.push({ id: 'foryou', el: el }); }); return; }
     if (b.ph === 'channels') {
       var seenCh = {}, both = (chanSets.favs || []).concat(chanSets.recentch || []).filter(function (c) { if (seenCh[c.k]) return false; seenCh[c.k] = 1; return true; });
       b.el = V.row({ id: 'channels', title: 'Your channels', items: both, play: true, more: chanSets.favs && chanSets.favs.length ? '#/live?g=__fav' : '#/live' });
     }
+    expanded.push(b);
   });
+  built = expanded;
   built = built.filter(function (b) { return b.el; });
   // The order: yours, if you set one in Customise. Otherwise the page sorts itself (V.homeOrder): what you're in the
   // middle of and new episodes first, live TV up at the hours you watch it here, rows you use up, rows you never do down.
@@ -295,6 +277,23 @@ V.route('home', function (view) {
       if (f && f.focus) f.focus();
     };
   }
+  // 2.9: right under what you're in the middle of, "Right now" (who's watching, channels on now, the guide); then My
+  // List; then the moods (Surprise me first). Each goes as high as the rows above it allow.
+  var after = function (el, ids) {
+    // (After the first of those rows there is, in the order asked: My List if it's there, else Right now, and so on.)
+    var at = null, kids = Array.prototype.slice.call(rows.children);
+    ids.some(function (id) { kids.some(function (c) { if (c._hid === id) at = c; return !!at; }); return !!at; });
+    if (at) rows.insertBefore(el, at.nextSibling); else rows.insertBefore(el, rows.firstChild);
+  };
+  var rnHtml = V.rightNow.strip();
+  if (rnHtml) {
+    var tmp = document.createElement('div'); tmp.innerHTML = rnHtml;
+    var rnEl = tmp.firstChild; rnEl._hid = 'rightnow';
+    after(rnEl, ['neweps', 'continue']);
+    V.rightNow.mount(rnEl);
+  }
+  var moodEl = V.$('.moods-row', view);
+  if (moodEl) { moodEl._hid = 'moods'; after(moodEl, ['list', 'rightnow', 'neweps', 'continue']); }
   var seenIds = [];
   built.slice(0, open ? built.length : cut).forEach(function (b) { if (!b.el.hidden && seenIds.indexOf(b.id) < 0) seenIds.push(b.id); });
   V.homeSeen(seenIds);
@@ -387,6 +386,16 @@ V.details = function (k) {
   p.catch(function () { if (c[k] && c[k].p === p) delete c[k]; });
   return p;
 };
+
+/** "More for you" (2.9): every set of picks Home has — top picks, because you watched…, actors you like, genres — as
+ *  rows of their own. (Home shows the first three.) */
+V.route('foryou', function (view) {
+  var sets = V.forYouSets || [];
+  view.innerHTML = V.pageHead('For ' + S.profile.name) + '<div class="rows"></div>';
+  var rows = V.$('.rows', view);
+  if (!sets.length) { rows.innerHTML = V.empty('Nothing picked yet', 'Watch and rate a few things, and picks for you appear here.'); if (!S.recs) V.loadRecs(); return; }
+  sets.forEach(function (r) { var el = V.row({ id: r.id, title: r.title, items: r.items, track: true }); if (el) rows.appendChild(el); });
+});
 
 V.route('mood', function (view, r) {
   var m = V.MOODS.filter(function (x) { return x.id === r.args[0]; })[0];
