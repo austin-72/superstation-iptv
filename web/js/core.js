@@ -198,6 +198,9 @@ V.api = function (path, opts) {
           var err = new Error((j && j.error) || plain || ('Server error ' + r.status)); err.status = r.status; if (!j && plain && r.status !== 504 && r.status !== 524) err.down = true;
           // (Answered by the proxy in front of the server, not the app: nothing in the app to fix — not reported as a bug.)
           if (!j && plain) err.proxy = true;
+          // (The profile this page had open was closed meanwhile — on another tab or device on this browser, or its PIN
+          // has to be entered again: "Who's watching?" again, see main.js, rather than every call failing.)
+          if (r.status === 403 && j && /^Choose a profile first/.test(j.error || '')) { err.noProfile = true; if (S.profile) V.emit('noprofile'); }
           // A read that the proxy answered for (the server restarting, a blip between them): asked once more, quietly.
           var isGet = !opts.method || opts.method === 'GET';
           if (err.down && isGet && body === undefined && !opts.noWait && !opts._again) return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return V.api(path, Object.assign({}, opts, { _again: true })); });
@@ -237,6 +240,7 @@ V.toast = function (msg, o) {
 };
 V.fail = function (e) {
   if (e && e.name === 'AbortError') return;
+  if (e && e.noProfile && V._noProfile) return; // ("Who's watching?" is on its way: main.js 'noprofile')
   console.warn(e);
   V.toast((e && e.message) || String(e), { error: true });
   // A failure that isn't the server saying no or the network being down is a bug: report it (errors.js).

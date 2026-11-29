@@ -121,6 +121,16 @@ V.boot = function () {
     staleReload();
   }, 4000));
   V.on('route', function () { if (S.catStale && !(V.watch.it && !V.watch.mini) && (S.catNow || Date.now() - (S.catLoadedAt || 0) >= 20 * 60e3)) setTimeout(staleReload, 1500); });
+  // The profile this page had open was closed meanwhile (another tab or device on this browser chose "Switch
+  // profile", or its PIN has to be entered again): "Who's watching?" again, once, instead of every call failing —
+  // a film that was playing went on to fail on all its copies and was reported as a playback error.
+  V.on('noprofile', function () {
+    if (V._noProfile || !S.profile) return;
+    V._noProfile = true;
+    V.toast('Choose who’s watching again — this profile was closed on another tab or device, or its PIN has to be entered again.', { ms: 9000 });
+    V.leaveProfile();
+    setTimeout(function () { V._noProfile = false; }, 3000);
+  });
   V.on('profiles', function () { if (!S.profile) V.api('/api/boot').then(function (b) { S.boot = b; if (!V.$('#profiles').hidden) V.showProfiles(); }); });
   V.on('settings', function () {
     V.renderShell(); V.applyBrand();

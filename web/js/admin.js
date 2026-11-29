@@ -774,13 +774,14 @@ V.adminTabs.recs = function (body, A) {
     '<div class="tmdb-fetch"></div></section>' +
     (A.status.tmdb.enabled ? V.tmdbOptionsHtml(s) + '<section class="card-sec"><h2>Episode details</h2><p class="dim">Each episode’s own title, plot, picture and first air date from TMDB, for series your lists describe only as “Episode 3” or with no plots and pictures. Shown on each series’ page; the provider’s own titles and plots stay where they’re good.</p><div class="tmdb-eps"></div></section>' +
       '<section class="card-sec tfx-sec"><h2>Corrected matches</h2><p class="dim">Every film and series is checked against what its providers say about it: the cast, how long each copy’s file runs, the year and the providers’ own TMDB numbers. When those clearly say the match is another title of the same name — “Whose Line Is It Anyway?” from 2013 matched to the 1988 one — it’s moved to the entry that fits. A match picked by hand is never changed, and each correction can be undone here.</p><div class="tmdb-fixes"></div></section>' +
-      '<section class="card-sec"><h2>Page extras</h2><p class="dim">A title’s logo, cast with photos, facts, release dates and reviews are fetched from TMDB the first time its page is opened, then kept here: later opens are instant, and anything older than a day is updated behind the page. To have no page wait even the first time, fetch them all ahead — one request a title, about 7 a second, and a good deal of disk space (shown as it goes). It can be stopped and carries on later where it left off.</p><div class="tmdb-extras"></div></section>' : '') +
+      '<section class="card-sec"><h2>Page extras</h2><p class="dim">A title’s logo, cast with photos, facts, release dates and reviews are fetched from TMDB the first time its page is opened, then kept here: later opens are instant, and anything older than a day is updated behind the page. To have no page wait even the first time, fetch them all ahead — one request a title, about 7 a second, and a good deal of disk space (shown as it goes). It can be stopped and carries on later where it left off.</p><div class="tmdb-extras"></div></section>' +
+      '<section class="card-sec"><h2>People’s pages</h2><p class="dim">An actor’s or director’s page opens at once with what’s in your lists of theirs: who is in every title here is read from the titles’ details already on disk. The pages of the people most likely to be opened — directors, creators, anyone top-billed in two titles here or in three — are also fetched ahead in the background, a few kilobytes each, so their photo, story and other work are there too. Anyone else’s page fills those in a moment after it opens.</p><div class="tmdb-people"></div></section>' : '') +
     '<section class="card-sec"><h2>How recommendations work</h2><p class="dim">Each profile’s picks are worked out on the server and saved on disk. They use what the profile watched (more weight for finished and recent things), thumbs up/down, My List and chosen interests; TMDB’s related titles; actors and directors you keep watching; titles several of your favourites point to; and what others in the household watch. Titles that keep being shown without being opened make way for new ones, and rows are re-ranked for variety.</p></section>';
   body.onclick = function (e) {
     if (e.target.closest('[data-save]')) V.adminSave({ tmdbKey: V.$('[data-key]', body).value }).then(function () { V.router.refresh(); });
     if (e.target.closest('[data-test]')) V.api('/api/admin/tmdb/test', { method: 'POST' }).then(function (j) { V.toast(j.ok ? 'TMDB works' : 'TMDB: ' + j.error, { error: !j.ok }); }).catch(V.fail);
   };
-  if (A.status.tmdb.enabled) { V.tmdbFetchPanel(V.$('.tmdb-fetch', body)); V.tmdbEpisodesPanel(V.$('.tmdb-eps', body)); V.tmdbExtrasPanel(V.$('.tmdb-extras', body)); V.tmdbFixesPanel(V.$('.tmdb-fixes', body), s); V.tmdbOptionsWire(body); }
+  if (A.status.tmdb.enabled) { V.tmdbFetchPanel(V.$('.tmdb-fetch', body)); V.tmdbEpisodesPanel(V.$('.tmdb-eps', body)); V.tmdbExtrasPanel(V.$('.tmdb-extras', body)); V.tmdbPeoplePanel(V.$('.tmdb-people', body)); V.tmdbFixesPanel(V.$('.tmdb-fixes', body), s); V.tmdbOptionsWire(body); }
 };
 
 /** Admin → Recommendations → Options: what TMDB fills in, and how. */
@@ -908,6 +909,33 @@ V.tmdbExtrasPanel = function (box) {
   load();
   var prevCleanup = V.pageCleanup;
   V.pageCleanup = function () { clearTimeout(timer); if (prevCleanup) prevCleanup(); };
+};
+
+/** Admin → Recommendations → People's pages: the index of who is in the titles here, and the pages fetched ahead. */
+V.tmdbPeoplePanel = function (box) {
+  if (!box) return;
+  var timer = null;
+  var load = function () {
+    clearTimeout(timer);
+    V.api('/api/admin/people').then(function (r) {
+      if (!box.isConnected || r.none) return;
+      var a = r.ahead, la = r.lastAhead;
+      box.innerHTML = '<label class="switch"><input type="checkbox" data-pp-on' + (r.on ? ' checked' : '') + '><span class="sw"></span><span><b>Fetch people’s pages ahead</b><small>In the background, at the pace of everything else asked of TMDB.</small></span></label>' +
+        '<p class="dim small">' + (r.building ? '<span class="spinner sm"></span> Reading who is in ' + Number(r.titles).toLocaleString() + ' titles: ' + Number(r.read).toLocaleString() + ' so far.' : r.people ? Number(r.people).toLocaleString() + ' people in the titles here' + (r.built ? ', index built ' + V.fmtAgo(r.built) : '') + '.' : 'The index is built a few minutes after the server starts, then twice a day.') + '</p>' +
+        (a ? '<div class="tf-job"><div class="tf-h"><b>Fetching people’s pages</b><span class="sp"></span><button class="btn sm" data-pp-stop>Stop</button></div><div class="bar big"><i style="width:' + (a.total ? (a.done / a.total * 100).toFixed(1) : 0) + '%"></i></div><div class="dim small">' + Number(a.done).toLocaleString() + ' of ' + Number(a.total).toLocaleString() + ' · ' + Number(a.fetched).toLocaleString() + ' fetched, ' + Number(a.had).toLocaleString() + ' already here</div></div>'
+          : la && la.finished ? '<p class="dim small">' + (la.error ? 'Stopped: ' + V.esc(la.error) : (la.stopped ? 'Stopped ' : 'Finished ') + V.fmtAgo(la.finished)) + ' — ' + Number(la.fetched).toLocaleString() + ' fetched, ' + Number(la.had).toLocaleString() + ' already here.</p>' : '') +
+        '<div class="btn-row"' + (a || r.building ? ' hidden' : '') + '><button class="btn" data-pp-go>' + V.icon('refresh') + ' Look for new people now</button></div>';
+      if (r.building || a) timer = setTimeout(load, 3000);
+    }).catch(function (e) { box.innerHTML = '<p class="err">' + V.esc(e.message) + '</p>'; });
+  };
+  box.addEventListener('change', function (e) { var t = e.target.closest('[data-pp-on]'); if (t) V.adminSave({ peopleAhead: t.checked }, 'Saved').then(function () { if (!t.checked) V.del('/api/admin/people').then(load); else load(); }); });
+  box.addEventListener('click', function (e) {
+    if (e.target.closest('[data-pp-go]')) V.api('/api/admin/people', { body: {} }).then(function () { setTimeout(load, 500); }).catch(V.fail);
+    if (e.target.closest('[data-pp-stop]')) V.del('/api/admin/people').then(load);
+  });
+  load();
+  var prev = V.pageCleanup;
+  V.pageCleanup = function () { clearTimeout(timer); if (prev) prev(); };
 };
 
 /** Admin → Recommendations → Episode details: how many series have them, and fetching them for many at once. */

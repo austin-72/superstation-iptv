@@ -101,7 +101,10 @@
         var args = Array.prototype.slice.call(arguments);
         var text = args.map(function (a) { return a instanceof Error ? (a.name + ': ' + a.message) : typeof a === 'object' ? (function () { try { return JSON.stringify(a); } catch (e) { return String(a); } })() : String(a); }).join(' ');
         crumb('log', name + ': ' + text);
-        if (name === 'error') {
+        // (Not mpegts.js's own log — "[MSEController] > …", a sound format this browser can't take: the player hears
+        // the same failure as an event and tries the next way, see player.js _attachTs. If nothing plays, that's
+        // reported as a playback error with the whole story.)
+        if (name === 'error' && !/^\[[A-Za-z]+\] > /.test(text)) {
           var err = args.filter(function (a) { return a instanceof Error; })[0];
           report('console', err || { message: text }, {});
         }
@@ -312,6 +315,9 @@
     tick = now;
     // (Over 2 minutes: asleep, not frozen — nobody sits through that without reloading, and an iPhone's home-screen app
     // goes on saying it's on screen while the phone has put it to sleep.)
+    // (Back on screen without the browser saying so: an iPhone's home-screen app sometimes says the page went away
+    // and never says it came back. The first tick on screen after that counts as coming back.)
+    if (hiddenAt > visibleAt && document.visibilityState === 'visible') { visibleAt = now; return; }
     if (gap <= 8000 || gap > 120e3 || document.visibilityState !== 'visible' || now - hiddenAt <= gap + 2000 || now - visibleAt <= gap + 2000 || now - suspendedAt <= gap + 2000) return;
     // Something else ran during the "freeze" (a server call finished, a click was noted…): the page wasn't stuck,
     // only this timer was held back.

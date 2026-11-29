@@ -3,6 +3,33 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 2.9.1
+
+People's pages open at once, and fixes from the error reports.
+
+- **People's pages are ready ahead.** The details already on the server for every film and series (who is in each,
+  who made it) are read into an index of everyone in the titles here, once (under a minute for a large library, then
+  only new titles), so any actor's, director's or writer's page opens straight away with their photo and everything of
+  theirs in your lists — before TMDB has been asked about them; the biography and "Also known for" fill in a moment
+  later. Behind that, at the pace of everything else asked of TMDB, the full pages of the people most likely to be
+  opened (directors and series creators first, anyone top-billed in two titles here, anyone in three) are fetched
+  ahead and kept in a compact form, a few kilobytes a person, in data/people (and not in TMDB's cache, which no
+  longer keeps a person's whole answer). A kept page older than 30 days is shown and fetched again behind it. Admin →
+  Recommendations → People's pages shows how far it has got, looks for new people now, or switches the fetching ahead
+  off (the index stays). A page opened by a person's name finds them in the index too.
+- **"Slow to start" counts only the time the app was on screen.** An iPhone switched to another app while a film was
+  starting holds it back until the app is looked at again — those minutes were counted (442 s, 254 s), and a start
+  that waited mostly off screen isn't reported at all. The time each way of playing gets before the next is tried
+  doesn't run out while the app is off screen either, so coming back to it doesn't find it gave up on the quick ways.
+- **No more "the page froze" when an iPhone's home-screen app comes back.** It sometimes says it went away and never
+  says it came back: the first moment on screen after that counts as coming back.
+- **A profile closed meanwhile asks "Who's watching?"** instead of failing. When another tab or device on the same
+  browser switched profile (or the profile's PIN has to be entered again), the film playing tried all 12 ways and
+  copies, each refused, and was reported as a playback error; now it stops at once, says why, and shows the profiles.
+- **mpegts.js's own log isn't reported.** A sound format the browser can't take (E-AC-3 in Chrome) is written to the
+  console by the player library before the player hears of it and tries the next way; only a play that fails
+  altogether is reported, with the whole story.
+
 ## 2.9.0
 
 A new look and an easier app on computers, phones and TVs — each screen reviewed for each kind of device.

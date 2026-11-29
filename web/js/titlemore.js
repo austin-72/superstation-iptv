@@ -69,6 +69,8 @@
   };
   /** A person's page (/api/person/…), the same. */
   var persons = {};
+  /** Forget a person's page fetched (it was only what's here of theirs: the rest is on its way). */
+  V.personForget = function (url) { delete persons[url]; };
   V.personData = function (url) {
     var c = persons[url];
     if (c && Date.now() - c.at < 10 * 60e3) return c.p;
@@ -371,6 +373,19 @@
         }).catch(undo);
       };
       var h1 = V.$('h1', view); if (h1 && V.device && V.device.tv) { var f1 = V.$('.card, .linkish, a', view); if (f1) f1.focus(); }
+      // (What's here of theirs came at once from the index; their photo, story and other work are being fetched: asked
+      // for again in a moment, and the page drawn again when it's all here — a few tries.)
+      if (p.partial) {
+        var tries = 0, again = function () {
+          if (!inDoc(view) || ++tries > 5) return;
+          V.personForget(url);
+          V.personData(url).then(function (q2) {
+            if (!inDoc(view)) return;
+            if (q2 && !q2.partial) V.router.refresh(); else setTimeout(again, 2500 * tries);
+          }, function () {});
+        };
+        setTimeout(again, 2000);
+      }
     }).catch(function (e) {
       if (!inDoc(view)) return;
       view.innerHTML = V.empty('Couldn’t find them', V.esc(e.message), '<div class="btn-row empty-acts">' + (name ? '<a class="btn" href="#/search?q=' + encodeURIComponent(name) + '">Search for ' + V.esc(name) + '</a>' : '') + '<a class="btn" href="#/home">Home</a></div>');

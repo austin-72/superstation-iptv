@@ -20,6 +20,20 @@ V.guessKind = function (url, it) {
   return 'unknown';
 };
 
+/** How long the page has spent off screen so far (another app, the screen locked, a covered tab), in ms: a start that
+    waited while nobody was looking is not a slow start. */
+V.hiddenMs = (function () {
+  var total = 0, since = document.hidden ? Date.now() : 0;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { if (!since) since = Date.now(); }
+    else if (since) { total += Date.now() - since; since = 0; }
+  });
+  return function () {
+    if (since && !document.hidden) { total += Date.now() - since; since = 0; } // (back without the browser saying so)
+    return total + (since ? Date.now() - since : 0);
+  };
+})();
+
 /** Video codecs this browser can decode, so the server only converts what it must. */
 V.codecs = (function () {
   var c = null;
@@ -276,7 +290,7 @@ PP.load = function (it, opts) {
   this._triedDirect = false;
   this._failedWith = null;
   this._loadAt = opts.startAt || 0; // (where this load starts: a backup stream tried after it fails starts there too)
-  if (!opts.quiet) { this._downWaits = 0; this._earlyEnds = 0; this._attemptLog = []; this._everStarted = false; this._startedAlt = null; this._relayHoldSince = 0; this._clickAt = V._clickAt && Date.now() - V._clickAt < 120000 ? V._clickAt : Date.now(); V._clickAt = 0; this._startTimed = false; }
+  if (!opts.quiet) { this._downWaits = 0; this._earlyEnds = 0; this._attemptLog = []; this._everStarted = false; this._startedAlt = null; this._relayHoldSince = 0; this._clickAt = V._clickAt && Date.now() - V._clickAt < 120000 ? V._clickAt : Date.now(); V._clickAt = 0; this._hidAt = V.hiddenMs(); this._startTimed = false; }
   if (V.crumb) V.crumb('player', (opts.quiet ? 'reload ' : 'play ') + it.t + ' “' + it.n + '”' + (opts.force ? ' (force ' + opts.force + ')' : '') + (opts.alt !== undefined ? ' (backup ' + opts.alt + ')' : '') + (opts.startAt ? ' at ' + Math.round(opts.startAt) + ' s' : ''));
   if (!opts.quiet) this._picRetried = this._picConverted = false;
   if (opts.alt === undefined && !opts.quiet) { this.alt = -1; this._altsLeft = S.settings && it.a ? it.a.map(function (x, i) { return i; }) : []; this._triedAlts = []; this._raced = null; this._fmt = {}; this._raceDone = false; this._racing = null; this._connLimit = 0; this._copyAt = Date.now(); }
@@ -375,6 +389,8 @@ PP.load = function (it, opts) {
         self._msg({ spin: true, title: 'Waiting for the server…', sub: 'It’s restarting or can’t be reached just now. This carries on by itself.' });
         return new Promise(function (ok) { setTimeout(ok, 3000); }).then(function () { if (token === self.token) return next(i); });
       }
+      // (The profile was closed meanwhile: no other way or copy will play either — "Who's watching?" again, main.js.)
+      if (e.noProfile) { self._teardownMedia(); return; }
       errs.push(e);
       // What each way of playing it said (for error reports).
       var log = self._attemptLog || (self._attemptLog = []);
@@ -942,7 +958,21 @@ PP._attempt = function (a, token, startAt) {
     // (How long each way gets before the next is tried. Short, so a start that's stuck doesn't keep the viewer waiting:
     // the server's conversion — usually what comes next — has had a head start meanwhile, see _warmSession. The
     // conversion in this browser had 45 s: on iPhones it could hang that long before the server took over.)
-    var timer = setTimeout(function () { fail(new Error('It didn’t start in time.')); }, a.via === 'session' ? 30000 : a.via === 'browser' ? 8000 : a.via === 'direct' || a.via === 'split' ? (V.signMedia() ? 12000 : 8000) : 12000); // (a TV's player is slower to get going)
+    // (Off screen when the time runs out: an iPhone holds the start back until the app is looked at again, so the
+    // attempt gets its time again from then rather than failing over to the next way.)
+    var limit = a.via === 'session' ? 30000 : a.via === 'browser' ? 8000 : a.via === 'direct' || a.via === 'split' ? (V.signMedia() ? 12000 : 8000) : 12000; // (a TV's player is slower to get going)
+    var hid0 = V.hiddenMs();
+    var outOfTime = function () {
+      if (done) return;
+      // (Looked at every 2 s while off screen, not on the browser's word: an iPhone's home-screen app doesn't always
+      // say it's back. Back on screen: the time it was away is given again.)
+      if (document.hidden) { timer = setTimeout(outOfTime, 2000); return; }
+      var away = V.hiddenMs() - hid0;
+      hid0 = V.hiddenMs();
+      if (away > 1000) { timer = setTimeout(outOfTime, Math.min(limit, away)); return; }
+      fail(new Error('It didn’t start in time.'));
+    };
+    var timer = setTimeout(outOfTime, limit);
     // A server conversion that's still showing nothing after 25 s: the conversion is usually fine and it's this
     // browser's player that's stuck (some TV and console browsers claim hls.js support that doesn't work). Swap to
     // the other HLS player once; whichever starts is remembered for this device.
@@ -1765,14 +1795,19 @@ PP._statStart = function () {
   var self = this;
   // Time to start: from pressing Play to this first picture (once per title — not a reconnect or a switch later on).
   var ms = !this._startTimed && this._clickAt ? Date.now() - this._clickAt : 0;
+  // (Less the time the page spent off screen meanwhile: an iPhone switched to another app holds the start back until
+  // it's looked at again. Hidden for most of it: the time says nothing about how fast it starts.)
+  var hid = ms && this._hidAt !== undefined ? Math.max(0, V.hiddenMs() - this._hidAt) : 0;
+  var away = hid > 5000 && hid > ms / 3;
+  if (hid) ms = Math.max(1, ms - hid);
   this._startTimed = true;
   var ph = ms && route === 'convert' && a.via === 'session' && this._ph ? { pre: this._ph.pre, look: this._ph.look, conv: this._ph.conv, net: this._ph.net, play: Math.max(0, Date.now() - this._ph.at) } : undefined;
   this._ph = null;
-  V.api('/api/stats/play', { body: { ph: ph, k: k, alt: this.alt, route: route, reason: this._routeReason(route), host: location.host, cu: it.t === 'catchup' ? 1 : undefined, ms: ms || undefined, cms: ms && this._copyAt && this._copyAt > this._clickAt ? Date.now() - this._copyAt : undefined } }).then(function (r) { if (self._statSig === sig) self._statId = r.id; }).catch(function () {});
+  V.api('/api/stats/play', { body: { ph: ph, k: k, alt: this.alt, route: route, reason: this._routeReason(route), host: location.host, cu: it.t === 'catchup' ? 1 : undefined, ms: ms && !away ? ms : undefined, cms: ms && !away && this._copyAt && this._copyAt > this._clickAt ? Date.now() - this._copyAt : undefined } }).then(function (r) { if (self._statSig === sig) self._statId = r.id; }).catch(function () {});
   // Over 15 seconds: an error report ("Slow to start") with what each step took, to see where the time went.
-  if (ms > 15000 && V.reportError) {
+  if (ms > 15000 && !away && V.reportError) {
     V.reportError('slow', { message: 'Slow to start (' + (MODE_LABEL[a.via + ':' + (a.kind === '?' ? 'native' : a.kind || a.mode)] || route) + ')' }, {
-      seconds: Math.round(ms / 1000), alt: this.alt, attempts: (this._attemptLog || []).slice(), raced: this._raced ? this._raced.order : undefined,
+      seconds: Math.round(ms / 1000), hidden: hid ? Math.round(hid / 1000) : undefined, alt: this.alt, attempts: (this._attemptLog || []).slice(), raced: this._raced ? this._raced.order : undefined,
       item: { k: it.k, t: it.t, n: it.n, backups: (it.a || []).length }, caps: V._caps || undefined, media: V.mediaSupport ? V.mediaSupport() : undefined,
     });
   }

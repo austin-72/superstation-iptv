@@ -3020,7 +3020,7 @@ route('PUT', '/api/admin/settings', async (req, res, p, q, ctx) => {
   if (['everyone', 'admin', 'off'].includes(b.subGen)) s.subGen = b.subGen; // (who may have subtitles made from a film's sound: lib/routes-p13.js)
   if (b.off && typeof b.off === 'object' && !Array.isArray(b.off)) s.off = Object.fromEntries(AREAS.filter((a) => b.off[a] === true).map((a) => [a, true]));
   if (Array.isArray(b.defaultLangs)) s.defaultLangs = b.defaultLangs.map(String);
-  for (const k of ['showUnknownLang', 'adminOnlyProfiles', 'allowDownloads', 'allowParties', 'introDetection', 'tmdbAuto', 'tmdbAutoFix', 'copySurvey', 'tmdbTitles', 'smartFailover', 'phoneDock', 'tapToPause', 'quickStart', 'warmStart', 'tmdbLangs', 'guestProfile', 'guestKids', 'guestAdult', 'noAdult']) if (k in b) s[k] = !!b[k];
+  for (const k of ['showUnknownLang', 'adminOnlyProfiles', 'allowDownloads', 'allowParties', 'introDetection', 'tmdbAuto', 'tmdbAutoFix', 'copySurvey', 'tmdbTitles', 'smartFailover', 'phoneDock', 'tapToPause', 'quickStart', 'warmStart', 'tmdbLangs', 'guestProfile', 'guestKids', 'guestAdult', 'noAdult', 'peopleAhead']) if (k in b) s[k] = !!b[k];
   if (['', '0', '1', '2', '3'].includes(String(b.guestMaxCert === undefined ? 'x' : b.guestMaxCert))) s.guestMaxCert = String(b.guestMaxCert);
   if (b.guestProfile === false) for (const id of [...accounts.guests.keys()]) accounts.endGuest(id); // (guests turned off: those in now leave)
   // TMDB: each episode's details when a series is opened ('open') or only when fetched here ('off'); its language.
@@ -3932,10 +3932,27 @@ followsOf = p10.followsOf;
 // [routes:p13] Subtitles made from a film's sound, when a speech-to-text program is on the server (lib/subgen.js).
 const p13 = require('./lib/routes-p13')({ route, requireProfile, requireAdmin, readJSON, HttpError, D, settings, catalog: () => catalog, item, inputOf, srcList, connLimit, listUsage, hub, media, hooks: dvrHooks, relayExtra: (id) => relayFinished.extra(id) });
 // [routes:p14] More from TMDB when a page asks: a title's logo, cast with photos, facts and reviews; people; episode orders.
-require('./lib/routes-p14')({
+const p14deps = {
   route, requireProfile, requireAdmin, readJSON, HttpError, tmdb, catalog: () => catalog, item, userdata, areaOff, certLevel: require('./lib/catalog').certLevel, log, hub,
   byTmdb: (t, id) => trending._index().m.get(t + id) || [],
-});
+};
+const p14 = require('./lib/routes-p14')(p14deps);
+// People's pages ready ahead: who is in the titles here, from their details on disk, and the likeliest people's pages
+// fetched ahead and kept small (lib/people.js; Admin → Recommendations → People's pages).
+{
+  const { People, imgOf } = require('./lib/people');
+  const people = new People(D, {
+    tmdb, Tmdb, log, items: () => (catalog ? catalog.items : []),
+    pageFile: (type, id) => { const r = p14.more.titleReq({ type, id }); return tmdb.cacheFile(r.p, r.params); },
+    on: () => settings().peopleAhead !== false && !areaOff('people'),
+  });
+  p14deps.people = people;
+  p14deps.peopleImg = imgOf;
+  // A few minutes after starting, then twice a day: titles new since last time read, then the pages fetched ahead.
+  const peopleRun = () => { if (!catalog || !tmdb.enabled() || areaOff('people')) return; people.build().then(() => people.ahead()); };
+  setTimeout(peopleRun, 4 * 60e3).unref();
+  setInterval(peopleRun, 12 * 3600e3).unref();
+}
 { const prev = p5Public; p5Public = () => ({ ...prev(), ...p13.publicFlags() }); }
 // [routes:p15] Titles alike, for "More like this" on a title's page (and more like those).
 require('./lib/routes-p15')({ route, requireProfile, readJSON, HttpError, catalog: () => catalog, recs, tmdb, userdata });
