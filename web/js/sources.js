@@ -9,6 +9,8 @@
   var url = function (it, ask) { return '/api/title/' + encodeURIComponent(it.k) + '/sources' + (ask ? '' : '?ask=0') + (it.t === 'episode' && it.sk ? (ask ? '?' : '&') + 'sk=' + encodeURIComponent(it.sk) : ''); };
   /** A title's copies, best first: [{ alt, name, size, hdr, rough, vc, ch, al, len, cls, wrong }]. ask: its providers are
    *  asked about copies they haven't been (a few seconds at most); otherwise only what's known. */
+  /** The copies (alt numbers) this profile is offered, once the list has been asked for; null before. */
+  V.sourcesKnown = function (k) { var m = memo[k]; return m && m.r && m.r.sources ? m.r.sources.map(function (x) { return x.alt; }) : null; };
   V.sourcesOf = function (it, ask) {
     var m = memo[it.k];
     if (m && Date.now() - m.at < (ask && !m.ask ? 0 : 120000)) return Promise.resolve(m.r);
@@ -49,7 +51,7 @@
       V.sourcesOf(it, true).then(function (r) {
         var rows = (r && r.sources) || [];
         if (!rows.length) { body.innerHTML = '<p class="dim">No copies to choose from.</p>'; return; }
-        body.innerHTML = '<p class="dim small src-why">The first plays when you press Play. Copies filmed in a cinema, and any that are likely another film, go last.</p>' +
+        body.innerHTML = '<p class="dim small src-why">The first plays when you press Play. Copies filmed in a cinema, and any that are likely another film, go last. Only copies in your languages are here.</p>' +
           rows.map(function (x, i) {
             var cur = opts.current !== undefined ? opts.current === x.alt : i === 0;
             return '<button type="button" class="src-row' + (x.wrong ? ' wrong' : '') + (cur ? ' on' : '') + '" data-alt="' + x.alt + '">' + V.sourceBadge(x) +
@@ -77,7 +79,7 @@
       var rows = (r && r.sources) || [], rank = { SD: 1, '720p': 2, '1080p': 3, '4K': 4 }, best = '';
       rows.forEach(function (x) { if (!x.rough && !x.wrong && (rank[x.size] || 0) > (rank[best] || 0)) best = x.size; });
       var hdr = rows.some(function (x) { return x.hdr && !x.rough; }), rough = rows.length && rows.every(function (x) { return x.rough; });
-      el.innerHTML = V.esc(rows.length + ' sources') + (best ? ' · up to <b>' + V.esc(best) + '</b>' + (hdr ? ' HDR' : '') : '') + (rough ? ' · <span class="src-q rough">' + V.esc(rows[0].rough) + '</span> only' : '');
+      el.innerHTML = V.esc(rows.length + (rows.length === 1 ? ' source' : ' sources')) + (best ? ' · up to <b>' + V.esc(best) + '</b>' + (hdr ? ' HDR' : '') : '') + (rough ? ' · <span class="src-q rough">' + V.esc(rows[0].rough) + '</span> only' : '');
     }, function () {});
   };
 })();

@@ -3,6 +3,42 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 2.9.6
+
+- **A profile's languages decide every copy it's offered, not only which titles it sees.** A household with one
+  language has multi-language and unlabelled copies put in with its titles as backups ("Night at the Museum 4K
+  [MULTI-SUB]" in with the English film) — and every profile that could see the title was offered all of them: a 4K
+  copy with French sound played first for a profile set to English only, and unlabelled copies showed for profiles that
+  hide titles whose language isn't known. Each copy now keeps its own language through the catalogue's merging, and a
+  profile is only offered the copies in its languages: by what the provider says the sound is when it says, otherwise
+  by the copy's own label, judged as titles are (multi-language counts as unknown). The others aren't in "Choose a
+  source", aren't played or tried when one fails, and are refused if asked for. Profiles that watch in every language
+  see no change; a profile with no languages of its own goes by the admin's defaults, as for titles.
+- **Fewer films and series listed twice.** A build of the catalogue from this household's lists, before and after:
+  about 680 fewer duplicate films and 20 fewer duplicate series, each now one title with the others as its sources.
+  - *One TMDB entry, names with "Live", "Part", "vs" or "Season" in them.* Two copies that are surely the same TMDB
+    entry were kept apart whenever their names differed and one had such a word ("You Only Live Twice" /
+    "… (James_Bond)", "Open Season" / "Open Season 1", "A Quiet Place Part II" / "A Quiet Place 2") — a guard meant for
+    a fight night's prelims and main card. Now only different pieces stay apart: prelims, early prelims, main card,
+    countdown, weigh-ins, press conferences, highlights and the like, parts with different numbers ("Part One" / "Part
+    Two"), and shows on different dates or weeks.
+  - *More of the ways a provider writes a film's name are seen as TMDB's title* (so the copy's match is sure, and it
+    shows TMDB's name): a series number or collection name in front ("JAMES BOND 05 You Only Live Twice", "The Matrix 2
+    Reloaded", "Rambo 1 First Blood"), a name given two ways ("Vampire Carnival, Crave", "Le Trou, The Hole"), words in
+    another script after it ("River Of Ghosts رودخانه ارواح"), notes about the copy ("- With English Subtitles", "Subs)",
+    "-PREHD", "-CAM-RGB", "LQ"), and "Part II", "Pt2", "II" and "2" as one number. "Part One" against "Part Two" is now
+    two numbers, not two names that are mostly the same: such a pair was taken for one film before.
+  - *Names that only look different.* "Rocky V" / "Rocky 5", "Kıskanmak" / "Kiskanmak" and "Kiralık Aşk" / "Kiralik
+    Ask" (letters accents can't be taken off), "The Nun II" / "The Nun 2 راهبه" are one title, by the same rules as
+    before (the same year, or one copy without one); so is a show whose date two providers write differently ("WWE RAW
+    2024.08.12" / "… 2024-08-12"), when the name says which one it is.
+  - *A copy whose own facts say which film it is.* A film matched by searching its name, under a name that isn't
+    TMDB's ("Black Box (Flight 298)", "Harry Potter et l'Ordre du Phénix", "Hard Matter" for "Kill Code"), joins the
+    title that surely is that entry when the provider's details for one of its copies give that TMDB number and the
+    file runs as long as the film (from the copy-length check's answers already saved: nothing more is asked). It never
+    names the title, and a copy whose number differs ("… Reopened 2" against "… Reopened 1") stays apart. More are
+    found as the copy-length check goes on.
+
 ## 2.9.5
 
 - **Choose a film's source, and see what each one is.** A film on several providers has "N sources · up to 4K" under

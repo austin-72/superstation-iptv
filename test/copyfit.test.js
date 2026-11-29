@@ -139,3 +139,21 @@ test('2.9.5: the director counts in a copy’s score and in whether a title fits
   assert.strictEqual(v.level, 'warn');
   assert.match(v.reasons.join(' '), /director/);
 });
+
+test('2.9.6: a copy is offered only in the profile’s languages — the provider’s word for its sound first, else its own label', () => {
+  const L = require('../lib/langs');
+  const en = new Set(['en']);
+  // "Night at the Museum 4K [MULTI-SUB]", put in with the English film: French sound.
+  assert.strictEqual(F.langOk(['mul'], 'fre', en, true, L), false);
+  assert.strictEqual(F.langOk(['en'], 'fre', en, true, L), false, 'labelled English, but its sound is French');
+  assert.strictEqual(F.langOk(['mul'], 'eng', en, false, L), true, 'its sound is English');
+  assert.strictEqual(F.langOk(['hi', 'en'], 'eng', en, false, L), true, '"Hindi English Dubbed"');
+  // Nothing said about its sound: its label, judged as a title's would be.
+  assert.strictEqual(F.langOk(['en'], '', en, false, L), true);
+  assert.strictEqual(F.langOk(['mul'], '', en, false, L), false, 'multi-language counts as unknown');
+  assert.strictEqual(F.langOk([], '', en, false, L), false, 'unlabelled, for a profile that hides what isn’t labelled');
+  assert.strictEqual(F.langOk([], '', en, true, L), true);
+  assert.strictEqual(F.langOk(['fr'], 'und', en, true, L), false);
+  // A profile that watches in every language: everything.
+  assert.strictEqual(F.langOk(['fr'], 'fre', null, false, L), true);
+});

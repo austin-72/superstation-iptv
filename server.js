@@ -210,6 +210,23 @@ catalog.tmdbOf = (k, it) => {
     return m.list && own && d.y && Math.abs(own - d.y) <= 1 ? m : null;
   } catch { return null; }
 };
+// Any match, sure or not (with TMDB's details for it to measure against) — for copyVouch.
+catalog.tmdbAny = (k) => { try { const m = tmdb.map.data.m[k], d = tmdb.meta.data.m[k]; return m && m.id && d && String(d.tmdb) === String(m.id) ? m : null; } catch { return null; } };
+// A film whose match isn't sure by its name ("Black Box (Flight 298)", "Harry Potter et l'Ordre du Phénix"): that TMDB
+// entry all the same when one of its copies' provider says so — its own number for the copy is this one — and the file
+// runs as long as the film (not TMDB's running time copied over). Only what's known: the copy-length check's answers
+// already on disk, nothing asked for (lib/catalog.js _sameTmdbSteps puts it in with the title that surely is that film).
+catalog.copyVouch = (it, id) => {
+  try {
+    const d = tmdb.meta.data.m[it.k];
+    if (!d || String(d.tmdb) !== String(id) || !(d.d > 0)) return false;
+    for (let alt = -1; alt < Math.min((it.alts || []).length, 8); alt++) {
+      const f = copyFacts(it, alt, d);
+      if (String(f.tmdb) === String(id) && f.cls === 'match' && !(f.y && d.y && Math.abs(f.y - d.y) > 1)) return true;
+    }
+  } catch {}
+  return false;
+};
 // Copies in other languages (a French "L'Étrange Noël de monsieur Jack" beside "The Nightmare Before Christmas"): shown
 // once to each profile, in its own language, when they're surely one TMDB entry (lib/catalog.js payload).
 catalog.foldId = (it) => { const m = catalog.tmdbOf(it.k, it); return m && m.id ? it.t + ':' + m.id : ''; };
@@ -1618,6 +1635,7 @@ function relayable(it, url) {
 route('POST', '/api/play/relay', async (req, res, p, q, ctx) => {
   const b = await readJSON(req);
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
+  if (!b.url) requireCopy(ctx, it, Number.isInteger(b.alt) ? b.alt : -1);
   const src = inputOf(it, Number.isInteger(b.alt) ? b.alt : -1, b.url || '');
   if (!src || src.local) throw new HttpError(400, 'Nothing to relay');
   if (b.url && !relayable(it, b.url)) throw new HttpError(403, 'That address doesn’t belong to this channel');
@@ -1634,6 +1652,7 @@ route('POST', '/api/play/relay', async (req, res, p, q, ctx) => {
 route('POST', '/api/play/reach', async (req, res, p, q, ctx) => {
   const b = await readJSON(req);
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
+  if (!b.url) requireCopy(ctx, it, Number.isInteger(b.alt) ? b.alt : -1);
   return reachOf(req, it, b);
 });
 /**
@@ -2009,19 +2028,44 @@ function playScore(url, cx, caps) {
 // its sound and language, and whether it runs as long as the film — for choosing one (the title page's "Sources" and
 // the player's Source menu).
 const SIZE_RANK = { SD: 1, '720p': 2, '1080p': 3, '4K': 4 };
+/** The languages a profile watches in (its own, or the admin's default for profiles), or null: all of them. */
+const viewerLangs = (prof) => { const l = prof && Array.isArray(prof.langs) ? prof.langs : (settings().defaultLangs || []); return l.length ? new Set(l) : null; };
+/** Whether a profile sees what has no language label (its own choice, or the admin's default). */
+const viewerUnknown = (prof) => (prof && typeof prof.unknownLang === 'boolean' ? prof.unknownLang : settings().showUnknownLang !== false);
+/**
+ * Is this copy of a film or episode in one of the profile's languages (lib/copyfit.js langOk)? Its provider's word
+ * for its sound first, else its own label — not the title's: multi-language and unlabelled copies are put in with a
+ * household's titles as backups, and were offered to every profile that could see the title.
+ */
+function copyAllowed(prof, it, alt, f) {
+  const langs = viewerLangs(prof);
+  if (!langs || !it || (it.t !== 'movie' && it.t !== 'episode')) return true;
+  const a = alt >= 0 && it.alts ? it.alts[alt] : null;
+  const label = a ? (a.lg || it.lg) : (it.mlg || it.lg);
+  const audio = it.t === 'movie' ? (f || copyFacts(it, alt)).al : '';
+  return CopyFit.langOk(label, audio, langs, viewerUnknown(prof), L);
+}
+/** A title's copies this profile is offered: the admin's hidden ones out (goodCopies), and those in other languages. */
+const copiesFor = (prof, it) => goodCopies(it).filter((alt) => copyAllowed(prof, it, alt));
 const copyLook = (f) => (f ? { size: f.size || '', hdr: !!f.hdr, rough: f.rough || '', vc: f.vc || '', ch: f.ch || 0, al: f.al || '', len: f.len || 0, cls: f.cls || '', wrong: f.s >= CopyFit.WRONG } : {});
+/** A copy asked for by number that the profile isn't offered: refused (the player goes on to the next). */
+function requireCopy(ctx, it, alt) {
+  if (it && ctx && ctx.profile && !copyAllowed(ctx.profile, it, alt)) throw new HttpError(403, 'That copy isn’t in your languages (Settings → You → Languages).');
+}
 route('GET', '/api/title/:k/sources', async (req, res, p, q, ctx) => {
-  requireProfile(ctx);
+  const prof = requireProfile(ctx);
   const it = await itemAsync(ctx, p.k, q.sk);
   if (!it || (it.t !== 'movie' && it.t !== 'episode')) throw new HttpError(404, 'Not found');
-  const copies = goodCopies(it);
+  let copies = goodCopies(it);
   // (Copies its providers haven't been asked about: asked now, a few seconds at most — as playing would.)
   if (it.t === 'movie' && copies.length > 1 && q.ask !== '0') await surveyCopies(it, 2500).catch(() => {});
   const mm = matchMeta(it);
-  const rows = copies.map((alt) => {
-    const f = copyFacts(it, alt, mm), lid = srcList(it, alt), l = lid && lists.all().find((x) => x.id === lid);
+  // (Only the copies in this profile's languages: the others aren't for it at all.)
+  const rows = copies.map((alt) => ({ alt, f: copyFacts(it, alt, mm) })).filter((x) => copyAllowed(prof, it, x.alt, x.f)).map(({ alt, f }) => {
+    const lid = srcList(it, alt), l = lid && lists.all().find((x) => x.id === lid);
     return { alt, name: (l && l.name) || '', ...copyLook(f), s: f.s };
   });
+  copies = rows.map((r) => r.alt);
   const hr = p9Hooks.rank ? p9Hooks.rank(it) : null;
   rows.sort((x, y) => (x.wrong - y.wrong) || (!!x.rough - !!y.rough) || (hr ? hr(x.alt) - hr(y.alt) : 0) || (slowList(srcList(it, x.alt)) - slowList(srcList(it, y.alt))) || (Math.round(x.s * 2) - Math.round(y.s * 2)) || ((SIZE_RANK[y.size] || 0) - (SIZE_RANK[x.size] || 0)) || (copies.indexOf(x.alt) - copies.indexOf(y.alt)));
   return { d: mm && mm.d ? mm.d : 0, sources: rows.map((r) => { delete r.s; return r; }) };
@@ -2033,9 +2077,12 @@ route('POST', '/api/play/sources', async (req, res, p, q, ctx) => {
   const https = /^https:/i.test(String(b.origin || ''));
   const use = listUsage();
   const out = [];
-  // (Not a copy the admin hid because it plays something else: lib/badcopies.js.)
-  const copies = goodCopies(it);
-  if (!copies.length) throw new HttpError(410, 'This was taken off: what the provider has under this name plays something else.');
+  // (Not a copy the admin hid because it plays something else: lib/badcopies.js. Nor one in a language this profile
+  // doesn't watch in — copyAllowed.)
+  const good = goodCopies(it);
+  if (!good.length) throw new HttpError(410, 'This was taken off: what the provider has under this name plays something else.');
+  const copies = good.filter((alt) => copyAllowed(prof, it, alt));
+  if (!copies.length) throw new HttpError(410, 'There’s no copy of this in your languages (Settings → You → Languages).');
   // Films and episodes: also what each copy's file is like, so the one this browser plays as it is goes first
   // (the same episode is often an MP4 on one provider and an MKV with Dolby sound on another).
   const caps = b.caps && typeof b.caps === 'object' ? b.caps : null;
@@ -2153,7 +2200,7 @@ function noteStart(lid, ms, given) {
 }
 const slowList = (lid) => { const s = lid && listSpeed.get(lid); return !!s && ((s.failAt && Date.now() - s.failAt < 600e3) || (s.slowAt && Date.now() - s.slowAt < 6 * 3600e3) || s.ms > 8000); };
 route('POST', '/api/play/race', async (req, res, p, q, ctx) => {
-  requireProfile(ctx);
+  const prof = requireProfile(ctx);
   if (settings().smartFailover === false) return { order: [] };
   const b = await readJSON(req);
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
@@ -2161,7 +2208,7 @@ route('POST', '/api/play/race', async (req, res, p, q, ctx) => {
   // (current: the copy this device is trying right now — looked at too when its account has room for one more.)
   const current = Number.isInteger(b.current) ? b.current : null;
   const curList = current !== null ? srcList(it, current) : null;
-  const copies = goodCopies(it).filter((a) => !skip.has(a));
+  const copies = copiesFor(prof, it).filter((a) => !skip.has(a));
   const use = listUsage();
   const others = (lid) => (use.get(lid) || []).filter((c) => !(c.relayShared ? (c.viewers || []).every((v) => v.id === ctx.conn) : c.id === ctx.conn));
   const out = [], tasks = [], lists = new Set();
@@ -2434,6 +2481,7 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
   const b = await readJSON(req);
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
   if (b.url && !relayable(it, b.url)) throw new HttpError(403, 'That address doesn’t belong to this channel');
+  if (!b.url) requireCopy(ctx, it, Number.isInteger(b.alt) ? b.alt : -1);
   const src = inputOf(it, Number.isInteger(b.alt) ? b.alt : -1, b.url || '');
   if (!src) throw new HttpError(404, 'File not found');
   const isProto = /^(rtmpt?e?s?|rtsps?|udp|rtp|srt|mmsh?|mmst):\/\//i.test(src.input);
