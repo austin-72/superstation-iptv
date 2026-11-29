@@ -102,6 +102,29 @@ test('a doubtful match is looked up again once — what that finds stays', () =>
   assert.ok(t.map.data.m.Z.none && t.map.data.m.Z.rc);
 }));
 
+test('a doubtful match from the provider’s number: the name looked up instead keeps the mark, so it isn’t doubted again', async () => {
+  const srv = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const send = (j) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
+    if (u.pathname === '/movie/42') return send({ id: 42, title: 'Old Film', release_date: '1990-01-01' });
+    if (u.pathname === '/movie/77') return send({ id: 77, title: 'Bright Day', release_date: '2016-01-01' });
+    if (u.pathname === '/search/movie') return send({ results: u.searchParams.get('year') ? [] : [{ id: 77, title: 'Bright Day', release_date: '2016-01-01' }] });
+    res.writeHead(404); res.end('{}');
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    const t = new Tmdb({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'loop-')), getKey: () => 'k', base: `http://127.0.0.1:${srv.address().port}` });
+    // (As the server's clean-up leaves a doubted match; the title still carries the provider's number, 1990's film.)
+    t.map.data.m.B = { rc: 1 };
+    const it = { k: 'B', t: 'movie', n: 'Bright Day', y: 2019, tmdb: '42' };
+    const d = await t.details(it);
+    assert.strictEqual(d && d.tmdb, 77);
+    assert.strictEqual(t.map.data.m.B.id, 77);
+    assert.strictEqual(t.map.data.m.B.rc, 1, 'still marked');
+    assert.strictEqual(t.doubtful(it), false, 'not dropped and looked up again after the next build');
+  } finally { srv.close(); }
+});
+
 test('copies of an event or a "Part One" with the same name are one title; prelims and main card stay two', () => {
   const ls = [
     { id: 'A', items: [movie('EN - A Quiet Place Part II (2021)', '|EN| HORROR'), movie('EN - UFC 300 Prelims', '|EN| SPORTS')] },

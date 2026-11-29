@@ -41,6 +41,9 @@
     box._grouped = true;
     var secs = V.$$('.settings > .card-sec', view);
     secs.forEach(function (s) { var h = V.$('h2', s); s._stTitle = h ? h.textContent.trim() : ''; s.dataset.cat = catOf(s._stTitle); });
+    // A guest's: the profile's own sections aren't theirs (web/js/guest.js) — out before the list is made, or "You",
+    // "Sports" and "Privacy & parental" were listed and opened on nothing.
+    if (S.profile && S.profile.guest && V.guestGone) secs = secs.filter(function (s) { if (!V.guestGone[s._stTitle]) return true; s.parentNode.removeChild(s); return false; });
     var have = CATS.filter(function (c) { return secs.some(function (s) { return s.dataset.cat === c.id; }); });
     var want = wanted(r, secs);
     var cur = want || (phone() ? '' : V.ls.session('st.cat') || 'you');

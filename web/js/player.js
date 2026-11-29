@@ -399,6 +399,7 @@ PP.load = function (it, opts) {
       if (V.crumb) V.crumb('player', 'attempt failed: ' + a.via + (a.kind || a.mode ? ' (' + (a.kind || a.mode) + ')' : '') + ' — ' + e.message);
       if (a.via === 'direct' || a.via === 'split') self._triedDirect = true;
       if (a.via === 'browser' && /didn’t start in time/.test(e.message)) mbSlow(true);
+      if ((a.via === 'direct' || a.via === 'relay') && /can’t decode this stream’s (audio|video)/.test(e.message)) V.noDirect(it, self.alt, true);
       console.warn('[player] attempt failed', a.via, a.kind || a.mode, e.message);
       self._teardownMedia();
       // The browser can't decode it: another route to the same bytes won't help — go straight to conversion.
@@ -417,6 +418,9 @@ PP.load = function (it, opts) {
         if (opts.onFail) { self._teardownMedia(); return opts.onFail(e); }
         return self._failed(e);
       }
+      // The provider refused the server, or didn't answer it: converting the same copy another way asks it again for the
+      // same thing — on to the next copy instead. (TLC: the remux, then the full conversion, each refused with a 4xx.)
+      if (a.via === 'session' && /^The provider (refused|says this stream doesn’t exist|is limiting)|^The provider’s server had a problem|^Couldn’t reach the provider/.test(e.message || '')) plan = plan.slice(0, i + 1).concat(plan.slice(i + 1).filter(function (x) { return x.via !== 'session'; }));
       // The server doesn't have it (taken off the lists, or hidden for this profile): no other way or copy will either.
       if (e.status === 404 && /isn’t available/.test(e.message)) { self._altsLeft = []; plan = plan.slice(0, i + 1); }
       if (i < plan.length - 1) self._lastWhy = shortWhy(e);
@@ -441,9 +445,32 @@ PP.load = function (it, opts) {
       // A watch party sharing one connection: the party's stream through the server first (see lib/fanout.js).
       plan = opts.share && !opts.force && it.t !== 'catchup' ? [{ via: 'party', party: opts.share, kind: '?' }].concat(p) : p;
       if (!opts.only && !opts.plan && !opts.force) plan = self._mbLater(plan);
+      if (!opts.only && !opts.plan && !opts.force) plan = noDirectPlan(plan, it, self.alt);
       return next(0);
     }, function (e) { if (token === self.token) self._failed(e); });
   });
+};
+
+/* A stream whose sound (or picture) this browser can't decode as it is — AC-3 on a TV channel, in a browser without
+   it: for two weeks this device goes straight to the conversion for that channel, not first to the provider (1.5–3.5 s
+   each time to find out again: PBS). Per device, kept across pages (when the browser allows). */
+var noDirectKey = function (it, alt) { return (it.t === 'catchup' ? it.catchupOf : it.k) + '|' + (alt === undefined ? -1 : alt); };
+var noDirectMemo = function () { try { return JSON.parse(window.localStorage.getItem('vp.noDirect') || '{}') || {}; } catch (e) { return {}; } };
+V.noDirect = function (it, alt, set) {
+  var m = noDirectMemo(), k = noDirectKey(it, alt);
+  if (set === undefined) return !!(m[k] && Date.now() - m[k] < 14 * 86400e3);
+  if (set) m[k] = Date.now(); else delete m[k];
+  var ks = Object.keys(m);
+  if (ks.length > 300) ks.sort(function (a, b) { return m[a] - m[b]; }).slice(0, ks.length - 300).forEach(function (x) { delete m[x]; });
+  try { window.localStorage.setItem('vp.noDirect', JSON.stringify(m)); } catch (e) {}
+};
+var noDirectPlan = function (plan, it, alt) {
+  if (!V.noDirect(it, alt)) return plan;
+  // (The stream as it is — from the provider, or passed along by the server — won't decode here either.)
+  var rest = plan.filter(function (x) { return x.via !== 'direct' && x.via !== 'relay' && x.via !== 'split'; });
+  if (!rest.length || rest.length === plan.length) return plan;
+  if (V.crumb) V.crumb('player', 'this browser couldn’t decode it as it is last time: straight to converting it');
+  return rest;
 };
 
 /* This browser's own conversion didn't start in time (8 seconds gone, every time, with a provider that sends each piece

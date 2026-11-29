@@ -3,6 +3,112 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 2.9.2
+
+What a night of going round the site found: what was slow, what was odd, and what didn't show.
+
+- **The nightly backup no longer stops the server — and works again.** It read every file into one string and
+  compressed it in one go: about 300 MB here, so the server answered nothing for 10 seconds or more at 3 AM every night
+  (the log has "busy for 9.5 s", "10.5 s", "11.0 s" at that time). 2.9.1's people's pages (data/people, 280 MB) made
+  that one string too big to make at all, so it failed — and tried again, the same way, every 15 minutes. It's now
+  written as it goes, a file at a time, without holding the server up, and leaves out people's pages (they're
+  fetched and worked out again by themselves). The backup file is the same as before.
+- **The server no longer stops answering for minutes every half hour.** While every film's copies are looked up
+  (Admin → Recommendations → Corrected matches), the check of all 75,000 titles ran again after every 500 lookups —
+  about every half hour, all day — and for the three minutes it took the server answered nothing for 2.5 to 5.5
+  seconds at a time: pages hung, the guide stalled, streams waited. It reads each film's copies' details, one file per
+  copy from the data folder, and only paused every 300 titles. Now it pauses every 20 milliseconds, keeps those
+  details in memory a while, and after the lookups checks only the films whose lengths just came in (every title
+  still every six hours, and when Check now is pressed). The same for the check of copies that are another film, and
+  for working out each profile's recommendations after the catalogue changes (a quarter of a second a profile).
+- **Refreshing an Xtream list is done beside the server.** Reading a provider's answers — hundreds of megabytes of
+  JSON, 300,000 entries for the biggest list here — and turning them into entries ran on the server's only thread,
+  twice a day per list. It runs on a thread of its own now (as reading the saved copies at start-up already did), and
+  the server only takes the entries in, a slice at a time. If that thread can't be had, it's done as before.
+- **The server starts sooner.** Every start read all of TMDB's episode details — 170 MB, 676,000 episodes — before
+  answering (part of the 35 to 48 seconds a restart takes here). Each series' details are read the first time it's
+  opened now.
+- **Admin → Errors shows when the server was busy** for more than 2 seconds without answering, and what was running
+  then (a list being refreshed, the catalogue being put together, the matches check…) — not only in the server's log
+  (Docker's copy of it showed nothing after 24 November here).
+- **Channel health is saved without holding the server up.** Its 4 MB file was written, and copied to its .bak, every
+  20 seconds or so while anything played — in one go, which on a Windows folder shared into Docker stops everything
+  else for as long as it takes. It's written in the background now, like the other big files.
+- **Opening a person's page no longer holds the whole server up.** Each film on the page counted the server's quarter
+  of a million TMDB matches again, to see whether they had changed: 6 to 10 seconds a page, during which nobody's
+  pages or streams were answered. Counted at most every 20 seconds now, and the page looks its films up in one go.
+- **Admin answers at once.** Every page of Admin counted the titles with TMDB details the slow way (a fifth of a
+  second each time); Admin → Recommendations counted every episode on each look. Both are kept for a few seconds now.
+- **Channel logos on the https address.** Browsers don't show pictures from plain-http addresses on an https page,
+  and three channel logos in four are on one: outside the house most channels showed their initials. Those pictures
+  now come through the server — only pictures the lists themselves name, each fetched once and kept for 30 days in
+  data/cache/img.
+- **Settings opens at once.** "When the app opens → A channel I choose" listed every channel in a drop-down —
+  33,000 of them, 2 MB of the page and 35,000 elements, drawn each time Settings opened (a fifth of a second on a
+  computer, seconds on a TV). It lists the chosen one, favourites and recent channels now, and "Another channel…"
+  opens a search of them all.
+- **A lighter guide download.** The now-and-next guide every device loads at the start and every 20 minutes carried a
+  description for every programme of the last 3 and the next 8 hours: 6.5 of its 10.8 MB. Only what's on and the next
+  three hours have one now (the guide and a channel's page fetch their own). It's also compressed without holding the
+  server up, and several devices asking at once get the same one.
+- **Searching the TV listings is quicker** and doesn't hold the server up (half a second a search): each guide
+  channel's listings are looked through once, however many channels share them.
+- **Big answers are compressed** for devices that take it (the coming-up list was 206 KB, Admin's statistics 324 KB).
+- **A copy the provider refuses isn't converted twice.** When the provider answered the server's repackaging with an
+  error (403, 404, 5xx, or a 4xx ffmpeg only names as "4XX"), the full conversion asked it again for the same thing;
+  now the next copy is tried at once. ffmpeg's "Server returned 4XX Client Error, but not one of 40{0,1,3,4}" says
+  "The provider refused this stream (4xx)" instead.
+- **A channel whose sound this browser can't play goes straight to the server's conversion** the next time on that
+  device (for two weeks), instead of finding out again first (1.5 to 3.5 s on each start: PBS in a browser without
+  AC-3).
+- **Corrected matches: one row for the same film's copies.** Six copies of "Air Strike" moved together were six
+  identical rows; now "6 copies that run 1 h 37 min are…", with one Undo for all of them.
+- **A film's page on a computer or TV shows two rows of "More like this"**, not 80 posters 3,600 pixels tall above the
+  cast and the details; More shows the rest.
+- **The tab's name follows the page.** After a person's page every page kept that person's name.
+- **No stray dot at the end of a line** in the facts under a title — the banner, a title's page, a person's page — when
+  a phone wraps them.
+- **"Sports on now" and the other on-now rows leave out what's off the air** ("SIGN OFF", paid programming).
+- **Home doesn't show the same channels three times.** "Right now", "On now" and "Your channels" all started with your
+  favourites and recent channels; "On now" and "Your channels" leave out the ones "Right now" shows.
+- **Event channels at the right time, with clean names.** Names like "US (ESPN+ 407) | Monroe (NY) vs. Niagara (Monroe (NY)
+  vs. Niagara) (2026-11-29 13:00:05)" were read in the provider's own time zone (its panel's: Amsterdam, Casablanca,
+  UTC), so games showed hours early in the guide, On later and Sports; the zone is now learnt from the names that give
+  both a time with its zone and the stamp ("1:00PM ET (2026-11-28 13:01:35)"), per country (US, AU…). The admin's
+  "Time zone of event channels' times" still comes first. Names with the channel in brackets ("US (ESPN+ 407) | …",
+  "(FLSP 113) | …") now get listings too (about 1,100 more channels), and the short form repeated in brackets, a date
+  written twice, the underscores ("Monroe_New Rochelle", "Liberty_ MO") and bullets between matches no longer garble the
+  title ("NY · vs. Niagara · Monroe · NY · vs. Niagara").
+- **The same 81 titles are no longer looked up on TMDB after every catalogue build.** A title whose provider gives a
+  wrong TMDB number lost its "looked up again once" mark when the name was searched instead, so the answer was doubted
+  after the next build, dropped and found again — and the catalogue was built again for it each time (up to the limit
+  of four builds in six hours), with every device loading the whole catalogue again after each.
+- **Devices keep their copy of the catalogue while saving a newer one.** The copy kept on a device was wiped before the
+  new one was written (a part at a time, in idle moments — a minute a part in a tab in the background), so a catalogue
+  that changed again meanwhile left no copy at all, and the device downloaded all of it again (9 MB, 53 MB to read)
+  rather than just what changed. The old copy now stays until the new one is whole. Copies kept for earlier guests (a
+  new one each visit, 30 MB each, never removed) are cleared.
+- **Lists refreshed one after another make one catalogue build**, not one each when they finish seconds apart (two
+  builds of half a minute, and every device loading the catalogue twice).
+- **A guest's Settings and reminders.** Settings listed "You", "Sports" and "Privacy & parental" to a guest and opened
+  each on nothing (a guest's profile sections are left out, but only after the list was made); they're no longer
+  listed. The bells and stars for reminders, teams and new-episode alerts aren't shown to a guest any more (a guest's
+  visit isn't kept: the bell said "I'll remind you", then showed an error).
+- **The guide stays quick however far you scroll.** Every row scrolled past stayed drawn — 50,000 buttons by the end
+  of a few thousand channels — and each scroll got slower, on TVs most of all. Rows far off screen are now let go and
+  drawn again when they come back.
+- **A new list's guide is fetched straight away**, not at the next check up to five minutes later (the guide was empty
+  all that time after adding a list).
+- **"See all" on Home's Sports, Films, Kids and News on now rows** opens the guide with only those channels, with a
+  link back to every channel (it opened the whole guide).
+- **"Because you watched…" rows that Top picks has emptied are skipped.** "Because you watched Better Call Saul" was
+  left with the last 2 of its 20 — the rest were already in Top picks — so it showed two unrelated series; the next
+  "Because you watched…" with titles of its own is shown instead.
+- **The guide's tools on a phone**: the day and the group side by side on a line of their own — they were cut to
+  "Toda" and "All ch" — then the search, Now and Options.
+- **Small things:** two-letter searches aren't saved as recent searches when a result is picked; a guest isn't offered
+  to start a shared list (the server doesn't let guests).
+
 ## 2.9.1
 
 People's pages open at once, and fixes from the error reports.

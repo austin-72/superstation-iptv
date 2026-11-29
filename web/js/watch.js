@@ -668,7 +668,9 @@ V.chromecast = function () {
     var info = new chrome.cast.media.MediaInfo(full, type);
     info.metadata = new chrome.cast.media.GenericMediaMetadata();
     info.metadata.title = it.n;
-    if (it.i) info.metadata.images = [new chrome.cast.Image(it.i)];
+    // (A picture this page shows through the server — /api/img, on an https page — goes to the Chromecast as its own
+    // address: the Chromecast isn't signed in here, and an http picture is fine there.)
+    if (it.i) info.metadata.images = [new chrome.cast.Image(it.i.lastIndexOf('/api/img?u=', 0) === 0 ? decodeURIComponent(it.i.slice(11)) : it.i)];
     info.streamType = p.vod ? chrome.cast.media.StreamType.BUFFERED : chrome.cast.media.StreamType.LIVE;
     var req = new chrome.cast.media.LoadRequest(info);
     req.currentTime = p.vod ? p.position - p.base : 0;

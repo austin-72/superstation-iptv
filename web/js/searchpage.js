@@ -297,7 +297,8 @@ V.route('search', function (view, r) {
     if (ca) { var id = ca.getAttribute('data-cat'); sel.cat = sel.cat === id ? null : id; draw(); var c2 = V.$('[data-cat="' + id + '"]', out); if (c2) c2.focus(); return; }
     var b = e.target.closest('[data-s]');
     if (b) { input.value = b.dataset.s; lastRun = input.value; run(b.dataset.s); return; }
-    if (e.target.closest('[data-k]') && input.value.trim().length > 1) V.addSearch(input.value.trim());
+    // (Not two letters on their way to a word — "as", "hi" filled the recent searches.)
+    if (e.target.closest('[data-k]') && input.value.trim().length > 2) V.addSearch(input.value.trim());
   }, true);
   var vb = V.$('[data-voice]', view);
   if (vb) vb.onclick = function () {

@@ -58,8 +58,17 @@
     ].filter(Boolean));
   };
 
+  // Reminders, teams to follow and new-episode alerts are kept for a profile: a guest's would go nowhere (the server
+  // turns them away — the bell said "I'll remind you", then showed an error). Their buttons are left out (p28.css),
+  // and anything else that asks says why.
+  var toggleReminder = V.toggleReminder;
+  V.toggleReminder = function () {
+    if (isGuest()) { V.toast('Reminders are for the household’s own profiles — a guest’s visit isn’t kept.'); return; }
+    return toggleReminder.apply(this, arguments);
+  };
+
   // Settings: the profile's own parts (name, picture, languages, privacy, removing it) aren't a guest's to change.
-  var GONE = { 'Profile': 1, 'Languages': 1, 'Privacy': 1, 'Remove this profile': 1, 'Teams and competitions': 1 };
+  var GONE = V.guestGone = { 'Profile': 1, 'Languages': 1, 'Privacy': 1, 'Remove this profile': 1, 'Teams and competitions': 1 };
   V.on('route', function (r) {
     if (!r || !isGuest()) return;
     if (/^(wishlist|recordings|messages)$/.test(r.name)) { V.router.go('#/home'); return; }

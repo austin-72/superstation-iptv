@@ -172,3 +172,34 @@ test('in the catalogue: short channel name, event aside, a key that stays as the
   assert.strictEqual(a2.k, a1.k);
   assert.strictEqual(a2.ev, 'Boxing: Usyk v Dubois');
 });
+
+test('names with the channel in brackets and the short form again; the zone a list writes its times in', () => {
+  const { stampZones, stampZoneFor } = require('../lib/events');
+  const T = require('../lib/titles');
+  // Made-up names in the style one provider uses: the channel in brackets, the match, the short form, a stamp.
+  const a = parseEventName('US (ESPN+ 407) | NCAA Women`s Basketball: Albany (NY) vs. Siena (Albany (NY) vs. Siena) (2026-11-02 13:00:05)', { tz: 'America/New_York', now: NOW });
+  assert.strictEqual(a.chan, 'ESPN+ 407');
+  assert.strictEqual(a.title, 'NCAA Women’s Basketball: Albany (NY) vs. Siena');
+  assert.strictEqual(iso(a.start), '2026-11-02T18:00Z');
+  const b = parseEventName('US| ESPN+ 96 [Akron vs. Toledo Nov 2 1:00PM ET (2026-11-02 13:01:35)]', { tz: 'UTC', now: NOW });
+  assert.strictEqual(b.title, 'Akron vs. Toledo'); // (not "Akron vs. Toledo Nov 2")
+  assert.strictEqual(iso(b.start), '2026-11-02T18:00Z');
+  const c = parseEventName('(FLSP 113) | hoops: Mount_Saint Rose vs Hartwick _ Men`s (MSR vs Hartwick) (2026-11-02 14:01:40)', { tz: 'UTC', now: NOW });
+  assert.strictEqual(c.title, 'hoops: Mount-Saint Rose vs Hartwick · Men’s');
+  assert.strictEqual(T.liveEvent('US (ESPN+ 407) | NCAA Women`s Basketball: Albany (NY) vs. Siena (Albany (NY) vs. Siena) (2026-11-02 13:00:05)').ev, 'NCAA Women’s Basketball: Albany (NY) vs. Siena');
+  // The panel's zone is UTC, but the names that say both show their stamps are US Eastern (UTC-5 in November).
+  const names = ['US| ESPN+ 96 [Akron vs. Toledo Nov 2 1:00PM ET (2026-11-02 13:01:35)]', 'US (ESPN+ 43) | Ohio vs. Kent Nov 2 7:00PM ET (2026-11-02 19:00:10)',
+    'US (ESPN+ 44) | Iona vs. Rider Nov 3 12:30PM ET (2026-11-03 12:30:02)', 'US (ESPN+ 45) | Yale vs. Brown (2026-11-02 16:00:00)', 'BBC One HD'];
+  const zones = stampZones(names, NOW);
+  assert.strictEqual(zones.get('US'), '-05:00');
+  assert.strictEqual(stampZones(names.slice(0, 2), NOW).size, 0); // (too few to go by)
+  const d = parseEventName(names[3], { tz: stampZoneFor(names[3], zones), now: NOW });
+  assert.strictEqual(iso(d.start), '2026-11-02T21:00Z');
+  // A country the names never give a zone for: its own; a name without a stamp: nothing from here.
+  assert.strictEqual(stampZoneFor('AU (STAN 05) | Leeds v Hull Premier League (2026-11-02 01:50:50)', zones), 'Australia/Sydney');
+  assert.strictEqual(stampZoneFor('(FLSP 12) | hoops: Ohio vs Kent (2026-11-02 14:00:00)', zones), '-05:00');
+  assert.strictEqual(stampZoneFor('EVENT 20 - 20:00 Porto v Benfica', zones), '');
+  // Bullets between the matches of a name keep them apart; a state after a team stays with it.
+  assert.strictEqual(parseEventName('US (ESPN+ 93) | NCAA Basketball: #24 MEM vs. DAY • ULM vs. TULN (#24 MEM vs. DAY ) (2026-11-02 14:04:25)', { tz: 'UTC', now: NOW }).title, 'NCAA Basketball: #24 MEM vs. DAY · ULM vs. TULN');
+  assert.strictEqual(parseEventName('DE: PRIME PPV 5 - NC STATE VS. MIAMI (FL) | Sat 7 Nov 21:26 | 8K EXCLUSIVE', { tz: 'UTC', now: NOW }).title, 'NC STATE VS. MIAMI (FL)');
+});

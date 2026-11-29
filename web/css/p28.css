@@ -470,3 +470,31 @@ html.tv .pf-grid { gap: 1.2rem 2rem; margin-bottom: 1.5rem; }
 /* (A TV: the pointer resting on a picture doesn't light it up as well — one ring, where the remote is.) */
 html.tv .pf:hover:not(:focus) .avatar { box-shadow: none; transform: none; }
 html.tv .pf:hover:not(:focus) { color: var(--dim); }
+
+/* 2.9.2: the facts under a title — the banner, a title's page, a person's page — as separate pieces, a dot before each one that isn't first on its line (a phone wraps the
+   genres onto a line of their own: the dot that was left at the end of the first line is clipped off at the start of
+   the next instead: the box starts a dot's room to the left, and that room is clipped off). */
+.hero-meta, .tp-meta, .pp-facts { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0; row-gap: .15rem; margin-left: -.9rem; clip-path: inset(-1rem -1rem -1rem .9rem); }
+.tp-meta > div { margin-left: .9rem; }
+.tp-meta > .tp-genres, .tp-meta > .tp-next { width: calc(100% - .9rem); }
+.hero-meta > .hm-i, .tp-meta > .hm-i, .pp-facts > .hm-i { position: relative; padding-left: .9rem; white-space: nowrap; }
+.hero-meta > .hm-i:last-of-type, .tp-meta > .hm-i:last-of-type, .pp-facts > .hm-i:last-of-type { white-space: normal; }
+.hero-meta > .hm-i::before, .tp-meta > .hm-i::before, .pp-facts > .hm-i::before { content: ''; position: absolute; left: .32rem; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: currentColor; opacity: .6; }
+
+/* 2.9.2: the guide's tools on a phone — the day and the group side by side on a line of their own (they were cut to
+   "Toda" and "All ch"), then the search, Now and Options under them. */
+@media (max-width: 760px) {
+  .view-guide .page-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .view-guide .page-tools select.input { flex: 1 1 40%; width: auto; min-width: 0; order: 1; }
+  .view-guide .page-tools .g-sf { flex: 1 1 8rem; min-width: 0; order: 2; }
+  .view-guide .page-tools [data-now] { flex: none; width: auto; order: 3; }
+  .view-guide .page-tools [data-gopts] { flex: none; width: auto; order: 4; }
+}
+
+/* 2.9.2: the guide showing only what one of Home's on-now rows has ("Sports on now" → See all). */
+.g-kind { margin: -.2rem 0 .6rem; font-size: .9rem; }
+.g-kind a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+
+/* 2.9.2: a guest's visit isn't kept, so no reminders, teams to follow or new-episode alerts (web/js/guest.js). */
+body.guest [data-rem], body.guest [data-evrem], body.guest [data-fol], body.guest [data-p="rem"], body.guest [data-a="bell"],
+body.guest .ev-empty, body.guest .ev-h .btn { display: none !important; }

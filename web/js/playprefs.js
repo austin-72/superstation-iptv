@@ -7,8 +7,14 @@
   V.playerPrefsHtml = function () {
     var secs = V.SKIP_CHOICES.map(function (n) { return [n, n + ' seconds']; });
     var onOpen = V.ls.get('onOpen', 'home');
-    var chans = (S.live || []).concat(S.radio || []);
     var chosen = V.ls.get('onOpenChannel', '');
+    // (Not every channel in the list: 33,000 options were 2 MB of the Settings page, drawn each time it opened —
+    // seconds on a TV. The chosen one, favourites and the ones watched lately; any other through "Another channel…".)
+    var chans = [], seenK = {};
+    var put = function (c) { if (c && (c.t === 'live' || c.t === 'radio') && !seenK[c.k] && chans.length < 60) { seenK[c.k] = 1; chans.push(c); } };
+    put(V.entry(chosen));
+    ((S.data && S.data.favs) || []).map(V.entry).forEach(put);
+    (V.recentChannels ? V.recentChannels() : []).forEach(put);
     return '<section class="card-sec player-prefs"><h2>Player</h2>' +
       '<div class="grid2"><label class="field"><span>Skip back</span><select class="input" data-pref-num="skipBack">' + opt(secs, V.skipLen('back')) + '</select></label>' +
       '<label class="field"><span>Skip forward</span><select class="input" data-pref-num="skipFwd">' + opt(secs, V.skipLen('fwd')) + '</select></label>' +
@@ -17,19 +23,54 @@
       '<div class="grid2"><label class="field"><span>Buffer</span><select class="input" data-ls-sel="bufferSize">' + opt([['normal', 'Normal'], ['large', 'Large (for a patchy connection)'], ['xlarge', 'Extra large (for unreliable providers)']], V.tune.bufKind()) + '</select><small class="dim">More buffer: fewer pauses, a few seconds more behind live.</small></label>' +
       '<label class="field"><span>Rewind live TV</span><select class="input" data-ls-sel="rewindMin">' + opt([[0, 'Off'], [5, 'Up to 5 minutes'], [15, 'Up to 15 minutes'], [30, 'Up to 30 minutes']], V.ls.get('rewindMin', 15)) + '</select><small class="dim">Keeps what this device has already played, so you can go back and pause. Uses this device’s memory, nothing on the server.</small></label>' +
       '<label class="field"><span>When the app opens</span><select class="input" data-ls-sel="onOpen">' + opt([['home', 'Home'], ['last', 'The last channel I watched'], ['channel', 'A channel I choose']], onOpen) + '</select></label>' +
-      '<label class="field" data-open-ch' + (onOpen === 'channel' ? '' : ' hidden') + '><span>Channel</span><select class="input" data-ls-sel="onOpenChannel"><option value="">Choose a channel…</option>' + chans.map(function (c) { return '<option value="' + V.esc(c.k) + '"' + (c.k === chosen ? ' selected' : '') + '>' + V.esc((c.no ? c.no + ' · ' : '') + c.n) + '</option>'; }).join('') + '</select></label></div>' +
+      '<label class="field" data-open-ch' + (onOpen === 'channel' ? '' : ' hidden') + '><span>Channel</span><select class="input" data-ls-sel="onOpenChannel"><option value="">Choose a channel…</option>' + chans.map(function (c) { return '<option value="' + V.esc(c.k) + '"' + (c.k === chosen ? ' selected' : '') + '>' + V.esc((c.no ? c.no + ' · ' : '') + c.n) + '</option>'; }).join('') + '<option value="__find">Another channel…</option></select></label></div>' +
       '</section>';
   };
   V.bindPlayerPrefs = function (view) {
     view.addEventListener('change', function (e) {
       var t = e.target;
       if (t.dataset.prefNum) { V.setPref(t.dataset.prefNum, +t.value); V.toast('Saved'); }
+      else if (t.dataset.lsSel === 'onOpenChannel' && t.value === '__find') {
+        var was = V.ls.get('onOpenChannel', '');
+        t.value = was;
+        V.channelPick('The channel to open on').then(function (c) {
+          if (!c) return;
+          if (!V.$('option[value="' + c.k.replace(/["\\]/g, '') + '"]', t)) t.options[0].insertAdjacentHTML('afterend', '<option value="' + V.esc(c.k) + '">' + V.esc((c.no ? c.no + ' · ' : '') + c.n) + '</option>');
+          t.value = c.k;
+          V.ls.set('onOpenChannel', c.k);
+          V.toast('Saved');
+        });
+      }
       else if (t.dataset.lsSel) {
         var k = t.dataset.lsSel, v = k === 'rewindMin' ? +t.value : t.value;
         V.ls.set(k, v);
         if (k === 'onOpen') { var box = V.$('[data-open-ch]', view); if (box) box.hidden = v !== 'channel'; }
         V.toast(k === 'bufferSize' || k === 'rewindMin' ? 'Saved — applies from the next channel or video' : 'Saved');
       }
+    });
+  };
+
+  /** A channel picked from all of them, with a search (favourites first): resolves to the channel, or nothing. */
+  V.channelPick = function (title) {
+    var all = (S.live || []).concat(S.radio || []);
+    var favs = all.filter(function (c) { return V.inList('favs', c.k); });
+    var list = favs.concat(all.filter(function (c) { return favs.indexOf(c) < 0; }));
+    var row = function (c) { var nn = V.epg.nowNext(c); return '<button class="mv-pick-i" data-k="' + V.esc(c.k) + '">' + (c.no ? '<span class="num">' + c.no + '</span>' : '') + V.art(c.i, c.n, 'art sm') + '<span class="b"><b>' + V.esc(c.n) + '</b>' + (nn.now ? '<small class="dim">' + V.esc(nn.now.t) + '</small>' : '') + '</span></button>'; };
+    return V.dialog({
+      title: title || 'Choose a channel', cls: 'mv-pick-dlg',
+      body: '<input class="input" type="search" data-f placeholder="Find a channel or number" aria-label="Find a channel"><div class="mv-pick"></div>',
+      onOpen: function (d, finish) {
+        var box = V.$('.mv-pick', d);
+        var draw = function (q) {
+          var nq = V.norm(q || '');
+          var rows = [];
+          for (var i = 0; i < list.length && rows.length < 200; i++) { var c = list[i]; if (!nq || V.norm(c.n).indexOf(nq) >= 0 || String(c.no) === q) rows.push(c); }
+          box.innerHTML = rows.map(row).join('') || '<p class="dim">No channels match.</p>';
+        };
+        draw('');
+        V.$('[data-f]', d).addEventListener('input', function (e) { draw(e.target.value); });
+        box.addEventListener('click', function (e) { var b = e.target.closest('[data-k]'); if (b) finish(V.entry(b.dataset.k)); });
+      },
     });
   };
 

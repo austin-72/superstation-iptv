@@ -235,7 +235,7 @@
   };
 
   // ---------------------------------------------------------------- admin: event channels
-  var ZONES = [['', 'Automatic (the provider’s, else the server’s)'], ['America/New_York', 'US Eastern'], ['America/Chicago', 'US Central'], ['America/Denver', 'US Mountain'], ['America/Los_Angeles', 'US Pacific'], ['Europe/London', 'UK'], ['Europe/Paris', 'Central Europe'], ['UTC', 'UTC'], ['Australia/Sydney', 'Sydney']];
+  var ZONES = [['', 'Automatic (what the names show, else the provider’s or the server’s)'], ['America/New_York', 'US Eastern'], ['America/Chicago', 'US Central'], ['America/Denver', 'US Mountain'], ['America/Los_Angeles', 'US Pacific'], ['Europe/London', 'UK'], ['Europe/Paris', 'Central Europe'], ['UTC', 'UTC'], ['Australia/Sydney', 'Sydney']];
   V.evTzField = function (l) {
     var cur = l.evTz || '';
     var opts = ZONES.slice();

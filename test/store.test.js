@@ -86,3 +86,37 @@ test('the TMDB job lets the server answer meanwhile, even when it goes through t
   const ms = Date.now() - t0;
   assert.ok(ms < 20 || ticks >= 1, `other work got a turn (${ticks} timer ticks in ${ms} ms)`);
 });
+
+test('a lazy sharded store: each piece read when one of its keys is first asked for, never written short', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lazy-'));
+  const keys = Array.from({ length: 400 }, (_, i) => 'k' + i);
+  let s = new ShardedJson(path.join(dir, 'eps'), { delay: 10 });
+  for (const k of keys) s.data.m[k] = { v: k };
+  s.save(); await s.flush(); ShardedJson.all.delete(s);
+  // Nothing read at the start; one key's piece when it's asked for.
+  s = new ShardedJson(path.join(dir, 'eps'), { delay: 10, lazy: true });
+  assert.strictEqual(Object.keys(s._raw).length, 0);
+  assert.deepStrictEqual(s.data.m.k7, { v: 'k7' });
+  assert.ok(Object.keys(s._raw).length > 0 && Object.keys(s._raw).length < keys.length);
+  assert.ok('k8' in s.data.m);
+  assert.strictEqual(s.data.m.nope, undefined);
+  // A change to a key of a piece not read yet: the piece is read first, so writing it keeps the others.
+  const other = keys.find((k) => shardOf(k) !== shardOf('k7') && shardOf(k) !== shardOf('k8'));
+  s.data.m[other] = { v: 'changed' };
+  s.touch('k300');
+  await s.flush(); ShardedJson.all.delete(s);
+  s = new ShardedJson(path.join(dir, 'eps'), { delay: 10 });
+  assert.strictEqual(Object.keys(s.data.m).length, keys.length);
+  assert.deepStrictEqual(s.data.m[other], { v: 'changed' });
+  ShardedJson.all.delete(s);
+  // Every key, when they're all asked for — or read in the background beforehand.
+  s = new ShardedJson(path.join(dir, 'eps'), { lazy: true });
+  assert.strictEqual(Object.keys(s.data.m).length, keys.length);
+  ShardedJson.all.delete(s);
+  s = new ShardedJson(path.join(dir, 'eps'), { lazy: true });
+  s.data.m.k5 = { v: 'mine' };
+  await s.warm();
+  assert.strictEqual(Object.keys(s._raw).length, keys.length);
+  assert.deepStrictEqual(s.data.m.k5, { v: 'mine' }, 'not replaced by what was on disk');
+  ShardedJson.all.delete(s);
+});

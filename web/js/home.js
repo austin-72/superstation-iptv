@@ -103,7 +103,7 @@ V.route('home', function (view) {
     if (resumeIt) inBanner[resumeIt.k] = 1;
     html += '<section class="hero" style="--tint:' + V.tint(heroIt.n) + '"><div class="hero-bg">' + (heroIt.bd || heroIt.i ? '<img src="' + V.esc(heroIt.bd || heroIt.i) + '" alt="" referrerpolicy="no-referrer"' + (heroIt.bd ? '' : ' class="blur"') + '>' : '') + '</div>' +
       '<div class="hero-body"><div class="hero-kicker">' + (resumeIt ? 'Continue watching' : V.esc(heroIt.t === 'show' ? 'Series' : 'Movie') + (recs.hero === heroIt.k ? ' · Picked for you' : '')) + '</div><h2 class="hero-t">' + V.esc(heroIt.n) + '</h2>' +
-      '<div class="hero-meta">' + (resumeIt ? resumeMeta() : [heroIt.y, heroIt.c, heroIt.r ? '★ ' + heroIt.r : '', (heroIt.gn || []).slice(0, 3).join(' · ')].filter(Boolean)).map(V.esc).join('<span class="dot-sep"></span>') + '</div>' +
+      '<div class="hero-meta">' + (resumeIt ? resumeMeta() : [heroIt.y, heroIt.c, heroIt.r ? '★ ' + heroIt.r : '', (heroIt.gn || []).slice(0, 3).join(' · ')].filter(Boolean)).map(function (x) { return '<span class="hm-i">' + V.esc(x) + '</span>'; }).join('') + '</div>' +
       (resumeIt && !resumeNext && V.pctOf(resumeIt.k) > 0 ? '<div class="hero-prog" role="presentation"><i style="width:' + Math.round(V.pctOf(resumeIt.k) * 100) + '%"></i></div>' : '') +
       '<p class="hero-plot" hidden></p>' +
       '<div class="hero-acts"><button class="btn primary lg" data-hero="play">' + V.icon('play') + (resumeIt ? (resumeNext ? ' Play ' : ' Resume ') + (resumeIt.t === 'episode' ? V.esc(V.epLabel(resumeIt)) : '') : ' Play') + '</button><a class="btn lg hero-more" href="' + V.hrefOf(heroIt) + '" aria-label="More info">' + V.icon('info') + '<span> More info</span></a>' +
@@ -171,7 +171,7 @@ V.route('home', function (view) {
       if (!S.live.length) return;
       V.ON_TV.forEach(function (kind) {
         var items = V.onTvNow(kind.id).slice(0, 30);
-        if (items.length >= 3) add({ id: 'ontv:' + kind.id, title: kind.label, items: items, play: true, more: '#/guide' });
+        if (items.length >= 3) add({ id: 'ontv:' + kind.id, title: kind.label, items: items, play: true, more: '#/guide?kind=' + kind.id }); // (only those channels: guide.js)
       });
     },
     onlater: function () { push(V.onLaterRow && V.onLaterRow()); },
@@ -196,6 +196,9 @@ V.route('home', function (view) {
       // (The first 40 with something on: not a look at every channel.)
       if (items.length < 12) for (var i = 0, got = 0; got < 40 && i < S.live.length; i++) { var c = S.live[i]; if (V.epg.nowNext(c).now) { got++; if (!seen.has(c.k)) { seen.add(c.k); items.push(c); } } }
       if (!items.length) items = S.live.slice(0, 30);
+      // (Not again the eight channels the "Right now" row above already shows: the same ones, in the same order.)
+      var inStrip = V.rightNow && V.rightNow.stripChannels ? V.rightNow.stripChannels().map(function (c) { return c.k; }) : [];
+      if (inStrip.length) items = items.filter(function (c) { return inStrip.indexOf(c.k) < 0; });
       add({ id: 'live', title: 'On now', items: items.slice(0, 40), more: '#/live', play: true });
     },
     favs: function () { chan('favs', keysToItems(S.data.favs).filter(function (x) { return x.t === 'live' || x.t === 'radio'; })); },
@@ -228,20 +231,31 @@ V.route('home', function (view) {
   var fyRows = function () {
     if (!recSets.length) return [];
     var top = recSets.filter(function (r) { return r.id === 'top'; })[0] || recSets[0];
-    var because = recSets.filter(function (r) { return r !== top && r.id.indexOf('because:') === 0; }).slice(0, 2);
-    var shownSets = [top].concat(because);
     var seenK = {};
-    return shownSets.map(function (r, i) {
-      // (A title already in a row above isn't repeated in the next.)
-      var items = r.items.filter(function (it) { if (seenK[it.k]) return false; seenK[it.k] = 1; return true; });
-      return V.row({ id: 'foryou', title: i ? r.title : 'Top picks for ' + S.profile.name, items: items, track: true, extra: !i && recSets.length > shownSets.length ? '<a class="row-more" href="#/foryou">More for you ' + V.icon('next') + '</a>' : '' });
+    // (A title already in a row above isn't repeated in the next.)
+    var fresh = function (r) { return r.items.filter(function (it) { return !seenK[it.k]; }); };
+    var take = function (items) { items.forEach(function (it) { seenK[it.k] = 1; }); return items; };
+    var shown = [{ r: top, items: take(fresh(top)) }];
+    // Up to two "Because you watched…" rows — the first two that still have something of their own once the rows above
+    // have had theirs: "Because you watched Better Call Saul" was left with the last 2 of its 20, the rest already in
+    // Top picks.
+    recSets.forEach(function (r) {
+      if (shown.length >= 3 || r === top || r.id.indexOf('because:') !== 0) return;
+      var items = fresh(r);
+      if (items.length >= Math.min(8, r.items.length)) shown.push({ r: r, items: take(items) });
+    });
+    return shown.map(function (x, i) {
+      return V.row({ id: 'foryou', title: i ? x.r.title : 'Top picks for ' + S.profile.name, items: x.items, track: true, extra: !i && recSets.length > shown.length ? '<a class="row-more" href="#/foryou">More for you ' + V.icon('next') + '</a>' : '' });
     }).filter(Boolean);
   };
   var expanded = [];
   built.forEach(function (b) {
     if (b.ph === 'foryou') { fyRows().forEach(function (el) { expanded.push({ id: 'foryou', el: el }); }); return; }
     if (b.ph === 'channels') {
-      var seenCh = {}, both = (chanSets.favs || []).concat(chanSets.recentch || []).filter(function (c) { if (seenCh[c.k]) return false; seenCh[c.k] = 1; return true; });
+      // (Not the channels "Right now" already shows above — the same favourites and recent ones, one row up.)
+      var seenCh = {};
+      if (V.rightNow && V.rightNow.stripChannels) V.rightNow.stripChannels().forEach(function (c) { seenCh[c.k] = 1; });
+      var both = (chanSets.favs || []).concat(chanSets.recentch || []).filter(function (c) { if (seenCh[c.k]) return false; seenCh[c.k] = 1; return true; });
       b.el = V.row({ id: 'channels', title: 'Your channels', items: both, play: true, more: chanSets.favs && chanSets.favs.length ? '#/live?g=__fav' : '#/live' });
     }
     expanded.push(b);
@@ -449,6 +463,7 @@ V.ON_TV = [
 // All four kinds in one pass over the channels (tens of thousands of them), kept for the minute: the home page is drawn
 // several times as things load.
 var onTvMemo = null;
+var OFF_AIR = /^\s*(sign[\s-]*off|off[\s-]*air|close[\s-]*down|station (is )?closed|end of (transmission|broadcast)|(paid|sponsored) programming|infomercial|teleshopping|programming (will )?resumes?\b|no (programme|program|broadcast|signal))/i;
 V.on('epg', function () { onTvMemo = null; });
 V.onTvNow = function (kind) {
   if (!V.ON_TV.some(function (x) { return x.id === kind; })) return [];
@@ -466,6 +481,8 @@ function onTvAll() {
     // (No guide for it: nothing on, without making up the placeholder blocks to find that out.)
     var now = V.epg.has(c) ? V.epg.nowNext(c).now : null;
     if (now && now.ph) now = null; // (a placeholder block isn't a programme)
+    // (Off the air — "SIGN OFF" on four beIN channels at 2 AM was a third of "Sports on now" — or an advert.)
+    if (now && OFF_AIR.test(now.t || '')) continue;
     if (!now && c.es !== 'live') continue; // (nothing on: in none of them)
     var cats = now && now.c ? [].concat(now.c).join(' ') : '';
     var gn = cats ? '' : c.g + ' ' + c.n;

@@ -49,6 +49,16 @@ V.rightNow = (function () {
   }
 
   /** The parts with something in them, in the order they matter: { id, html, sum }. */
+  /** The channels "On now" shows: your channels first (favourites, then the ones watched lately), then the first with a guide. */
+  function nowChannels(want) {
+    var got = {}, chans = [];
+    var take = function (c) { if (c && c.t === 'live' && !got[c.k] && chans.length < want) { got[c.k] = 1; chans.push(c); } };
+    (S.data.favs || []).map(V.entry).forEach(take);
+    V.recentChannels().forEach(take);
+    for (var i = 0, looked = 0; chans.length < want && i < S.live.length && looked < 60; i++) { if (V.epg.nowNext(S.live[i]).now) { looked++; take(S.live[i]); } }
+    for (var j = 0; chans.length < want && j < S.live.length; j++) take(S.live[j]);
+    return chans;
+  }
   function parts(s, strip) {
     var out = [], now = Date.now(), me = S.profile.id;
     var name = function (pid) { var p = (s.profiles || []).filter(function (x) { return x.id === pid; })[0]; return p ? p.name : 'Someone'; };
@@ -96,12 +106,7 @@ V.rightNow = (function () {
 
     // 5. On now: your channels first (favourites, then the ones watched lately), then the first with a guide
     if (S.live.length) {
-      var got = {}, chans = [], want = strip ? 8 : out.length ? 2 : 3; // (three when they're all there is to show; a row on Home: eight)
-      var take = function (c) { if (c && c.t === 'live' && !got[c.k] && chans.length < want) { got[c.k] = 1; chans.push(c); } };
-      (S.data.favs || []).map(V.entry).forEach(take);
-      V.recentChannels().forEach(take);
-      for (var i = 0, looked = 0; chans.length < want && i < S.live.length && looked < 60; i++) { if (V.epg.nowNext(S.live[i]).now) { looked++; take(S.live[i]); } }
-      for (var j = 0; chans.length < want && j < S.live.length; j++) take(S.live[j]);
+      var chans = nowChannels(strip ? 8 : out.length ? 2 : 3); // (three when they're all there is to show; a row on Home: eight)
       if (chans.length) {
         out.push({ id: 'now', sum: '', html: (strip ? '' : '<div class="rn-h"><h3>On now</h3><a href="#/guide">Guide</a></div>') + chans.map(function (c) {
           var nn = V.epg.nowNext(c), left = nn.now ? V.fmtLeft((nn.now.e - now) / 1000) : '';
@@ -167,6 +172,8 @@ V.rightNow = (function () {
     /** Home's "Right now" row (2.9): the same parts, side by side, with up to eight channels and the guide. */
     strip: function () { return wanted() ? '<section class="rn rn-strip row" aria-label="Right now" hidden></section>' : ''; },
     mount: mount,
+    /** The channels Home's "Right now" row shows (home.js leaves them out of the "On now" row under it). */
+    stripChannels: function () { return wanted() && S.live.length ? nowChannels(8) : []; },
     _parts: parts, // (tests)
   };
 })();

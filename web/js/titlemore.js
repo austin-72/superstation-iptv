@@ -128,7 +128,7 @@
       var plot = V.$('.tp-plot', view);
       if (m.tagline && plot && !V.$('.tp-tag', view)) plot.insertAdjacentHTML('beforebegin', '<p class="tp-tag">' + V.esc(m.tagline) + '</p>');
       // An age rating found where there was none.
-      if (m.cert && !d.c && !V.$('.tp-meta .cert', view)) { var tm = V.$('.tp-meta', view); if (tm) tm.insertAdjacentHTML('afterbegin', '<span class="cert">' + V.esc(m.cert) + '</span><span class="dot-sep"></span>'); }
+      if (m.cert && !d.c && !V.$('.tp-meta .cert', view)) { var tm = V.$('.tp-meta', view); if (tm) tm.insertAdjacentHTML('afterbegin', '<span class="hm-i"><span class="cert">' + V.esc(m.cert) + '</span></span>'); }
 
       var showTab = view._tpShowTab || function () {};
       var link = function (c) { return '<a href="' + personHref(c, m.people) + '">' + V.esc(c.name) + '</a>'; };
@@ -342,7 +342,7 @@
       };
       var long = (p.bio || '').length > 520;
       view.innerHTML = '<article class="person-page"><header class="pp-h"><div class="pp-face" style="--tint:' + V.tint(p.name) + '">' + (p.img ? '<img src="' + V.esc(p.img) + '" alt="" referrerpolicy="no-referrer" data-rm>' : '<span class="pc-in" aria-hidden="true">' + V.esc(V.initials(p.name)) + '</span>') + '</div>' +
-        '<div class="pp-info"><h1>' + V.esc(p.name) + '</h1><div class="pp-facts dim">' + facts.map(V.esc).join('<span class="dot-sep"></span>') + '</div>' +
+        '<div class="pp-info"><h1>' + V.esc(p.name) + '</h1><div class="pp-facts dim">' + facts.map(function (x) { return '<span class="hm-i">' + V.esc(x) + '</span>'; }).join('') + '</div>' +
         (p.bio ? '<p class="pp-bio' + (long ? ' clamped' : '') + '" id="pp-bio">' + V.esc(p.bio).replace(/\n+/g, '<br><br>') + '</p>' + (long ? '<button class="linkish" data-bio aria-expanded="false" aria-controls="pp-bio">Read more</button>' : '') : '') +
         (p.imdb && !S.profile.kids ? '<p class="small"><a href="https://www.imdb.com/name/' + V.esc(p.imdb) + '/" target="_blank" rel="noopener noreferrer">On IMDb</a></p>' : '') + '</div></header>' +
         '<section class="pp-here"><h2>Here <span class="dim">' + here.length + (p.total ? ' of ' + p.total : '') + '</span></h2><div class="pp-grid"></div></section>' +

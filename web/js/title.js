@@ -105,7 +105,7 @@ V.route('title', function (view, r) {
 
   var meta = function (d) {
     var bits = [d.y, d.c ? '<span class="cert">' + V.esc(d.c) + '</span>' : '', d.r ? '★ ' + d.r : '', !isShow && d.d ? V.fmtLen(d.d) : '', isShow && d.ne ? V.plural(d.ne, 'episode') : '', (d.lg || []).map(V.langName).join(', '), d.nt || it.nt ? '<span class="note">' + V.esc(d.nt || it.nt) + '</span>' : ''].filter(Boolean);
-    V.$('.tp-meta', view).innerHTML = bits.join('<span class="dot-sep"></span>') + (d.gn && d.gn.length ? '<div class="tp-genres">' + d.gn.map(function (g) { var sid = V.smart && V.smart.genreIdOf ? V.smart.genreIdOf(g) : ''; return '<a class="chip sm" href="#/' + (isShow ? 'series' : 'movies') + (sid ? '?g=' + encodeURIComponent(sid) : '?genre=' + encodeURIComponent(g)) + '">' + V.esc(g) + '</a>'; }).join('') + '</div>' : '');
+    V.$('.tp-meta', view).innerHTML = bits.map(function (b) { return '<span class="hm-i">' + b + '</span>'; }).join('') + (d.gn && d.gn.length ? '<div class="tp-genres">' + d.gn.map(function (g) { var sid = V.smart && V.smart.genreIdOf ? V.smart.genreIdOf(g) : ''; return '<a class="chip sm" href="#/' + (isShow ? 'series' : 'movies') + (sid ? '?g=' + encodeURIComponent(sid) : '?genre=' + encodeURIComponent(g)) + '">' + V.esc(g) + '</a>'; }).join('') + '</div>' : '');
   };
   meta(it);
 
@@ -380,12 +380,22 @@ V.route('title', function (view, r) {
       if (!items.length) { host.innerHTML = '<p class="dim">Nothing in your lists is much like this.</p>'; return; }
       host.innerHTML = '<div class="grid poster tp-alike-grid" data-list></div><div class="tp-alike-more"><button class="btn" data-alike-more>' + V.icon('plus') + ' More</button><span class="dim small">Like the ones above</span></div>';
       var g = V.$('.tp-alike-grid', host);
+      // (Every part shown at once — a film's page on a computer or TV: two rows' worth first, the rest under More. The
+      // server's 80 made a wall of posters 3,600 pixels tall above the cast and the details.)
+      var queue = stack && items.length > 16 ? items.splice(16) : [];
       g._items = items;
       g.innerHTML = items.map(function (x) { return V.card(x); }).join('');
       var btn = V.$('[data-alike-more]', host);
       btn.onclick = function () {
         if (btn.disabled) return;
         var hadFocus = document.activeElement === btn;
+        if (queue.length) {
+          var next = queue.splice(0, 16), at = g.children.length;
+          g.insertAdjacentHTML('beforeend', next.map(function (x) { return V.card(x); }).join(''));
+          g._items = g._items.concat(next);
+          if (hadFocus && g.children[at]) g.children[at].focus();
+          return;
+        }
         btn.disabled = true;
         btn.innerHTML = '<span class="spinner sm"></span> Finding more';
         ask({ keys: alike.last.slice(0, 24), skip: alike.shown }, function () { return localOf(alike.last.slice(0, 12)); }).then(function (more) {

@@ -42,6 +42,9 @@ V.router = {
     view.parentNode.replaceChild(fresh, view);
     view = fresh;
     view.className = 'view view-' + r.name + (keepScroll ? '' : ' enter');
+    // (The tab's name back to the server's: a person's page named it after them, and every page after kept that name.
+    // Not while something plays — the player names it after what's on.)
+    if (!(V.watch && V.watch.it) && S.settings) document.title = (S.settings.brand && S.settings.brand.name) || document.title.split(' · ').pop();
     try { fn(view, r); } catch (e) { console.error(e); view.innerHTML = '<div class="empty"><h2>Something went wrong</h2><p>' + V.esc(e.message) + '</p></div>'; }
     V.emit('route', r); // (easy.js: the section links on Settings)
     var y = keepScroll ? window.scrollY : V.router.scroll[r.hash] || 0;

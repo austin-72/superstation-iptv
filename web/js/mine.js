@@ -38,6 +38,8 @@ V.route('mine', function (view, r) {
     var drawShared = function () {
       if (!shBox.isConnected) return;
       var ls = V.sharedLists ? V.sharedLists() : [];
+      // (A guest can't start or change one — the server says no: nothing offered when there are none to see.)
+      if (S.profile && S.profile.guest && !ls.length) { shBox.innerHTML = ''; return; }
       shBox.innerHTML = '<div class="row-h"><h2>Shared lists</h2><a class="row-more" href="#/mine/shared">' + (ls.length ? 'Manage' : 'Start one') + ' ' + V.icon('next') + '</a></div>' + (ls.length ? '' : '<p class="dim">Watchlists everyone in the household can add to — “Movie night”, “Kids’ favourites”…</p>');
       ls.forEach(function (l) { var el = V.row({ id: 'shared:' + l.id, title: l.name, items: l.items.map(function (x) { return V.entry(x.k); }).filter(Boolean) }); if (el) shBox.appendChild(el); });
     };

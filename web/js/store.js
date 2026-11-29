@@ -147,23 +147,35 @@ V.catalogError = function (r) {
 // The copy of the catalogue kept on this device, in parts of 5,000: one put or get of half a million titles holds
 // the page up for a second or more (several on a TV); parts are written in idle moments and read one at a time.
 var CACHE_PART = 5000;
+var saving = {};
 V.saveCatalogCache = function (key, etag, data) {
   var items = (data && data.items) || [];
   var parts = Math.ceil(items.length / CACHE_PART);
+  // The new copy goes beside the old one, which stays whole until the new one is: writing it takes a while (a part at a
+  // time, when the page is idle), and the old one used to be wiped first — a catalogue that changed again meanwhile
+  // left no copy at all, so the next load fetched all of it (9 MB) rather than just what changed.
+  var gen = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  saving[key] = gen; // (a newer copy started meanwhile: this one stops, and leaves the newer one's parts alone)
+  var pk = function (p) { return key + '#' + gen + ':' + p; };
+  var tidy = function () {
+    // (Parts of the copy before, and of a copy half written.)
+    if (saving[key] !== gen) return;
+    // (And the copies kept for earlier guests: each visit is a new guest, and every one left 30 MB here for good.)
+    var oldGuest = function (k) { return k.indexOf('catalog:guest-') === 0 && k !== key && k.indexOf(key + '#') !== 0; };
+    return V.idb.keys().then(function (ks) { ks.forEach(function (k) { if (typeof k === 'string' && ((k.indexOf(key + '#') === 0 && k.indexOf(key + '#' + gen + ':') !== 0) || oldGuest(k))) V.idb.del(k); }); });
+  };
   var go = function () {
-    if (parts <= 1) return V.idb.set(key, { etag: etag, data: data });
-    var head = { etag: etag, data: { version: data.version, base: data.base, items: null, parts: parts, total: items.length } };
+    if (parts <= 1) return V.idb.set(key, { etag: etag, data: data }).then(tidy);
+    var head = { etag: etag, data: { version: data.version, base: data.base, items: null, parts: parts, total: items.length, gen: gen } };
     var i = 0;
     var next = function () {
-      if (i >= parts) return V.idb.set(key, head).then(function () {
-        // (Parts left from a bigger catalogue before.)
-        return V.idb.keys().then(function (ks) { ks.forEach(function (k) { var m = typeof k === 'string' && k.indexOf(key + '#') === 0 ? +k.slice(key.length + 1) : -1; if (m >= parts) V.idb.del(k); }); });
-      });
+      if (saving[key] !== gen) return;
+      if (i >= parts) return V.idb.set(key, head).then(tidy);
       var p = i++;
-      return new Promise(function (ok) { V.idle(ok, { timeout: 1500 }); }).then(function () { return V.idb.set(key + '#' + p, items.slice(p * CACHE_PART, (p + 1) * CACHE_PART)); }).then(next);
+      // (A page nobody is looking at needn't wait for idle moments: a hidden tab's waits stretch to a minute each.)
+      return new Promise(function (ok) { if (document.hidden) setTimeout(ok, 0); else V.idle(ok, { timeout: 1500 }); }).then(function () { return V.idb.set(pk(p), items.slice(p * CACHE_PART, (p + 1) * CACHE_PART)); }).then(next);
     };
-    // (The old copy's head goes first, so a copy half written is never taken for a whole one.)
-    return V.idb.del(key).then(next);
+    return next();
   };
   try { var w = go(); if (w && w.catch) w.catch(function () {}); return w; } catch (e) { return Promise.resolve(); }
 };
@@ -176,7 +188,9 @@ V.readCatalogCache = function (key) {
         if (items.length !== c.data.total) return null;
         return { etag: c.etag, data: { version: c.data.version, base: c.data.base, items: items } };
       }
-      return V.idb.get(key + '#' + i++).then(function (part) {
+      // (Copies kept before 2.9.2: their parts are "key#0", "key#1"…)
+      var p = i++;
+      return V.idb.get(c.data.gen ? key + '#' + c.data.gen + ':' + p : key + '#' + p).then(function (part) {
         if (!part || !part.length) return null; // (a part missing: no copy, then)
         for (var j = 0; j < part.length; j++) items.push(part[j]);
         return next();
@@ -304,11 +318,19 @@ V.applyCatalogDelta = function (old, d) {
 var epCmp = function (a, b) { return (a.s || 0) - (b.s || 0) || (a.e || 0) - (b.e || 0); };
 var chCmp = function (a, b) { return (a.so || a.no || 0) - (b.so || b.no || 0); };
 /** Sorts items[from..to) into the lists by kind (episodes into their series, in order). True if channels were added. */
+// (A page at an https address can't show pictures from plain-http ones — three channel logos in four: those come
+// through the server instead, lib/imgproxy.js.)
+var viaServer = location.protocol === 'https:';
 function indexRange(items, from, to) {
   var groups = S.groups, chans = false;
   for (var i = from; i < to; i++) {
     var it = items[i];
     S.byKey.set(it.k, it);
+    if (viaServer) {
+      if (it.i && it.i.charCodeAt(4) === 58 && it.i.lastIndexOf('http:', 0) === 0) it.i = '/api/img?u=' + encodeURIComponent(it.i);
+      if (it.i2 && it.i2.charCodeAt(4) === 58 && it.i2.lastIndexOf('http:', 0) === 0) it.i2 = '/api/img?u=' + encodeURIComponent(it.i2);
+      if (it.bd && it.bd.charCodeAt(4) === 58 && it.bd.lastIndexOf('http:', 0) === 0) it.bd = '/api/img?u=' + encodeURIComponent(it.bd);
+    }
     var t = it.t;
     if (t === 'live') { S.live.push(it); chans = true; }
     else if (t === 'radio') { S.radio.push(it); chans = true; }
@@ -402,7 +424,10 @@ V.loadEpisodes = function (show) {
   if (show._epsP) return show._epsP;
   show._epsP = V.api('/api/show/' + encodeURIComponent(show.k) + '/episodes').then(function (eps) {
     show._epsP = null;
-    eps.forEach(function (e) { if (!S.byKey.has(e.k)) S.extra.set(e.k, e); });
+    eps.forEach(function (e) {
+      if (viaServer) ['i', 'i2'].forEach(function (f) { if (e[f] && e[f].lastIndexOf('http:', 0) === 0) e[f] = '/api/img?u=' + encodeURIComponent(e[f]); });
+      if (!S.byKey.has(e.k)) S.extra.set(e.k, e);
+    });
     if (V.search) V.search.changed();
     show._eps = eps.map(function (e) { return V.entry(e.k) || e; });
     return show._eps;

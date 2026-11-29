@@ -70,6 +70,9 @@ test('a backup put back into an empty server brings everything back', { timeout:
     // (A speech-to-text program and its model in the data folder — lib/subgen.js: hundreds of megabytes, never in a backup.)
     fs.mkdirSync(path.join(data, 'whisper'), { recursive: true });
     fs.writeFileSync(path.join(data, 'whisper', 'ggml-small.bin'), Buffer.alloc(3 * 1024 * 1024));
+    // (Nor people's pages — lib/people.js: fetched and worked out again by themselves.)
+    fs.mkdirSync(path.join(data, 'people'), { recursive: true });
+    fs.writeFileSync(path.join(data, 'people', 'p-001.json'), JSON.stringify({ 1: { at: 1 } }));
     // The backup.
     const r = await a.raw('GET', '/api/admin/backup');
     assert.strictEqual(r.status, 200);
@@ -78,6 +81,7 @@ test('a backup put back into an empty server brings everything back', { timeout:
     assert.strictEqual(inside.app, 'superstation-iptv');
     assert.ok(Object.keys(inside.files).some((f) => /accounts\.json$/.test(f)) && Object.keys(inside.files).some((f) => /settings\.json$/.test(f)));
     assert.ok(!Object.keys(inside.files).some((f) => /whisper/.test(f)) && backup.length < 2 * 1024 * 1024);
+    assert.ok(!Object.keys(inside.files).some((f) => /^people\//.test(f)), 'not people\'s pages');
     a.stop(); await a.exited();
 
     // Everything gone; a new, empty server; its own first admin puts the backup back.

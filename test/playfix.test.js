@@ -26,6 +26,8 @@ test('ffmpeg’s words: provider statuses, connection failures and real hardware
   // (ffmpeg names other codes only by their kind.)
   assert.strictEqual(ffmpegHttpStatus('Error opening input: Server returned 4XX Client Error, but not one of 40{0,1,3,4}'), 400);
   assert.strictEqual(ffmpegHttpStatus('Server returned 5XX Server Error reply'), 500);
+  // (…and said plainly: not ffmpeg's own words.)
+  assert.match(friendlyFfmpegError('Error opening input files: Server returned 4XX Client Error, but not one of 40{0,1,3,4}', 1), /^The provider refused this stream \(4xx\)/);
   // A refusal is never a hardware problem — not even with the friendly message ("another device") alongside.
   assert.ok(!hwEncoderFailed(said(401, 'Unauthorized') + ' ' + friendlyFfmpegError(said(401, 'Unauthorized'), 1)));
   assert.ok(!hwEncoderFailed('Error while opening encoder for output stream #0:0 - maybe incorrect parameters'));

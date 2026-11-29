@@ -169,7 +169,9 @@ let catalogNow = false; // (the next catalogue is one every device should load s
 const scheduleRebuild = (ms = 1500) => { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(rebuildCatalog, ms); };
 const lists = new Lists({
   dir: path.join(D, 'lists'), media, getSettings: settings,
-  onChange: () => scheduleRebuild(),
+  // (While the lists due are being refreshed one after another, a little longer: two lists done seconds apart made
+  // two builds of half a minute each, and every device loaded the catalogue twice.)
+  onChange: () => { let round = false; try { round = !!lists._ticking; } catch {} scheduleRebuild(round ? 20e3 : 1500); },
   onGuides: (what, id, data) => {
     if (what === 'data') epg.setSource(id, data, { soon: true });
     else if (what === 'removed') epg.removeSource(id);
@@ -267,6 +269,9 @@ const tmdb = new Tmdb({
   getRegion: () => Smart.config(settings()).region, wantExtras: () => { const c = Smart.config(settings()); return c.on && c.extras; },
 });
 const tmdbLoadS = (Date.now() - tmdbT0) / 1000; // (shown in the start-up line: the saved TMDB details are read here)
+// (Each series' episode details are read when it's opened — lib/store.js lazy; the rest in the background a while
+// after the start.)
+{ const t = setTimeout(() => { if (tmdb.eps.warm) tmdb.eps.warm().catch(() => {}); }, 90e3); if (t.unref) t.unref(); }
 const recs = new Recs({ dir: path.join(D, 'users'), catalog, userdata, accounts, tmdb });
 // Guests (Admin → Profiles): nothing they watch, like or list is kept, and nothing of theirs reaches anyone else.
 accounts.guestCfg = () => { const s = settings(); return { on: !!s.guestProfile, kids: !!s.guestKids, maxCert: s.guestMaxCert, adult: !!s.guestAdult }; };
@@ -603,6 +608,20 @@ function sendGz(req, res, raw, gz, type, etag) {
   if (typeof raw === 'function') raw = raw(); // (unpacked only for the rare client that can't take gzip)
   res.writeHead(200, { ...h, 'Content-Length': raw.length });
   res.end(raw);
+}
+/**
+ * A route's answer: compressed when it's big and the device takes that (the coming-up list was 206 KB, Admin's
+ * statistics 324 KB — sent as they were to a phone at home). Never kept by the browser, as before.
+ */
+function sendOut(req, res, obj) {
+  const raw = Buffer.from(JSON.stringify(obj));
+  if (raw.length < 8192 || !/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': raw.length, 'Cache-Control': 'no-store' });
+    return res.end(req.method === 'HEAD' ? undefined : raw);
+  }
+  const gz = zlib.gzipSync(raw, { level: 4 });
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip', 'Content-Length': gz.length, 'Cache-Control': 'no-store', Vary: 'Accept-Encoding' });
+  res.end(req.method === 'HEAD' ? undefined : gz);
 }
 function sendJsonGz(req, res, obj) {
   const raw = Buffer.from(JSON.stringify(obj));
@@ -1100,7 +1119,10 @@ route('GET', '/api/show/:k/episodes', async (req, res, p, q, ctx) => {
     // The provider didn't answer: say so plainly (the page offers to try again).
     throw new HttpError(502, `The provider didn’t send this series’ episodes (${String(e.message || e).replace(/^Couldn’t download it: /, '')}). Try again in a moment.`);
   }
-  return withEpisodeMeta(it, eps.filter((e) => goodCopies(e).length).map((e) => ({ ...Catalog.compact(e), plot: (e.plot || '').slice(0, 400) })));
+  const out = withEpisodeMeta(it, eps.filter((e) => goodCopies(e).length).map((e) => ({ ...Catalog.compact(e), plot: (e.plot || '').slice(0, 400) })));
+  // (Their pictures may be shown through the server too: lib/imgproxy.js.)
+  for (const e of out) for (const u of [e.i, e.i2]) if (u && typeof u === 'string' && u.startsWith('http:')) { if (imgAllowed.extra.size > 50000) imgAllowed.extra.clear(); imgAllowed.extra.add(u); }
+  return out;
 });
 /**
  * Episodes TMDB knows of that come after the last one on the lists: ones still to air ("Airs 12 Nov") and ones aired
@@ -1439,21 +1461,31 @@ function epgVisible(prof) {
 /** A channel's own guide shift in ms (tvg-shift plus the admin's offset): the device applies it to /api/epg data. */
 const chanShift = (it) => ((it.sh || 0) + (it.eoff || 0)) * 3600e3;
 const progOut = (x) => { const o = { s: x.s, e: x.e, t: x.t }; if (x.st) o.st = x.st; if (x.d) o.d = x.d.length > 320 ? x.d.slice(0, 320) + '…' : x.d; if (x.c) o.c = x.c; if (x.ep) o.ep = x.ep; if (x.ic) o.ic = x.ic; if (x.n) o.n = 1; if (x.r) o.r = x.r; return o; };
-route('GET', '/api/epg/now', (req, res, p, q, ctx) => {
+const nowMaking = new Map(); // (several devices asking at once — a server just back: one answer made for all of them)
+route('GET', '/api/epg/now', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   const ck = catalog.version + catalog.filterFor(prof).sig;
   const hit = nowCache.get(ck);
   if (hit && Date.now() - hit.t < 60e3) return sendGz(req, res, hit.raw, hit.gz, 'application/json; charset=utf-8');
+  if (nowMaking.has(ck)) { const e = await nowMaking.get(ck); return sendGz(req, res, e.raw, e.gz, 'application/json; charset=utf-8'); }
   const now = Date.now();
   const out = {};
   for (const it of epgVisible(prof)) {
     // (In the guide's own times: a channel shown some hours shifted needs its window moved by as much.)
     const sh = chanShift(it);
     const list = epg.range(it.epg, now - 3 * 3600e3 - sh, now + 8 * 3600e3 - sh);
-    if (list.length) out[it.k] = list.map(progOut);
+    // (Each programme's description only for what's on and coming up in the next three hours — what the rows, the
+    // channel panel and the player show. The rest went to every device on every start and every 20 minutes: 6.5 of
+    // the 10.8 MB, for 4,000 channels. The guide and a channel's page ask for their own, with descriptions.)
+    const soon = now + 3 * 3600e3 - sh, past = now - sh;
+    if (list.length) out[it.k] = list.map((x) => { const o = progOut(x); if (o.d && (x.e <= past || x.s >= soon)) delete o.d; return o; });
   }
   const raw = Buffer.from(JSON.stringify({ at: now, p: out }));
-  const entry = { t: Date.now(), raw, gz: zlib.gzipSync(raw, { level: 5 }) };
+  // (Compressed off the main thread: several megabytes held everything else up for a tenth of a second.)
+  const making = new Promise((ok, no) => zlib.gzip(raw, { level: 5 }, (err, gz) => (err ? no(err) : ok({ t: Date.now(), raw, gz }))));
+  nowMaking.set(ck, making);
+  let entry;
+  try { entry = await making; } finally { nowMaking.delete(ck); }
   nowCache.set(ck, entry);
   if (nowCache.size > 20) nowCache.delete(nowCache.keys().next().value);
   sendGz(req, res, entry.raw, entry.gz, 'application/json; charset=utf-8');
@@ -1504,11 +1536,20 @@ route('GET', '/api/epg/search', (req, res, p, q, ctx) => {
   if (needle.length < 2) return [];
   const now = Date.now();
   const hits = [];
+  // (Each guide channel's listings looked through once, however many channels share them, with one case-blind test
+  // rather than lower-casing every title: a search held the server up for over half a second.)
+  const re = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  const seen = new Map();
   for (const it of epgVisible(prof)) {
     const sh = chanShift(it);
-    for (const x of epg.range(it.epg, now - 7 * 86400e3 - sh, now + 8 * 86400e3 - sh)) {
-      if (String(x.t).toLowerCase().includes(needle) || (x.st && x.st.toLowerCase().includes(needle))) { const o = progOut(x); o.s += sh; o.e += sh; hits.push({ k: it.k, ...o }); }
+    const key = it.epg + '|' + sh;
+    let found = seen.get(key);
+    if (!found) {
+      found = [];
+      for (const x of epg.range(it.epg, now - 7 * 86400e3 - sh, now + 8 * 86400e3 - sh)) if (re.test(x.t) || (x.st && re.test(x.st))) found.push(x);
+      seen.set(key, found);
     }
+    for (const x of found) { const o = progOut(x); o.s += sh; o.e += sh; hits.push({ k: it.k, ...o }); }
     if (hits.length > 600) break;
   }
   hits.sort((a, b) => Math.abs(a.s - now) - Math.abs(b.s - now));
@@ -2181,19 +2222,20 @@ function startSurvey(auto = false) {
       for (const alt of goodCopies(it)) {
         const r = copyVodRef(it, alt);
         if (!r || lists.xtVodCached(r.lid, r.id) || (errs.get(r.lid) || 0) >= 8) continue;
-        try { await vodInfo(r.lid, r.id); st.asked++; errs.set(r.lid, 0); } catch { st.failed++; errs.set(r.lid, (errs.get(r.lid) || 0) + 1); }
+        try { await vodInfo(r.lid, r.id); st.asked++; errs.set(r.lid, 0); fixSoon.add(it.k); } catch { st.failed++; errs.set(r.lid, (errs.get(r.lid) || 0) + 1); }
         await new Promise((ok) => setTimeout(ok, 4000));
         if (surveyJob !== job) break;
       }
       // (Every few hundred new lengths: the TMDB checks go over them.)
-      if (st.asked && st.asked % 500 === 0) scheduleTmdbFix(60e3);
+      // (Every 500 new lengths — counted, not "a multiple of 500": a film's copies can step past it.)
+      if (st.asked - (st.fixAt || 0) >= 500) { st.fixAt = st.asked; scheduleTmdbFix(60e3, true); }
       if ((st.done & 255) === 0) await new Promise((ok) => setImmediate(ok));
     }
   })().catch((e) => { st.error = e.message; }).finally(() => {
     st.running = false; st.finished = Date.now();
     lastSurvey = st;
     if (surveyJob === job) surveyJob = null;
-    if (st.asked) scheduleTmdbFix(60e3);
+    if (st.asked) scheduleTmdbFix(60e3, true);
   });
   return st;
 }
@@ -2514,6 +2556,28 @@ route('GET', '/api/art/:list/:id', async (req, res, p) => {
   let file;
   try { file = await lib.thumb(li); } catch { throw new HttpError(404, 'No artwork'); }
   serveFile(req, res, file, { cache: 'private, max-age=86400' });
+}, 'site');
+// Pictures at plain-http addresses — most providers' channel logos — for pages opened at an https address, where the
+// browser won't load them (lib/imgproxy.js). Only the catalogue's own pictures.
+const imgAllowed = { v: null, set: new Set(), extra: new Set() }; // (extra: a series' episodes, fetched when it's opened)
+const imgProxy = new (require('./lib/imgproxy').ImgProxy)(path.join(D, 'cache', 'img'), {
+  fetch: fetchAny,
+  headers: () => (settings().userAgent ? { 'User-Agent': settings().userAgent } : {}),
+  allowed: (u) => {
+    if (!catalog) return false;
+    if (imgAllowed.v !== catalog.version) {
+      const set = new Set();
+      for (const it of catalog.items) for (const u of [it.logo, it.poster, it.bd]) if (u && typeof u === 'string' && u.startsWith('http:')) set.add(u);
+      imgAllowed.v = catalog.version; imgAllowed.set = set;
+    }
+    return imgAllowed.set.has(u) || imgAllowed.extra.has(u);
+  },
+});
+route('GET', '/api/img', async (req, res, p, q) => {
+  let got;
+  try { got = await imgProxy.get(String(q.get('u') || '')); } catch (e) { throw new HttpError(e.status || 404, e.message); }
+  // (Never run as a page of this site, whatever it holds — an SVG can carry script.)
+  serveFile(req, res, got.file, { type: got.type, cache: 'private, max-age=604800', headers: { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", 'X-Content-Type-Options': 'nosniff' } });
 }, 'site');
 route('GET', '/api/probe/:k', async (req, res, p, q, ctx) => {
   const it = item(ctx, p.k);
@@ -2996,7 +3060,7 @@ route('GET', '/api/admin', (req, res, p, q, ctx) => {
       version: cfg.version, ffmpeg: media.available, ffmpegVersion: media.version, hw: media.hw, hwCheck: media.hwCheck, tonemap: media.canTonemap, encoders: [...media.encoders].filter((e) => /h264_/.test(e)),
       sessions: [...media.sessions.values()].map((x) => ({ id: x.id, label: x.label, owner: x.owner, transcode: x.transcode, hw: x.hw, height: x.height, startedAt: x.startedAt })),
       catalog: { version: catalog.version, total: catalog.items.length, counts, shows: catalog.shows.size },
-      epg: epg.stats(), tmdb: { enabled: tmdb.enabled(), error: tmdb.lastError, matched: Object.keys(tmdb.meta.data.m).length }, intro: !!markers.detector,
+      epg: epg.stats(), tmdb: { enabled: tmdb.enabled(), error: tmdb.lastError, matched: tmdb.metaCount }, intro: !!markers.detector,
       dataDir: D, listen: `${cfg.host}:${cfg.port}`, platform: `${process.platform} ${os.release()}`, node: process.version, uptime: Math.round(process.uptime()), mem: process.memoryUsage().rss, items: catalog.items.length,
       defaultPassword: accounts.d.site.isDefault, needsRestart: !!update.needsRestart, exportBase: `/k/${s.exportKey}`, alerts: accountAlerts(), errors: reports.summary(),
       tz: { now: Intl.DateTimeFormat().resolvedOptions().timeZone, env: TZ_FROM_ENV }, docker: IN_DOCKER, lanUrls: lanUrls(),
@@ -3463,12 +3527,19 @@ function realLengths() {
   return out;
 }
 /** Check every film's and series' TMDB match against the provider's evidence, and correct the clearly wrong ones. */
-function startTmdbFix(auto = false) {
+// The films whose copies' lengths came in since the last check (the copy lookups, above): after every 500 of those,
+// only they are checked — going over all 75,000 titles every half hour, all day while the lookups ran, kept the server
+// busy for minutes each time. Every six hours, and when asked in Admin, it's all of them.
+const fixSoon = new Set();
+function startTmdbFix(auto = false, only = null) {
   if (fixJob) return fixJob.status;
   if (!tmdb.enabled() || !catalog) return null;
   if (auto && (settings().tmdbAutoFix === false || enrichJob)) return null;
   const lengths = realLengths();
-  const items = catalog.items.filter((it) => it.t === 'movie' || it.t === 'show');
+  let items;
+  if (only) { const ks = new Set(only); items = catalog.items.filter((it) => ks.has(it.k) && (it.t === 'movie' || it.t === 'show')); if (!items.length) return null; }
+  else items = catalog.items.filter((it) => it.t === 'movie' || it.t === 'show');
+  if (!only) fixSoon.clear();
   const job = fixJob = { status: { running: true, started: Date.now(), auto, total: items.length, checked: 0, asked: 0, fixed: 0, current: '' } };
   const fixed = [];
   Tmdb.job(() => runTmdbFix(items, {
@@ -3495,9 +3566,19 @@ function startTmdbFix(auto = false) {
   });
   return job.status;
 }
-function scheduleTmdbFix(ms) {
+let fixAll = false; // (a check of every title is due: one of only the new lengths' films doesn't take its place)
+function scheduleTmdbFix(ms, newLengthsOnly = false) {
+  if (!newLengthsOnly) fixAll = true;
   clearTimeout(fixTimer);
-  fixTimer = setTimeout(() => { try { startTmdbFix(true); } catch (e) { log('TMDB corrections:', e.message); } }, ms);
+  fixTimer = setTimeout(() => {
+    try {
+      if (fixJob) { scheduleTmdbFix(60e3, !fixAll); return; } // (one under way: after it)
+      const only = fixAll ? null : [...fixSoon];
+      if (only) fixSoon.clear();
+      fixAll = false;
+      startTmdbFix(true, only);
+    } catch (e) { log('TMDB corrections:', e.message); }
+  }, ms);
   if (fixTimer.unref) fixTimer.unref();
 }
 // (At start-up, after the first lookups have had their turn, and every six hours: new evidence comes with watching.)
@@ -3635,7 +3716,16 @@ function seriesFor(mode, groups) {
   }
   return shows.filter((it) => mine.has(it.k));
 }
+let epsCountsKept = null;
 function epsCounts() {
+  // (Counted at most every 15 seconds: going through 676,000 episodes took a fifth of a second, on every look at
+  // Admin → Recommendations and every two seconds while episode details were being fetched.)
+  if (epsCountsKept && Date.now() - epsCountsKept.at < 15000 && epsCountsKept.v === catalog.version) return epsCountsKept.counts;
+  const counts = epsCountsNow();
+  epsCountsKept = { at: Date.now(), v: catalog.version, counts };
+  return counts;
+}
+function epsCountsNow() {
   const m = tmdb.eps.data.m;
   let shows = 0, withEps = 0, episodes = 0;
   for (const it of catalog.items) {
@@ -3707,26 +3797,48 @@ route('GET', '/api/admin/fs', async (req, res, p, q, ctx) => {
 // What a backup says it is from. (The project was called browser-iptv-player until 2.3: its backups are still taken.)
 const APP_ID = 'superstation-iptv';
 const APP_IDS = [APP_ID, 'browser-iptv-player'];
-function makeBackup() {
+/**
+ * Writes a backup to a stream (a file, or the download), as it goes: each file read from disk without holding the
+ * server up, the whole never held as one string. (It used to be read, turned into one string and compressed in one
+ * go — 300 MB here, and the server answered nothing for 10 seconds every night at 3: data/people, 2.9.1's 280 MB of
+ * people's pages, would have made it too big to be one string at all.) The file is the same as before.
+ * Left out: what's fetched or worked out again by itself — provider downloads (Xtream/M3U copies; uploaded playlist
+ * files are kept, they can't be fetched), TMDB's answers and titles' details, people's pages, guides, thumbnails,
+ * recordings.
+ */
+async function writeBackupTo(out) {
   JsonFile.flushAll();
-  const files = {};
   const redownload = new Set(lists.all().filter((l) => l.type === 'xtream' || l.type === 'url').map((l) => lists.rawFile(l)));
+  const files = [];
   const walk = (dir, rel) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;
       const full = path.join(dir, e.name);
       // (whisper: a speech-to-text program and its model, hundreds of megabytes that can be fetched again — lib/subgen.js.)
-      if (e.isDirectory()) { if (!['tmp', 'cache', 'epg', 'thumbs', 'xt', 'backups', 'meta', 'recordings'].includes(e.name) && !(rel === '' && e.name === 'whisper')) walk(full, r); } else if (!/\.(bak|tmp|tmp-bg)$/.test(e.name) && !/^corrupt/.test(e.name) && !redownload.has(full) && full !== SNAP_FILE) files[r] = fs.readFileSync(full).toString('base64');
+      if (e.isDirectory()) { if (!['tmp', 'cache', 'epg', 'thumbs', 'xt', 'backups', 'meta', 'recordings', 'people'].includes(e.name) && !(rel === '' && e.name === 'whisper')) walk(full, r); } else if (!/\.(bak|tmp|tmp-bg)$/.test(e.name) && !/^corrupt/.test(e.name) && !redownload.has(full) && full !== SNAP_FILE) files.push([r, full]);
     }
   };
   walk(D, '');
-  return zlib.gzipSync(Buffer.from(JSON.stringify({ app: APP_ID, version: cfg.version, createdAt: new Date().toISOString(), files })));
+  const gz = zlib.createGzip();
+  gz.pipe(out);
+  const done = new Promise((ok, no) => { out.once('finish', ok); out.once('close', ok); out.once('error', no); gz.once('error', no); });
+  const put = (text) => new Promise((ok) => { if (gz.write(text)) ok(); else gz.once('drain', ok); });
+  await put(JSON.stringify({ app: APP_ID, version: cfg.version, createdAt: new Date().toISOString() }).slice(0, -1) + ',"files":{');
+  let first = true;
+  for (const [r, full] of files) {
+    let buf;
+    try { buf = await fs.promises.readFile(full); } catch { continue; }
+    await put((first ? '' : ',') + JSON.stringify(r) + ':"' + buf.toString('base64') + '"');
+    first = false;
+  }
+  await put('}}');
+  gz.end();
+  await done;
 }
-route('GET', '/api/admin/backup', (req, res, p, q, ctx) => {
+route('GET', '/api/admin/backup', async (req, res, p, q, ctx) => {
   requireAdmin(ctx);
-  const body = makeBackup();
-  res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="iptv-backup-${new Date().toISOString().slice(0, 10)}.json.gz"` });
-  res.end(body);
+  res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="iptv-backup-${new Date().toISOString().slice(0, 10)}.json.gz"` });
+  await writeBackupTo(res);
 });
 // Nightly backups in data/backups (kept for `backupDays` days).
 const BACKUPS = path.join(D, 'backups');
@@ -3734,23 +3846,26 @@ const backupName = (d = new Date()) => `backup-${d.getFullYear()}-${String(d.get
 function backupList() {
   try { return fs.readdirSync(BACKUPS).filter((f) => /^backup-[\w-]+\.json\.gz$/.test(f)).sort().reverse().map((f) => ({ name: f, size: fs.statSync(path.join(BACKUPS, f)).size, at: fs.statSync(path.join(BACKUPS, f)).mtimeMs })); } catch { return []; }
 }
-function writeBackup(name = backupName()) {
+let backupRunning = null;
+async function writeBackup(name = backupName()) {
+  if (backupRunning) await backupRunning.catch(() => {});
   fs.mkdirSync(BACKUPS, { recursive: true });
   const tmp = path.join(BACKUPS, name + '.tmp');
-  fs.writeFileSync(tmp, makeBackup());
-  fs.renameSync(tmp, path.join(BACKUPS, name));
+  backupRunning = writeBackupTo(fs.createWriteStream(tmp));
+  try { await backupRunning; } finally { backupRunning = null; }
+  await fs.promises.rename(tmp, path.join(BACKUPS, name));
   const keep = Math.max(1, settings().backupDays || 7);
   for (const b of backupList().filter((x) => !/-manual/.test(x.name)).slice(keep)) { try { fs.unlinkSync(path.join(BACKUPS, b.name)); } catch {} }
   return name;
 }
 setInterval(() => {
-  if (!settings().backupDays) return;
+  if (!settings().backupDays || backupRunning) return;
   const now = new Date();
   if (now.getHours() < 3 || fs.existsSync(path.join(BACKUPS, backupName(now)))) return;
-  try { log(`Nightly backup: ${writeBackup()}`); } catch (e) { log('Nightly backup failed:', e.message); }
+  writeBackup().then((n) => log(`Nightly backup: ${n}`), (e) => log('Nightly backup failed:', e.message));
 }, 15 * 60e3).unref();
 route('GET', '/api/admin/backups', (req, res, p, q, ctx) => { requireAdmin(ctx); return { list: backupList(), days: settings().backupDays }; });
-route('POST', '/api/admin/backups', (req, res, p, q, ctx) => { requireAdmin(ctx); const now = new Date(); return { name: writeBackup(backupName(now).replace('.json.gz', `-manual-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}.json.gz`)) }; });
+route('POST', '/api/admin/backups', async (req, res, p, q, ctx) => { requireAdmin(ctx); const now = new Date(); return { name: await writeBackup(backupName(now).replace('.json.gz', `-manual-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}.json.gz`)) }; });
 route('GET', '/api/admin/backups/:name', (req, res, p, q, ctx) => {
   requireAdmin(ctx);
   if (!/^backup-[\w-]+\.json\.gz$/.test(p.name)) throw new HttpError(400, 'Bad name');
@@ -3935,6 +4050,7 @@ const p13 = require('./lib/routes-p13')({ route, requireProfile, requireAdmin, r
 const p14deps = {
   route, requireProfile, requireAdmin, readJSON, HttpError, tmdb, catalog: () => catalog, item, userdata, areaOff, certLevel: require('./lib/catalog').certLevel, log, hub,
   byTmdb: (t, id) => trending._index().m.get(t + id) || [],
+  byTmdbIndex: () => trending._index().m,
 };
 const p14 = require('./lib/routes-p14')(p14deps);
 // People's pages ready ahead: who is in the titles here, from their details on disk, and the likeliest people's pages
@@ -4122,7 +4238,7 @@ async function handle(req, res) {
         const params = {};
         r.keys.forEach((k, i) => { params[k] = m[i + 1]; });
         const out = await r.handler(req, res, params, u.searchParams, ctx);
-        if (!res.headersSent && out !== undefined) sendJSON(res, 200, out);
+        if (!res.headersSent && out !== undefined) sendOut(req, res, out);
         return;
       }
       throw new HttpError(404, 'Not found');
@@ -4188,7 +4304,7 @@ async function handle(req, res) {
         const params = {};
         r.keys.forEach((k, i) => { params[k] = m[i + 1]; });
         const out = await r.handler(req, res, params, u.searchParams, ctx);
-        if (!res.headersSent && out !== undefined) sendJSON(res, 200, out);
+        if (!res.headersSent && out !== undefined) sendOut(req, res, out);
         return;
       }
       throw new HttpError(ctx.sess ? 404 : 401, ctx.sess ? 'Not found' : 'Sign in required');
@@ -4264,6 +4380,24 @@ function shutdown() {
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+/** The background jobs under way just now, in words ("refreshing TREX, putting the catalogue together"), or ''. */
+function busyDoing() {
+  const out = [];
+  try {
+    for (const l of lists.all()) if (lists.running.has(l.id)) out.push(`refreshing ${l.name}`);
+    if (rebuilding) out.push('putting the catalogue together');
+    if (fixJob) out.push('checking TMDB matches');
+    if (surveyJob) out.push('looking up copies’ lengths');
+    if (enrichJob) out.push('fetching TMDB details');
+    if (epsJob) out.push('fetching episode details');
+    const people = p14deps.people;
+    if (people && people.status && people.status.building) out.push('reading who is in each title');
+    if (people && people.aheadRun) out.push('fetching people’s pages');
+    if (recs && recs.running && recs.running.size) out.push(`working out ${recs.running.size} profile${recs.running.size === 1 ? '’s' : 's’'} recommendations`);
+    if (media && media.sessions && media.sessions.size) out.push(`${media.sessions.size} conversion${media.sessions.size === 1 ? '' : 's'} playing`);
+  } catch {}
+  return out.join(', ');
+}
 // The server being stuck (one job hogging it, so pages and streams wait): say so in the log, with how long, so slow
 // spells can be matched up with what was going on at the time.
 {
@@ -4271,10 +4405,15 @@ process.on('SIGTERM', shutdown);
   setInterval(() => {
     const now = Date.now(), lag = now - last - 1000;
     last = now;
-    if (lag > 3000) { worst = Math.max(worst, lag); if (!since) since = now; }
-    if (since && (lag <= 3000 || now - since > 60e3)) {
+    if (lag > 2000) { worst = Math.max(worst, lag); if (!since) since = now; }
+    if (since && (lag <= 2000 || now - since > 60e3)) {
       const mem = process.memoryUsage();
-      log(`The server was busy for ${(worst / 1000).toFixed(1)} s and didn’t answer in that time (memory ${Math.round(mem.rss / 1048576)} MB)`);
+      // (What was going on at the time, so a spell can be put down to something.)
+      const doing = busyDoing();
+      log(`The server was busy for ${(worst / 1000).toFixed(1)} s and didn’t answer in that time (memory ${Math.round(mem.rss / 1048576)} MB)${doing ? ` — while ${doing}` : ''}`);
+      // (In Admin → Errors too, as one issue counting each time: the log isn't always to hand — Docker's copy of it
+      // had stopped showing anything — and spells like these were how the matches check showed itself.)
+      try { reports.addServer({ message: `The server was busy and didn’t answer for ${(worst / 1000).toFixed(1)} s${doing ? ` — while ${doing}` : ''}`, name: 'Busy', stack: '' }, { where: 'the server being busy (a job hogging it)' }); } catch {}
       worst = 0; since = 0;
     }
   }, 1000).unref();

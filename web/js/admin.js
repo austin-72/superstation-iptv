@@ -823,16 +823,25 @@ V.tmdbFixesPanel = function (box, s) {
         : '<p class="dim small">' + (sl && sl.finished ? 'Copies last looked up ' + V.fmtAgo(sl.finished) + ': ' + sl.asked.toLocaleString() + ' asked about. ' : '') + '<button class="linkish" data-tfx-srun>Look them up now</button></p>');
     var job = j ? '<div class="tf-job"><div class="tf-h"><b>Checking matches</b><span class="sp"></span><button class="btn sm" data-tfx-stop>Stop</button></div><div class="bar big"><i style="width:' + (j.total ? j.checked / j.total * 100 : 0).toFixed(1) + '%"></i></div><div class="dim small">' + j.checked.toLocaleString() + ' of ' + V.plural(j.total, 'title') + ' · ' + j.asked + ' looked up on TMDB · ' + j.fixed + ' corrected' + (j.current ? '<br>' + V.esc(j.current) : '') + '</div></div>'
       : last && last.finished ? '<p class="dim small">' + (last.error ? 'Stopped: ' + V.esc(last.error) : (last.stopped ? 'Stopped' : 'Last checked') + ' ' + V.fmtAgo(last.finished)) + ' — ' + V.plural(last.checked, 'title') + ', ' + last.asked + ' looked up on TMDB, ' + last.fixed + ' corrected' + (last.putBack ? ', ' + last.putBack + ' put back' : '') + '.</p>' : '';
-    var shown = more ? list : list.slice(0, 12);
+    // (The same film's copies moved together — one per provider, all running as long — are one row: "6 copies that run
+    // 1 h 37 min are…", not six rows saying the same thing. Its Undo puts them all back.)
+    var grouped = [];
+    list.forEach(function (f) {
+      var g = grouped[grouped.length - 1];
+      if (g && f.why === 'copy' && g.why === 'copy' && g.k === f.k && g.len === f.len && !!g.undone === !!f.undone && (g.to && g.to.id) === (f.to && f.to.id) && Math.abs(g.at - f.at) < 60e3) { g.ids.push(f.id); return; }
+      grouped.push(Object.assign({}, f, { ids: [f.id] }));
+    });
+    var shown = more ? grouped : grouped.slice(0, 12);
     var rows = shown.map(function (f) {
+      var n = f.ids.length;
       return '<li class="tfx-row' + (f.undone ? ' undone' : '') + '"><div class="tfx-t"><b>' + V.esc(f.n) + '</b>' + (f.y ? ' <span class="dim">(' + f.y + ')</span>' : '') + ' <span class="dim small">· ' + (f.t === 'show' ? 'series' : 'film') + ' · ' + V.fmtAgo(f.at) + '</span>' +
         (f.why === 'copy'
-          ? '<div class="small">A copy' + (f.len ? ' that runs ' + V.esc(V.fmtLen(f.len)) : '') + ' is ' + ty(f.to) + ', not ' + ty(f.from) + '</div><div class="dim small">Now a title of its own · Undo puts it back</div></div>'
+          ? '<div class="small">' + (n > 1 ? n + ' copies' : 'A copy') + (f.len ? ' that run' + (n > 1 ? '' : 's') + ' ' + V.esc(V.fmtLen(f.len)) : '') + (n > 1 ? ' are ' : ' is ') + ty(f.to) + ', not ' + ty(f.from) + '</div><div class="dim small">Now a title of its own · Undo puts ' + (n > 1 ? 'them' : 'it') + ' back</div></div>'
           : '<div class="small">' + ty(f.from) + ' → ' + ty(f.to) + '</div><div class="dim small">Why: ' + (WHY[f.why] || V.esc(f.why)) + '</div></div>') +
-        (f.undone ? '<span class="dim small">' + (f.auto ? 'Put back by itself' : 'Undone') + '</span>' : '<button class="btn sm" data-tfx-undo="' + V.esc(f.id) + '">Undo</button>') + '</li>';
+        (f.undone ? '<span class="dim small">' + (f.auto ? 'Put back by itself' : 'Undone') + '</span>' : '<button class="btn sm" data-tfx-undo="' + V.esc(f.ids.join(',')) + '">Undo</button>') + '</li>';
     }).join('');
     box.innerHTML = head + job + '<div class="btn-row"' + (j ? ' hidden' : '') + '><button class="btn" data-tfx-run>' + V.icon('refresh') + ' Check now</button></div>' +
-      (list.length ? '<ul class="tfx-list">' + rows + '</ul>' + (list.length > 12 && !more ? '<button class="btn sm" data-tfx-more>Show all ' + list.length + '</button>' : '') : '<p class="dim small">No corrections yet.</p>');
+      (list.length ? '<ul class="tfx-list">' + rows + '</ul>' + (grouped.length > 12 && !more ? '<button class="btn sm" data-tfx-more>Show all ' + grouped.length + '</button>' : '') : '<p class="dim small">No corrections yet.</p>');
   };
   var load = function () {
     clearTimeout(timer);
@@ -845,7 +854,9 @@ V.tmdbFixesPanel = function (box, s) {
     var u = e.target.closest('[data-tfx-undo]');
     if (u) {
       u.disabled = true;
-      V.api('/api/admin/tmdb/fixes/' + encodeURIComponent(u.dataset.tfxUndo) + '/undo', { method: 'POST' }).then(function () { V.toast('Back to the match it had — kept as picked by hand'); load(); }).catch(function (er) { u.disabled = false; V.fail(er); });
+      // (A row of several copies: each put back, one after another.)
+      u.dataset.tfxUndo.split(',').reduce(function (pr, id) { return pr.then(function () { return V.api('/api/admin/tmdb/fixes/' + encodeURIComponent(id) + '/undo', { method: 'POST' }); }); }, Promise.resolve())
+        .then(function () { V.toast('Back to the match it had — kept as picked by hand'); load(); }).catch(function (er) { u.disabled = false; V.fail(er); load(); });
     }
     if (e.target.closest('[data-tfx-run]')) V.api('/api/admin/tmdb/fixes', { method: 'POST' }).then(load).catch(V.fail);
     if (e.target.closest('[data-tfx-stop]')) V.del('/api/admin/tmdb/fixes').then(load);
