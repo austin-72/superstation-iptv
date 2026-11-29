@@ -819,6 +819,7 @@ V.tmdbFixesPanel = function (box, s) {
     var head = '<label class="switch"><input type="checkbox" data-tfx-on' + (info.on ? ' checked' : '') + '><span class="sw"></span><span><b>Correct wrong matches by themselves</b><small>After new details come in, and every few hours. Off: only when you press Check now.</small></span></label>' +
       '<label class="tfx-tol">A copy is the same film when it runs within <input class="input" type="number" min="1" max="10" step="1" data-tfx-tol value="' + (info.tol || 2) + '"> minutes of TMDB’s time <small class="dim">Copies that don’t are played after those that do, and a title none of whose copies do says on its page that its details may be wrong.</small></label>' +
       '<label class="switch"><input type="checkbox" data-tfx-survey' + (sv.on !== false ? ' checked' : '') + '><span class="sw"></span><span><b>Look up how long every film’s copies run</b><small>From each provider’s film info, one request every few seconds, films with several copies and the most popular first; each copy once a week. Off: only the films someone opens or plays.</small></span></label>' +
+      '<label class="switch"><input type="checkbox" data-tfx-sonce' + (sv.atOnce !== false ? ' checked' : '') + '><span class="sw"></span><span><b>Ask every provider at once</b><small>Each provider at its own pace, one request every few seconds to each: done in about a day instead of several. Off: one provider after another. (Starts with the next look-up.)</small></span></label>' +
       (sj ? '<div class="tf-job"><div class="tf-h"><b>Looking up copies</b><span class="sp"></span><button class="btn sm" data-tfx-sstop>Stop</button></div><div class="bar big"><i style="width:' + (sj.total ? sj.done / sj.total * 100 : 0).toFixed(1) + '%"></i></div><div class="dim small">' + sj.done.toLocaleString() + ' of ' + V.plural(sj.total, 'film') + ' · ' + sj.asked.toLocaleString() + ' copies looked up' + (sj.failed ? ' · ' + sj.failed + ' didn’t answer' : '') + '</div></div>'
         : '<p class="dim small">' + (sl && sl.finished ? 'Copies last looked up ' + V.fmtAgo(sl.finished) + ': ' + sl.asked.toLocaleString() + ' asked about. ' : '') + '<button class="linkish" data-tfx-srun>Look them up now</button></p>');
     var job = j ? '<div class="tf-job"><div class="tf-h"><b>Checking matches</b><span class="sp"></span><button class="btn sm" data-tfx-stop>Stop</button></div><div class="bar big"><i style="width:' + (j.total ? j.checked / j.total * 100 : 0).toFixed(1) + '%"></i></div><div class="dim small">' + j.checked.toLocaleString() + ' of ' + V.plural(j.total, 'title') + ' · ' + j.asked + ' looked up on TMDB · ' + j.fixed + ' corrected' + (j.current ? '<br>' + V.esc(j.current) : '') + '</div></div>'
@@ -871,6 +872,7 @@ V.tmdbFixesPanel = function (box, s) {
       t.value = n;
       return V.adminSave({ lengthTolerance: n }, 'Saved').then(function () { info.tol = n; });
     }
+    if (t.hasAttribute('data-tfx-sonce')) return V.adminSave({ copySurveyAtOnce: t.checked }, 'Saved').then(function () { info.survey.atOnce = t.checked; }).catch(function () { t.checked = !t.checked; });
     if (t.hasAttribute('data-tfx-survey')) return V.adminSave({ copySurvey: t.checked }, 'Saved').then(function () { info.survey.on = t.checked; }).catch(function () { t.checked = !t.checked; });
     if (!t.hasAttribute('data-tfx-on')) return;
     V.adminSave({ tmdbAutoFix: t.checked }, 'Saved').then(function () { info.on = t.checked; }).catch(function () { t.checked = !t.checked; });
@@ -1280,7 +1282,7 @@ V.adminTabs.apps = function (body, A) {
     '<p class="dim small">Upload the app’s .zip (the GitHub copy) and it replaces the program files only — your settings (defaults.json, docker-compose.yml) and data are never touched.</p><label class="btn">' + V.icon('upload') + ' Update from a .zip<input type="file" accept=".zip" data-update hidden></label></section>';
   var loadBackups = function () {
     V.api('/api/admin/backups').then(function (r) {
-      V.$('.backups', body).innerHTML = r.list.length ? r.list.map(function (b) { return '<li>' + V.icon('archive', 'tiny') + ' <b>' + V.esc(b.name.replace(/^backup-|\.json\.gz$/g, '').replace(/-manual-(\d\d)(\d\d)/, ' (made by hand at $1:$2)')) + '</b> <span class="dim">· ' + V.fmtSize(b.size) + '</span> <a class="btn sm" href="/api/admin/backups/' + encodeURIComponent(b.name) + '">Download</a> <button class="btn sm" data-brestore="' + V.esc(b.name) + '">Restore</button> <button class="icon-btn sm" data-bdel="' + V.esc(b.name) + '" aria-label="Delete">' + V.icon('trash') + '</button></li>'; }).join('') : '<li class="dim">No backups yet — the first nightly one is made after 3 am.</li>';
+      V.$('.backups', body).innerHTML = (r.making ? '<li class="dim">' + V.icon('archive', 'tiny') + ' <b>' + V.esc(r.making.replace(/^backup-|\.json\.gz$/g, '').replace(/-manual-(\d\d)(\d\d)/, ' (made by hand at $1:$2)')) + '</b> · being made…</li>' : '') + (r.list.length ? r.list.map(function (b) { return '<li>' + V.icon('archive', 'tiny') + ' <b>' + V.esc(b.name.replace(/^backup-|\.json\.gz$/g, '').replace(/-manual-(\d\d)(\d\d)/, ' (made by hand at $1:$2)')) + '</b> <span class="dim">· ' + V.fmtSize(b.size) + '</span> <a class="btn sm" href="/api/admin/backups/' + encodeURIComponent(b.name) + '">Download</a> <button class="btn sm" data-brestore="' + V.esc(b.name) + '">Restore</button> <button class="icon-btn sm" data-bdel="' + V.esc(b.name) + '" aria-label="Delete">' + V.icon('trash') + '</button></li>'; }).join('') : (r.making ? '' : '<li class="dim">No backups yet — the first nightly one is made after 3 am.</li>'));
     }).catch(function (e) { var ul = V.$('.backups', body); if (ul) ul.innerHTML = '<li class="err">' + V.esc(e.message) + '</li>'; }); // (not "Loading…" forever)
   };
   var loadUpdate = function () {
@@ -1294,7 +1296,20 @@ V.adminTabs.apps = function (body, A) {
   body.onclick = function (e) {
     var c = e.target.closest('[data-copy]'); if (c) V.copy(c.dataset.copy);
     var bn = e.target.closest('[data-bnow]');
-    if (bn) { bn.disabled = true; V.api('/api/admin/backups', { method: 'POST' }).then(function () { V.toast('Backup made'); loadBackups(); }).catch(V.fail).then(function () { bn.disabled = false; }); }
+    if (bn) {
+      bn.disabled = true;
+      V.api('/api/admin/backups', { method: 'POST' }).then(function (r) {
+        if (!r || !r.making) { V.toast('Backup made'); loadBackups(); return; }
+        // (Still being made: it takes a few minutes. The list shows it when it's there.)
+        V.toast('The backup is being made — it takes a few minutes, and shows below when it’s done.', { ms: 6000 });
+        var tries = 0;
+        var look = function () {
+          if (!document.body.contains(body) || ++tries > 60) return;
+          V.api('/api/admin/backups').then(function (x) { loadBackups(); if (x.making) setTimeout(look, 15000); else V.toast('Backup made'); }).catch(function () { setTimeout(look, 15000); });
+        };
+        setTimeout(look, 15000);
+      }).catch(V.fail).then(function () { bn.disabled = false; });
+    }
     var br = e.target.closest('[data-brestore]');
     if (br) V.confirm('Replace everything on this server with the backup from ' + br.dataset.brestore + '?', { ok: 'Restore', danger: true }).then(function (ok) { return ok ? adminPin('restore this backup') : null; }).then(function (pin) { if (pin) V.api('/api/admin/backups/' + encodeURIComponent(br.dataset.brestore) + '/restore', { method: 'POST', headers: { 'X-Admin-Pin': pin } }).then(function () { V.toast('Restored. The server is restarting…'); setTimeout(function () { location.reload(); }, 6000); }).catch(V.fail); });
     var bd = e.target.closest('[data-bdel]');

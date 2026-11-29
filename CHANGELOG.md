@@ -3,6 +3,25 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 2.9.3
+
+Checking 2.9.2 on the server it was made for.
+
+- **"Back up now" no longer shows an error page through Cloudflare.** A backup takes a few minutes, and Cloudflare (or
+  another proxy in front of the server) gives up on an answer after 100 seconds: the button showed its "524: A timeout
+  occurred" page while the backup went on being made. It now answers within 20 seconds either way — made, or still
+  being made, which the list shows ("being made…") until it's there.
+- **The copy-length check asks every provider at once: about a day instead of four and a half.** It asked one copy
+  every 4 seconds between all the providers — 85,000 copies over 7 lists, about 107 hours. Each provider (by its
+  address, so two accounts with the same provider count as one) is now asked at that same pace by itself, all at the
+  same time: no provider gets more requests than before. Admin → Recommendations → Corrected matches → "Ask every
+  provider at once" (on); off goes back to one after another. Copies already looked up are kept, so a restart only
+  loses the copy it was on.
+- **The copy-length check no longer holds the server up.** Whether each copy of a film was looked up already is read
+  from a small file of its own, slow on a Windows folder shared into Docker, and it went through 256 films between
+  breaths: 3 to 6 seconds with no answer, three times in a minute, every time it started (the log: "busy for 5.8 s —
+  while looking up copies’ lengths"). It takes a breath every 20 ms now.
+
 ## 2.9.2
 
 What a night of going round the site found: what was slow, what was odd, and what didn't show.

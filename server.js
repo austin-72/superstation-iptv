@@ -2207,31 +2207,82 @@ route('GET', '/api/title/:k/fit', async (req, res, p, q, ctx) => {
 // Looking up every film's copies in the background (Admin → Recommendations → Corrected matches): how long each file
 // runs, from its provider's film info, a request every few seconds — the films with several copies first, the most
 // popular first. A copy asked about in the last week isn't asked again. New lengths are then used by the TMDB checks.
+// Each provider is asked at its own pace, all at once (Admin setting, on by default): one request every 4 s to each
+// provider's address, as before, rather than one every 4 s between all of them — 85,000 copies over 7 lists took four
+// and a half days.
 let surveyJob = null, lastSurvey = null, surveyTimer = null;
 function startSurvey(auto = false) {
   if (surveyJob) return surveyJob.status;
   if (!catalog || (auto && settings().copySurvey === false)) return null;
   const films = catalog.items.filter((it) => it.t === 'movie' && copyVodRef(it, -1) || (it.t === 'movie' && it.alts && it.alts.length));
   films.sort((a, b) => (!!(b.alts && b.alts.length) - !!(a.alts && a.alts.length)) || ((b.pop || 0) - (a.pop || 0)));
-  const job = surveyJob = { status: { running: true, started: Date.now(), total: films.length, done: 0, asked: 0, failed: 0 } };
+  const atOnce = settings().copySurveyAtOnce !== false;
+  const job = surveyJob = { status: { running: true, started: Date.now(), total: films.length, done: 0, asked: 0, failed: 0, atOnce } };
   const st = job.status, errs = new Map();
+  const stop = () => surveyJob !== job || (auto && settings().copySurvey === false);
+  // A queue of copies to ask about for each provider (one for them all when not at once), filled in the films' order;
+  // a film counts as done when the last of its copies has been asked about.
+  const queues = new Map(), workers = new Map(), left = new Map();
+  let scanned = false, wake = null;
+  const filmDone = (k) => { const n = (left.get(k) || 1) - 1; if (n > 0) left.set(k, n); else { left.delete(k); st.done++; } };
+  const worker = async (q, key) => {
+    for (;;) {
+      if (stop()) return;
+      const w = q.shift();
+      if (!w) { if (scanned) return; await new Promise((ok) => setTimeout(ok, 500)); continue; }
+      if ((errs.get(w.lid) || 0) >= 8) { filmDone(w.k); continue; } // (a provider that stopped answering: its copies are left)
+      try { await vodInfo(w.lid, w.id); st.asked++; errs.set(w.lid, 0); fixSoon.add(w.k); } catch { st.failed++; errs.set(w.lid, (errs.get(w.lid) || 0) + 1); }
+      filmDone(w.k);
+      // (Every 500 new lengths — counted, not "a multiple of 500": the providers' answers step past it.)
+      if (st.asked - (st.fixAt || 0) >= 500) { st.fixAt = st.asked; scheduleTmdbFix(60e3, true); }
+      if (wake) { const f = wake; wake = null; f(); }
+      await new Promise((ok) => setTimeout(ok, 4000));
+    }
+  };
+  // (By the provider's address, not the list: two lists can be two accounts with the same provider.)
+  const hostOf = new Map();
+  const keyOf = (lid) => {
+    if (!atOnce) return '*';
+    if (!hostOf.has(lid)) { let h = lid; try { h = new URL(lists.get(lid).server).host.toLowerCase() || lid; } catch {} hostOf.set(lid, h); }
+    return hostOf.get(lid);
+  };
+  const put = (w) => {
+    const key = keyOf(w.lid);
+    let q = queues.get(key);
+    if (!q) { queues.set(key, (q = [])); workers.set(key, worker(q, key)); }
+    q.push(w);
+  };
   (async () => {
+    // (A breath every 20 ms: whether each copy was asked about already is read from a file of its own — slow on a
+    // Windows folder shared into Docker — and going through 256 films between breaths held the server up 3–6 s.)
+    let breath = Date.now();
+    const breathe = async () => { if (Date.now() - breath > 20) { await new Promise((ok) => setImmediate(ok)); breath = Date.now(); } };
+    let queued = 0;
     for (const it of films) {
-      if (surveyJob !== job || (auto && settings().copySurvey === false)) { st.stopped = true; break; }
-      st.done++;
+      if (stop()) { st.stopped = true; break; }
+      // (Far enough ahead of every provider that none waits: then the looking through waits for them.)
+      for (;;) {
+        queued = 0; let hungry = false;
+        for (const q of queues.values()) { queued += q.length; if (q.length < 20 && !(q.length && (errs.get(q[0].lid) || 0) >= 8)) hungry = true; }
+        if (queued < 5000 || hungry || stop()) break;
+        await new Promise((ok) => { wake = ok; setTimeout(ok, 5000); });
+      }
+      let n = 0;
       for (const alt of goodCopies(it)) {
+        await breathe();
         const r = copyVodRef(it, alt);
         if (!r || lists.xtVodCached(r.lid, r.id) || (errs.get(r.lid) || 0) >= 8) continue;
-        try { await vodInfo(r.lid, r.id); st.asked++; errs.set(r.lid, 0); fixSoon.add(it.k); } catch { st.failed++; errs.set(r.lid, (errs.get(r.lid) || 0) + 1); }
-        await new Promise((ok) => setTimeout(ok, 4000));
-        if (surveyJob !== job) break;
+        n++;
+        put({ k: it.k, lid: r.lid, id: r.id });
       }
-      // (Every few hundred new lengths: the TMDB checks go over them.)
-      // (Every 500 new lengths — counted, not "a multiple of 500": a film's copies can step past it.)
-      if (st.asked - (st.fixAt || 0) >= 500) { st.fixAt = st.asked; scheduleTmdbFix(60e3, true); }
-      if ((st.done & 255) === 0) await new Promise((ok) => setImmediate(ok));
+      if (n) left.set(it.k, n); else st.done++;
+      await breathe();
     }
+    scanned = true;
+    await Promise.all([...workers.values()]);
+    if (stop()) st.stopped = true;
   })().catch((e) => { st.error = e.message; }).finally(() => {
+    scanned = true;
     st.running = false; st.finished = Date.now();
     lastSurvey = st;
     if (surveyJob === job) surveyJob = null;
@@ -3084,7 +3135,7 @@ route('PUT', '/api/admin/settings', async (req, res, p, q, ctx) => {
   if (['everyone', 'admin', 'off'].includes(b.subGen)) s.subGen = b.subGen; // (who may have subtitles made from a film's sound: lib/routes-p13.js)
   if (b.off && typeof b.off === 'object' && !Array.isArray(b.off)) s.off = Object.fromEntries(AREAS.filter((a) => b.off[a] === true).map((a) => [a, true]));
   if (Array.isArray(b.defaultLangs)) s.defaultLangs = b.defaultLangs.map(String);
-  for (const k of ['showUnknownLang', 'adminOnlyProfiles', 'allowDownloads', 'allowParties', 'introDetection', 'tmdbAuto', 'tmdbAutoFix', 'copySurvey', 'tmdbTitles', 'smartFailover', 'phoneDock', 'tapToPause', 'quickStart', 'warmStart', 'tmdbLangs', 'guestProfile', 'guestKids', 'guestAdult', 'noAdult', 'peopleAhead']) if (k in b) s[k] = !!b[k];
+  for (const k of ['showUnknownLang', 'adminOnlyProfiles', 'allowDownloads', 'allowParties', 'introDetection', 'tmdbAuto', 'tmdbAutoFix', 'copySurvey', 'copySurveyAtOnce', 'tmdbTitles', 'smartFailover', 'phoneDock', 'tapToPause', 'quickStart', 'warmStart', 'tmdbLangs', 'guestProfile', 'guestKids', 'guestAdult', 'noAdult', 'peopleAhead']) if (k in b) s[k] = !!b[k];
   if (['', '0', '1', '2', '3'].includes(String(b.guestMaxCert === undefined ? 'x' : b.guestMaxCert))) s.guestMaxCert = String(b.guestMaxCert);
   if (b.guestProfile === false) for (const id of [...accounts.guests.keys()]) accounts.endGuest(id); // (guests turned off: those in now leave)
   // TMDB: each episode's details when a series is opened ('open') or only when fetched here ('off'); its language.
@@ -3588,7 +3639,7 @@ route('GET', '/api/admin/tmdb/fixes', (req, res, p, q, ctx) => {
   requireAdmin(ctx);
   return {
     on: settings().tmdbAutoFix !== false, job: fixJob ? fixJob.status : null, last: lastFix, list: tmdbFixes.list.slice(0, 200),
-    tol: lenTol() / 60, survey: { on: settings().copySurvey !== false, job: surveyJob ? surveyJob.status : null, last: lastSurvey },
+    tol: lenTol() / 60, survey: { on: settings().copySurvey !== false, atOnce: settings().copySurveyAtOnce !== false, job: surveyJob ? surveyJob.status : null, last: lastSurvey },
   };
 });
 route('POST', '/api/admin/tmdb/fixes', (req, res, p, q, ctx) => {
@@ -3864,8 +3915,21 @@ setInterval(() => {
   if (now.getHours() < 3 || fs.existsSync(path.join(BACKUPS, backupName(now)))) return;
   writeBackup().then((n) => log(`Nightly backup: ${n}`), (e) => log('Nightly backup failed:', e.message));
 }, 15 * 60e3).unref();
-route('GET', '/api/admin/backups', (req, res, p, q, ctx) => { requireAdmin(ctx); return { list: backupList(), days: settings().backupDays }; });
-route('POST', '/api/admin/backups', async (req, res, p, q, ctx) => { requireAdmin(ctx); const now = new Date(); return { name: await writeBackup(backupName(now).replace('.json.gz', `-manual-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}.json.gz`)) }; });
+route('GET', '/api/admin/backups', (req, res, p, q, ctx) => { requireAdmin(ctx); return { list: backupList(), days: settings().backupDays, making: backupMaking }; });
+// "Back up now": a backup takes a few minutes, and Cloudflare (and other proxies) give up on an answer after 100 s — the
+// button showed an error page while the backup went on being made. It answers within 20 s either way: done, or still
+// being made (the list says so, and shows it when it's done).
+let backupMaking = null;
+route('POST', '/api/admin/backups', async (req, res, p, q, ctx) => {
+  requireAdmin(ctx);
+  const now = new Date();
+  const name = backupName(now).replace('.json.gz', `-manual-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}.json.gz`);
+  backupMaking = name;
+  const job = writeBackup(name).then((n) => { log(`Backup made by hand: ${n}`); return n; }, (e) => { log('Backup failed:', e.message); throw e; }).finally(() => { if (backupMaking === name) backupMaking = null; });
+  const done = await Promise.race([job, new Promise((r) => setTimeout(r, 20e3, null))]);
+  if (!done) job.catch(() => {});
+  return done ? { name: done } : { name, making: true };
+});
 route('GET', '/api/admin/backups/:name', (req, res, p, q, ctx) => {
   requireAdmin(ctx);
   if (!/^backup-[\w-]+\.json\.gz$/.test(p.name)) throw new HttpError(400, 'Bad name');
