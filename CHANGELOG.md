@@ -3,6 +3,12 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 2.9.4
+
+- **Admin's sections on a phone, one per row.** The "Admin sections" sheet ran the sections together as underlined
+  words ("OverviewStatisticsError reportsChannel health"): their look was only made for the wide-screen sidebar. Now
+  each is a row big enough to tap, under its group's heading, with the one you're on marked.
+
 ## 2.9.3
 
 Checking 2.9.2 on the server it was made for.

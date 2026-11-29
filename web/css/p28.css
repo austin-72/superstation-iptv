@@ -498,3 +498,17 @@ html.tv .pf:hover:not(:focus) { color: var(--dim); }
 /* 2.9.2: a guest's visit isn't kept, so no reminders, teams to follow or new-episode alerts (web/js/guest.js). */
 body.guest [data-rem], body.guest [data-evrem], body.guest [data-fol], body.guest [data-p="rem"], body.guest [data-a="bell"],
 body.guest .ev-empty, body.guest .ev-h .btn { display: none !important; }
+
+/* 2.9.3: the phone's "Admin sections" sheet. The sections' look was only for the wide-screen sidebar (900px and up), so
+   on a phone they ran together as underlined words ("OverviewStatisticsError reportsChannel health"). One per row,
+   big enough to tap, in their groups; the one you're on marked as in the sidebar. */
+.adm-nav-sheet { padding: 0; }
+.adm-nav-sheet .adm-g { margin: 0 0 .9rem; }
+.adm-nav-sheet .adm-g:last-child { margin-bottom: .2rem; }
+.adm-nav-sheet .adm-gh { font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 0 .75rem .35rem; }
+.adm-nav-sheet .adm-l { display: flex; align-items: center; min-height: 44px; padding: .5rem .75rem; border-radius: 10px; color: var(--text); text-decoration: none; font-weight: 550; line-height: 1.25; }
+@media (hover: hover) { .adm-nav-sheet .adm-l:hover { background: var(--card); } }
+.adm-nav-sheet .adm-l.on { background: var(--card2); font-weight: 750; box-shadow: inset 3px 0 0 var(--accent); }
+.adm-nav-sheet .adm-l:focus { outline: none; }
+.adm-nav-sheet .adm-l:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tv .adm-nav-sheet .adm-l:focus { box-shadow: 0 0 0 4px #fff; }
