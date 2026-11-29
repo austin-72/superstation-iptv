@@ -13,7 +13,8 @@ test('a copy’s length, from its provider’s film info', () => {
   assert.strictEqual(F.copyLength({ duration_secs: '6840' }), 6840);
   assert.strictEqual(F.copyLength({ duration_secs: '78', runtime: '78' }), 0, 'minutes, not the file’s length: nothing known');
   assert.strictEqual(F.copyLength({}), 0);
-  assert.deepStrictEqual(F.factsOf({ duration: '02:00:00', tmdb_id: '996569', releasedate: '2003-06-01', cast: 'A, B' }), { len: 7200, tmdb: 996569, y: 2003, cast: 'A, B' });
+  const f = F.factsOf({ duration: '02:00:00', tmdb_id: '996569', releasedate: '2003-06-01', cast: 'A, B' });
+  assert.deepStrictEqual({ len: f.len, tmdb: f.tmdb, y: f.y, cast: f.cast }, { len: 7200, tmdb: 996569, y: 2003, cast: 'A, B' });
 });
 
 test('against TMDB’s running time: match within the admin’s minutes, short, near, off', () => {
@@ -98,4 +99,43 @@ test('what players saw a copy run is kept', () => {
     l.s._flushSync();
     clearTimeout(l.s._timer);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('2.9.5: a length that is TMDB’s running time copied in isn’t the file’s; the video stream’s own comes first', () => {
+  // Whole minutes, and exactly the running time the provider gives: TMDB's number, not a scan of the file.
+  assert.strictEqual(F.copyLength({ duration: '01:24:00', runtime: '84' }), 0);
+  assert.strictEqual(F.lengthOf({ duration: '01:24:00', runtime: '84' }).whole, true);
+  // With seconds, or another length than the running time: the file's.
+  assert.strictEqual(F.copyLength({ duration: '01:24:05', runtime: '84' }), 5045);
+  assert.strictEqual(F.copyLength({ duration: '01:31:00', runtime: '84' }), 5460);
+  // The video stream's length beats the duration field (one provider's is minutes off for 6% of its films).
+  assert.strictEqual(F.copyLength({ duration: '01:24:00', video: { duration: '5631.4' } }), 5631);
+  assert.strictEqual(F.copyLength({ duration: '01:24:00', video: { tags: { DURATION: '01:33:51.000000000' } } }), 5631);
+});
+
+test('2.9.5: what a copy is like — picture size, a rough copy, its director, sound and language, a year from its name', () => {
+  const f = F.factsOf({ name: 'Wicked (2024)', director: 'Jon M. Chu', video: { width: '3840', height: '1600', codec_name: 'hevc', color_transfer: 'smpte2084' }, audio: { channels: 6, tags: { language: 'spa' } } });
+  assert.strictEqual(F.sizeOf(f.w, f.h), '4K');
+  assert.strictEqual(f.hdr, true);
+  assert.strictEqual(f.vc, 'hevc');
+  assert.strictEqual(f.ch, 6);
+  assert.strictEqual(f.al, 'spa');
+  assert.strictEqual(f.dir, 'Jon M. Chu');
+  assert.strictEqual(f.y, 2024); // (no release date: the year in its name)
+  assert.strictEqual(F.factsOf({ director: 'N/A', audio: { tags: { language: 'und' } } }).dir, '');
+  assert.strictEqual(F.factsOf({ audio: { tags: { language: 'und' } } }).al, '');
+  assert.deepStrictEqual(['1920x800', '1280x536', '720x480', '0x0'].map((x) => F.sizeOf(+x.split('x')[0], +x.split('x')[1])), ['1080p', '720p', 'SD', '']);
+  // Rough copies by name — not films whose names only look like it.
+  const r = (n) => F.roughOf(n);
+  assert.deepStrictEqual(['Evil Dead Burn - 2026 CAM', 'The Critic hdts', 'Movie (2025) [CAM]', 'Wicked 2024 TS', 'Film [DVDSCR]', 'A Film (2025) HDCAM'].map(r), ['CAM', 'TS', 'CAM', 'TS', 'Screener', 'CAM']);
+  assert.deepStrictEqual(['Cam (2018)', 'Cam Girl', 'The Ts and Cs', 'TC Hits', 'Camera Obscura', 'Tsunami (2009)'].map(r), ['', '', '', '', '', '']);
+});
+
+test('2.9.5: the director counts in a copy’s score and in whether a title fits its details', () => {
+  const m = { id: 5, y: 2010 };
+  assert.ok(F.copyScore({ cls: '', dirV: 'no' }, m) > F.copyScore({ cls: '', dirV: '' }, m));
+  assert.ok(F.copyScore({ cls: '', dirV: 'yes' }, m) < F.copyScore({ cls: '', dirV: '' }, m));
+  const v = F.verdict({ kind: 'movie', name: 'The Gate' }, { title: 'The Gate', y: 2016, d: 0 }, [{ len: 0, dirV: 'no' }, { len: 0, dirV: 'no' }], sameTitle);
+  assert.strictEqual(v.level, 'warn');
+  assert.match(v.reasons.join(' '), /director/);
 });

@@ -334,6 +334,11 @@ PP.load = function (it, opts) {
   if (opts.alt !== undefined) this.alt = opts.alt;
   this._teardown();
   this.it = it;
+  // (Its copies, as the Source menu says them: asked for now — only what's known, nothing asked of providers.)
+  if (it && it.a && it.a.length && (it.t === 'movie' || it.t === 'episode') && V.sourcesOf && !(this._srcLook && this._srcLook.k === it.k)) {
+    var selfL = this, kL = it.k;
+    V.sourcesOf(it, false).then(function (r) { if (selfL.it && selfL.it.k === kL) selfL._srcLook = { k: kL, r: r }; }, function () {});
+  }
   this.started = false;
   this.markers = null;
   this.sessionInfo = null;
@@ -2570,8 +2575,21 @@ PP._menuPages = function (kind) {
   main.push({ label: 'Sleep timer', value: atEnd ? 'End of video' : left ? Math.ceil(left / 60000) + ' min left' : 'Off', page: 'sleep' });
   pages.sleep = [0, 15, 30, 45, 60, 90, 120].map(function (m) { return { label: m ? m + ' minutes' : 'Off', on: m === 0 ? !left : false, fn: function () { V.setSleep(m); } }; }).concat(this.vod || atEnd ? [{ label: 'End of this video', on: atEnd, fn: function () { V.setSleep(-1); } }] : []);
   if (this.it && this.it.a && this.it.a.length) {
-    main.push({ label: 'Source', value: this.alt >= 0 ? 'Backup ' + (this.alt + 1) : 'Main', page: 'alts' });
-    pages.alts = [{ label: 'Main', on: this.alt < 0, fn: function () { self.load(self.it, { alt: -1, startAt: self.vod ? self.position : 0 }); } }].concat(this.it.a.map(function (x, i) { var host = ''; try { host = new URL(x.u).host; } catch (e) {} return { label: 'Backup ' + (i + 1) + (host ? ' · ' + host : ''), on: self.alt === i, fn: function () { self.load(self.it, { alt: i, startAt: self.vod ? self.position : 0 }); } }; }));
+    // Each copy as the source list says it (sources.js: its picture size, a rough copy, its provider), best first;
+    // until that's in, by number. (It said "Backup 2 · " and the provider's address.)
+    var look = this._srcLook && this._srcLook.k === this.it.k ? this._srcLook.r : null;
+    var lab = function (alt) { var r = look && look.sources.filter(function (x) { return x.alt === alt; })[0]; return r ? V.sourceShort(r) || (alt < 0 ? 'Main copy' : 'Copy ' + (alt + 2)) : (alt < 0 ? 'Main copy' : 'Copy ' + (alt + 2)); };
+    var alts = look ? look.sources.map(function (x) { return x.alt; }) : [-1].concat(this.it.a.map(function (x, i) { return i; }));
+    main.push({ label: 'Source', value: lab(this.alt), page: 'alts' });
+    pages.alts = alts.map(function (alt) {
+      var r = look && look.sources.filter(function (x) { return x.alt === alt; })[0];
+      return { label: lab(alt) + (r && V.sourceLine(r, look.d) ? ' — ' + V.sourceLine(r, look.d) : ''), on: self.alt === alt, fn: function () { self.load(self.it, { alt: alt, startAt: self.vod ? self.position : 0 }); } };
+    });
+    if (!look && V.sourcesOf && !this._srcAsking) {
+      var k0 = this.it.k, it0 = this.it;
+      this._srcAsking = true;
+      V.sourcesOf(it0, false).then(function (r) { self._srcAsking = false; if (self.it && self.it.k === k0) self._srcLook = { k: k0, r: r }; }, function () { self._srcAsking = false; });
+    }
   }
   if (this.it && this.vod && (this.it.t === 'episode' || this.it.t === 'movie')) main.push({ label: 'Mark intro / credits', value: '', fn: function () { V.markersDialog(self); } });
   main.push({ label: 'Screenshot', value: '', fn: function () { self.screenshot(); } });

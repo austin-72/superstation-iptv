@@ -3,6 +3,28 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 2.9.5
+
+- **Choose a film's source, and see what each one is.** A film on several providers has "N sources · up to 4K" under
+  Play; it opens every copy, best first: how big its picture is (4K, 1080p, 720p, SD — from the provider's own scan of
+  the file), a red CAM, TS, TC or Screener for copies filmed in a cinema, HDR, the video codec, 5.1 or stereo, the
+  sound's language, and how long it runs — or "likely another film", "a clip", "8 min shorter (another cut?)". The one
+  that plays first is marked; choosing another plays it from where you were. The player's Source menu says the same
+  ("1080p · Provider A", "CAM · Provider B") instead of "Backup 2" and the provider's address.
+- **Cinema recordings play last, the bigger picture first.** A copy filmed in a cinema goes after every proper copy
+  (only the main copy's name was looked at before; now every copy's, and its provider's name for it). Among copies
+  otherwise alike, 4K before 1080p before 720p.
+- **A copied running time no longer passes for the file's length.** Two providers send TMDB's running time where the
+  file's length goes for over half their films, so every such copy "ran as long as the film", whichever film it was. A
+  length of whole minutes that is exactly TMDB's time now counts as not known, and the length the provider measured
+  from the video stream comes first when it gives one (one provider's other figure is minutes off for 6% of films).
+- **The director counts in checking matches.** Providers give a film's director for 94–100% of their films (the cast
+  is missing for a third on some): a copy whose director is TMDB's counts for the match, and one whose isn't, against
+  it. When the cast can't tell and the length doesn't say it's right, a different director is reason enough to look
+  for the entry of that name whose director it is (Corrected matches: "the director is another one").
+- **A year from the name.** A provider that gives no release date ("A Biltmore Christmas (2023)") has its year read
+  from the name.
+
 ## 2.9.4
 
 - **Admin's sections on a phone, one per row.** The "Admin sections" sheet ran the sections together as underlined

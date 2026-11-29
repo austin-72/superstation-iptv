@@ -131,6 +131,10 @@ V.route('title', function (view, r) {
       if (resume) html += '<button class="btn lg" data-a="restart">' + V.icon('restart') + ' From the start</button>';
     }
     html += '</div>';
+    // (A film on several providers: how good its copies are, and a way to pick one — sources.js.)
+    var more = it.a ? it.a.length : it.na || 0; // (na: the light catalogue's count, before the addresses are in)
+    var srcs = !isShow && more ? more + 1 : 0;
+    if (srcs) html += '<button type="button" class="tp-src" data-a="sources" aria-haspopup="dialog">' + V.icon('stack') + '<span class="tp-src-t">' + srcs + ' sources</span>' + V.icon('next', 'tp-src-chev') + '</button>';
     // Each with its name (it used to be a row of round icons): only what's used most; Queue, Send and Watch together
     // are under More.
     var inList = V.inList('list', it.k), rate = V.ratingOf(it.k);
@@ -145,6 +149,7 @@ V.route('title', function (view, r) {
     // (Drawn again — the episodes arrived, a rating — the button that had the focus keeps it: on a TV it would be lost.)
     var had = document.activeElement && V.$('.tp-acts', view).contains(document.activeElement) ? document.activeElement.getAttribute('data-a') : null;
     V.$('.tp-acts', view).innerHTML = html;
+    if (srcs && V.sourcesSummary) V.sourcesSummary(it, V.$('.tp-src-t', view));
     if (had) { var back = V.$('.tp-acts [data-a="' + had + '"]', view); if (back) back.focus({ preventScroll: true }); }
   };
   drawActs(S.epsByShow.get(it.k));
@@ -159,6 +164,7 @@ V.route('title', function (view, r) {
     var again = function () { drawActs(it._eps || S.epsByShow.get(it.k)); };
     if (a === 'play') V.play(it);
     else if (a === 'restart') V.play(it, { startAt: 0 });
+    else if (a === 'sources' && V.sourcesDialog) V.sourcesDialog(it);
     else if (a === 'shuffle') V.shuffleShow(it);
     else if (a === 'list') V.toggle('list', it.k).then(function (on) { again(); V.toast(on ? 'Added to My List' : 'Removed from My List'); });
     else if (a === 'up' || a === 'down') { var v = a === 'up' ? 1 : -1; var was = V.ratingOf(it.k); V.rate(it.k, was === v ? 0 : v); again(); if (was !== v) V.toast(v > 0 ? 'Thanks — you’ll see more like this' : 'Got it — you’ll see less like this'); }

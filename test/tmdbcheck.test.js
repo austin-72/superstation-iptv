@@ -120,3 +120,20 @@ test('a match by another name from another year: the one entry with this name fr
   // No year from the provider: left.
   assert.ok(!C.misnamed(C.fit({ name: 'Hamilton', year: 0 }, cur, same), { name: 'Hamilton', year: 0 }));
 });
+
+test('2.9.5: directors — one in common says it’s the film; none says another, when the cast can’t tell', () => {
+  const C = require('../lib/tmdbcheck');
+  assert.strictEqual(C.dirVerdict('Joe Russo, Anthony Russo', ['Anthony Russo', 'Joe Russo']), 'yes');
+  assert.strictEqual(C.dirVerdict('Tibor Takács', ['Tibor Takacs']), 'yes'); // (accents)
+  assert.strictEqual(C.dirVerdict('Tibor Takács', ['Alex Kurtzman']), 'no');
+  assert.strictEqual(C.dirVerdict('', ['Alex Kurtzman']), '');
+  const same = require('../lib/titles').sameTitle;
+  const ev = { name: 'The Gate', year: 1987, cast: '', dir: 'Tibor Takács', length: 0 };
+  const cur = { id: 1, title: 'The Gate', year: 2016, cast: [], dir: ['Alex Kurtzman'], runtime: 0 };
+  const right = { id: 2, title: 'The Gate', year: 1987, cast: [], dir: ['Tibor Takacs'], runtime: 0 };
+  assert.strictEqual(C.contradicted(C.fit(ev, cur, same)), 'director');
+  const b = C.better(ev, cur, [right], same);
+  assert.strictEqual(b && b.id, 2);
+  // (The cast saying it's right outweighs the director.)
+  assert.strictEqual(C.contradicted(C.fit({ ...ev, cast: 'Stephen Dorff, Louis Tripp' }, { ...cur, cast: ['Stephen Dorff', 'Louis Tripp'] }, same)), '');
+});

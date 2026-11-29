@@ -116,8 +116,8 @@ test('a film whose file runs far from TMDB’s length moves to the entry of that
 
 test('the evidence is only the provider’s own', () => {
   const d = { cast: 'A Person, B Person', d: 5400 };
-  assert.deepStrictEqual(evidence({ t: 'movie', n: 'X (2001)', y: 2001, cast: 'A Person, B Person', d: 5400 }, d, 2001, 0), { name: 'X', year: 2001, cast: '', length: 0, tol: 120 });
-  assert.deepStrictEqual(evidence({ t: 'movie', n: 'X', cast: 'C Person', d: 95 }, d, 0, 0), { name: 'X', year: 0, cast: 'C Person', length: 5700, tol: 120 });
+  assert.deepStrictEqual(evidence({ t: 'movie', n: 'X (2001)', y: 2001, cast: 'A Person, B Person', d: 5400 }, d, 2001, 0), { name: 'X', year: 2001, cast: '', dir: '', length: 0, tol: 120 });
+  assert.deepStrictEqual(evidence({ t: 'movie', n: 'X', cast: 'C Person', d: 95 }, d, 0, 0), { name: 'X', year: 0, cast: 'C Person', dir: '', length: 5700, tol: 120 });
   assert.strictEqual(evidence({ t: 'movie', n: 'X', d: 95 }, d, 0, 4000).length, 4000, 'the real length first');
   assert.strictEqual(evidence({ t: 'show', n: 'X', d: 95 }, d, 0, 4000).length, 0, 'not for a series');
 });

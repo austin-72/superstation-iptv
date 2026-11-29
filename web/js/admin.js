@@ -811,7 +811,7 @@ V.tmdbOptionsWire = function (body) {
 V.tmdbFixesPanel = function (box, s) {
   if (!box) return;
   var info = null, timer = null, more = false;
-  var WHY = { cast: 'the cast is another one', length: 'the film runs another length', list: 'the provider’s own TMDB number', title: 'another name from another year' };
+  var WHY = { cast: 'the cast is another one', length: 'the film runs another length', director: 'the director is another one', list: 'the provider’s own TMDB number', title: 'another name from another year' };
   var ty = function (x) { return x && x.title ? V.esc(x.title) + (x.y ? ' <span class="dim">(' + x.y + ')</span>' : '') : '?'; };
   var draw = function () {
     var j = info.job, last = info.last, list = info.list || [];

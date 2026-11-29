@@ -54,7 +54,7 @@ const { Tmdb, ownYear: tmdbOwnYear, yearConflict: tmdbYearConflict } = require('
 const { TmdbFixes, run: runTmdbFix } = require('./lib/tmdbfix');
 const CopyFit = require('./lib/copyfit');
 const { CopySplits, run: runCopySplits } = require('./lib/copysplit');
-const { castVerdict } = require('./lib/tmdbcheck');
+const { castVerdict, dirVerdict } = require('./lib/tmdbcheck');
 const { Recs } = require('./lib/recs');
 const { Markers } = require('./lib/markers');
 const { ConnTest } = require('./lib/conntest');
@@ -1944,14 +1944,22 @@ function matchMeta(it) {
  */
 function copyFacts(it, alt, m = matchMeta(it)) {
   const ref = copyVodRef(it, alt);
-  const pf = (ref && CopyFit.factsOf(lists.xtVodCached(ref.lid, ref.id))) || { len: 0, tmdb: 0, y: 0, cast: '' };
+  const pf = (ref && CopyFit.factsOf(lists.xtVodCached(ref.lid, ref.id))) || { len: 0, tmdb: 0, y: 0, cast: '', dir: '' };
   const copy = copyId(srcList(it, alt), it.t, copyUrl(it, alt));
   const real = copyLens.get(copy);
-  const len = real || pf.len;
   const tm = it.t === 'movie' ? m : null;
+  // (A provider's length of whole minutes that is TMDB's running time to the second is TMDB's, not the file's.)
+  const copied = !real && pf.whole && tm && tm.d > 0 && Math.abs(pf.len - tm.d) < 1;
+  const len = real || (copied ? 0 : pf.len);
+  const a = alt >= 0 && it.alts ? it.alts[alt] : null;
   const f = {
-    alt, copy, cast: pf.cast || '', len, real: !!real, cls: tm ? CopyFit.classify(len, tm.d, lenTol()) : '', tmdb: pf.tmdb, y: pf.y,
+    alt, copy, cast: pf.cast || '', dir: pf.dir || '', len, real: !!real, cls: tm ? CopyFit.classify(len, tm.d, lenTol()) : '', tmdb: pf.tmdb, y: pf.y,
     castV: tm && pf.cast && tm.cast ? castVerdict(pf.cast, String(tm.cast).split(/\s*,\s*/)) : '',
+    dirV: tm && pf.dir && tm.dir ? dirVerdict(pf.dir, String(tm.dir).split(/\s*,\s*/)) : '',
+    // What the file is like: its picture size, HDR, sound and its language, and whether it's a rough copy (filmed in a
+    // cinema…): by the catalogue's reading of its name, or its provider's name for it.
+    size: CopyFit.sizeOf(pf.w, pf.h), h: pf.h || 0, hdr: !!pf.hdr, vc: pf.vc || '', ch: pf.ch || 0, al: pf.al || '',
+    rough: (a ? a.cam : it.cam) ? (pf.rough || 'CAM') : (pf.rough || ''),
   };
   f.s = CopyFit.copyScore(f, tm ? { id: tm.tmdb, y: tm.y } : null);
   return f;
@@ -1997,6 +2005,27 @@ function playScore(url, cx, caps) {
  * straight from the provider (an https page can't play http streams directly). When every copy's provider is busy
  * with someone in the household, say who — so the viewer can take over or wait.
  */
+// ---- a title's copies as people see them: how big the picture is, whether it's a rough copy (filmed in a cinema…),
+// its sound and language, and whether it runs as long as the film — for choosing one (the title page's "Sources" and
+// the player's Source menu).
+const SIZE_RANK = { SD: 1, '720p': 2, '1080p': 3, '4K': 4 };
+const copyLook = (f) => (f ? { size: f.size || '', hdr: !!f.hdr, rough: f.rough || '', vc: f.vc || '', ch: f.ch || 0, al: f.al || '', len: f.len || 0, cls: f.cls || '', wrong: f.s >= CopyFit.WRONG } : {});
+route('GET', '/api/title/:k/sources', async (req, res, p, q, ctx) => {
+  requireProfile(ctx);
+  const it = await itemAsync(ctx, p.k, q.sk);
+  if (!it || (it.t !== 'movie' && it.t !== 'episode')) throw new HttpError(404, 'Not found');
+  const copies = goodCopies(it);
+  // (Copies its providers haven't been asked about: asked now, a few seconds at most — as playing would.)
+  if (it.t === 'movie' && copies.length > 1 && q.ask !== '0') await surveyCopies(it, 2500).catch(() => {});
+  const mm = matchMeta(it);
+  const rows = copies.map((alt) => {
+    const f = copyFacts(it, alt, mm), lid = srcList(it, alt), l = lid && lists.all().find((x) => x.id === lid);
+    return { alt, name: (l && l.name) || '', ...copyLook(f), s: f.s };
+  });
+  const hr = p9Hooks.rank ? p9Hooks.rank(it) : null;
+  rows.sort((x, y) => (x.wrong - y.wrong) || (!!x.rough - !!y.rough) || (hr ? hr(x.alt) - hr(y.alt) : 0) || (slowList(srcList(it, x.alt)) - slowList(srcList(it, y.alt))) || (Math.round(x.s * 2) - Math.round(y.s * 2)) || ((SIZE_RANK[y.size] || 0) - (SIZE_RANK[x.size] || 0)) || (copies.indexOf(x.alt) - copies.indexOf(y.alt)));
+  return { d: mm && mm.d ? mm.d : 0, sources: rows.map((r) => { delete r.s; return r; }) };
+});
 route('POST', '/api/play/sources', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   const b = await readJSON(req);
@@ -2061,6 +2090,7 @@ route('POST', '/api/play/sources', async (req, res, p, q, ctx) => {
       by: busy || bump.length ? users.map(who) : [],
       bump, locked,
       fit: (({ cls, len, s: sc }) => ({ cls, len, s: sc }))(facts.get(alt)),
+      q: copyLook(facts.get(alt)),
     });
   }
   // Free first (a copy that needs someone bumped after a truly free one); copies that are likely something else (their
@@ -2068,8 +2098,10 @@ route('POST', '/api/play/sources', async (req, res, p, q, ctx) => {
   // (channel health) and quick providers; then the copies closest to TMDB's length (and whose provider's TMDB number
   // and cast agree); then ones this page can play directly; then the list order.
   const hr = p9Hooks.rank ? p9Hooks.rank(it) : null;
+  // (A rough copy — filmed in a cinema — after every proper one; among copies otherwise alike, the bigger picture.)
   const wrong = (x) => (x.fit.s >= CopyFit.WRONG ? 1 : 0), fitRank = (x) => Math.round(x.fit.s * 2);
-  const order = out.slice().sort((x, y) => (x.busy - y.busy) || (!!x.bump.length - !!y.bump.length) || (wrong(x) - wrong(y)) || (hr ? hr(x.alt) - hr(y.alt) : 0) || (slowList(x.list) - slowList(y.list)) || (fitRank(x) - fitRank(y)) || (x.mixed - y.mixed) || (x.proxy - y.proxy) || (x.fmt - y.fmt) || (copies.indexOf(x.alt) - copies.indexOf(y.alt)));
+  const rough = (x) => (x.q.rough ? 1 : 0), big = (x) => -(SIZE_RANK[x.q.size] || 0);
+  const order = out.slice().sort((x, y) => (x.busy - y.busy) || (!!x.bump.length - !!y.bump.length) || (wrong(x) - wrong(y)) || (rough(x) - rough(y)) || (hr ? hr(x.alt) - hr(y.alt) : 0) || (slowList(x.list) - slowList(y.list)) || (fitRank(x) - fitRank(y)) || (x.mixed - y.mixed) || (x.proxy - y.proxy) || (x.fmt - y.fmt) || (big(x) - big(y)) || (copies.indexOf(x.alt) - copies.indexOf(y.alt)));
   const allBusy = out.every((x) => x.busy);
   // About to start on an account whose films the relay shares: it hears about the new viewer now, not in a few seconds.
   if (!allBusy && out.some((x) => !x.busy && (use.get(x.list) || []).some((c) => c.relayShared))) relayFinished.poke(true);
@@ -4444,7 +4476,7 @@ function shutdown() {
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
-/** The background jobs under way just now, in words ("refreshing TREX, putting the catalogue together"), or ''. */
+/** The background jobs under way just now, in words ("refreshing a list, putting the catalogue together"), or ''. */
 function busyDoing() {
   const out = [];
   try {
