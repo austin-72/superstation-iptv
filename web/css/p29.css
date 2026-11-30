@@ -1,0 +1,60 @@
+/* 3.0.0: Home's banner trailer and the idle screen (web/js/ambient.js), ratings from more places on a title's page
+   (web/js/title.js, MDBList), and chapters on the player's seek bar (web/js/player.js). */
+
+/* ---- The banner's trailer: over the picture, under the shading and the words; shown once it's actually playing. */
+.hero-trl { position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow: hidden; opacity: 0; transition: opacity .9s ease; pointer-events: none; }
+.hero-trl iframe { position: absolute; top: 50%; left: 50%; border: 0; transform: translate(-50%, -50%); pointer-events: none; }
+.hero.trl-on .hero-trl { opacity: 1; }
+.hero.trl-on .hero-bg > img { opacity: 0 !important; transition: opacity .9s ease; }
+/* (While it plays the story steps back, so the picture has the room; it's there again on pointing or focusing.) */
+.hero .hero-plot { transition: opacity .6s ease, max-height .6s ease; }
+.hero.trl-on:not(:hover):not(:focus-within) .hero-plot { opacity: 0; }
+.hero-snd[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .hero-trl, .hero.trl-on .hero-bg > img { transition: none; } }
+
+/* ---- The idle screen: big pictures one after another, the time, and what each one is. */
+.idle-screen { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 9000; background: #000; color: #fff; opacity: 0; transition: opacity .5s ease; cursor: none; overflow: hidden; }
+.idle-screen.on { opacity: 1; }
+.idle-stage, .idle-slide { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
+.idle-slide { opacity: 0; transition: opacity 1.8s ease; }
+.idle-slide.on { opacity: 1; }
+.idle-slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* (Slow drift and zoom, a different way each time; held still with Reduce motion.) */
+.idle-slide.kb0 img { animation: idleKb0 14s linear forwards; }
+.idle-slide.kb1 img { animation: idleKb1 14s linear forwards; }
+.idle-slide.kb2 img { animation: idleKb2 14s linear forwards; }
+.idle-slide.kb3 img { animation: idleKb3 14s linear forwards; }
+@keyframes idleKb0 { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.12) translate(-2%, -1%); } }
+@keyframes idleKb1 { from { transform: scale(1.12) translate(-2%, 0); } to { transform: scale(1.02) translate(1%, 1%); } }
+@keyframes idleKb2 { from { transform: scale(1.04) translate(1%, 1%); } to { transform: scale(1.14) translate(-1%, -2%); } }
+@keyframes idleKb3 { from { transform: scale(1.14) translate(0, -1%); } to { transform: scale(1.04) translate(-1%, 1%); } }
+.reduce-motion .idle-slide img { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .idle-slide img { animation: none !important; } }
+.idle-shade { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, rgba(0,0,0,.75) 0, rgba(0,0,0,.15) 40%, transparent 65%), linear-gradient(to bottom, rgba(0,0,0,.45) 0, transparent 22%); }
+.idle-clock { position: absolute; top: 4vh; right: 4vw; font-size: clamp(1.4rem, 3.2vw, 3rem); font-weight: 700; text-shadow: 0 2px 16px rgba(0,0,0,.6); }
+.idle-cap { position: absolute; left: 5vw; bottom: 9vh; max-width: 60vw; opacity: 0; transform: translateY(.6rem); transition: opacity .8s ease, transform .8s ease; text-shadow: 0 2px 18px rgba(0,0,0,.7); }
+.idle-cap.on { opacity: 1; transform: none; }
+.idle-kind { text-transform: uppercase; letter-spacing: .14em; font-size: clamp(.7rem, 1vw, .95rem); font-weight: 800; opacity: .8; }
+.idle-t { font-size: clamp(1.8rem, 4.4vw, 4.2rem); font-weight: 900; letter-spacing: -.02em; line-height: 1.05; margin: .25rem 0 .4rem; }
+.idle-m { font-size: clamp(.9rem, 1.4vw, 1.3rem); opacity: .85; font-weight: 600; }
+.idle-hint { position: absolute; right: 4vw; bottom: 4vh; font-size: clamp(.75rem, 1vw, .95rem); opacity: .55; }
+
+/* ---- Ratings from more places (MDBList) on a title's page. */
+.tp-ratings { display: flex; flex-wrap: wrap; gap: .45rem; margin: -.2rem 0 .8rem; }
+.tp-ratings[hidden] { display: none; }
+.rt-chip { display: inline-flex; align-items: center; gap: .35rem; padding: .18rem .55rem .18rem .4rem; border-radius: .45rem; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.18); color: #fff; font-weight: 700; font-size: .88rem; line-height: 1.3; text-decoration: none; white-space: nowrap; }
+a.rt-chip:hover, a.rt-chip:focus-visible { border-color: rgba(255,255,255,.6); }
+.rt-chip .rt-src { font-size: .7rem; font-weight: 900; letter-spacing: .02em; padding: .05rem .3rem; border-radius: .25rem; background: rgba(255,255,255,.16); text-transform: uppercase; }
+.rt-chip.imdb .rt-src { background: #f5c518; color: #000; }
+.rt-chip.tomatoes.fresh .rt-src { background: #fa320a; color: #fff; }
+.rt-chip.tomatoes.rotten .rt-src { background: #0ac855; color: #000; }
+.rt-chip.popcorn .rt-src { background: #fad619; color: #000; }
+.rt-chip.metacritic .rt-src { background: #66cc33; color: #000; }
+.rt-chip.metacritic.mixed .rt-src { background: #ffcc33; }
+.rt-chip.metacritic.bad .rt-src { background: #ff0000; color: #fff; }
+.rt-chip.letterboxd .rt-src { background: #202830; color: #fff; box-shadow: inset 3px 0 #ff8000, inset 6px 0 #00e054, inset 9px 0 #40bcf4; padding-left: .55rem; }
+.rt-chip .rt-votes { font-weight: 600; opacity: .7; font-size: .78rem; }
+
+/* ---- Chapters on the seek bar (small notches), and the player's Chapters list. */
+.vp-seek .marks .mk.ch { width: 3px; margin-left: -1.5px; background: rgba(0,0,0,.6); z-index: 1; }
+.vp-menu .ch-time { font-variant-numeric: tabular-nums; opacity: .7; margin-right: .5rem; }

@@ -341,6 +341,8 @@ PP.load = function (it, opts) {
   }
   this.started = false;
   this.markers = null;
+  // (A video file's chapters, read with its tracks — _loadExtras — for the Chapters menu and the seek bar's notches.)
+  if (!this._chapters || this._chapters.k !== it.k) this._chapters = null;
   this.sessionInfo = null;
   this.extraSubs = [];
   this.vod = it.t !== 'live' && it.t !== 'radio';
@@ -2390,12 +2392,12 @@ PP._loadExtras = function () {
   var it = this.it;
   if (!it || !this.vod || it.t === 'catchup' || it.t === 'radio') return;
   var tok = this.token;
-  if (this.sessionInfo) this._fileTracks = { audio: this.sessionInfo.audio || [], subs: this.sessionInfo.subs || [] };
+  if (this.sessionInfo) { this._fileTracks = { audio: this.sessionInfo.audio || [], subs: this.sessionInfo.subs || [] }; this._setChapters(it, this.sessionInfo.chapters); }
   else if (S.settings.ffmpeg && !this.hls && !this.shaka && !this.mts) {
     var me = this;
     // (Converting in this browser: it already knows the sound tracks; the server only looks for subtitles.)
     if (this.mb) this._fileTracks = { audio: this.mb.audioTracks || [], subs: [] };
-    V.api('/api/probe/' + encodeURIComponent(it.k) + '?alt=' + this.alt).then(function (p) { if (tok === me.token) { me._fileTracks = { audio: me.mb ? me.mb.audioTracks || [] : p.audio || [], subs: (p.subs || []).filter(function (s) { return s.text || (s.pic && V.picdec); }) }; me._menuRefresh(); me._resumeSubs(); } }).catch(function () {});
+    V.api('/api/probe/' + encodeURIComponent(it.k) + '?alt=' + this.alt).then(function (p) { if (tok === me.token) { me._setChapters(it, p.chapters); me._fileTracks = { audio: me.mb ? me.mb.audioTracks || [] : p.audio || [], subs: (p.subs || []).filter(function (s) { return s.text || (s.pic && V.picdec); }) }; me._menuRefresh(); me._resumeSubs(); } }).catch(function () {});
   } else if (this.mb) this._fileTracks = { audio: this.mb.audioTracks || [], subs: [] };
   // (Subtitles fetched online that were on: on again — a reload takes every subtitle off the video, and a conversion
   // that started somewhere else needs their times moved by the new amount.)
@@ -2591,6 +2593,12 @@ PP._menuPages = function (kind) {
       V.sourcesOf(it0, false).then(function (r) { self._srcAsking = false; if (self.it && self.it.k === k0) self._srcLook = { k: k0, r: r }; }, function () { self._srcAsking = false; });
     }
   }
+  var chs = this._chapters && this.it && this._chapters.k === this.it.k && this.vod ? this._chapters.list : null;
+  if (chs) {
+    var chNow = this._chapterNow();
+    main.push({ label: 'Chapters', value: chNow >= 0 ? chs[chNow].title : chs.length + ' chapters', page: 'chapters' });
+    pages.chapters = chs.map(function (c, i) { return { label: c.title, value: V.fmtDur(c.start), on: i === chNow, fn: function () { self.seek(c.start); } }; });
+  }
   if (this.it && this.vod && (this.it.t === 'episode' || this.it.t === 'movie')) main.push({ label: 'Mark intro / credits', value: '', fn: function () { V.markersDialog(self); } });
   main.push({ label: 'Screenshot', value: '', fn: function () { self.screenshot(); } });
   main.push({ label: 'Stream info', value: this.statsOn ? 'On' : 'Off', fn: function () { self.toggleStats(); } });
@@ -2601,10 +2609,10 @@ PP._menuPages = function (kind) {
   return pages;
 };
 
-var MENU_GROUP = { Quality: 0, Speed: 0, Source: 0, 'Sleep timer': 0, 'Sound only': 0, Reload: 0, 'Autoplay next episode': 0, Picture: 1, Zoom: 1, 'Brightness & colour': 1, 'Mark intro / credits': 1, Screenshot: 1, 'Volume boost': 2, 'Clear dialogue': 2, 'Night mode': 2, 'Audio sync': 2 };
+var MENU_GROUP = { Quality: 0, Speed: 0, Source: 0, Chapters: 0, 'Sleep timer': 0, 'Sound only': 0, Reload: 0, 'Autoplay next episode': 0, Picture: 1, Zoom: 1, 'Brightness & colour': 1, 'Mark intro / credits': 1, Screenshot: 1, 'Volume boost': 2, 'Clear dialogue': 2, 'Night mode': 2, 'Audio sync': 2 };
 // A small picture for each setting, so it's quick to see what's what.
 var MENU_ICON = {
-  Quality: 'hd', Speed: 'gauge', Source: 'server', 'Sleep timer': 'timer', 'Sound only': 'headphones', Reload: 'refresh', 'Autoplay next episode': 'skipnext',
+  Quality: 'hd', Speed: 'gauge', Source: 'server', Chapters: 'stack', 'Sleep timer': 'timer', 'Sound only': 'headphones', Reload: 'refresh', 'Autoplay next episode': 'skipnext',
   Picture: 'aspect', Zoom: 'zoom', 'Brightness & colour': 'sun', Brightness: 'sun', Contrast: 'contrast', Colour: 'palette', Reset: 'restart',
   'Volume boost': 'vol', 'Clear dialogue': 'mic', 'Night mode': 'moon', 'Audio sync': 'sync',
   'Mark intro / credits': 'pin', Screenshot: 'camera', 'Stream info': 'info', 'Your queue': 'playlist', 'Report a problem': 'help', 'Open in another app': 'openapp',
@@ -2759,8 +2767,33 @@ PP._drawMarks = function () {
   var m = this.markers, tot = this.duration;
   if (!box) return;
   box.innerHTML = '';
-  if (!m || !tot) return;
-  ['intro', 'credits'].forEach(function (k) { var x = m[k]; if (x) box.insertAdjacentHTML('beforeend', '<i class="mk ' + k + '" style="left:' + (x.start / tot * 100) + '%;width:' + ((x.end - x.start) / tot * 100) + '%"></i>'); });
+  if (!tot) return;
+  if (m) ['intro', 'credits'].forEach(function (k) { var x = m[k]; if (x) box.insertAdjacentHTML('beforeend', '<i class="mk ' + k + '" style="left:' + (x.start / tot * 100) + '%;width:' + ((x.end - x.start) / tot * 100) + '%"></i>'); });
+  // (A notch where each chapter starts, after the first.)
+  var ch = this._chapters && this.it && this._chapters.k === this.it.k ? this._chapters.list : null;
+  if (ch) ch.forEach(function (c, i) { if (i && c.start > 0 && c.start < tot) box.insertAdjacentHTML('beforeend', '<i class="mk ch" style="left:' + (c.start / tot * 100) + '%"></i>'); });
+};
+/**
+ * 3.0.0: a video file's chapters (as the server read them with its tracks: lib/media.js probe), for the Chapters menu
+ * and the seek bar. Only when there are two or more that make sense: a file's single "Chapter 1" isn't a list.
+ */
+PP._setChapters = function (it, list) {
+  if (!it || !Array.isArray(list)) return;
+  var out = [];
+  list.forEach(function (c) { var st = +c.start || 0; if (st >= 0 && isFinite(st) && (!out.length || st - out[out.length - 1].start >= 1)) out.push({ start: st, title: String(c.title || '').replace(/^\s+|\s+$/g, '').slice(0, 80) }); });
+  if (out.length < 2) return;
+  out.forEach(function (c, i) { if (!c.title || /^(chapter|chapitre|kapitel|cap[ií]tulo)?\s*0*\d+$/i.test(c.title)) c.title = 'Chapter ' + (i + 1); });
+  this._chapters = { k: it.k, list: out };
+  this._drawMarks();
+  this._menuRefresh();
+};
+/** The chapter playing now (index), or -1. */
+PP._chapterNow = function () {
+  var ch = this._chapters && this.it && this._chapters.k === this.it.k ? this._chapters.list : null;
+  if (!ch) return -1;
+  var pos = this.position + 0.5, at = -1;
+  for (var i = 0; i < ch.length; i++) if (ch[i].start <= pos) at = i;
+  return at;
 };
 
 PP._tick = function () {
@@ -2787,7 +2820,7 @@ PP._tick = function () {
       seek.setAttribute('aria-valuetext', V.fmtDur(pos) + ' of ' + V.fmtDur(tot));
       var b = v.buffered;
       if (b.length) V.$('.buf', seek).style.width = Math.min(100, ((this.base + b.end(b.length - 1)) / tot) * 100) + '%';
-      if (!V.$('.mk', seek) && this.markers) this._drawMarks();
+      if (!V.$('.mk', seek) && (this.markers || (this._chapters && this.it && this._chapters.k === this.it.k))) this._drawMarks();
     }
     if (this.onTick) this.onTick(pos, tot);
     return;

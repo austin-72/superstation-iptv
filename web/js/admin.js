@@ -772,16 +772,43 @@ V.adminTabs.recs = function (body, A) {
     '<label class="field"><span>TMDB key</span><div class="inline"><input class="input" data-key value="' + V.esc(s.tmdbKey || '') + '" placeholder="Paste the key"><button class="btn" data-save>Save</button><button class="btn" data-test>Test</button></div></label>' +
     '<p class="dim small">Status: ' + (A.status.tmdb.enabled ? 'on · ' + A.status.tmdb.matched + ' titles have details' + (A.status.tmdb.error ? ' · <span class="err">' + V.esc(A.status.tmdb.error) + '</span>' : '') : 'off') + '</p>' +
     '<div class="tmdb-fetch"></div></section>' +
+    V.mdblistHtml(s, A) +
     (A.status.tmdb.enabled ? V.tmdbOptionsHtml(s) + '<section class="card-sec"><h2>Episode details</h2><p class="dim">Each episode’s own title, plot, picture and first air date from TMDB, for series your lists describe only as “Episode 3” or with no plots and pictures. Shown on each series’ page; the provider’s own titles and plots stay where they’re good.</p><div class="tmdb-eps"></div></section>' +
       '<section class="card-sec tfx-sec"><h2>Corrected matches</h2><p class="dim">Every film and series is checked against what its providers say about it: the cast, how long each copy’s file runs, the year and the providers’ own TMDB numbers. When those clearly say the match is another title of the same name — “Whose Line Is It Anyway?” from 2013 matched to the 1988 one — it’s moved to the entry that fits. A match picked by hand is never changed, and each correction can be undone here.</p><div class="tmdb-fixes"></div></section>' +
       '<section class="card-sec"><h2>Page extras</h2><p class="dim">A title’s logo, cast with photos, facts, release dates and reviews are fetched from TMDB the first time its page is opened, then kept here: later opens are instant, and anything older than a day is updated behind the page. To have no page wait even the first time, fetch them all ahead — one request a title, about 7 a second, and a good deal of disk space (shown as it goes). It can be stopped and carries on later where it left off.</p><div class="tmdb-extras"></div></section>' +
       '<section class="card-sec"><h2>People’s pages</h2><p class="dim">An actor’s or director’s page opens at once with what’s in your lists of theirs: who is in every title here is read from the titles’ details already on disk. The pages of the people most likely to be opened — directors, creators, anyone top-billed in two titles here or in three — are also fetched ahead in the background, a few kilobytes each, so their photo, story and other work are there too. Anyone else’s page fills those in a moment after it opens.</p><div class="tmdb-people"></div></section>' : '') +
     '<section class="card-sec"><h2>How recommendations work</h2><p class="dim">Each profile’s picks are worked out on the server and saved on disk. They use what the profile watched (more weight for finished and recent things), thumbs up/down, My List and chosen interests; TMDB’s related titles; actors and directors you keep watching; titles several of your favourites point to; and what others in the household watch. Titles that keep being shown without being opened make way for new ones, and rows are re-ranked for variety.</p></section>';
   body.onclick = function (e) {
+    if (V.mdblistClick(e, body)) return;
     if (e.target.closest('[data-save]')) V.adminSave({ tmdbKey: V.$('[data-key]', body).value }).then(function () { V.router.refresh(); });
     if (e.target.closest('[data-test]')) V.api('/api/admin/tmdb/test', { method: 'POST' }).then(function (j) { V.toast(j.ok ? 'TMDB works' : 'TMDB: ' + j.error, { error: !j.ok }); }).catch(V.fail);
   };
+  var mdbLib = V.$('[data-mdb-lib]', body);
+  if (mdbLib) mdbLib.onchange = function () { V.adminSave({ mdblistLibrary: mdbLib.checked }, 'Saved').catch(V.fail); };
   if (A.status.tmdb.enabled) { V.tmdbFetchPanel(V.$('.tmdb-fetch', body)); V.tmdbEpisodesPanel(V.$('.tmdb-eps', body)); V.tmdbExtrasPanel(V.$('.tmdb-extras', body)); V.tmdbPeoplePanel(V.$('.tmdb-people', body)); V.tmdbFixesPanel(V.$('.tmdb-fixes', body), s); V.tmdbOptionsWire(body); }
+};
+
+/**
+ * Admin → Recommendations → Ratings from more places (3.0.0): an MDBList key gives each title's page its IMDb, Rotten
+ * Tomatoes, Metacritic and Letterboxd ratings, lets Movies and Series be sorted by IMDb and Rotten Tomatoes, and
+ * lets MDBList lists be Home rows.
+ */
+V.mdblistHtml = function (s, A) {
+  var st = (A.status && A.status.mdblist) || {}, f = st.fill || {};
+  var sw = '<label class="switch"><input type="checkbox" data-mdb-lib' + (s.mdblistLibrary !== false ? ' checked' : '') + '><span class="sw"></span><span><b>Ratings for the whole library</b><small>So Movies and Series can be sorted by IMDb and Rotten Tomatoes: twice a day, the titles not asked about in three weeks, 200 a request — a few hundred requests the first day for a big library (the free key allows about 1000 a day; this server keeps to 950, and this part to 570 of them, so title pages and lists always have some left).</small></span></label>';
+  return '<section class="card-sec mdb-sec"><h2>Ratings from more places (MDBList)</h2>' +
+    '<p>With a free <a href="https://mdblist.com" target="_blank" rel="noopener noreferrer">MDBList</a> key, each film’s and series’ page shows what <b>IMDb, Rotten Tomatoes</b> (critics and audience), <b>Metacritic</b> and <b>Letterboxd</b> give it, Movies and Series can be sorted by IMDb and Rotten Tomatoes, and an MDBList list can be a Home row (thousands to choose from: what’s trending this week, award winners, lists that follow Trakt’s and IMDb’s). Titles are found by their TMDB match, so it needs TMDB too.</p>' +
+    '<ol class="small dim"><li>Sign in at mdblist.com (with Trakt, Google or others).</li><li>Open Preferences → API access, and press Request API key.</li><li>Paste the key below.</li></ol>' +
+    '<label class="field"><span>MDBList key</span><div class="inline"><input class="input" data-mdb-key value="' + V.esc(s.mdblistKey || '') + '" placeholder="Paste the key" autocomplete="off"><button class="btn" data-mdb-save>Save</button><button class="btn" data-mdb-test>Test</button></div></label>' +
+    '<p class="dim small">Status: ' + (st.enabled ? 'on · ' + (st.rated || 0) + ' titles with library ratings · ' + (st.usedToday || 0) + ' requests today' + (f.running ? ' · <b>asking: ' + (f.done || 0) + ' of ' + (f.total || 0) + '</b>' : '') + (st.error ? ' · <span class="err">' + V.esc(st.error) + '</span>' : f.error ? ' · <span class="err">' + V.esc(f.error) + '</span>' : '') : 'off') + '</p>' +
+    (st.enabled ? sw + '<div class="btn-row"><button class="btn sm" data-mdb-fill' + (f.running ? ' disabled' : '') + '>' + V.icon('refresh') + ' Ask for the library’s ratings now</button></div>' : '') +
+    '</section>';
+};
+V.mdblistClick = function (e, body) {
+  if (e.target.closest('[data-mdb-save]')) { V.adminSave({ mdblistKey: V.$('[data-mdb-key]', body).value }).then(function () { return V.api('/api/admin/mdblist/test', { method: 'POST' }); }).then(function (j) { V.toast(j.ok ? 'MDBList works' + (j.limit ? ' · ' + j.limit + ' requests a day' : '') : 'MDBList: ' + j.error, { error: !j.ok }); V.router.refresh(); }).catch(V.fail); return true; }
+  if (e.target.closest('[data-mdb-test]')) { V.api('/api/admin/mdblist/test', { method: 'POST' }).then(function (j) { V.toast(j.ok ? 'MDBList works' + (j.limit ? ' · ' + (j.used || 0) + ' of ' + j.limit + ' requests used today' : '') : 'MDBList: ' + j.error, { error: !j.ok }); }).catch(V.fail); return true; }
+  if (e.target.closest('[data-mdb-fill]')) { V.api('/api/admin/mdblist/fill', { method: 'POST' }).then(function () { V.toast('Asking MDBList for the library’s ratings — Movies and Series can be sorted by them once it’s done'); setTimeout(function () { V.router.refresh(); }, 3000); }).catch(V.fail); return true; }
+  return false;
 };
 
 /** Admin → Recommendations → Options: what TMDB fills in, and how. */

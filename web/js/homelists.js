@@ -86,8 +86,8 @@
   V.addListRow = function () {
     var av = HL.avail || {};
     var body = '<p class="dim">A row on your home page with the titles from a list that are here. It’s checked again every day.</p>' +
-      '<label class="field"><span>Paste a list link</span><div class="inline"><input class="input" data-hl-text placeholder="themoviedb.org/list/… , /collection/… or /keyword/…" autocomplete="off"><button class="btn primary" data-hl-go>Add</button></div>' +
-      '<small class="dim">A TMDB list (people share lists of Oscar winners, a director’s films…), a collection (every film of a series) or a keyword (“christmas”, “time travel”…).</small></label>' +
+      '<label class="field"><span>Paste a list link</span><div class="inline"><input class="input" data-hl-text placeholder="themoviedb.org/list/… , /collection/… or /keyword/…' + (av.mdblist ? ' , mdblist.com/lists/…' : '') + '" autocomplete="off"><button class="btn primary" data-hl-go>Add</button></div>' +
+      '<small class="dim">A TMDB list (people share lists of Oscar winners, a director’s films…), a collection (every film of a series) or a keyword (“christmas”, “time travel”…)' + (av.mdblist ? '; or an MDBList list (mdblist.com has thousands: what’s trending this week, award winners, lists that follow Trakt’s and IMDb’s…)' : '') + '.</small></label>' +
       // …or made by choosing: a genre, years, a rating, a language, a streaming service (TMDB's "discover").
       (av.tmdb ? '<details class="hl-build"><summary>Or make a row by choosing</summary><div class="hl-build-b"><div class="spinner"></div></div></details>' : '') +
       '<p class="hl-msg err" role="alert" hidden></p>' +
@@ -186,7 +186,7 @@
       var items = L.items.map(function (x, i) { x.rank = i + 1; x.it = x.k ? V.entry(x.k) : null; if (x.it && hidden.has(x.k)) x.it = null; return x; });
       var here = items.filter(function (x) { return x.it; }), missing = items.filter(function (x) { return !x.it; });
       var list = show === 'here' ? here : show === 'missing' ? missing : items;
-      var src = { 'tmdb-list': 'TMDB list', 'tmdb-collection': 'TMDB collection', 'tmdb-keyword': 'TMDB keyword', 'tmdb-discover': 'Made by choosing, from TMDB' }[L.kind] || 'List';
+      var src = { 'tmdb-list': 'TMDB list', 'tmdb-collection': 'TMDB collection', 'tmdb-keyword': 'TMDB keyword', 'tmdb-discover': 'Made by choosing, from TMDB', mdblist: 'MDBList list' }[L.kind] || 'List';
       box.innerHTML = V.pageHead(L.name, '<button class="btn" data-hl="refresh">' + V.icon('refresh') + ' Check again</button><button class="icon-btn" data-hl-menu="' + V.esc(L.id) + '" aria-label="Row options">' + V.icon('dots') + '</button>') +
         '<p class="hl-sum"><b>' + here.length + ' of ' + L.total + ' here</b> <span class="dim">· ' + V.esc(src) + (L.listName && L.listName !== L.name ? ': ' + V.esc(L.listName) : '') + (L.at ? ' · checked ' + V.fmtAgo(L.at) : '') + '</span></p>' +
         (L.err ? '<p class="note warn">' + V.icon('info') + ' The last check failed: ' + V.esc(L.err) + '</p>' : '') +

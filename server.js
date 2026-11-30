@@ -52,6 +52,7 @@ const { Bans, norm: ipNorm } = require('./lib/bans');
 const { BadCopies, copyId } = require('./lib/badcopies');
 const { Tmdb, ownYear: tmdbOwnYear, yearConflict: tmdbYearConflict } = require('./lib/tmdb');
 const { TmdbFixes, run: runTmdbFix } = require('./lib/tmdbfix');
+const { MdbList } = require('./lib/mdblist');
 const CopyFit = require('./lib/copyfit');
 const { CopySplits, run: runCopySplits } = require('./lib/copysplit');
 const { castVerdict, dirVerdict } = require('./lib/tmdbcheck');
@@ -85,6 +86,7 @@ const DEFAULT_SETTINGS = {
   epgDays: 7, epgPastDays: 7, epgRefreshHours: 12,
   transcodePreset: 'veryfast', transcodeCrf: 22, transcodeMaxHeight: 1080, maxTranscodes: 3, maxSessions: 10, remuxReadrate: 0, hwaccel: '',
   tmdbKey: '', introDetection: true,
+  mdblistKey: '', mdblistLibrary: true, // (ratings from IMDb, Rotten Tomatoes… and lists: lib/mdblist.js)
   adminOnlyProfiles: false, allowDownloads: true, allowParties: true,
   off: {}, // whole areas switched off for everyone: see AREAS
 
@@ -286,6 +288,8 @@ const tmdb = new Tmdb({
   // (Smarter categories: streaming services in the household's country, keywords, studios — Admin → Categories.)
   getRegion: () => Smart.config(settings()).region, wantExtras: () => { const c = Smart.config(settings()); return c.on && c.extras; },
 });
+// Ratings from more places (IMDb, Rotten Tomatoes, Metacritic, Letterboxd…) and MDBList lists, with a free key.
+const mdblist = new MdbList({ dataDir: D, getKey: () => settings().mdblistKey || '', log });
 const tmdbLoadS = (Date.now() - tmdbT0) / 1000; // (shown in the start-up line: the saved TMDB details are read here)
 // (Each series' episode details are read when it's opened — lib/store.js lazy; the rest in the background a while
 // after the start.)
@@ -331,6 +335,9 @@ function applyMeta(it, m) {
   if (m.title && it.n !== m.title && settings().tmdbTitles !== false && (force || Titles.sameTitle(it.n, ownYear, m.title, m.y))) it.n = m.title;
   if (!it.logo && m.poster) it.logo = m.poster;
   if (m.poster) it.poster = m.poster;
+  // (IMDb's and Rotten Tomatoes' ratings, for sorting Movies and Series by them: lib/mdblist.js, with its key.)
+  const mr = m.tmdb && settings().mdblistKey ? mdblist.compactOf(it.t, m.tmdb) : null;
+  if (mr) { if (mr.i > 0) it.ri = mr.i; else delete it.ri; if (mr.t >= 0) it.rtm = mr.t; else delete it.rtm; } else { delete it.ri; delete it.rtm; }
 }
 let rebuilding = null, rebuildAgain = false, catalogReady = null;
 /** Rebuild the catalogue: at start-up in one go, afterwards in slices so nobody's stream stalls while it runs. */
@@ -776,7 +783,7 @@ function publicSettings() {
     ...p5Public(), ...p8Public(),
     brand: s.brand, routing: s.routing, allowDownloads: s.allowDownloads !== false, allowParties: s.allowParties !== false,
     off: Object.fromEntries(AREAS.filter((a) => s.off && s.off[a] === true).map((a) => [a, true])),
-    ffmpeg: media.available, tmdb: !!s.tmdbKey, version: cfg.version, defaultLangs: s.defaultLangs, showUnknownLang: s.showUnknownLang !== false,
+    ffmpeg: media.available, tmdb: !!s.tmdbKey, mdblist: !!s.mdblistKey, mdblistLibrary: !!s.mdblistKey && s.mdblistLibrary !== false && mdblist.count() > 0, version: cfg.version, defaultLangs: s.defaultLangs, showUnknownLang: s.showUnknownLang !== false,
     langNames: L.names || {}, introDetection: s.introDetection !== false && !!markers.detector,
     directAddress: s.directAddress || '', directSwitch: s.directSwitch || 'ask',
     features: ['browserRoute', 'copyCodecs'],
@@ -2451,28 +2458,60 @@ route('GET', '/api/direct-helper.zip', (req, res) => {
  * file or one looked at already, and at most one every three seconds per profile. Answers straight away.
  */
 const warmAt = new Map(), warming = new Map(); // profile → when it last asked; list → head starts running on it
+/**
+ * The stream relay fetches a film or episode onto its disk ahead of its being played (3.0.0, for what plays next):
+ * the same sealed address a device would be given (reachOf), asked for its first quarter megabyte. The relay goes on
+ * fetching for a couple of minutes with nobody reading (its idle time), so the device's own request finds the
+ * beginning there. Once per copy every 10 minutes. → whether it was asked.
+ */
+const relayAheadAt = new Map();
+function relayAhead(it, alt) {
+  const lid = srcList(it, alt);
+  if (!relayOf.conf() || !relayOf.uses(lid) || !relayOf.diskFor(it.t)) return false;
+  const a = alt >= 0 && it.alts && it.alts[alt] ? it.alts[alt] : { u: it.u, h: it.h };
+  const raw = a && a.u;
+  if (!raw || !isUrl(raw) || /^(hls|dash)$/.test(kindOfUrl(raw))) return false;
+  if (Date.now() - (relayAheadAt.get(raw) || 0) < 10 * 60e3) return true;
+  relayAheadAt.set(raw, Date.now());
+  if (relayAheadAt.size > 200) relayAheadAt.delete(relayAheadAt.keys().next().value);
+  const headers = { ...(settings().userAgent ? { 'User-Agent': settings().userAgent } : {}), ...(a.h || {}) };
+  const url = relayOf.wrap(raw, headers, { whole: true, k: it.k, alt, list: lid, len: it.d || 0 });
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 25000);
+  fetch(url, { headers: { Range: 'bytes=0-262143' }, signal: ac.signal })
+    .then(async (r) => { try { for await (const c of r.body) { void c; } } catch {} })
+    .catch(() => {})
+    .finally(() => clearTimeout(timer));
+  return true;
+}
 route('POST', '/api/play/warm', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   const b = await readJSON(req);
-  if (!media.available || !media.probeAvailable || settings().warmStart === false) return { ok: false, why: 'off' };
+  if (settings().warmStart === false) return { ok: false, why: 'off' };
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
   if (it.t !== 'movie' && it.t !== 'episode') return { ok: false, why: 'kind' };
   const alt = Number.isInteger(b.alt) ? b.alt : -1;
+  // 3.0.0: what plays next (b.next: the last minute and a half of an episode, or its end card), on a list whose films
+  // and episodes the stream relay keeps on its disk: the relay starts fetching its beginning now, so autoplay starts at
+  // once. The relay shares each account's connections itself (it only starts when one is free: the episode playing is
+  // usually all on its disk by then), so the server doesn't count it here.
+  const ahead = b.next === true ? relayAhead(it, alt) : false;
+  if (!media.available || !media.probeAvailable) return { ok: ahead, why: ahead ? undefined : 'off', ahead: ahead || undefined };
   const src = inputOf(it, alt, '');
-  if (!src || src.local || !isUrl(src.input)) return { ok: false, why: 'local' };
-  if (media.probeCached(src.input, src.headers)) return { ok: true, cached: true };
-  if (Date.now() - (warmAt.get(prof.id) || 0) < 3000) return { ok: false, why: 'soon' };
+  if (!src || src.local || !isUrl(src.input)) return { ok: ahead, why: 'local', ahead: ahead || undefined };
+  if (media.probeCached(src.input, src.headers)) return { ok: true, cached: true, ahead: ahead || undefined };
+  if (Date.now() - (warmAt.get(prof.id) || 0) < 3000) return { ok: ahead, why: 'soon', ahead: ahead || undefined };
   // (Room for it: nobody on this list's account right now when it allows one connection, and no other head start
   // running on it — so a head start never takes the connection a viewer is about to need, and two never overlap.)
   const lim = connLimit(it, alt), lid = srcList(it, alt);
   const using = (listUsage().get(lid) || []).length + (warming.get(lid) || 0);
-  if (lim !== 0 && using + (lim === 1 ? 1 : 2) > lim) return { ok: false, why: 'busy' };
+  if (lim !== 0 && using + (lim === 1 ? 1 : 2) > lim) return { ok: ahead, why: 'busy', ahead: ahead || undefined };
   warmAt.set(prof.id, Date.now());
   if (warmAt.size > 500) warmAt.delete(warmAt.keys().next().value);
   warming.set(lid, (warming.get(lid) || 0) + 1);
   const done = () => { const n = (warming.get(lid) || 1) - 1; if (n > 0) warming.set(lid, n); else warming.delete(lid); };
   media.probe(src.input, { headers: src.headers }).then(done, done);
-  return { ok: true };
+  return { ok: true, ahead: ahead || undefined };
 }, 'site');
 
 /** What a device said about itself beyond its codecs, tidied (see /api/play/session and lib/media.js needsVideoTranscode). */
@@ -2725,9 +2764,11 @@ route('GET', '/api/img', async (req, res, p, q) => {
 }, 'site');
 route('GET', '/api/probe/:k', async (req, res, p, q, ctx) => {
   const it = item(ctx, p.k);
-  if (oneConnection(it, clampInt(q.get('alt'), -1, 99, -1))) throw new HttpError(409, 'The provider allows only one connection at a time, so the server can’t look inside while you watch.');
   const src = inputOf(it, clampInt(q.get('alt'), -1, 99, -1));
   if (!src) throw new HttpError(404, 'Not found');
+  // (Looked inside a moment ago — the head start its page asked for, or a conversion: that answer, with no new
+  // connection, even on an account that allows only one. 3.0.0: so its tracks and chapters are known there too.)
+  if (!media.probeCached(src.input, src.headers) && oneConnection(it, clampInt(q.get('alt'), -1, 99, -1))) throw new HttpError(409, 'The provider allows only one connection at a time, so the server can’t look inside while you watch.');
   const pr = await media.probe(src.input, { headers: src.headers });
   if (!pr) throw new HttpError(502, 'Couldn’t read the stream');
   return { duration: pr.duration, vcodec: pr.vcodec, acodec: pr.acodec, height: pr.height, audio: pr.audio, subs: pr.subs, chapters: pr.chapters };
@@ -3204,7 +3245,8 @@ route('GET', '/api/admin', (req, res, p, q, ctx) => {
       version: cfg.version, ffmpeg: media.available, ffmpegVersion: media.version, hw: media.hw, hwCheck: media.hwCheck, tonemap: media.canTonemap, encoders: [...media.encoders].filter((e) => /h264_/.test(e)),
       sessions: [...media.sessions.values()].map((x) => ({ id: x.id, label: x.label, owner: x.owner, transcode: x.transcode, hw: x.hw, height: x.height, startedAt: x.startedAt })),
       catalog: { version: catalog.version, total: catalog.items.length, counts, shows: catalog.shows.size },
-      epg: epg.stats(), tmdb: { enabled: tmdb.enabled(), error: tmdb.lastError, matched: tmdb.metaCount }, intro: !!markers.detector,
+      epg: epg.stats(), tmdb: { enabled: tmdb.enabled(), error: tmdb.lastError, matched: tmdb.metaCount },
+      mdblist: { enabled: mdblist.enabled(), rated: mdblist.count(), usedToday: mdblist.used(), error: mdblist.data.err || '', fill: mdblist.status }, intro: !!markers.detector,
       dataDir: D, listen: `${cfg.host}:${cfg.port}`, platform: `${process.platform} ${os.release()}`, node: process.version, uptime: Math.round(process.uptime()), mem: process.memoryUsage().rss, items: catalog.items.length,
       defaultPassword: accounts.d.site.isDefault, needsRestart: !!update.needsRestart, exportBase: `/k/${s.exportKey}`, alerts: accountAlerts(), errors: reports.summary(),
       tz: { now: Intl.DateTimeFormat().resolvedOptions().timeZone, env: TZ_FROM_ENV }, docker: IN_DOCKER, lanUrls: lanUrls(),
@@ -3239,6 +3281,8 @@ route('PUT', '/api/admin/settings', async (req, res, p, q, ctx) => {
   if (typeof b.transcodePreset === 'string' && /^(ultrafast|superfast|veryfast|faster|fast|medium)$/.test(b.transcodePreset)) s.transcodePreset = b.transcodePreset;
   if ('hwaccel' in b && ['', 'vaapi', 'nvenc', 'qsv', 'videotoolbox'].includes(b.hwaccel)) { s.hwaccel = b.hwaccel; media.hwFailed = false; media.hwCheck = null; }
   if (typeof b.tmdbKey === 'string' && !/^•/.test(b.tmdbKey)) s.tmdbKey = b.tmdbKey.trim();
+  if (typeof b.mdblistKey === 'string' && !/^•/.test(b.mdblistKey)) { s.mdblistKey = b.mdblistKey.trim().slice(0, 100); setTimeout(mdblistFill, 5000); }
+  if ('mdblistLibrary' in b) s.mdblistLibrary = !!b.mdblistLibrary;
   num('epgDays', 1, 21); num('epgPastDays', 0, 14); num('epgRefreshHours', 1, 168); num('transcodeCrf', 16, 35); num('transcodeMaxHeight', 240, 2160);
   num('maxTranscodes', 0, 32); num('maxSessions', 1, 64); num('remuxReadrate', 0, 10); num('lengthTolerance', 1, 10);
   if (Array.isArray(b.allowedHosts)) s.allowedHosts = b.allowedHosts.map((x) => String(x).trim().toLowerCase()).filter(Boolean);
@@ -3419,7 +3463,7 @@ route('POST', '/api/admin/proxy/test', async (req, res, p, q, ctx) => {
 /** Settings as the admin page sees them (secrets masked). */
 function adminSettingsView() {
   const s = settings();
-  return { ...s, _hwCheck: media.hwCheck, tmdbKey: s.tmdbKey ? '••••' + s.tmdbKey.slice(-4) : '', proxies: (s.proxies || []).map((x) => ({ ...x, url: x.url.replace(/:([^:@/]+)@/, ':••••@') })), relay: { url: (s.relay || {}).url || '', all: (s.relay || {}).all !== false, hasSecret: !!(s.relay || {}).secret, proxy: (s.relay || {}).proxy || '', cfg: relayCfg(s.relay || {}) } };
+  return { ...s, _hwCheck: media.hwCheck, tmdbKey: s.tmdbKey ? '••••' + s.tmdbKey.slice(-4) : '', mdblistKey: s.mdblistKey ? '••••' + s.mdblistKey.slice(-4) : '', proxies: (s.proxies || []).map((x) => ({ ...x, url: x.url.replace(/:([^:@/]+)@/, ':••••@') })), relay: { url: (s.relay || {}).url || '', all: (s.relay || {}).all !== false, hasSecret: !!(s.relay || {}).secret, proxy: (s.relay || {}).proxy || '', cfg: relayCfg(s.relay || {}) } };
 }
 route('POST', '/api/admin/password', async (req, res, p, q, ctx) => {
   requireAdmin(ctx);
@@ -3522,6 +3566,50 @@ route('GET', '/api/admin/groups', (req, res, p, q, ctx) => {
   return { groups: [...groups.values()].sort((a, b) => a.name.localeCompare(b.name)), langs, adult: catalog.adultInfo() };
 });
 route('POST', '/api/admin/tmdb/test', async (req, res, p, q, ctx) => { requireAdmin(ctx); try { return { ok: await tmdb.test() }; } catch (e) { return { ok: false, error: e.message }; } });
+
+// ---- Ratings from more places, and lists, from MDBList (lib/mdblist.js; Admin → Recommendations) — 3.0.0
+route('POST', '/api/admin/mdblist/test', async (req, res, p, q, ctx) => { requireAdmin(ctx); return mdblist.test(); });
+route('POST', '/api/admin/mdblist/fill', async (req, res, p, q, ctx) => { requireAdmin(ctx); if (!mdblist.enabled()) throw new HttpError(400, 'Add an MDBList key first.'); mdblistFill(true); return { ok: true, status: mdblist.status }; });
+route('GET', '/api/admin/mdblist', (req, res, p, q, ctx) => { requireAdmin(ctx); return { enabled: mdblist.enabled(), rated: mdblist.count(), usedToday: mdblist.used(), error: mdblist.data.err || '', fill: mdblist.status }; });
+/** A title's ratings from IMDb, Rotten Tomatoes, Metacritic, Letterboxd… for its page: { ratings: [{ src, label, value, votes, url }] }. */
+route('GET', '/api/title/:k/ratings', async (req, res, p, q, ctx) => {
+  requireProfile(ctx);
+  let it = item(ctx, p.k);
+  if (it.t === 'episode' && it.sk) it = catalog.get(it.sk) || it;
+  if ((it.t !== 'movie' && it.t !== 'show') || !mdblist.enabled()) return { ratings: [] };
+  const m = tmdb.meta.data.m[it.k], id = (m && m.tmdb) || it.tmdb;
+  if (!id) return { ratings: [] };
+  let r = null;
+  try { r = await mdblist.media(it.t, id); } catch { r = mdblist.cached(it.t, id); }
+  if (!r) return { ratings: [] };
+  const { SOURCES } = require('./lib/mdblist');
+  const label = Object.fromEntries(SOURCES);
+  // (The page already shows TMDB's own rating.)
+  const ratings = r.ratings.filter((x) => x.src !== 'tmdb').sort((a, b) => SOURCES.findIndex((s) => s[0] === a.src) - SOURCES.findIndex((s) => s[0] === b.src)).map((x) => ({ ...x, label: label[x.src] || x.src }));
+  // (Its library ratings follow what its page found.)
+  const mr = mdblist.compactOf(it.t, id);
+  if (mr) { if (mr.i > 0) it.ri = mr.i; if (mr.t >= 0) it.rtm = mr.t; }
+  return { ratings, imdb: r.imdb || '' };
+});
+/**
+ * The library's IMDb and Rotten Tomatoes ratings (for sorting): a few minutes after the start, and twice a day, the
+ * films and series with a TMDB match that weren't asked for in three weeks, many at a time. The catalogue is put
+ * together again afterwards when enough changed (at most as often as for TMDB: tmdbRebuild).
+ */
+function mdblistFill(now) {
+  if (!mdblist.enabled() || settings().mdblistLibrary === false || mdblist.filling) return;
+  const titles = [];
+  for (const it of catalog.items) {
+    if (it.t !== 'movie' && it.t !== 'show') continue;
+    const m = tmdb.meta.data.m[it.k], id = (m && m.tmdb) || it.tmdb;
+    if (id) titles.push({ type: it.t, id: String(id) });
+  }
+  mdblist.fill(titles).then((got) => {
+    if (got > 0) log(`MDBList: ratings for ${got} titles`);
+    if (got >= (now ? 1 : 25)) tmdbRebuild(30e3);
+  }).catch((e) => log('MDBList:', e.message));
+}
+{ const t1 = setTimeout(() => mdblistFill(), 5 * 60e3); if (t1.unref) t1.unref(); const t2 = setInterval(() => mdblistFill(), 12 * 3600e3); if (t2.unref) t2.unref(); }
 let enrichJob = null;
 let enrichCounts = null; // (Admin → Recommendations: the counts, kept for a moment)
 /**
@@ -4200,7 +4288,7 @@ reports.install({ route, requireAdmin, readBody, HttpError, clientIp });
 require('./lib/routes-p11')({ route, routes, requireProfile, requireAdmin, readJSON, HttpError, D, accounts, hub, media, social });
 require('./lib/routes-p12')({ route, requireProfile, requireAdmin, readJSON, D, catalog: () => catalog, epg, chanShift, inputOf, srcList, connLimit, listUsage, accounts, hub, media, lists, item, hooks: dvrHooks, userdata, relayExtra: (id) => relayFinished.extra(id) });
 // [routes:p10] Home rows from TMDB lists, the Wishlist and new-arrival alerts, and "Your viewing".
-const p10 = require('./lib/routes-p10')({ route, requireProfile, requireAdmin, readJSON, D, userdata, accounts, hub, tmdb, catalog: () => catalog, areaOff });
+const p10 = require('./lib/routes-p10')({ route, requireProfile, requireAdmin, readJSON, D, userdata, accounts, hub, tmdb, mdblist, catalog: () => catalog, areaOff });
 followsOf = p10.followsOf;
 { const prev = p5Public; p5Public = () => ({ ...prev(), ...p10.publicFlags() }); }
 // [routes:p13] Subtitles made from a film's sound, when a speech-to-text program is on the server (lib/subgen.js).

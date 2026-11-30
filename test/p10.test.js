@@ -23,7 +23,8 @@ test('parseSource understands TMDB links, and says Trakt is gone', () => {
   assert.deepStrictEqual(parseSource({ kind: 'tmdb-keyword', ref: '9715' }), { kind: 'tmdb-keyword', ref: '9715:movie' });
   assert.throws(() => parseSource('https://trakt.tv/users/alex/lists/sci-fi'), /Trakt lists aren’t supported/);
   assert.throws(() => parseSource({ kind: 'trakt-chart', ref: 'movies/popular' }), /isn’t a list/);
-  assert.throws(() => parseSource('https://example.com/list'), /isn’t a TMDB list/);
+  assert.throws(() => parseSource('https://example.com/list'), /isn’t a TMDB or MDBList list/);
+  assert.deepStrictEqual(parseSource('https://mdblist.com/lists/linaspurinis/top-watched-movies-of-the-week'), { kind: 'mdblist', ref: 'linaspurinis/top-watched-movies-of-the-week' });
   assert.throws(() => parseSource(''), /Paste/);
 });
 
@@ -245,7 +246,18 @@ test('the real server: list rows, wishlist arrivals, the bell and your viewing',
     assert.strictEqual(r.status, 400);
     assert.match(r.body.error, /Trakt lists aren’t supported/);
     assert.strictEqual((await api('GET', '/api/wishlist/search?q=incep')).status, 400);
-    assert.deepStrictEqual((await api('GET', '/api/boot')).body.homeLists, { tmdb: false });
+    assert.deepStrictEqual((await api('GET', '/api/boot')).body.homeLists, { tmdb: false, mdblist: false });
+    // 3.0.0: ratings from more places — nothing without an MDBList key; the key is kept but never sent back whole.
+    assert.deepStrictEqual((await api('GET', `/api/title/${encodeURIComponent(matrix)}/ratings`)).body, { ratings: [] });
+    assert.strictEqual((await api('GET', '/api/admin/mdblist')).body.enabled, false);
+    const put = await api('PUT', '/api/admin/settings', { mdblistKey: 'abcd1234wxyz', mdblistLibrary: false });
+    assert.strictEqual(put.status, 200);
+    const st = put.body;
+    assert.ok(!JSON.stringify((await api('GET', '/api/admin')).body).includes('abcd1234wxyz'));
+    assert.strictEqual(st.mdblistKey, '••••wxyz');
+    assert.strictEqual(st.mdblistLibrary, false);
+    assert.strictEqual((await api('GET', '/api/boot')).body.homeLists.mdblist, true);
+    assert.strictEqual((await api('PUT', '/api/admin/settings', { mdblistKey: '' })).status, 200);
     assert.strictEqual((await api('POST', '/api/trakt/connect')).status, 404, 'Trakt is gone');
     assert.strictEqual((await api('PUT', '/api/admin/settings', { tmdbKey: 'testkey' })).status, 200);
     r = await api('POST', '/api/homelists/rows', { text: 'https://www.themoviedb.org/list/7001-best-of-sci-fi' });

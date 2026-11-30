@@ -465,6 +465,24 @@ test('the real server: relay addresses for direct streams, per list, for other a
       assert.match(master, /#EXT-X-STREAM-INF/, 'the channel’s User-Agent went with it');
       // The server's own reading of a film — a conversion, a look inside — is from the relay's whole copy too (the one
       // devices play from), so the film is fetched from the provider once.
+      // 3.0.0: what plays next (an episode's last minute and a half, or its end card): the relay starts fetching it onto
+      // its disk now, without a device asking — so autoplay starts at once. Not without b.next (a title's page).
+      const filmHits = () => pv.seen.filter((x) => x.url === '/movie/joe/s3cret/film.mp4').length;
+      const hits0 = filmHits();
+      const w0 = (await api('POST', '/api/play/warm', { k: film.k })).body;
+      assert.ok(!w0.ahead, JSON.stringify(w0));
+      const w1 = (await api('POST', '/api/play/warm', { k: film.k, next: true })).body;
+      assert.strictEqual(w1.ahead, true, JSON.stringify(w1));
+      for (let i = 0; i < 60 && filmHits() === hits0; i++) await wait(50);
+      assert.ok(filmHits() > hits0, 'the relay asked the provider for it');
+      {
+        const t1 = String(Math.floor(Date.now() / 1000));
+        const sig1 = require('crypto').createHmac('sha256', secret).update('downloads::' + t1).digest('base64url').slice(0, 32);
+        let dl1;
+        for (let i = 0; i < 40; i++) { dl1 = await (await fetch(`${r2.base}/downloads?t=${t1}&s=${sig1}`)).json(); if (dl1.films.some((f) => f.ids.includes(require('../lib/streamrelay').playId(film.k, -1)))) break; await wait(50); }
+        assert.ok(dl1.films.some((f) => f.ids.includes(require('../lib/streamrelay').playId(film.k, -1))), 'fetched whole, as the device’s own request will find it: ' + JSON.stringify(dl1));
+      }
+      assert.strictEqual((await api('POST', '/api/play/warm', { k: film.k, next: true })).body.ahead, true, 'asked once: the second time just says so');
       let ffprobe = true;
       try { require('child_process').execFileSync('ffprobe', ['-version'], { stdio: 'ignore' }); } catch { ffprobe = false; }
       if (ffprobe) {

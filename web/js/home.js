@@ -114,6 +114,8 @@ V.route('home', function (view) {
   html += '<div class="rows"></div><div class="home-foot"><button class="btn ghost" data-home="customize">' + V.icon('sliders') + ' Customise this page</button>' + (V.homeFootExtra ? V.homeFootExtra() : '') + '</div>';
   view.innerHTML = '<h1 class="sr-only">Home</h1>' + html;
   if (heroIt) {
+    // (3.0.0: its trailer plays behind the words a few seconds later — web/js/ambient.js.)
+    if (V.heroTrailer) V.heroTrailer(view, heroIt);
     V.$('[data-hero=play]', view) && (V.$('[data-hero=play]', view).onclick = function () { V.play(resumeIt || heroIt); });
     var lb = V.$('[data-hero=list]', view);
     if (lb) lb.onclick = function () { V.toggle('list', heroIt.k).then(function (on) { lb.innerHTML = V.icon(on ? 'check' : 'plus'); V.toast(on ? 'Added to My List' : 'Removed from My List'); }); };

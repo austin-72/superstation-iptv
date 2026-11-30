@@ -26,6 +26,9 @@ V.sortItems = function (items, sort) {
   if (sort === 'new') a.sort(function (x, y) { return (y.ad || 0) - (x.ad || 0); });
   else if (sort === 'year') a.sort(function (x, y) { return (y.y || 0) - (x.y || 0); });
   else if (sort === 'rating') a.sort(function (x, y) { return (y.r || 0) - (x.r || 0); });
+  // (3.0.0, with an MDBList key: IMDb's rating, and Rotten Tomatoes' critics — titles without one last.)
+  else if (sort === 'imdb') a.sort(function (x, y) { return (y.ri || 0) - (x.ri || 0) || (y.r || 0) - (x.r || 0); });
+  else if (sort === 'rt') a.sort(function (x, y) { return (y.rtm >= 0 ? y.rtm : -1) - (x.rtm >= 0 ? x.rtm : -1) || (y.ri || 0) - (x.ri || 0); });
   // (How popular worldwide — TMDB's measure — then rating, then newest.)
   else if (sort === 'pop') a.sort(function (x, y) { return (y.pp || 0) - (x.pp || 0) || (y.r || 0) - (x.r || 0) || (y.ad || 0) - (x.ad || 0); });
   else if (sort === 'num') a.sort(function (x, y) { return (x.no || 0) - (y.no || 0); });
@@ -172,7 +175,7 @@ function vodPage(view, r, type, title) {
   if (minR) chips.push(['rmin', nameOf(RAT, minR)]);
   if (maxLen && type === 'movie') chips.push(['len', nameOf(LEN, maxLen)]);
   var filtered = genre || dec || minR || maxLen;
-  var SORTS = [['default', chart ? 'Chart order' : mineCur ? 'Their own order' : 'Suggested'], ['pop', 'Popular worldwide'], ['new', 'Newest here'], ['az', 'A–Z'], ['za', 'Z–A'], ['year', 'Release year'], ['rating', 'Rating'], ['genre', 'Genre']];
+  var SORTS = [['default', chart ? 'Chart order' : mineCur ? 'Their own order' : 'Suggested'], ['pop', 'Popular worldwide'], ['new', 'Newest here'], ['az', 'A–Z'], ['za', 'Z–A'], ['year', 'Release year'], ['rating', 'Rating'], ['genre', 'Genre']].concat(S.settings.mdblistLibrary ? [['imdb', 'IMDb rating'], ['rt', 'Rotten Tomatoes']] : []);
   var az = sortBy === 'az' || sortBy === 'za';
   var canPin = g && !mineCur;
   // The categories (2.9): one strip of chips under the title — Featured, All, your own (in progress, My List…), the

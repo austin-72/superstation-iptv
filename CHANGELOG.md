@@ -3,6 +3,51 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.0.0
+
+- **Building the catalogue takes about 600 MB less memory at its peak.** Each provider's raw entries (here 1.3 million,
+  about 760 MB in all) were kept until the whole catalogue was built, so every list was in memory at once; now each
+  list's go as soon as the catalogue has read them in, and only the one being read is in memory. Nothing else changes:
+  they're read again from the saved copy for the next build, and a build within a few minutes of another (an admin
+  trying out settings) still keeps them, so that one doesn't read them all again.
+- **Home's banner plays the trailer.** A few seconds after Home opens, the featured title's trailer plays behind its
+  name, without sound, and the speaker button beside My List turns it up. Nothing shows until it's actually playing, so
+  a trailer that can't be shown leaves the picture as it was. It pauses when you scroll down to the rows and stops when
+  you leave Home or play something. It's off on phones, TVs and slow devices, and with Reduce motion or Data saver,
+  unless it's turned on in Settings → Look → *Trailer in Home's banner*. Turning trailers off for everyone (Admin →
+  Playback → What's switched on) turns this off too.
+- **An idle screen on TVs.** When nothing has been pressed for 10 minutes and nothing is playing, big pictures of the
+  household's popular titles fill the screen one after another, drifting slowly, with each one's name and the time.
+  It's easier on a TV than the same still page, and spares an OLED screen. Any button brings the page back, and OK
+  opens the title on screen. Settings → Look → *Idle screen* sets it to never, or after 5 to 30 minutes on any device.
+- **Ratings from IMDb, Rotten Tomatoes, Metacritic and Letterboxd**, with a free MDBList key (Admin →
+  Recommendations → *Ratings from more places*):
+  - **Title pages** show each site's rating as a badge under the genres: IMDb with how many people rated it, Rotten
+    Tomatoes fresh or rotten, the audience score, Metacritic and Letterboxd. A badge opens that site's page for the
+    title, except on a TV or a kids profile.
+  - **Movies and Series sort by IMDb rating and Rotten Tomatoes.** Twice a day the server asks for the library's
+    ratings, 200 titles a request, those not asked about in three weeks first.
+  - **The daily limit is kept to.** The free key allows about 1000 requests a day. The server keeps to 950, and the
+    library to 570 of them, so title pages and lists always have some left. If MDBList says the limit is reached, it
+    waits until the next day. A key that may not ask in bulk still shows ratings on title pages.
+  - **An MDBList list can be a Home row** (*Add a row from a list* at the bottom of Home: paste the list's address from mdblist.com), like
+    the TMDB lists before. "External" lists only their owner can read are refused with a message saying so.
+- **A Chapters menu in the player.** A film or episode whose file has chapters gets *Chapters* under Playback in the
+  player's settings: each chapter's name and when it starts, the one playing ticked, a press to jump there. The seek
+  bar shows a notch where each chapter starts. The chapters are read with the file's tracks, so nothing more is asked
+  of the provider. On an account that allows one connection, what the server read when the title's page was opened
+  (its head start) is used too, so tracks and chapters are known there as well.
+- **The next episode starts at once through the stream relay.** In an episode's last minute and a half, or on its end
+  card if the credits were skipped, the relay starts fetching the next episode onto its disk, so autoplay finds its
+  beginning there. The relay shares each account's connections itself and only starts when one is free, which is
+  usually the case by then because the episode playing is all on its disk. This also works on accounts that allow one
+  connection, and on servers without ffmpeg.
+- **Settings that weren't kept are now**: *Moving background*, the player's *time it ends* and *Fetch subtitles
+  automatically* only lasted until the page was reloaded (the server dropped them). They're saved with the profile
+  now, like the rest.
+- **The same few words in another order are another title**: a match or a correction no longer takes "Day Zero" for
+  "Zero Day" (names of up to three words; longer ones are rarely reordered).
+
 ## 2.9.8
 
 - **TMDB corrections are no longer undone minutes after they're made.** The background check corrects a match from

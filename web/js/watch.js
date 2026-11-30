@@ -11,7 +11,8 @@ V.watch = { it: null, list: null, mini: false };
  */
 var warmed = {}, warmT = null, warmNextT = null;
 V.warmPlay = function (it, next) {
-  if (!it || (it.t !== 'movie' && it.t !== 'episode') || warmed[it.k] || !S.settings || !S.settings.ffmpeg) return;
+  // (Without ffmpeg there's nothing to look inside ahead; what plays next can still be fetched ahead by the relay.)
+  if (!it || (it.t !== 'movie' && it.t !== 'episode') || warmed[it.k] || !S.settings || !(S.settings.ffmpeg || (next && V.relayOn && V.relayOn()))) return;
   clearTimeout(next ? warmNextT : warmT);
   var tm = setTimeout(function () {
     if (!next && V.watch && V.watch.it) return;
@@ -20,7 +21,7 @@ V.warmPlay = function (it, next) {
     V.api('/api/play/sources', { body: { k: it.k } }).then(function (r) {
       var first = r && r.sources && r.sources[0];
       if (!first || (!next && V.watch && V.watch.it)) return;
-      return V.api('/api/play/warm', { body: { k: it.k, alt: first.alt } }).then(function (w) {
+      return V.api('/api/play/warm', { body: { k: it.k, alt: first.alt, next: next ? true : undefined } }).then(function (w) {
         if (w && !w.ok && (w.why === 'soon' || w.why === 'busy')) delete warmed[it.k]; // (not this time: it may be asked again)
       });
     }).catch(function () { delete warmed[it.k]; });

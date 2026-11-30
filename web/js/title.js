@@ -42,7 +42,7 @@ V.route('title', function (view, r) {
     '<div class="tp-main">' + (it.i ? '<div class="tp-poster">' + V.art(it.i, it.n, 'art') + '</div>' : '') + '<div class="tp-info">' +
     '<div class="tp-kind">' + V.esc(isShow ? 'Series' : 'Movie') + (V.catLabel && V.catLabel(it) ? ' · ' + V.esc(V.catLabel(it)) : it.g ? ' · ' + V.esc(it.g) : '') + '</div><h1>' + V.esc(it.n) + '</h1>' +
     (V.newEpsOf(it.k) ? '<div class="tp-new"><span class="badge new">' + V.esc(V.newEpsLabel(it.k)) + '</span></div>' : '') +
-    '<div class="tp-meta"></div><div class="tp-acts"></div><p class="tp-plot"></p><div class="tp-credits dim"></div><div class="tp-social"></div></div></div></div>' +
+    '<div class="tp-meta"></div><div class="tp-ratings" hidden></div><div class="tp-acts"></div><p class="tp-plot"></p><div class="tp-credits dim"></div><div class="tp-social"></div></div></div></div>' +
     '<div class="tabs tp-tabs" role="tablist" aria-label="About ' + V.esc(it.n) + '">' + TABS.map(function (t) {
       return '<button type="button" class="tab" role="tab" id="tpt-' + t[0] + '" data-tab="' + t[0] + '" aria-controls="tpp-' + t[0] + '" aria-selected="false"' + (t[0] === 'bm' || t[0] === 'cast' || t[0] === 'reviews' ? ' hidden' : '') + '>' + t[1] + '<span class="tab-n"></span></button>';
     }).join('') + '</div>' +
@@ -206,6 +206,16 @@ V.route('title', function (view, r) {
   // (Both asked for together — TMDB's part used to wait for this one.)
   var moreP = S.settings.tmdb && V.titleMoreData && (it.t === 'movie' || it.t === 'show') ? V.titleMoreData(it.k) : null;
   if (moreP) moreP.catch(function () {});
+  // 3.0.0: what IMDb, Rotten Tomatoes, Metacritic, Letterboxd… say (MDBList, with its key), under the year and genres.
+  if (S.settings.mdblist && (it.t === 'movie' || it.t === 'show') && V.titleRatingsHtml) {
+    V.api('/api/title/' + encodeURIComponent(it.k) + '/ratings').then(function (r) {
+      var el = V.$('.tp-ratings', view);
+      var html = el && r && r.ratings && r.ratings.length ? V.titleRatingsHtml(r.ratings) : '';
+      if (!el || !html) return;
+      el.innerHTML = html;
+      el.hidden = false;
+    }).catch(function () {});
+  }
   // What it is and what to do (over the picture) shows once the story, credits and tagline are here, in one go — it
   // used to be drawn bit by bit, the title and buttons jumping up as each arrived. (At most 1.5 s: then as it comes.)
   var info = V.$('.tp-info', view), revealed = false;
@@ -553,4 +563,22 @@ V.epAirDate = function (d) {
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || ''));
   if (!m) return '';
   try { return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return d; }
+};
+
+/**
+ * 3.0.0: a title's ratings from other places (server.js /api/title/:k/ratings, from MDBList) as small badges:
+ * IMDb 7.8 (412K), Rotten Tomatoes 92% (fresh or rotten), Audience 88%, Metacritic 74, Letterboxd 3.9. A badge opens
+ * that site's page for the title when MDBList gave its address — not on a kids profile, nor on a TV (no way back).
+ */
+V.titleRatingsHtml = function (list) {
+  var SHORT = { imdb: 'IMDb', tomatoes: 'RT', popcorn: 'Audience', metacritic: 'Metacritic', letterboxd: 'Letterboxd', trakt: 'Trakt', rogerebert: 'Ebert', myanimelist: 'MAL' };
+  var votes = function (n) { return !n ? '' : n >= 1e6 ? (Math.round(n / 1e5) / 10) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n); };
+  var links = !(S.profile && S.profile.kids) && !V.tvMode;
+  return list.map(function (r) {
+    var v = r.src === 'imdb' || r.src === 'letterboxd' || r.src === 'rogerebert' || r.src === 'myanimelist' ? String(r.value) : r.src === 'metacritic' ? String(r.value) : r.value + '%';
+    var cls = r.src + (r.src === 'tomatoes' ? (r.value >= 60 ? ' fresh' : ' rotten') : r.src === 'metacritic' ? (r.value >= 61 ? '' : r.value >= 40 ? ' mixed' : ' bad') : '');
+    var title = r.label + ': ' + v + (r.src === 'imdb' || r.src === 'letterboxd' ? ' out of ' + (r.src === 'imdb' ? 10 : 5) : r.src === 'metacritic' ? ' out of 100' : '') + (r.votes ? ' (' + r.votes.toLocaleString() + ' ratings)' : '');
+    var inner = '<span class="rt-src">' + V.esc(SHORT[r.src] || r.label) + '</span>' + V.esc(v) + (r.src === 'imdb' && r.votes ? ' <span class="rt-votes">' + votes(r.votes) + '</span>' : '');
+    return links && r.url ? '<a class="rt-chip ' + cls + '" href="' + V.esc(r.url) + '" target="_blank" rel="noopener noreferrer" title="' + V.esc(title) + '">' + inner + '</a>' : '<span class="rt-chip ' + cls + '" title="' + V.esc(title) + '">' + inner + '</span>';
+  }).join('');
 };

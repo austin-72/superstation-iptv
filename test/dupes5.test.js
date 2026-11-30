@@ -24,6 +24,12 @@ async function withTmdb(search, fn) {
   try { await fn(new Tmdb({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'dupes5-')), getKey: () => 'k', base: `http://127.0.0.1:${srv.address().port}` }), asked); } finally { srv.close(); }
 }
 
+test('the same few words in another order are another title', () => {
+  assert.ok(!T.sameTitle('Zero Day', 2007, 'Day Zero', 2007));
+  assert.ok(!T.sameTitle('Night Shift', 0, 'Shift Night', 0));
+  assert.ok(T.sameTitle('Zero Day', 2007, 'Zero Day', 2007));
+});
+
 test('a name that is only part of TMDB’s longer title', () => {
   assert.ok(T.insideTitle('Men', '12 Angry Men'));
   assert.ok(T.insideTitle('The Squad', 'The Suicide Squad'));

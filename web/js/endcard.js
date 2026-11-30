@@ -95,6 +95,9 @@
       if (left-- <= 0) { clearInterval(timer); timer = null; V.autoNext ? V.autoNext(nx) : V.playUpNext(nx); }
     };
     clearInterval(timer);
+    // (What plays next gets its head start now too, if the last minute and a half didn't give it one: credits
+    // skipped, say. web/js/watch.js warmPlay; once per title.)
+    if (nx && nx.k && V.warmPlay) V.warmPlay(nx, true);
     if (nx) { tick(); timer = setInterval(tick, 1000); }
     b.onclick = function (e) {
       e.stopPropagation();

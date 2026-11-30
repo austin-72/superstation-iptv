@@ -35,6 +35,7 @@
     "titlemore.js",
     "sources.js",
     "trailers.js",
+    "ambient.js",
     "searchpage.js",
     "mine.js",
     "downloads.js",
@@ -106,6 +107,7 @@
     "p25.css",
     "p26.css",
     "p27.css",
-    "p28.css"
+    "p28.css",
+    "p29.css"
   ]
 }
