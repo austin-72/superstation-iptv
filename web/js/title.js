@@ -577,7 +577,7 @@ V.titleRatingsHtml = function (list) {
   return list.map(function (r) {
     var v = r.src === 'imdb' || r.src === 'letterboxd' || r.src === 'rogerebert' || r.src === 'myanimelist' ? String(r.value) : r.src === 'metacritic' ? String(r.value) : r.value + '%';
     var cls = r.src + (r.src === 'tomatoes' ? (r.value >= 60 ? ' fresh' : ' rotten') : r.src === 'metacritic' ? (r.value >= 61 ? '' : r.value >= 40 ? ' mixed' : ' bad') : '');
-    var title = r.label + ': ' + v + (r.src === 'imdb' || r.src === 'letterboxd' ? ' out of ' + (r.src === 'imdb' ? 10 : 5) : r.src === 'metacritic' ? ' out of 100' : '') + (r.votes ? ' (' + r.votes.toLocaleString() + ' ratings)' : '');
+    var title = r.label + ': ' + v + (r.src === 'imdb' || r.src === 'letterboxd' || r.src === 'rogerebert' ? ' out of ' + (r.src === 'imdb' ? 10 : r.src === 'rogerebert' ? 4 : 5) : r.src === 'metacritic' ? ' out of 100' : '') + (r.votes ? ' (' + r.votes.toLocaleString() + ' ratings)' : '');
     var inner = '<span class="rt-src">' + V.esc(SHORT[r.src] || r.label) + '</span>' + V.esc(v) + (r.src === 'imdb' && r.votes ? ' <span class="rt-votes">' + votes(r.votes) + '</span>' : '');
     return links && r.url ? '<a class="rt-chip ' + cls + '" href="' + V.esc(r.url) + '" target="_blank" rel="noopener noreferrer" title="' + V.esc(title) + '">' + inner + '</a>' : '<span class="rt-chip ' + cls + '" title="' + V.esc(title) + '">' + inner + '</span>';
   }).join('');

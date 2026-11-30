@@ -3,6 +3,15 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.0.1
+
+- **Ratings for the whole library work on a free MDBList key.** They were asked for 200 titles at a time from
+  MDBList's ratings endpoint, which takes only 10 at a time on a free key and answered "HTTP 400" (Admin →
+  Recommendations showed it). They're now asked for with MDBList's batch look-up: 200 titles a request, with every
+  rating of each, so a big library needs a few hundred requests in all, and half as many as before. The admin page
+  also shows MDBList's own explanation when it refuses something.
+- **Letterboxd's rating is out of 5**, as on Letterboxd. MDBList sends it out of 10, and it showed as "9.2".
+
 ## 3.0.0
 
 - **Building the catalogue takes about 600 MB less memory at its peak.** Each provider's raw entries (here 1.3 million,

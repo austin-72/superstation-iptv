@@ -14,6 +14,8 @@ test('ratings are tidied into the scales people know', () => {
   assert.strictEqual(tidyRating({ source: 'tomatoes', value: 92, score: 92 }).value, 92);
   assert.strictEqual(tidyRating({ source: 'tomatoesaudience', value: 88 }).src, 'popcorn');
   assert.strictEqual(tidyRating({ source: 'letterboxd', value: 3.87 }).value, 3.9);
+  assert.strictEqual(tidyRating({ source: 'letterboxd', value: 9.2, score: 92 }).value, 4.6, 'MDBList sends it out of 10: shown out of 5, as Letterboxd does');
+  assert.strictEqual(tidyRating({ source: 'metacriticuser', value: 9.2 }), null, 'Metacritic’s user score is left out');
   assert.strictEqual(tidyRating({ source: 'letterboxd', value: null, score: 78 }).value, 3.9, 'from the score when there is no value');
   assert.strictEqual(tidyRating({ source: 'imdb', value: null, score: null }), null);
   assert.strictEqual(tidyRating({ source: 'imdb', value: 0 }), null, 'no rating yet');
@@ -53,13 +55,13 @@ test('a refused key, a missing title and a daily limit say so plainly; the limit
   assert.strictEqual(t.ok, false);
 });
 
-test('the library is asked for 200 titles a request, keeps to its share of the day, and skips what is fresh', async () => {
+test('the library is asked for 200 titles a request (the batch look-up), keeps to its share of the day, and skips what is fresh', async () => {
   const calls = [];
   const m = new MdbList({ dataDir: tmp(), getKey: () => 'k', fetch: async (u, o) => {
     const b = JSON.parse(o.body);
-    calls.push([u.replace(/\?.*/, ''), b.ids.length, b.provider]);
-    const src = /\/(imdb|tomatoes)$/.exec(u.replace(/\?.*/, ''))[1];
-    return res(200, { ratings: b.ids.map((id) => ({ id, rating: src === 'imdb' ? (id % 2 ? 7.1 : null) : 55 })) });
+    calls.push([u.replace(/\?.*/, ''), b.ids.length, o.method]);
+    assert.ok(b.ids.every((x) => typeof x === 'number'), 'numbers, as MDBList wants');
+    return res(200, b.ids.map((id) => ({ ids: { tmdb: id }, ratings: [{ source: 'imdb', value: id % 2 ? 7.1 : null }, { source: 'tomatoes', value: 55 }, { source: 'metacritic', value: 60 }] })));
   } });
   const realSet = global.setTimeout;
   global.setTimeout = (fn) => realSet(fn, 0); // (no waiting between requests in the test)
@@ -67,10 +69,7 @@ test('the library is asked for 200 titles a request, keeps to its share of the d
     const titles = Array.from({ length: 450 }, (_, i) => ({ type: i < 400 ? 'movie' : 'show', id: String(i + 1) }));
     titles.push({ type: 'movie', id: '1' }, { type: 'movie', id: 'x' });
     const got = await m.fill(titles);
-    assert.deepStrictEqual(calls.map((c) => c[1]), [200, 200, 200, 200, 50, 50], 'films in two batches of 200, series in one of 50: IMDb then Rotten Tomatoes');
-    assert.ok(calls.every((c) => c[2] === 'tmdb'));
-    assert.match(calls[0][0], /\/rating\/movie\/imdb$/);
-    assert.match(calls[5][0], /\/rating\/show\/tomatoes$/);
+    assert.deepStrictEqual(calls.map((c) => [c[0].replace(/^.*\.com/, ''), c[1], c[2]]), [['/tmdb/movie', 200, 'POST'], ['/tmdb/movie', 200, 'POST'], ['/tmdb/show', 50, 'POST']], 'films in two requests of 200, series in one of 50');
     assert.strictEqual(got, 450);
     assert.deepStrictEqual(m.compactOf('movie', '1'), { i: 71, t: 55 });
     assert.deepStrictEqual(m.compactOf('movie', '2'), { i: 0, t: 55 }, 'no IMDb rating: only Rotten Tomatoes');
@@ -78,12 +77,18 @@ test('the library is asked for 200 titles a request, keeps to its share of the d
     assert.strictEqual(await m.fill(titles), 0);
     assert.strictEqual(calls.length, 0, 'asked three weeks ago at most: not again');
     // Today's share: the fill stops before it, so pages keep some.
-    m.data.used = 568; m.data.day = new Date().toISOString().slice(0, 10);
+    m.data.used = 569; m.data.day = new Date().toISOString().slice(0, 10);
     m.data.c = {};
     await m.fill(titles);
-    assert.ok(calls.length <= 2);
+    assert.ok(calls.length <= 1);
     assert.match(m.status.error, /share/);
   } finally { global.setTimeout = realSet; }
+});
+
+test('MDBList’s own words come with a refusal', async () => {
+  const m = new MdbList({ dataDir: tmp(), getKey: () => 'k', fetch: async () => res(400, { error: 'Too many ids (max 10)' }) });
+  await m.fill([{ type: 'movie', id: '5' }]);
+  assert.match(m.status.error, /HTTP 400: Too many ids/);
 });
 
 test('a key that may not ask in bulk: the library waits a week, pages still work', async () => {
