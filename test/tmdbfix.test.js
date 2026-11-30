@@ -172,3 +172,33 @@ test('the copies’ own lengths and TMDB numbers: what most of them say, not one
   const r2 = await run([od], deps(t2, fixes, { copies: () => ocopies }));
   assert.deepStrictEqual([r2.asked, r2.fixed], [0, 0]);
 }));
+
+test('a correction made by today’s rules isn’t put back minutes later — and one that was is made again, once', () => withFixes(async (fixes) => {
+  // "Cracked" (2022): its copies run 89 minutes and say 821669; matched to the other "Cracked" (2022, 120 minutes).
+  const it = { k: 'C', t: 'movie', n: 'Cracked', y: 2022, alts: [{ u: 'a' }] };
+  const copies = [{ len: 89 * 60, tmdb: 821669 }, { len: 89 * 60 + 5, tmdb: 821669 }];
+  const tmdb = fakeTmdb({ '/movie/821669': film(821669, 'Cracked', 2022, 89), '/search/movie': { results: [{ id: 954845, title: 'Cracked' }, { id: 821669, title: 'Cracked' }] } }, { C: { id: 954845, type: 'movie' } }, { C: { tmdb: 954845, title: 'Cracked', y: 2022, d: 120 * 60 } });
+  const r = await run([it], deps(tmdb, fixes, { copies: () => copies }));
+  assert.strictEqual(r.fixed, 1);
+  tmdb.meta.data.m.C = { tmdb: 821669, title: 'Cracked', y: 2022, d: 89 * 60 };
+  const r2 = await run([it], deps(tmdb, fixes, { copies: () => copies }));
+  assert.strictEqual(r2.putBack, 0);
+  assert.strictEqual(tmdb.map.data.m.C.id, 821669);
+  // One undone like that before this version: made again, once.
+  const at = Date.UTC(2026, 10, 30, 1, 15);
+  const id = fixes.add({ k: 'V', n: 'The Veil', t: 'movie', y: 2017, why: 'length', at, from: { id: 257087, type: 'movie', title: 'The Veil', y: 2016 }, to: { id: 393306, type: 'movie', title: 'The Veil', y: 2017 } });
+  fixes.mark(id, { undone: at + 11 * 60e3, auto: 1, rv: 2 });
+  tmdb.map.data.m.V = { id: 257087, type: 'movie', vf: 'kept', rc: 1 };
+  const v = { k: 'V', t: 'movie', n: 'The Veil', y: 2017 };
+  const r3 = await run([v], deps(tmdb, fixes));
+  assert.strictEqual(r3.redone, 1);
+  assert.deepStrictEqual(tmdb.map.data.m.V, { id: 393306, type: 'movie', vf: 'length', rc: 1 });
+  assert.ok(!fixes.get(id).undone);
+  assert.strictEqual((await run([v], deps(tmdb, fixes))).redone, 0, 'once');
+  // Not one from before today's rules (one copy's length deciding then), nor one someone picked by hand.
+  const old = fixes.add({ k: 'O', n: 'Old', t: 'movie', y: 2010, why: 'length', at: Date.UTC(2026, 9, 1), from: { id: 1, type: 'movie', title: 'Old', y: 2010 }, to: { id: 2, type: 'movie', title: 'Old', y: 2010 } });
+  fixes.mark(old, { undone: Date.UTC(2026, 9, 1, 1), auto: 1, rv: 2 });
+  tmdb.map.data.m.O = { id: 1, type: 'movie', vf: 'kept', rc: 1 };
+  assert.strictEqual((await run([{ k: 'O', t: 'movie', n: 'Old', y: 2010 }], deps(tmdb, fixes))).redone, 0);
+  assert.strictEqual(tmdb.map.data.m.O.id, 1);
+}));

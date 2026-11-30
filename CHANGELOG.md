@@ -3,6 +3,15 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 2.9.8
+
+- **TMDB corrections are no longer undone minutes after they're made.** The background check corrects a match from
+  what a film's copies say (their lengths and TMDB numbers, most of them, since 2.9.5), but its next pass still judged
+  corrections by an older rule — one copy's length, a title with several copies — and undid about half of them ten
+  minutes later: "Cracked" moved to the other "Cracked" and back, each time with another build of the catalogue. New
+  corrections are now left as made, and those undone this way since 2.9.5 are made again, once (not one someone has
+  picked a match for meanwhile).
+
 ## 2.9.7
 
 - **Fewer films showing another film's poster and plot.** One provider lists many films under a cut-down name with no
