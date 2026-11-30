@@ -207,7 +207,8 @@ catalog.tmdbOf = (k, it) => {
     if (!d || String(d.tmdb) !== String(m.id) || !it) return null;
     const own = tmdbOwnYear(it);
     if (d.title && Titles.sameTitle(it.n, own, d.title, d.y)) return m;
-    return m.list && own && d.y && Math.abs(own - d.y) <= 1 ? m : null;
+    // (byYear: sure only by the provider's number and the year — not enough to keep two titles apart: lib/catalog.js.)
+    return m.list && own && d.y && Math.abs(own - d.y) <= 1 ? { ...m, byYear: 1 } : null;
   } catch { return null; }
 };
 // Any match, sure or not (with TMDB's details for it to measure against) — for copyVouch.
@@ -2284,8 +2285,8 @@ route('GET', '/api/title/:k/fit', async (req, res, p, q, ctx) => {
 });
 
 // Looking up every film's copies in the background (Admin → Recommendations → Corrected matches): how long each file
-// runs, from its provider's film info, a request every few seconds — the films with several copies first, the most
-// popular first. A copy asked about in the last week isn't asked again. New lengths are then used by the TMDB checks.
+// runs, from its provider's film info, a request every few seconds — films that may be another title's copy under
+// another name first, then those with several copies, the most popular first. A copy asked about in the last week isn't asked again. New lengths are then used by the TMDB checks.
 // Each provider is asked at its own pace, all at once (Admin setting, on by default): one request every 4 s to each
 // provider's address, as before, rather than one every 4 s between all of them — 85,000 copies over 7 lists took four
 // and a half days.
@@ -2294,7 +2295,13 @@ function startSurvey(auto = false) {
   if (surveyJob) return surveyJob.status;
   if (!catalog || (auto && settings().copySurvey === false)) return null;
   const films = catalog.items.filter((it) => it.t === 'movie' && copyVodRef(it, -1) || (it.t === 'movie' && it.alts && it.alts.length));
-  films.sort((a, b) => (!!(b.alts && b.alts.length) - !!(a.alts && a.alts.length)) || ((b.pop || 0) - (a.pop || 0)));
+  // First the films that may be another title's copy under another name: matched — not surely — to a TMDB entry another
+  // title surely is ("Black Box (Flight 298)" beside "Black Box"). Their providers' details are what can show they're one
+  // (catalog.copyVouch). Then those with several copies, the most popular first.
+  const sureIds = new Set();
+  for (const it of films) { const m = catalog.tmdbOf(it.k, it); if (m && m.id) sureIds.add(String(m.id)); }
+  const first = new Set(films.filter((it) => { if (catalog.tmdbOf(it.k, it)) return false; const a = catalog.tmdbAny(it.k); return !!(a && sureIds.has(String(a.id))); }));
+  films.sort((a, b) => (first.has(b) - first.has(a)) || (!!(b.alts && b.alts.length) - !!(a.alts && a.alts.length)) || ((b.pop || 0) - (a.pop || 0)));
   const atOnce = settings().copySurveyAtOnce !== false;
   const job = surveyJob = { status: { running: true, started: Date.now(), total: films.length, done: 0, asked: 0, failed: 0, atOnce } };
   const st = job.status, errs = new Map();
@@ -2303,14 +2310,18 @@ function startSurvey(auto = false) {
   // a film counts as done when the last of its copies has been asked about.
   const queues = new Map(), workers = new Map(), left = new Map();
   let scanned = false, wake = null;
-  const filmDone = (k) => { const n = (left.get(k) || 1) - 1; if (n > 0) left.set(k, n); else { left.delete(k); st.done++; } };
+  // (Once the possible copies under another name are all looked at: the catalogue built again, so they're put together.)
+  const firstKeys = new Set([...first].map((it) => it.k));
+  let firstLeft = 0, firstScanned = false, firstAsked = 0;
+  const firstOver = () => { if (firstScanned && firstLeft === 0 && firstAsked) { firstAsked = 0; log('Copy lengths: films that may be another title’s copy were looked at — building the catalogue again to put them together'); tmdbRebuild(30e3); } };
+  const filmDone = (k) => { const n = (left.get(k) || 1) - 1; if (n > 0) left.set(k, n); else { left.delete(k); st.done++; if (firstKeys.has(k)) { firstLeft--; firstOver(); } } };
   const worker = async (q, key) => {
     for (;;) {
       if (stop()) return;
       const w = q.shift();
       if (!w) { if (scanned) return; await new Promise((ok) => setTimeout(ok, 500)); continue; }
       if ((errs.get(w.lid) || 0) >= 8) { filmDone(w.k); continue; } // (a provider that stopped answering: its copies are left)
-      try { await vodInfo(w.lid, w.id); st.asked++; errs.set(w.lid, 0); fixSoon.add(w.k); } catch { st.failed++; errs.set(w.lid, (errs.get(w.lid) || 0) + 1); }
+      try { await vodInfo(w.lid, w.id); st.asked++; errs.set(w.lid, 0); fixSoon.add(w.k); if (firstKeys.has(w.k)) firstAsked++; } catch { st.failed++; errs.set(w.lid, (errs.get(w.lid) || 0) + 1); }
       filmDone(w.k);
       // (Every 500 new lengths — counted, not "a multiple of 500": the providers' answers step past it.)
       if (st.asked - (st.fixAt || 0) >= 500) { st.fixAt = st.asked; scheduleTmdbFix(60e3, true); }
@@ -2354,10 +2365,12 @@ function startSurvey(auto = false) {
         n++;
         put({ k: it.k, lid: r.lid, id: r.id });
       }
-      if (n) left.set(it.k, n); else st.done++;
+      if (n) { left.set(it.k, n); if (firstKeys.has(it.k)) firstLeft++; } else st.done++;
+      if (!firstScanned && !firstKeys.has(it.k)) { firstScanned = true; firstOver(); }
       await breathe();
     }
     scanned = true;
+    if (!firstScanned) { firstScanned = true; firstOver(); }
     await Promise.all([...workers.values()]);
     if (stop()) st.stopped = true;
   })().catch((e) => { st.error = e.message; }).finally(() => {
@@ -3527,11 +3540,13 @@ function startEnrich(auto = false, opts = {}) {
   const types = new Set(Array.isArray(opts.types) && opts.types.length ? opts.types : ['movie', 'show']);
   const groups = new Set((opts.groups || []).map(String));
   const meta = tmdb.meta.data.m, map = tmdb.map.data.m;
-  const noMatch = (it) => map[it.k] && map[it.k].none && !(opts.retry && !map[it.k].manual);
+  // (One not found before, whose name has other forms that weren't searched for then — "Vampire Carnival, Crave": once.)
+  const noMatch = (it) => map[it.k] && map[it.k].none && !(opts.retry && !map[it.k].manual) && (map[it.k].sn || map[it.k].manual || !Titles.searchNames(it.n).length);
   const filters = accounts.profiles.map((pr) => catalog.filterFor(pr));
   const visible = (it) => filters.some((f) => f.test(it));
   // Titles matched to a film years apart from them — a name search for a title with no year ("Resident Evil" added
-  // in 2020 → the 2026 film), or a provider's wrong TMDB number ("Fall" 2022 → "Fall 2: Deadpoint"): looked up again
+  // in 2020 → the 2026 film), or a provider's wrong TMDB number ("Fall" 2022 → "Fall 2: Deadpoint") — or to a
+  // better-known film whose title only has their name in it ("Men" → "12 Angry Men"): looked up again
   // (tmdb.doubtful). The catalogue is built again first, so the wrong poster, plot and year come off.
   if (auto || mode === 'visible' || mode === 'missing') {
     let wrong = 0;
@@ -3539,13 +3554,13 @@ function startEnrich(auto = false, opts = {}) {
       if ((it.t !== 'movie' && it.t !== 'show') || !tmdb.doubtful(it)) continue;
       // (A wrong number from the provider: not used again — the name is looked up instead. rc: once — what that
       // finds stays: see tmdb.doubtful.)
-      map[it.k] = map[it.k].list ? { badList: map[it.k].id, rc: 1 } : { rc: 1 };
+      map[it.k] = map[it.k].list ? { badList: map[it.k].id, rc: 1, cd: 1 } : { rc: 1, cd: 1 };
       delete meta[it.k];
       wrong++;
     }
     if (wrong) {
       tmdb.map.save(); tmdb.meta.save();
-      log(`TMDB: ${wrong} titles were matched to a film or series years apart from them — looking them up again`);
+      log(`TMDB: ${wrong} titles were matched to a film or series years apart from them, or to a better-known one whose title only has their name in it — looking them up again`);
       if (tmdbRebuild(3000)) return null;
     }
   }

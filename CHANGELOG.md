@@ -3,6 +3,37 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 2.9.7
+
+- **Fewer films showing another film's poster and plot.** One provider lists many films under a cut-down name with no
+  year ("Men", "The Order", "The Squad", "Maverick"), and searching TMDB for such a name had matched it to a
+  better-known film whose title has it in it ("12 Angry Men", "Harry Potter and the Order of the Phoenix", "The Suicide
+  Squad", "Top Gun: Maverick") — about 500 titles. A search now takes the one called exactly that name first, even if
+  it's newer than the list says it had it (with none called that, the longer title still: "The Fellowship of the
+  Ring"), and such matches made before are looked up again, once.
+- **More titles found on TMDB.** A name that finds nothing is searched again the other ways the provider may have
+  written it — without notes about the copy, each of two names ("Vampire Carnival, Crave"), without a series number or
+  collection in front ("JAMES BOND 05 You Only Live Twice") — and only a title that is clearly that name is taken.
+  Titles not found before are tried once more this way.
+- **Notes about the copy come off names**, so titles read cleanly whether or not TMDB has them: "- With English
+  Subtitles", "Chinese-English Subs", "Subs)", "(PHILIPPINES ENG-SUB)", "-PREHD", "HDRIP", "-CAM-RGB" (marked as a
+  cinema recording), "LQ", "(James_Bond)", "-AUDIO]", "(+18)". A title renamed this way keeps what's saved for it
+  (progress, lists). About 690 series and 35 films that were only apart because of such a note are now one.
+- **A film named only by its country, in a category in that country's other language, is in that language**: "CA -
+  Aline (2020)" in "|FR| QUEBEC FILMS" is French, not English ("CA" was read as Canada, so English). Quebec's films and
+  series were labelled English and shown to English-only profiles; they now go by the household's languages like any
+  other French title (here: about 1,000 copies left out for a household that watches in English only). (Channels are
+  as before: their country prefix still decides.)
+- **The copy-length check looks first at films that may be another title's copy under another name**, and the
+  catalogue is built again once it has, so they're put together within hours instead of over a day or more.
+- **A fight night's main card is the event**: "UFC 334: Gane vs. Hokit (Main Card)" and "UFC 334: Gane vs. Hokit" are
+  one; the prelims stay apart, and so do numbered parts ("Main Card - Part 1", "Part 2"…).
+- **One series despite one provider's wrong TMDB number**: two series of exactly the same name and first year are one
+  when TMDB's sure matches don't say otherwise ("Cunk on Earth" 2022). And two titles with years of their own that TMDB
+  matched by their names to different entries are no longer put together by their name: "Ghost" 1990 and 2020, "Ranma
+  ½" 1989 and 2024, "Abducted" 2018 and 2021 were one title before (a year apart, or a copy dated a year off, joined
+  them). About 30 such titles are apart again, and parts of a film in parts ("Marco Polo PT1", "PT2") too.
+
 ## 2.9.6
 
 - **A profile's languages decide every copy it's offered, not only which titles it sees.** A household with one

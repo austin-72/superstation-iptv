@@ -135,11 +135,11 @@ test('one film whatever the provider calls it: a series number TMDB leaves out, 
     ['Sin City 2 : A Dame To Kill For', 2014, 'Sin City: A Dame to Kill For', 2014],
     ['Rush Hour 1', 1998, 'Rush Hour', 1998],
     ['Dr. Seuss How The Grinch Stole Christmas', 2000, 'How the Grinch Stole Christmas', 2000],
+    ['UFC 333: Volkanovski vs. Evloev (Main-Card)', 2026, 'UFC 333: Volkanovski vs. Evloev', 2026], // (2.9.7: the main card is the event)
   ];
   for (const [a, y, b, ty] of same) assert.ok(T.sameTitle(a, y, b, ty), a);
   const apart = [
     ['UFC Fight Night 292: Moicano vs. Nolan (Prelims)', 2026, 'UFC Fight Night 292: Moicano vs. Nolan', 2026],
-    ['UFC 333: Volkanovski vs. Evloev (Main-Card)', 2026, 'UFC 333: Volkanovski vs. Evloev', 2026],
     ['Paranormal Activity 2', 2010, 'Paranormal Activity', 2009],
     ['Rocky 2', 1979, 'Rocky', 1979],
     ['Agent', 2025, 'The Secret Agent', 2025],
