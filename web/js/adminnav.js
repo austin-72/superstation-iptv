@@ -96,7 +96,5 @@
       ual.parentNode.insertBefore(det, ual);
       det.appendChild(ual);
     }
-    // Each switch's explanation: its first line until it's looked at (focus or hover shows it all).
-    V.$$('.switch small', body).forEach(function (sm) { if (sm.textContent.length > 140) sm.closest('.switch').classList.add('sw-long'); });
   };
 })();
