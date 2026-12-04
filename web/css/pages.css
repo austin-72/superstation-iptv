@@ -242,7 +242,7 @@
 .brand-demo { display: flex; align-items: center; gap: .6rem; padding: 1rem; background: var(--bg); border-radius: 10px; margin: .5rem 0 1rem; }
 .brand-demo img { height: 2rem; }
 .admin-tabs { margin-bottom: 1.4rem; }
-.small-grid { max-width: 46rem; }
+.small-grid { max-width: 52rem; } /* wide enough for three labels to stay on one line */
 /* A label that wraps to two lines would push its input down; keep the inputs on one line. */
 .small-grid > .field { display: flex; flex-direction: column; }
 .small-grid > .field > .input { margin-top: auto; }
