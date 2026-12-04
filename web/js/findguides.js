@@ -14,7 +14,11 @@
   V.adminTabs.guides = function (body, A) {
     guidesTab(body, A);
     var tools = V.$('.page-tools', body);
-    if (tools) tools.insertAdjacentHTML('beforeend', '<a class="btn" href="#/admin/findguides">' + V.icon('search') + ' Find guides and logos</a>');
+    if (!tools) return;
+    // Next to the other buttons, before the hint text, not after it.
+    var btn = '<a class="btn" href="#/admin/findguides">' + V.icon('search') + ' Find guides and logos</a>';
+    var hint = V.$('.page-tools > .dim', body);
+    if (hint) hint.insertAdjacentHTML('beforebegin', btn); else tools.insertAdjacentHTML('beforeend', btn);
   };
 
   V.adminTabs.findguides = function (body) {

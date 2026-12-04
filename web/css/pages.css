@@ -243,6 +243,9 @@
 .brand-demo img { height: 2rem; }
 .admin-tabs { margin-bottom: 1.4rem; }
 .small-grid { max-width: 46rem; }
+/* A label that wraps to two lines would push its input down; keep the inputs on one line. */
+.small-grid > .field { display: flex; flex-direction: column; }
+.small-grid > .field > .input { margin-top: auto; }
 
 /* TV mode: bigger everything */
 .tv { --gutter: 64px; }
