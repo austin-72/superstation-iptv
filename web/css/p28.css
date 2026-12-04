@@ -409,8 +409,6 @@ input[type=radio], input[type=checkbox] { accent-color: var(--text); }
 .switch.sw-long:hover small, .switch.sw-long:focus-within small { -webkit-line-clamp: unset; display: block; }
 html.tv .route-card:focus-within { box-shadow: 0 0 0 4px #fff; }
 .adm-chev { transform: rotate(90deg); color: var(--faint); }
-.route-cards .route-card > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
-.route-cards .route-card:hover > span, .route-cards .route-card:focus-within > span { -webkit-line-clamp: unset; display: block; }
 @media (max-width: 760px) {
   .adm-attn .note.attn { flex-wrap: wrap; }
   .attn-acts { width: 100%; padding-left: 1.85rem; }
