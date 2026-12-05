@@ -88,6 +88,18 @@ test('the admin\'s switch leaves adult content out for everyone', () => {
   S.noAdult = false;
 });
 
+test('the admin profile sees adult content (it has no setting for it), unless it is off for everyone', () => {
+  // Every profile starts with adult: false, and Admin → Profiles shows the admin "No limits" with no way to change it.
+  const ADMIN = { id: 'adm', name: 'Admin', admin: true, restrictions: { types: [], maxCert: '', adult: false, blockedGroups: [] } };
+  const { cat, S } = make();
+  const admin = names(cat, ADMIN);
+  for (const n of ['Late Night Film', 'Night Channel', 'Marked By The Provider', 'Playboy TV', 'News One']) assert.ok(admin.some((x) => x.startsWith(n)), n + ' for the admin');
+  assert.ok(!names(cat, PLAIN).some((x) => x.startsWith('Late Night Film')), 'other profiles still need the permission');
+  S.noAdult = true;
+  assert.ok(!names(cat, ADMIN).some((x) => x.startsWith('Late Night Film')), 'the switch for everyone covers the admin too');
+  assert.ok(names(cat, ADMIN).some((x) => x.startsWith('News One')));
+});
+
 test('an Xtream provider\'s own adult mark is taken in', () => {
   const lists = new Lists({ dir: tmp(), media: {}, getSettings: () => ({}) });
   const out = lists._xtItems({ id: 'X', server: 'http://p', username: 'u', password: 'p' }, {
