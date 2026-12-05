@@ -405,12 +405,8 @@ input[type=radio], input[type=checkbox] { accent-color: var(--text); }
 .route-cards .route-card.rec b::after { content: 'Recommended'; margin-left: .5rem; padding: .05rem .45rem; border-radius: 999px; background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ok); font-size: .7rem; font-weight: 750; vertical-align: .12em; }
 .adm-adv { margin: .4rem 0 1rem; }
 .adm-adv > summary { cursor: pointer; color: var(--dim); font-weight: 600; }
-.switch.sw-long small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.switch.sw-long:hover small, .switch.sw-long:focus-within small { -webkit-line-clamp: unset; display: block; }
 html.tv .route-card:focus-within { box-shadow: 0 0 0 4px #fff; }
 .adm-chev { transform: rotate(90deg); color: var(--faint); }
-.route-cards .route-card > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
-.route-cards .route-card:hover > span, .route-cards .route-card:focus-within > span { -webkit-line-clamp: unset; display: block; }
 @media (max-width: 760px) {
   .adm-attn .note.attn { flex-wrap: wrap; }
   .attn-acts { width: 100%; padding-left: 1.85rem; }
