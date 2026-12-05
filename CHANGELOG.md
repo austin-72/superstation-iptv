@@ -3,6 +3,24 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.0.2
+
+- **Guide reminders stay dismissed.** A reminder came back every time the page reloaded while its programme was on,
+  whether it was dismissed or Watch was pressed, and one set to switch channel switched again. Phones reload often:
+  Android drops a page in the background, and the app reloads when the server answers again or a new version is out.
+  Each device now remembers which reminders it has shown. A reminder only shows in the first 10 minutes of its
+  programme, not for one that began long ago, and several starting together share one message with a *TV guide*
+  button instead of stacking up over the page. (GitHub issue #2)
+- **Admin → TV guides and Playback line up and stay still** (contributed by xoriin, pull requests #4 and #5):
+  - *Find guides and logos* sits with the other buttons, and the three number boxes are level.
+  - On Playback, the route cards and switches show their whole explanation instead of growing when pointed at, which
+    made the page below jump.
+- **Ready-made Home rows from MDBList**, one press each, with an MDBList key: *Add a row from a list* (at the
+  bottom of Home) now starts with Trending, Popular, Most watched this week, Most watched, Most anticipated, Top on
+  streaming (JustWatch's charts) and IMDb's most popular, each for films or for series. MDBList keeps them up to
+  date, and the server fetches each again every day (one request a row). A row shows the titles that are here, and
+  *See the whole list* shows what isn't.
+
 ## 3.0.1
 
 - **Ratings for the whole library work on a free MDBList key.** They were asked for 200 titles at a time from

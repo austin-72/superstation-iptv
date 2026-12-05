@@ -58,3 +58,10 @@ a.rt-chip:hover, a.rt-chip:focus-visible { border-color: rgba(255,255,255,.6); }
 /* ---- Chapters on the seek bar (small notches), and the player's Chapters list. */
 .vp-seek .marks .mk.ch { width: 3px; margin-left: -1.5px; background: rgba(0,0,0,.6); z-index: 1; }
 .vp-menu .ch-time { font-variant-numeric: tabular-nums; opacity: .7; margin-right: .5rem; }
+
+/* ---- Ready-made rows from MDBList in "Add a row" (3.0.2). */
+.hl-ready { margin: .4rem 0 1rem; }
+.hl-ready h3 { margin: 0 0 .2rem; }
+.hl-ready-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .35rem 1rem; margin-top: .5rem; }
+.hl-ready-r { display: flex; align-items: center; gap: .4rem; }
+.hl-ready-r span { flex: 1; min-width: 0; }

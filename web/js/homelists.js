@@ -85,7 +85,11 @@
   // ------------------------------------------------------------ adding a row
   V.addListRow = function () {
     var av = HL.avail || {};
-    var body = '<p class="dim">A row on your home page with the titles from a list that are here. It’s checked again every day.</p>' +
+    // 3.0.2: MDBList's own lists, one press each (with an MDBList key): what's trending, popular, most watched…
+    var OFFICIAL = [['trending', 'Trending'], ['popular', 'Popular'], ['most-watched-week', 'Most watched this week'], ['most-watched', 'Most watched'], ['anticipated', 'Most anticipated'], ['justwatch-streaming-charts', 'Top on streaming'], ['moviemeter', 'IMDb’s most popular']];
+    var ready = av.mdblist ? '<div class="hl-ready"><h3>Ready-made rows</h3><p class="dim small">From MDBList, kept up to date every day. A row shows the ones that are here.</p>' +
+      '<div class="hl-ready-g">' + OFFICIAL.map(function (o) { return '<div class="hl-ready-r"><span>' + V.esc(o[1]) + '</span><button class="btn sm" data-hl-off="' + o[0] + ':movie">Films</button><button class="btn sm" data-hl-off="' + o[0] + ':show">Series</button></div>'; }).join('') + '</div></div>' : '';
+    var body = '<p class="dim">A row on your home page with the titles from a list that are here. It’s checked again every day.</p>' + ready +
       '<label class="field"><span>Paste a list link</span><div class="inline"><input class="input" data-hl-text placeholder="themoviedb.org/list/… , /collection/… or /keyword/…' + (av.mdblist ? ' , mdblist.com/lists/…' : '') + '" autocomplete="off"><button class="btn primary" data-hl-go>Add</button></div>' +
       '<small class="dim">A TMDB list (people share lists of Oscar winners, a director’s films…), a collection (every film of a series) or a keyword (“christmas”, “time travel”…)' + (av.mdblist ? '; or an MDBList list (mdblist.com has thousands: what’s trending this week, award winners, lists that follow Trakt’s and IMDb’s…)' : '') + '.</small></label>' +
       // …or made by choosing: a genre, years, a rating, a language, a streaming service (TMDB's "discover").
@@ -126,6 +130,7 @@
             msg.textContent = e.message; msg.hidden = false;
           }).then(function () { busy = false; if (btn) btn.disabled = false; });
         };
+        V.$$('[data-hl-off]', d).forEach(function (b) { b.onclick = function () { go({ kind: 'mdblist-official', ref: b.getAttribute('data-hl-off') }, b); }; });
         V.$('[data-hl-go]', d).onclick = function (e) { var t = input.value.trim(); if (!t) { input.focus(); return; } go({ text: t }, e.currentTarget); };
         // The builder: its lists (genres, services) are fetched when it is first opened.
         var det = V.$('.hl-build', d), opts = null;
@@ -186,7 +191,7 @@
       var items = L.items.map(function (x, i) { x.rank = i + 1; x.it = x.k ? V.entry(x.k) : null; if (x.it && hidden.has(x.k)) x.it = null; return x; });
       var here = items.filter(function (x) { return x.it; }), missing = items.filter(function (x) { return !x.it; });
       var list = show === 'here' ? here : show === 'missing' ? missing : items;
-      var src = { 'tmdb-list': 'TMDB list', 'tmdb-collection': 'TMDB collection', 'tmdb-keyword': 'TMDB keyword', 'tmdb-discover': 'Made by choosing, from TMDB', mdblist: 'MDBList list' }[L.kind] || 'List';
+      var src = { 'tmdb-list': 'TMDB list', 'tmdb-collection': 'TMDB collection', 'tmdb-keyword': 'TMDB keyword', 'tmdb-discover': 'Made by choosing, from TMDB', mdblist: 'MDBList list', 'mdblist-official': 'From MDBList' }[L.kind] || 'List';
       box.innerHTML = V.pageHead(L.name, '<button class="btn" data-hl="refresh">' + V.icon('refresh') + ' Check again</button><button class="icon-btn" data-hl-menu="' + V.esc(L.id) + '" aria-label="Row options">' + V.icon('dots') + '</button>') +
         '<p class="hl-sum"><b>' + here.length + ' of ' + L.total + ' here</b> <span class="dim">· ' + V.esc(src) + (L.listName && L.listName !== L.name ? ': ' + V.esc(L.listName) : '') + (L.at ? ' · checked ' + V.fmtAgo(L.at) : '') + '</span></p>' +
         (L.err ? '<p class="note warn">' + V.icon('info') + ' The last check failed: ' + V.esc(L.err) + '</p>' : '') +

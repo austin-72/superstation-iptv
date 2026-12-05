@@ -137,3 +137,23 @@ test('settings the server used to drop are kept now (moving background, time it 
   assert.strictEqual(p.idleScreen, '20');
   assert.ok(!('nonsense' in p));
 });
+
+test('MDBList’s own lists as ready-made rows: films or series, in their order (their ranks start at 0)', async () => {
+  const asked = [];
+  const m = new MdbList({ dataDir: tmp(), getKey: () => 'k', fetch: async (u) => {
+    asked.push(u.replace(/apikey=[^&]*/, 'apikey=K'));
+    return res(200, { movies: [{ id: 2, rank: 1, title: 'Second', mediatype: 'movie', ids: { tmdb: 2 } }, { id: 1, rank: 0, title: 'First', mediatype: 'movie', ids: { tmdb: 1 } }], shows: [] });
+  } });
+  const r = await m.officialItems('trending', 'movie');
+  assert.strictEqual(r.name, 'Trending films');
+  assert.deepStrictEqual(r.entries.map((e) => e.n), ['First', 'Second'], 'rank 0 first');
+  assert.match(asked[0], /\/lists\/official\/trending\/items\?.*mediatype=movie/);
+  assert.strictEqual((await m.officialItems('most-watched-week', 'show')).name, 'Most watched this week series');
+  await assert.rejects(m.officialItems('../user', 'movie'), /isn’t one of MDBList’s lists/);
+  const { HomeLists } = require('../lib/homelists');
+  const cat = { version: 1, items: [{ k: 'm1', t: 'movie', n: 'First', tmdb: '1' }], get: (k) => cat.items.find((x) => x.k === k), findTitle: () => [] };
+  const hl = new HomeLists({ dataDir: tmp(), catalog: () => cat, tmdb: { enabled: () => false }, mdblist: m });
+  const row = await hl.addRow('p1', { kind: 'mdblist-official', ref: 'trending:movie' });
+  assert.strictEqual(row.row.name, 'Trending films');
+  await assert.rejects(hl.addRow('p1', { kind: 'mdblist-official', ref: 'trending:people' }), /isn’t one of MDBList’s lists/);
+});

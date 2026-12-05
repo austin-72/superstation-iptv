@@ -546,21 +546,40 @@ V.toggleReminder = function (c, p) {
 V.checkReminders = function () {
   if (!S.data) return;
   var now = Date.now();
-  // (Remembered here, not on the reminder: the reminders are replaced whenever another device of this profile changes
-  // anything, and a reminder that had fired then fired again — or switched channel again — until the programme ended.)
-  var fired = V._remFired || (V._remFired = {});
-  var due = S.data.reminders.filter(function (r) { return r.s - now < 60e3 && !r.done && !fired[r.k + '|' + r.s]; });
+  // Which reminders this device has already shown, kept on the device (3.0.2: it was kept only until the page
+  // reloaded — and phones reload often: Android drops a page in the background, the app reloads when the server
+  // answers again or a new version is out — so every reminder for a programme still on came back each time, and one
+  // set to switch channel switched again). Per profile. Not on the reminder itself: the reminders are replaced
+  // whenever another device of this profile changes anything.
+  var key = 'remFired.' + ((S.profile && S.profile.id) || '');
+  var fired = V._remFired && V._remFired.key === key ? V._remFired.m : null;
+  if (!fired) { fired = V.ls.get(key, {}) || {}; V._remFired = { key: key, m: fired }; }
+  // Due: starting within the minute, or started in the last 10 minutes (the app opened a little late) — not one that
+  // began long ago: the guide shows what's on.
+  var due = S.data.reminders.filter(function (r) { return r.s - now < 60e3 && now - r.s < 10 * 60e3 && !r.done && !fired[r.k + '|' + r.s]; });
+  var shown = [];
   due.forEach(function (r) {
     r.done = true;
-    fired[r.k + '|' + r.s] = r.e || now;
+    fired[r.k + '|' + r.s] = r.e || r.s + 3 * 3600e3;
     var c = V.entry(r.k);
-    if (!c) return;
-    var msg = '“' + r.t + '” is starting on ' + c.n;
-    if ((r.sw || V.pref('reminderAction') === 'switch') && V.reminderSwitch && !document.hidden) V.reminderSwitch(c, r);
-    else V.toast(msg, { action: { label: 'Watch', fn: function () { V.play(c); } }, ms: 20000 });
-    try { if (window.Notification && Notification.permission === 'granted' && document.hidden) new Notification(msg); } catch (e) {}
+    if (c) shown.push({ r: r, c: c });
   });
-  Object.keys(fired).forEach(function (fk) { if (fired[fk] < now - 3600e3) delete fired[fk]; });
+  var changed = due.length > 0;
+  Object.keys(fired).forEach(function (fk) { if (!(fired[fk] > now - 3600e3)) { delete fired[fk]; changed = true; } });
+  if (changed) V.ls.set(key, fired);
+  if (shown.length) {
+    var msgOf = function (x) { return '“' + x.r.t + '” is starting on ' + x.c.n; };
+    // One set to switch channel (the first, if several): it does, with its countdown; the others are told.
+    var sw = !document.hidden && V.reminderSwitch ? shown.filter(function (x) { return x.r.sw || V.pref('reminderAction') === 'switch'; })[0] : null;
+    if (sw) V.reminderSwitch(sw.c, sw.r);
+    var rest = shown.filter(function (x) { return x !== sw; });
+    // Several at once: one message, not a stack of them over the page.
+    if (rest.length === 1) V.toast(msgOf(rest[0]), { action: { label: 'Watch', fn: function () { V.play(rest[0].c); } }, ms: 20000 });
+    else if (rest.length > 1) V.toast(msgOf(rest[0]) + ', and ' + (rest.length - 1) + ' more you asked about', { action: { label: 'TV guide', fn: function () { V.router.go('#/live'); } }, ms: 20000 });
+    try {
+      if (window.Notification && Notification.permission === 'granted' && document.hidden) shown.forEach(function (x) { new Notification(msgOf(x), { tag: 'reminder:' + x.r.k + '|' + x.r.s }); });
+    } catch (e) {}
+  }
   var keep = S.data.reminders.filter(function (r) { return r.e > now; });
   // Finished ones just drop off here; the server tidies its own copy (never send a whole list from an old copy).
   if (keep.length !== S.data.reminders.length) S.data.reminders = keep;
