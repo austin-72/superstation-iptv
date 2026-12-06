@@ -4402,7 +4402,7 @@ const CSP = [
   'img-src * data: blob:',
   'media-src * data: blob:',
   'connect-src * data: blob:',
-  "font-src 'self' data:",
+  "font-src 'self' data: https://fonts.gstatic.com", // (Chrome's Cast button: its device list loads Google's fonts — it was refused, and reported as an error)
   "worker-src 'self' blob:",
   "child-src 'self' blob: https://www.youtube-nocookie.com",
   "frame-src 'self' https://www.youtube-nocookie.com",
@@ -4649,14 +4649,23 @@ function busyDoing() {
 // spells can be matched up with what was going on at the time.
 {
   let last = Date.now(), worst = 0, since = 0;
+  // (3.0.4: how much of a spell was the memory clean-up — garbage collection, which stops everything while it runs
+  // through a big heap — so a spell with no job under way can be told apart from one some code caused.)
+  const gcs = [];
+  try {
+    const { PerformanceObserver } = require('perf_hooks');
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) { gcs.push([e.startTime + performance.timeOrigin, e.duration]); if (gcs.length > 200) gcs.shift(); } }).observe({ entryTypes: ['gc'] });
+  } catch {}
+  const gcDuring = (from, to) => gcs.reduce((n, [at, d]) => (at + d >= from && at <= to ? n + d : n), 0);
   setInterval(() => {
     const now = Date.now(), lag = now - last - 1000;
     last = now;
-    if (lag > 2000) { worst = Math.max(worst, lag); if (!since) since = now; }
+    if (lag > 2000) { worst = Math.max(worst, lag); if (!since) since = now - lag; }
     if (since && (lag <= 2000 || now - since > 60e3)) {
       const mem = process.memoryUsage();
       // (What was going on at the time, so a spell can be put down to something.)
-      const doing = busyDoing();
+      const gc = gcDuring(since - 1000, now);
+      const doing = [busyDoing(), gc >= 1000 ? `${(gc / 1000).toFixed(1)} s of it cleaning up memory` : ''].filter(Boolean).join(', ');
       log(`The server was busy for ${(worst / 1000).toFixed(1)} s and didn’t answer in that time (memory ${Math.round(mem.rss / 1048576)} MB)${doing ? ` — while ${doing}` : ''}`);
       // (In Admin → Errors too, as one issue counting each time: the log isn't always to hand — Docker's copy of it
       // had stopped showing anything — and spells like these were how the matches check showed itself.)

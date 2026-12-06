@@ -129,10 +129,18 @@ test('the relay: sealed addresses, rewritten playlists, headers, ranges, CORS an
 
 test('the relay as a proxy for the server’s own traffic (sign-in, plain requests and CONNECT)', { timeout: 20000 }, async () => {
   const pv = await provider();
-  const pport = await freePort();
-  const r = await startRelay({ RELAY_ALLOW_PRIVATE: '1', PROXY_PORT: String(pport), PROXY_USER: 'me', PROXY_PASS: 'pw' });
+  // (The proxy's port is chosen free, then the relay takes it: another test running at the same time can take it in
+  // between — GitHub's run once got that test's 404 here. Only a relay that says it's listening there is used.)
+  let pport, r;
+  for (let n = 0; n < 4; n++) {
+    pport = await freePort();
+    r = await startRelay({ RELAY_ALLOW_PRIVATE: '1', PROXY_PORT: String(pport), PROXY_USER: 'me', PROXY_PASS: 'pw' });
+    for (let i = 0; i < 200 && !/HTTP proxy/.test(r.out()) && !/EADDRINUSE/.test(r.out()); i++) await wait(50);
+    if (/HTTP proxy/.test(r.out()) && !/EADDRINUSE/.test(r.out())) break;
+    r.p.kill();
+  }
+  assert.match(r.out(), new RegExp(`HTTP proxy for the server's own traffic on port ${pport}`), r.out());
   try {
-    for (let i = 0; i < 40 && !/HTTP proxy/.test(r.out()); i++) await wait(50);
     const via = (auth) => new Promise((ok) => {
       const req = http.request({ host: '127.0.0.1', port: pport, method: 'GET', path: `${pv.base}/movie/joe/s3cret/film.mp4`, headers: auth ? { 'Proxy-Authorization': 'Basic ' + Buffer.from(auth).toString('base64') } : {} }, (res) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => ok({ status: res.statusCode, body: Buffer.concat(c) })); });
       req.end();

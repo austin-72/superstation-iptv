@@ -3,6 +3,32 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.0.4
+
+From the household's error reports (Admin → Error reports):
+
+- **A conversion that ended no longer leaves the player stuck for minutes.** When the server's conversion of a film or
+  episode had ended (it was stopped elsewhere, or the server restarted), the player went on asking for its pieces,
+  each answered "Gone", for two minutes or more before it gave up. It now notices at the first such answer, or at the
+  next keep-alive (every 15 seconds), and picks the stream up again where it was.
+- **Conversions write their pieces on the container's own disk** in Docker, not in the data folder. The data folder is
+  often a folder of the computer shared into the container (Docker Desktop on Windows and macOS), where each file
+  operation takes a millisecond or more, about a hundred times longer. A few conversions writing there slowed down
+  everything else the server read and wrote, which matched the "server was busy" spells that happened while
+  conversions were playing. CONVERT_TMP chooses another folder. Outside Docker nothing changes.
+- **"The server was busy" reports say how much of the time was memory clean-up** (garbage collection, which pauses
+  everything while it goes through a large catalogue), so a spell with no job under way can be told apart from one
+  some code caused.
+- **Clearer messages when a stream stops.** A channel that had been playing and then dropped (an event channel going
+  off the air, say), or one the stream relay couldn't get, said "The provider doesn't allow direct playback in a
+  browser", which wasn't the reason. They now say the stream stopped and couldn't be picked up again, or that the
+  relay couldn't get it.
+- **The Cast button's device list loads its fonts.** The page's security rules refused Google's fonts, which Chrome's
+  Cast dialog uses, and each refusal was reported as an error.
+- **A test that sometimes failed on GitHub** (the stream relay as a proxy) no longer does. It could pick a network
+  port that another test took at the same moment. It now checks that the relay really listens there, and picks
+  another port if not. 3.0.3 itself was fine.
+
 ## 3.0.3
 
 - **The admin profile sees adult (18+) groups, and can turn them off for itself.** Every profile, the admin's

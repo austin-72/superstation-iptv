@@ -1090,6 +1090,7 @@ PP._attach = function (a, token, startAt, over) {
       // (Too late: end it, or it keeps converting — and holding a provider connection — with nobody watching.)
       if (gone()) { V.api('/api/session/' + s.sessionId, { method: 'DELETE' }).catch(function () {}); return null; }
       self.sessionId = s.sessionId;
+      self._sessGoneAt = 0;
       // (Where a converted start's time goes, for Admin → Statistics: see _statStart.)
       var tt = s.t || {}, round = Date.now() - askedAt;
       self._ph = { at: Date.now(), pre: Math.max(0, askedAt - (self._clickAt || askedAt)), look: tt.look || 0, conv: tt.conv || 0, net: Math.max(0, round - (tt.look || 0) - (tt.conv || 0)) };
@@ -1104,12 +1105,12 @@ PP._attach = function (a, token, startAt, over) {
       var sid = s.sessionId;
       if (a.airplay) {
         // (The Apple TV fetches it, without this browser's sign-in: an address signed for it.)
-        var pinged = setInterval(function () { V.api('/api/session/' + sid + '/ping', { method: 'POST' }).catch(function () {}); }, 15000);
+        var pinged = setInterval(function () { self._pingSession(sid, token); }, 15000);
         clearInterval(self._pinger); self._pinger = pinged;
         return V.api('/api/cast/link', { body: { path: s.url } }).then(function (r) { go.url = location.origin + r.url; return go; });
       }
       clearInterval(self._pinger); // (never two keep-alives at once)
-      self._pinger = setInterval(function () { V.api('/api/session/' + sid + '/ping', { method: 'POST' }).catch(function () {}); }, 15000);
+      self._pinger = setInterval(function () { self._pingSession(sid, token); }, 15000);
       if (s.signed) { go.url = location.origin + s.signed; return go; }
       return V.mediaUrl(go.url).then(function (u) { go.url = u; return go; });
     });
@@ -1117,6 +1118,21 @@ PP._attach = function (a, token, startAt, over) {
     prep = V.mediaUrl(go.url).then(function (u) { go.url = u; return go; });
   }
   return prep.then(function (g) { if (g && !gone()) return self._attachMedia(a, token, startAt, g.kind, g.url, gone); });
+};
+/**
+ * The conversion's keep-alive (every 15 s). 3.0.4: the server says whether it's still there — one that ended (the
+ * server restarted, or it was ended elsewhere) is picked up again now, where it was, instead of the player retrying
+ * its gone pieces for minutes (each answered "410 Gone").
+ */
+PP._pingSession = function (sid, token) {
+  var self = this;
+  V.api('/api/session/' + sid + '/ping', { method: 'POST' }).then(function (r) {
+    if (r && r.alive === false && token === self.token && self.sessionId === sid && !self._sessGoneAt) {
+      self._sessGoneAt = Date.now();
+      if (V.crumb) V.crumb('player', 'the conversion ended on the server: picking it up again');
+      self._fatal(V.techErr('The conversion session ended.', { session: 'gone' }));
+    }
+  }).catch(function () {});
 };
 /** What /api/play/session is asked for this way of playing. */
 PP._sessionBody = function (a, startAt) {
@@ -1401,8 +1417,13 @@ V.techErr = function (msg, detail) { var e = new Error(msg); e.detail = detail; 
 PP._mediaDetail = function () { var e = this.video && this.video.error; return e ? { mediaError: e.code, msg: e.message || '' } : {}; };
 PP._hlsError = function (d) {
   if (V.crumb) V.crumb('player', 'hls ' + (d.fatal ? 'fatal ' : '') + d.type + '/' + d.details + (d.response && d.response.code ? ' http ' + d.response.code : ''));
-  if (!d.fatal) return;
-  if (d.type === Hls.ErrorTypes.NETWORK_ERROR && this.started && !this._netRetry) { this._netRetry = true; this.hls.startLoad(); return; }
+  // (A conversion's piece answered "410 Gone": the conversion ended on the server. Retrying won't bring it back — hls.js
+  // would go on asking for minutes — so it's treated as the end now, and picked up again where it was.)
+  var gone410 = d.response && d.response.code === 410 && this.sessionId;
+  if (!d.fatal && !gone410) return;
+  if (gone410 && this._sessGoneAt) return;
+  if (gone410) this._sessGoneAt = Date.now();
+  if (d.type === Hls.ErrorTypes.NETWORK_ERROR && this.started && !this._netRetry && !gone410) { this._netRetry = true; this.hls.startLoad(); return; }
   if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !this._mediaRetry) { this._mediaRetry = true; this.hls.recoverMediaError(); return; }
   var code = d.response && d.response.code >= 100 ? d.response.code : 0;
   var msg;
@@ -1411,16 +1432,27 @@ PP._hlsError = function (d) {
   else if (code) msg = V.httpStreamMsg(code);
   else if (/Incompatible|codec/i.test(d.details)) { msg = 'This browser can’t decode this stream’s video or audio.'; if (this.attempt && this.attempt.via === 'session' && this.attempt.mode === 'remux' && this.sessionInfo && this.sessionInfo.seg === 'fmp4') this._copyFailed(); }
   else if (/manifestParsingError/i.test(d.details)) msg = 'That address doesn’t point to a playable stream.';
-  else if (d.type === Hls.ErrorTypes.NETWORK_ERROR) msg = this.attemptVia === 'direct' ? 'The provider doesn’t allow direct playback in a browser.' : 'Couldn’t load the stream.';
+  else if (d.type === Hls.ErrorTypes.NETWORK_ERROR) msg = this._netMsg();
   else msg = 'Playback error (' + d.details + ').';
   this._fatal(V.techErr(msg, { hls: d.type + '/' + d.details, http: code || undefined, reason: d.reason || (d.error && d.error.message) || undefined, frag: d.frag ? d.frag.sn : undefined }));
+};
+/**
+ * A stream that couldn't be fetched, with no answer to go by. "Doesn't allow direct playback in a browser" (the
+ * provider refusing other sites' pages) only when that can be so: not once it had been playing (it stopped and couldn't
+ * be picked up again), nor through the stream relay, which always allows it (3.0.4: an event channel that ended said so).
+ */
+PP._netMsg = function () {
+  if (this.attemptVia !== 'direct') return 'Couldn’t load the stream.';
+  if (this.started) return 'The stream stopped and couldn’t be picked up again. It may have gone off the air.';
+  if (this.reachInfo && this.reachInfo.relay) return 'The stream relay couldn’t get the stream. It may be offline.';
+  return 'The provider doesn’t allow direct playback in a browser.';
 };
 PP._mtsErr = function (type, detail, info) {
   var code = info && info.code;
   if (type === 'NetworkError' && code >= 100) return V.httpStreamMsg(code);
   if (type === 'MediaError') return 'This browser can’t decode this stream’s format.';
   if (/Unsupported|Codec|FormatError/i.test(detail + (info && info.msg))) return 'This browser can’t decode this stream’s format.';
-  if (type === 'NetworkError') return this.attemptVia === 'direct' ? 'The provider doesn’t allow direct playback in a browser.' : 'Couldn’t load the stream.';
+  if (type === 'NetworkError') return this._netMsg();
   return 'Playback error (' + (detail || type) + ').';
 };
 PP._mediaErr = function () {
