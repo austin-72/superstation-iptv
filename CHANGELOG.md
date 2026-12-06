@@ -3,6 +3,16 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.0.3
+
+- **The admin profile sees adult (18+) groups, and can turn them off for itself.** Every profile, the admin's
+  included, started with them off, but the admin's profile had no setting for it, so they stayed hidden there with no
+  way to change it (contributed by xoriin, pull request #7). The admin now sees them by default, as *No limits* says.
+  Admin → Profiles → the admin → *What you see* → *Show adult (18+) groups* turns them off on the admin's profile only.
+  It's saved straight away, and the row then says "No limits, except adult (18+) groups". *Leave out adult (18+)
+  content for everyone* (Admin → Languages & content) still hides them from every profile, the admin's too. When the
+  admin role moves to another profile, both profiles go on seeing what they saw before.
+
 ## 3.0.2
 
 - **Guide reminders stay dismissed.** A reminder came back every time the page reloaded while its programme was on,

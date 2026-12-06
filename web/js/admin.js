@@ -472,7 +472,7 @@ var PROF_TYPES = [['live', 'Live TV'], ['movie', 'Movies'], ['show', 'Series'], 
 var profOpen = {}; // (the rows that are open: kept while the page is drawn again)
 /** A profile's limits in a line, for its row. */
 function profLimits(p, A) {
-  if (p.admin) return 'No limits (the admin sees everything)';
+  if (p.admin) return (p.restrictions || {}).adultOff && !A.settings.noAdult ? 'No limits, except adult (18+) groups' : 'No limits (the admin sees everything)';
   var r = p.restrictions || {}, bits = [];
   if (p.kids) bits.push('Kids’ titles and channels only');
   var c = PROF_CERTS.filter(function (x) { return x[0] !== '' && x[0] === String(r.maxCert); })[0];
@@ -504,6 +504,8 @@ V.adminTabs.profiles = function (body, A) {
           '<div class="field"><span>Can watch</span><div class="chips">' + PROF_TYPES.map(function (t) { var on = !r.types || !r.types.length || r.types.indexOf(t[0]) >= 0; return '<label class="chip-check"><input type="checkbox" data-type="' + t[0] + '"' + (on ? ' checked' : '') + '><span>' + t[1] + '</span></label>'; }).join('') + '</div></div></div>' +
           '<label class="check"><input type="checkbox" data-r="adult"' + (r.adult && !p.kids ? ' checked' : '') + (p.kids ? ' disabled' : '') + '><span>Allow adult (18+) groups' + (s.noAdult ? ' <small class="dim">— off for everyone (Languages & content → Adult content)</small>' : ' <small class="dim">— not for a kids profile</small>') + '</span></label>' +
           '<label class="field"><span>Blocked categories (one per line)</span><textarea class="input" rows="2" data-r="blockedGroups">' + V.esc((r.blockedGroups || []).join('\n')) + '</textarea></label></section>') +
+        // (The admin: no limits, but adult groups can be turned off for itself — saved straight away.)
+        (p.admin ? '<section class="ap-sec"><h4>What you see</h4><label class="check"><input type="checkbox" data-adm-adult' + (!r.adultOff && !s.noAdult ? ' checked' : '') + (s.noAdult ? ' disabled' : '') + '><span>Show adult (18+) groups' + (s.noAdult ? ' <small class="dim">— off for everyone (Admin → Languages & content)</small>' : ' <small class="dim">— on your profile; other profiles have their own setting</small>') + '</span></label></section>' : '') +
         '<div data-st-slot></div>' +
         '<section class="ap-sec"><h4>When every connection is in use</h4><label class="check ap-pri"><input type="checkbox" data-pri' + (p.priority ? ' checked' : '') + '><span>Priority viewer <small class="dim">— takes a connection from someone on a standard profile; standard viewers can’t take one from them. Saved straight away.</small></span></label></section>' +
         (p.admin ? '' : '<section class="ap-sec"><h4>Helping run things</h4><label class="check ap-mgr"><input type="checkbox" data-mgr' + (p.manager && !p.kids ? ' checked' : '') + (p.kids ? ' disabled' : '') + '><span>Manager <small class="dim">— can fix channels, fetch lists and guides again, deal with error reports and answer requests for more screen time. Can’t see or change settings, lists’ sign-in details, profiles, PINs and locks, backups or updates. ' + (p.kids ? 'Not for a kids profile.' : p.hasPin ? 'Saved straight away.' : 'Needs a PIN on this profile first.') + '</small></span></label></section>') +
@@ -548,6 +550,14 @@ V.adminTabs.profiles = function (body, A) {
         if (p) { p.priority = on; V.$('[data-chips]', li).innerHTML = profChips(p); }
         V.toast(on ? (p ? p.name : 'They') + ' now has priority' : (p ? p.name : 'They') + ' is a standard viewer again');
       }).catch(function (err) { t.checked = !on; V.fail(err); });
+    } else if (t.hasAttribute('data-adm-adult')) {
+      // The admin's own adult groups: saved straight away.
+      var aOn = t.checked, ap = byId(li.dataset.id);
+      var ar = { types: [], maxCert: '', adult: false, blockedGroups: [], adultOff: !aOn };
+      V.put('/api/admin/profiles/' + li.dataset.id, { restrictions: ar }).then(function () {
+        if (ap) { ap.restrictions = ar; V.$('[data-lim]', li).textContent = profLimits(ap, A); }
+        V.toast(aOn ? 'Adult (18+) groups show on your profile' : 'Adult (18+) groups are hidden on your profile');
+      }).catch(function (err) { t.checked = !aOn; V.fail(err); });
     } else if (li && t.closest('.ap-limits, .st-box')) {
       // (A kids profile never gets the adult groups.)
       if (t.getAttribute('data-r') === 'kids') { var ad = V.$('[data-r=adult]', li); ad.disabled = t.checked; if (t.checked) ad.checked = false; }

@@ -100,6 +100,28 @@ test('the admin profile sees adult content (it has no setting for it), unless it
   assert.ok(names(cat, ADMIN).some((x) => x.startsWith('News One')));
 });
 
+test('the admin can turn adult content off for itself; each keeps what it saw when admin changes hands', () => {
+  const { cat } = make();
+  const ADMIN_OFF = { id: 'adm', name: 'Admin', admin: true, restrictions: { types: [], maxCert: '', adult: false, blockedGroups: [], adultOff: true } };
+  assert.ok(!names(cat, ADMIN_OFF).some((x) => x.startsWith('Late Night Film')), 'turned off for itself');
+  assert.ok(names(cat, ADMIN_OFF).some((x) => x.startsWith('News One')));
+  // Saved from Admin → Profiles (only the admin keeps adultOff), and handed over.
+  const { Accounts } = require('../lib/accounts');
+  const acc = new Accounts(tmp(), { defaultPassword: 'house-password' });
+  const a = acc.create({ name: 'Admin', pin: '1234' });
+  const b = acc.create({ name: 'Kim', pin: '5678' });
+  acc.update(a.id, { restrictions: { types: [], maxCert: '', adult: false, blockedGroups: [], adultOff: true } }, { byAdmin: true });
+  acc.update(b.id, { restrictions: { types: [], maxCert: '', adult: false, blockedGroups: [], adultOff: true } }, { byAdmin: true });
+  assert.strictEqual(acc.realProfile(a.id).restrictions.adultOff, true);
+  assert.ok(!('adultOff' in acc.realProfile(b.id).restrictions), 'not for other profiles');
+  acc.transferAdmin(a.id, b.id);
+  const na = acc.realProfile(a.id), nb = acc.realProfile(b.id);
+  assert.strictEqual(na.restrictions.adult, false, 'the old admin had them off: still off');
+  assert.ok(!('adultOff' in na.restrictions));
+  assert.strictEqual(nb.restrictions.adultOff, true, 'the new admin didn’t have them: still hidden');
+  assert.ok(!names(cat, nb).some((x) => x.startsWith('Late Night Film')));
+});
+
 test('an Xtream provider\'s own adult mark is taken in', () => {
   const lists = new Lists({ dir: tmp(), media: {}, getSettings: () => ({}) });
   const out = lists._xtItems({ id: 'X', server: 'http://p', username: 'u', password: 'p' }, {
