@@ -149,9 +149,9 @@ V.device = (function () {
   var tv = /Tizen|SMART-TV|SmartTV|Web0S|webOS|NetCast|BRAVIA|AFT[A-Z]|CrKey|GoogleTV|Google TV|Android TV|AndroidTV|HbbTV|Viera|Roku|PlayStation|Xbox|SHIELD|Chromecast|MiTV|MIBOX|BeyondTV/i.test(ua) ||
     (/Android/.test(ua) && !/Mobile/.test(ua) && !touch) ||
     (!touch && !!window.matchMedia && matchMedia('(any-pointer: none)').matches);
-  var os = /iPhone/.test(ua) ? 'iPhone' : /iPad|Macintosh.*Mobile/.test(ua) ? 'iPad' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Android phone' : tv ? 'Android TV' : 'Android tablet') : tv ? 'TV' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows PC' : /CrOS/.test(ua) ? 'Chromebook' : 'Computer';
+  var os = /iPhone/.test(ua) ? 'iPhone' : /iPad|Macintosh.*Mobile/.test(ua) ? 'iPad' : /Android/.test(ua) ? (/Mobile/.test(ua) ? V.t('Android phone') : tv ? V.t('Android TV') : V.t('Android tablet')) : tv ? 'TV' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? V.t('Windows PC') : /CrOS/.test(ua) ? 'Chromebook' : V.t('Computer');
   var br = /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
-  return { id: id, tv: tv, touch: touch, ios: /iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && touch), name: V.ls.get('deviceName') || (br ? br + ' on ' + os : os) };
+  return { id: id, tv: tv, touch: touch, ios: /iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && touch), name: V.ls.get('deviceName') || (br ? V.t('{br} on {os}', { br: br, os: os }) : os) };
 })();
 
 // ---------- events
@@ -163,7 +163,7 @@ V.emit = function (n, d) { (V._ev[n] || []).slice().forEach(function (fn) { try 
 // ---------- server calls
 V.api = function (path, opts) {
   opts = opts || {};
-  var offline = function (e) { var err = new Error(navigator.onLine === false ? 'You’re offline.' : 'Can’t reach the server.'); err.offline = true; err.cause = e; return err; };
+  var offline = function (e) { var err = new Error(navigator.onLine === false ? V.en('You’re offline.') : V.en('Can’t reach the server.')); err.offline = true; err.cause = e; return err; };
   var h = { 'X-App': '1' };
   if (S.conn) h['X-Conn'] = S.conn;
   var body = opts.body;
@@ -195,8 +195,8 @@ V.api = function (path, opts) {
         }
         if (!r.ok) {
           // (No message from the app: a proxy in front of it — Cloudflare — answered instead. Say what that means.)
-          var plain = { 502: 'The server couldn’t be reached just now (or it’s restarting). Try again in a moment.', 503: 'The server is busy or restarting. Try again in a moment.', 504: 'The server took too long to answer. Try again in a moment.', 520: 'The server gave an unexpected answer. Try again in a moment.', 521: 'The server is down or restarting. Try again in a moment.', 522: 'The server took too long to answer. Try again in a moment.', 523: 'The server can’t be reached just now.', 524: 'The server took too long to answer (more than 100 seconds). It may still be working on it — check again in a minute.' }[r.status];
-          var err = new Error((j && j.error) || plain || ('Server error ' + r.status)); err.status = r.status; if (!j && plain && r.status !== 504 && r.status !== 524) err.down = true;
+          var plain = { 502: V.t('The server couldn’t be reached just now (or it’s restarting). Try again in a moment.'), 503: V.t('The server is busy or restarting. Try again in a moment.'), 504: V.t('The server took too long to answer. Try again in a moment.'), 520: V.t('The server gave an unexpected answer. Try again in a moment.'), 521: V.t('The server is down or restarting. Try again in a moment.'), 522: V.t('The server took too long to answer. Try again in a moment.'), 523: V.t('The server can’t be reached just now.'), 524: V.t('The server took too long to answer (more than 100 seconds). It may still be working on it — check again in a minute.') }[r.status];
+          var err = new Error((j && j.error) || plain || V.en('Server error {status}', { status: r.status })); err.status = r.status; if (!j && plain && r.status !== 504 && r.status !== 524) err.down = true;
           // (Answered by the proxy in front of the server, not the app: nothing in the app to fix — not reported as a bug.)
           if (!j && plain) err.proxy = true;
           // (The profile this page had open was closed meanwhile — on another tab or device on this browser, or its PIN
@@ -243,7 +243,7 @@ V.fail = function (e) {
   if (e && e.name === 'AbortError') return;
   if (e && e.noProfile && V._noProfile) return; // ("Who's watching?" is on its way: main.js 'noprofile')
   console.warn(e);
-  V.toast(V.t((e && e.message) || String(e)), { error: true }); // (a message from the server is in English: in the app's language when its file has it)
+  V.toast(V.tm((e && e.message) || String(e)), { error: true }); // (a message from the server is in English: in the app's language when its file has it)
   // A failure that isn't the server saying no or the network being down is a bug: report it (errors.js).
   if (V.reportError && e && !e.offline && !e.proxy && !(e.status && e.status < 500)) V.reportError('shown', e instanceof Error ? e : { message: String((e && e.message) || e) }, e.status ? { status: e.status } : {});
 };
@@ -449,12 +449,12 @@ V.closeMenus = function (by) { V.$$('.popmenu').forEach(function (m) { var a = m
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && V.$('.popmenu')) { e.preventDefault(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); else e.stopPropagation(); V.closeMenus(); } }, true);
 
 V.copy = function (text, msg) {
-  var done = function () { V.toast(msg || 'Copied'); };
-  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(done, function () { V.prompt('Copy this', { value: text }); });
+  var done = function () { V.toast(msg || V.t('Copied')); };
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(done, function () { V.prompt(V.t('Copy this'), { value: text }); });
   var ta = document.createElement('textarea');
   ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
   document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); done(); } catch (e) { V.prompt('Copy this', { value: text }); }
+  try { document.execCommand('copy'); done(); } catch (e) { V.prompt(V.t('Copy this'), { value: text }); }
   ta.remove();
 };
 V.download = function (name, data, type) {
@@ -467,7 +467,7 @@ V.download = function (name, data, type) {
 };
 V.loadScript = (function () {
   var cache = {};
-  var one = function (src) { return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.async = true; s.onload = res; s.onerror = function () { s.remove(); rej(new Error('Couldn’t load ' + src)); }; document.head.appendChild(s); }); };
+  var one = function (src) { return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.async = true; s.onload = res; s.onerror = function () { s.remove(); rej(new Error(V.en('Couldn’t load {src}', { src: src }))); }; document.head.appendChild(s); }); };
   return function (src) {
     // (A script that didn't arrive — the connection blinked: once more after a second, before saying so.)
     if (!cache[src]) cache[src] = one(src).catch(function () { return new Promise(function (ok) { setTimeout(ok, 1000); }).then(function () { return one(src); }); }).catch(function (e) { delete cache[src]; throw e; });

@@ -1,7 +1,7 @@
 /* The profile's data and the catalogue, kept in sync with the server. */
 'use strict';
 
-V.TYPE_NAMES = { live: 'Live TV', radio: 'Radio', movie: 'Movie', show: 'Series', episode: 'Episode', catchup: 'Catch-up' };
+V.TYPE_NAMES = { live: V.t('Live TV'), radio: V.t('Radio'), movie: V.t('Movie'), show: V.t('Series'), episode: V.t('Episode'), catchup: 'Catch-up' };
 V.entry = function (k) { return (S.byKey && S.byKey.get(k)) || (S.extra && S.extra.get(k)) || null; };
 
 // ---------------------------------------------------------------- catalogue
@@ -104,7 +104,7 @@ V.loadCatalog = function (force, tries) {
     else V.index(items);
     if (!data.pages || data.pages <= 1) loadFinished();
     S.catLoadedAt = Date.now();
-    if (S.catLiteNew) { S.catLiteNew = false; setTimeout(function () { V.toast('This device had trouble loading everything, so it now loads a lighter catalogue (the same titles, less kept in memory).', { ms: 8000 }); }, 1500); }
+    if (S.catLiteNew) { S.catLiteNew = false; setTimeout(function () { V.toast(V.t('This device had trouble loading everything, so it now loads a lighter catalogue (the same titles, less kept in memory).'), { ms: 8000 }); }, 1500); }
     V.emit('catalog');
     return data;
   });
@@ -140,7 +140,7 @@ V.catalogError = function (r) {
     var j = null;
     try { j = JSON.parse(t); } catch (e) {}
     if (j && j.error) throw new Error(j.error);
-    throw new Error(r.status >= 500 ? 'The server is busy getting the catalogue ready. Try again in a minute.' : 'Couldn’t load the catalogue');
+    throw new Error(r.status >= 500 ? V.en('The server is busy getting the catalogue ready. Try again in a minute.') : V.en('Couldn’t load the catalogue'));
   });
 };
 
@@ -263,7 +263,7 @@ V.catalogRest = function (token, pid, cacheKey, etag, first) {
     var el = V.$('#cat-more');
     if (!S.catalogLoading) { if (el) el.remove(); return; }
     if (!el) { el = document.createElement('div'); el.id = 'cat-more'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
-    el.innerHTML = '<span class="spinner sm"></span> Loading the rest of the catalogue… ' + Math.floor(100 * S.catalogLoading.got / Math.max(1, S.catalogLoading.total)) + '%';
+    el.innerHTML = '<span class="spinner sm"></span> ' + V.t('Loading the rest of the catalogue… {n}%', { n: Math.floor(100 * S.catalogLoading.got / Math.max(1, S.catalogLoading.total)) });
   };
   S.catalogLoading = { got: all.length, total: first.total || all.length };
   show();
@@ -297,7 +297,7 @@ V.catalogRest = function (token, pid, cacheKey, etag, first) {
     }).catch(function () {
       if (stale()) return;
       // (A dropped connection or a busy server: wait and ask for the same page again, a few times.)
-      if (++tries > 4) { S.catalogLoading = null; show(); V.toast('Part of the catalogue didn’t load. It will try again when the page reloads.', { error: true }); return; }
+      if (++tries > 4) { S.catalogLoading = null; show(); V.toast(V.t('Part of the catalogue didn’t load. It will try again when the page reloads.'), { error: true }); return; }
       return new Promise(function (ok) { setTimeout(ok, 3000 * tries); }).then(next);
     });
   };
@@ -602,14 +602,14 @@ V.resumePoint = function (show, eps) {
   var prog = S.data.progress;
   var best = null;
   (eps || []).forEach(function (e) { var p = prog[e.k]; if (p && (!best || p.at > prog[best.k].at)) best = e; });
-  if (!best) return { ep: (eps || [])[0] || null, pos: 0, label: 'Play' };
+  if (!best) return { ep: (eps || [])[0] || null, pos: 0, label: V.t('Play') };
   var p = prog[best.k];
   if (p.w) {
     var i = eps.indexOf(best);
     var nx = eps[i + 1];
-    return nx ? { ep: nx, pos: 0, label: 'Play ' + V.epLabel(nx) } : { ep: eps[0], pos: 0, label: 'Watch again' };
+    return nx ? { ep: nx, pos: 0, label: V.t('Play {nx}', { nx: V.epLabel(nx) }) } : { ep: eps[0], pos: 0, label: V.t('Watch again') };
   }
-  return { ep: best, pos: p.p, label: 'Resume ' + V.epLabel(best) };
+  return { ep: best, pos: p.p, label: V.t('Resume {best}', { best: V.epLabel(best) }) };
 };
 
 V.recentChannels = function () {

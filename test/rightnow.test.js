@@ -8,6 +8,7 @@ const path = require('path');
 const vm = require('vm');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'web', 'js', 'rightnow.js'), 'utf8');
+const I18N = fs.readFileSync(path.join(__dirname, '..', 'web', 'js', 'i18n.js'), 'utf8'); // (V.t and V.tn: the panel's texts, in English here)
 const NOW = Date.now();
 const ids = (ps) => Array.from(ps, (p) => p.id); // (arrays from the script's own world: copied to compare)
 const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -49,8 +50,10 @@ function app(over = {}) {
     fmtLeft: (sec) => Math.max(1, Math.round(sec / 60)) + ' min left',
     on: () => () => {}, debounce: (fn) => fn,
   };
-  const ctx = { V, S, Date, Math, Promise, document: {}, setInterval() {}, clearInterval() {} };
+  const ctx = { V, S, Date, Math, Promise, document: { documentElement: { getAttribute: () => null } }, setInterval() {}, clearInterval() {} };
+  ctx.window = ctx;
   vm.createContext(ctx);
+  vm.runInContext(I18N, ctx);
   vm.runInContext(SRC, ctx);
   return { V, S, parts: (soc) => V.rightNow._parts({ profiles: [{ id: 'me', name: 'Alex' }, { id: 'sam', name: 'Sam' }, { id: 'jo', name: 'Jordan' }], presence: [], conversations: [], parties: [], ...soc }) };
 }

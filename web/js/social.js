@@ -11,8 +11,8 @@ V.route('messages', function (view, r) {
   var wide = window.innerWidth >= 860;
   // 2.9: Chats and Updates (new episodes, wishlist arrivals) as two tabs; "New message" by the heading.
   var upd = conv === 'alerts';
-  view.innerHTML = '<div class="msg-page' + (conv ? ' has-conv' : '') + (msgOff ? ' alerts-only' : '') + '"><aside class="convs"><div class="convs-h"><h1>' + (msgOff ? 'New for you' : 'Messages') + '</h1>' + (msgOff ? '' : '<button class="btn sm" data-newmsg>' + V.icon('plus') + ' New message</button>') + '</div>' +
-    (!msgOff && V.alertsThread ? '<div class="tabs msg-tabs" role="tablist"><a role="tab" class="tab' + (upd ? '' : ' on') + '" aria-selected="' + !upd + '" href="#/messages">Chats</a><a role="tab" class="tab' + (upd ? ' on' : '') + '" aria-selected="' + upd + '" href="#/messages/alerts">Updates <span class="msg-upd-n"></span></a></div>' : '') +
+  view.innerHTML = '<div class="msg-page' + (conv ? ' has-conv' : '') + (msgOff ? ' alerts-only' : '') + '"><aside class="convs"><div class="convs-h"><h1>' + (msgOff ? V.t('New for you') : V.t('Messages')) + '</h1>' + (msgOff ? '' : '<button class="btn sm" data-newmsg>' + V.icon('plus') + ' ' + V.t('New message') + '</button>') + '</div>' +
+    (!msgOff && V.alertsThread ? '<div class="tabs msg-tabs" role="tablist"><a role="tab" class="tab' + (upd ? '' : ' on') + '" aria-selected="' + !upd + '" href="#/messages">' + V.t('Chats') + '</a><a role="tab" class="tab' + (upd ? ' on' : '') + '" aria-selected="' + upd + '" href="#/messages/alerts">' + V.t('Updates') + ' <span class="msg-upd-n"></span></a></div>' : '') +
     '<div class="presence"></div><div class="conv-list"><div class="spinner"></div></div></aside><section class="thread" aria-live="polite"></section></div>';
   var listBox = V.$('.conv-list', view), thread = V.$('.thread', view);
   V.loadSharedLists().then(function (soc) {
@@ -21,10 +21,10 @@ V.route('messages', function (view, r) {
       var convs = soc.conversations;
       var byId = {};
       convs.forEach(function (c) { byId[c.id] = c; });
-      var entries = msgOff ? [] : [{ id: 'all', name: 'Everyone', all: true }].concat(soc.profiles.filter(function (p) { return p.id !== S.profile.id; }));
+      var entries = msgOff ? [] : [{ id: 'all', name: V.t('Everyone'), all: true }].concat(soc.profiles.filter(function (p) { return p.id !== S.profile.id; }));
       entries.sort(function (a, b) { var x = byId[a.id], y = byId[b.id]; return (y ? y.last.at : 0) - (x ? x.last.at : 0); });
       // Alerts (new episodes, wishlist arrivals) sit at the top: homelists.js.
-      var alertsRow = V.alertsThread ? '<a class="conv' + (conv === 'alerts' ? ' on' : '') + '" href="#/messages/alerts"><span class="avatar sm all">' + V.icon('bell') + '</span><span class="conv-b"><b class="truncate">New for you</b><span class="truncate dim">' + V.esc(V.alertsPreview()) + '</span></span>' + (S.alertsUnread ? '<span class="badge-n">' + S.alertsUnread + '</span>' : '') + '</a>' : '';
+      var alertsRow = V.alertsThread ? '<a class="conv' + (conv === 'alerts' ? ' on' : '') + '" href="#/messages/alerts"><span class="avatar sm all">' + V.icon('bell') + '</span><span class="conv-b"><b class="truncate">' + V.t('New for you') + '</b><span class="truncate dim">' + V.esc(V.alertsPreview()) + '</span></span>' + (S.alertsUnread ? '<span class="badge-n">' + S.alertsUnread + '</span>' : '') + '</a>' : '';
       // The order (2.9): the household chat first, then the ones you've talked in, newest first; everyone you haven't
       // talked to yet is one row of faces at the end ("Start a chat"), not a row each saying "Say hi".
       var everyone = entries.filter(function (p) { return p.all; }), talked = entries.filter(function (p) { return !p.all && byId[p.id] && byId[p.id].last; }), fresh = entries.filter(function (p) { return !p.all && !(byId[p.id] && byId[p.id].last); });
@@ -32,32 +32,32 @@ V.route('messages', function (view, r) {
       listBox.innerHTML = (V.$('.msg-tabs', view) ? '' : alertsRow) + everyone.concat(talked).map(function (p) {
         var c = byId[p.id];
         var last = c ? c.last : null;
-        var preview = last ? (last.from === S.profile.id ? 'You: ' : '') + (last.party ? 'Watch party invite' : last.item ? 'Sent “' + last.item.n + '”' : last.text) : p.all ? 'The household chat' : 'Say hi';
-        return '<a class="conv' + (p.id === conv ? ' on' : '') + '" href="#/messages/' + p.id + '">' + (p.all ? '<span class="avatar sm all">' + V.icon('users') + '</span>' : V.avatar(p.avatar, 'sm') + (p.online ? '<i class="online" title="Online"></i>' : '')) +
+        var preview = last ? (last.from === S.profile.id ? V.t('You:') + ' ' : '') + (last.party ? V.t('Watch party invite') : last.item ? V.t('Sent “{n}”', { n: last.item.n }) : last.text) : p.all ? V.t('The household chat') : V.t('Say hi');
+        return '<a class="conv' + (p.id === conv ? ' on' : '') + '" href="#/messages/' + p.id + '">' + (p.all ? '<span class="avatar sm all">' + V.icon('users') + '</span>' : V.avatar(p.avatar, 'sm') + (p.online ? '<i class="online" title="' + V.t('Online') + '"></i>' : '')) +
           '<span class="conv-b"><span class="conv-top"><b class="truncate">' + V.esc(p.name) + '</b>' + (last ? '<small class="dim conv-at">' + V.fmtAgo(last.at) + '</small>' : '') + '</span><span class="truncate dim">' + V.esc(preview) + '</span></span>' + (c && c.unread ? '<span class="badge-n">' + c.unread + '</span>' : '') + '</a>';
-      }).join('') + (fresh.length ? '<div class="conv-new"><h2 class="small dim">Start a chat</h2><div class="conv-faces">' + fresh.map(function (p) { return '<a class="conv-face' + (p.id === conv ? ' on' : '') + '" href="#/messages/' + p.id + '" title="Message ' + V.esc(p.name) + '">' + V.avatar(p.avatar, 'sm') + (p.online ? '<i class="online" title="Online"></i>' : '') + '<span class="truncate">' + V.esc(p.name) + '</span></a>'; }).join('') + '</div></div>' : '');
+      }).join('') + (fresh.length ? '<div class="conv-new"><h2 class="small dim">' + V.t('Start a chat') + '</h2><div class="conv-faces">' + fresh.map(function (p) { return '<a class="conv-face' + (p.id === conv ? ' on' : '') + '" href="#/messages/' + p.id + '" title="' + V.t('Message {name}', { name: V.esc(p.name) }) + '">' + V.avatar(p.avatar, 'sm') + (p.online ? '<i class="online" title="' + V.t('Online') + '"></i>' : '') + '<span class="truncate">' + V.esc(p.name) + '</span></a>'; }).join('') + '</div></div>' : '');
       var pres = msgOff ? [] : soc.presence || [];
-      V.$('.presence', view).innerHTML = pres.length ? '<h2 class="small dim">Watching now</h2>' + pres.map(function (x) { var p = V.profileById(x.pid); return '<button class="pres" data-k="' + V.esc(x.k) + '">' + V.avatar(p ? p.avatar : 0, 'xs') + '<span class="truncate"><b>' + V.esc(p ? p.name : '') + '</b> ' + V.esc(x.n) + '</span></button>'; }).join('') : '';
+      V.$('.presence', view).innerHTML = pres.length ? '<h2 class="small dim">' + V.t('Watching now') + '</h2>' + pres.map(function (x) { var p = V.profileById(x.pid); return '<button class="pres" data-k="' + V.esc(x.k) + '">' + V.avatar(p ? p.avatar : 0, 'xs') + '<span class="truncate"><b>' + V.esc(p ? p.name : '') + '</b> ' + V.esc(x.n) + '</span></button>'; }).join('') : '';
     };
     drawList();
     V.$('.presence', view).onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) { var it = V.entry(b.dataset.k); if (it) V.play(it); } };
     if (conv === 'alerts' && V.alertsThread) V.alertsThread(thread, drawList);
-    else if (msgOff) thread.innerHTML = V.empty('Nothing new', '');
+    else if (msgOff) thread.innerHTML = V.empty(V.t('Nothing new'), '');
     else if (conv) openThread(conv, soc, drawList);
     else if (wide) {
       // (Nothing open: what's going on and what you can start — not an empty page. Nothing is opened for you, so
       // nothing is marked read before you've looked.)
       var pres2 = soc.presence || [], unread = soc.conversations.filter(function (c) { return c.unread > 0; });
-      thread.innerHTML = '<div class="msg-idle"><h2>' + (unread.length ? V.plural(unread.reduce(function (a, c) { return a + c.unread; }, 0), 'new message') : 'Messages') + '</h2>' +
-        (pres2.length ? '<h3 class="small dim">Watching now</h3><div class="msg-watching">' + pres2.slice(0, 4).map(function (x) { var pp = V.profileById(x.pid); return '<button class="msg-w" data-k="' + V.esc(x.k) + '">' + V.avatar(pp ? pp.avatar : 0, 'sm') + '<span><b>' + V.esc(pp ? pp.name : '') + '</b><small class="dim truncate">' + V.esc(x.n) + '</small></span>' + V.icon('play') + '</button>'; }).join('') + '</div>' : '') +
-        '<p class="dim">Send a message, share what you’re watching, or start a watch party.</p><div class="btn-row"><button class="btn primary" data-newmsg>' + V.icon('plus') + ' New message</button>' + (S.settings.allowParties ? '<a class="btn" href="#/together">' + V.icon('party') + ' Pick something together</a>' : '') + '</div></div>';
+      thread.innerHTML = '<div class="msg-idle"><h2>' + (unread.length ? V.plural(unread.reduce(function (a, c) { return a + c.unread; }, 0), 'new message') : V.t('Messages')) + '</h2>' +
+        (pres2.length ? '<h3 class="small dim">' + V.t('Watching now') + '</h3><div class="msg-watching">' + pres2.slice(0, 4).map(function (x) { var pp = V.profileById(x.pid); return '<button class="msg-w" data-k="' + V.esc(x.k) + '">' + V.avatar(pp ? pp.avatar : 0, 'sm') + '<span><b>' + V.esc(pp ? pp.name : '') + '</b><small class="dim truncate">' + V.esc(x.n) + '</small></span>' + V.icon('play') + '</button>'; }).join('') + '</div>' : '') +
+        '<p class="dim">' + V.t('Send a message, share what you’re watching, or start a watch party.') + '</p><div class="btn-row"><button class="btn primary" data-newmsg>' + V.icon('plus') + ' ' + V.t('New message') + '</button>' + (S.settings.allowParties ? '<a class="btn" href="#/together">' + V.icon('party') + ' ' + V.t('Pick something together') + '</a>' : '') + '</div></div>';
       thread.onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) { var it = V.entry(b.dataset.k); if (it) V.play(it); } };
     }
     // New message: who to.
     V.$$('[data-newmsg]', view).forEach(function (b) {
       b.onclick = function () {
-        var ppl = [{ id: 'all', name: 'Everyone' }].concat(soc.profiles.filter(function (p) { return p.id !== S.profile.id; }));
-        V.menu(b, [{ header: 'Message…' }].concat(ppl.map(function (p) { return { label: p.name, icon: p.id === 'all' ? 'users' : 'chat', fn: function () { V.router.go('#/messages/' + p.id); } }; })));
+        var ppl = [{ id: 'all', name: V.t('Everyone') }].concat(soc.profiles.filter(function (p) { return p.id !== S.profile.id; }));
+        V.menu(b, [{ header: V.t('Message…') }].concat(ppl.map(function (p) { return { label: p.name, icon: p.id === 'all' ? 'users' : 'chat', fn: function () { V.router.go('#/messages/' + p.id); } }; })));
       };
     });
     var offs = [
@@ -66,13 +66,13 @@ V.route('messages', function (view, r) {
     // (Added to the conversation's own clean-up, which openThread has just set.)
     var prev = V.pageCleanup;
     V.pageCleanup = function () { offs.forEach(function (f) { f(); }); if (prev) prev(); };
-  }).catch(function (e) { listBox.innerHTML = '<p class="err">' + V.esc(e.message) + '</p>'; });
+  }).catch(function (e) { listBox.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
 
   function openThread(id, soc, drawList) {
-    var other = id === 'all' ? { name: 'Everyone', all: true } : V.profileById(id);
-    if (!other) { thread.innerHTML = V.empty('Not found', ''); return; }
-    thread.innerHTML = '<header class="th-h"><a class="icon-btn back-btn" href="#/messages" aria-label="Back">' + V.icon('back') + '</a>' + (other.all ? '<span class="avatar sm all">' + V.icon('users') + '</span>' : V.avatar(other.avatar, 'sm')) + '<h2>' + V.esc(other.name) + '</h2></header>' +
-      '<div class="msgs" role="log"></div><form class="composer"><button type="button" class="icon-btn" data-attach aria-label="Share a title">' + V.icon('plus') + '</button><textarea class="input" rows="1" placeholder="Message" aria-label="Message" maxlength="2000"></textarea><button class="icon-btn primary" aria-label="Send">' + V.icon('send') + '</button></form>';
+    var other = id === 'all' ? { name: V.t('Everyone'), all: true } : V.profileById(id);
+    if (!other) { thread.innerHTML = V.empty(V.t('Not found'), ''); return; }
+    thread.innerHTML = '<header class="th-h"><a class="icon-btn back-btn" href="#/messages" aria-label="' + V.t('Back') + '">' + V.icon('back') + '</a>' + (other.all ? '<span class="avatar sm all">' + V.icon('users') + '</span>' : V.avatar(other.avatar, 'sm')) + '<h2>' + V.esc(other.name) + '</h2></header>' +
+      '<div class="msgs" role="log"></div><form class="composer"><button type="button" class="icon-btn" data-attach aria-label="' + V.t('Share a title') + '">' + V.icon('plus') + '</button><textarea class="input" rows="1" placeholder="' + V.t('Message') + '" aria-label="' + V.t('Message') + '" maxlength="2000"></textarea><button class="icon-btn primary" aria-label="' + V.t('Send') + '">' + V.icon('send') + '</button></form>';
     var box = V.$('.msgs', thread), ta = V.$('textarea', thread);
     var msgs = [];
     var draw = function () {
@@ -86,13 +86,13 @@ V.route('messages', function (view, r) {
         var item = '';
         if (m.item) {
           var it = V.entry(m.item.k);
-          item = '<div class="msg-item">' + V.art(m.item.i, m.item.n, 'art') + '<div><b>' + V.esc(m.item.n) + '</b>' + (m.item.pos ? '<span class="dim"> · from ' + V.fmtDur(m.item.pos) + '</span>' : '') +
-            '<div class="mi-acts">' + (m.party ? '<button class="btn sm primary" data-join="' + V.esc(m.party) + '">' + V.icon('party') + ' Join the party</button>' : it ? '<button class="btn sm primary" data-play="' + V.esc(it.k) + '" data-pos="' + (m.item.pos || 0) + '">' + V.icon('play') + ' Play</button><a class="btn sm" href="' + V.hrefOf(it) + '">Details</a>' : '<span class="dim">Not available on your profile</span>') + '</div></div></div>';
+          item = '<div class="msg-item">' + V.art(m.item.i, m.item.n, 'art') + '<div><b>' + V.esc(m.item.n) + '</b>' + (m.item.pos ? '<span class="dim"> ' + V.t('· from {pos}', { pos: V.fmtDur(m.item.pos) }) + '</span>' : '') +
+            '<div class="mi-acts">' + (m.party ? '<button class="btn sm primary" data-join="' + V.esc(m.party) + '">' + V.icon('party') + ' ' + V.t('Join the party') + '</button>' : it ? '<button class="btn sm primary" data-play="' + V.esc(it.k) + '" data-pos="' + (m.item.pos || 0) + '">' + V.icon('play') + ' ' + V.t('Play') + '</button><a class="btn sm" href="' + V.hrefOf(it) + '">' + V.t('Details') + '</a>' : '<span class="dim">' + V.t('Not available on your profile') + '</span>') + '</div></div></div>';
         }
         var reacts = Object.keys(m.reacts || {}).map(function (e) { var who = m.reacts[e]; return '<button class="react' + (who.indexOf(S.profile.id) >= 0 ? ' on' : '') + '" data-react="' + e + '" data-id="' + m.id + '">' + e + ' ' + who.length + '</button>'; }).join('');
         return sep + '<div class="msg' + (mine ? ' mine' : '') + '" data-id="' + m.id + '">' + (!mine && other.all ? V.avatar(p ? p.avatar : 0, 'xs') : '') + '<div class="bubble">' + (!mine && other.all ? '<div class="who">' + V.esc(p ? p.name : '') + '</div>' : '') + item + (m.text ? '<div class="txt">' + V.esc(m.text).replace(/\n/g, '<br>') + '</div>' : '') +
-          '<div class="msg-meta"><time>' + V.fmtClock(m.at) + '</time><button class="icon-btn xs" data-more="' + m.id + '" aria-label="React or delete">' + V.icon('smile') + '</button></div>' + (reacts ? '<div class="reacts">' + reacts + '</div>' : '') + '</div></div>';
-      }).join('') || '<p class="dim center">No messages yet.</p>';
+          '<div class="msg-meta"><time>' + V.fmtClock(m.at) + '</time><button class="icon-btn xs" data-more="' + m.id + '" aria-label="' + V.t('React or delete') + '">' + V.icon('smile') + '</button></div>' + (reacts ? '<div class="reacts">' + reacts + '</div>' : '') + '</div></div>';
+      }).join('') || '<p class="dim center">' + V.t('No messages yet.') + '</p>';
       box.scrollTop = box.scrollHeight;
     };
     V.api('/api/messages/' + id).then(function (list) { msgs = list; draw(); V.api('/api/messages/' + id + '/read', { method: 'POST' }).then(function () { V.loadSharedLists().then(function (s) { soc.conversations = s.conversations; drawList(); }); }); }).catch(V.fail);
@@ -100,7 +100,7 @@ V.route('messages', function (view, r) {
     V.$('form', thread).onsubmit = function (e) { e.preventDefault(); var t = ta.value.trim(); if (!t) return; ta.value = ''; ta.style.height = ''; send({ text: t }); };
     ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); V.$('form', thread).requestSubmit ? V.$('form', thread).requestSubmit() : V.$('form', thread).onsubmit(e); } });
     ta.addEventListener('input', function () { ta.style.height = ''; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; });
-    V.$('[data-attach]', thread).onclick = function () { V.pickItem('Share a title or channel').then(function (it) { if (it) send({ item: { k: it.k, n: it.n, t: it.t, i: it.i || (V.showOf(it) || {}).i || '' } }); }); };
+    V.$('[data-attach]', thread).onclick = function () { V.pickItem(V.t('Share a title or channel')).then(function (it) { if (it) send({ item: { k: it.k, n: it.n, t: it.t, i: it.i || (V.showOf(it) || {}).i || '' } }); }); };
     box.addEventListener('click', function (e) {
       var b;
       if ((b = e.target.closest('[data-play]'))) V.play(V.entry(b.dataset.play), { startAt: +b.dataset.pos || undefined });
@@ -108,7 +108,7 @@ V.route('messages', function (view, r) {
       else if ((b = e.target.closest('[data-react]'))) V.api('/api/messages-react', { body: { id: b.dataset.id, emoji: b.dataset.react } }).catch(V.fail);
       else if ((b = e.target.closest('[data-more]'))) {
         var m = msgs.filter(function (x) { return x.id === b.dataset.more; })[0];
-        V.menu(b, V.REACTIONS.map(function (em) { return { label: em, fn: function () { V.api('/api/messages-react', { body: { id: m.id, emoji: em } }).catch(V.fail); } }; }).concat(m.from === S.profile.id || S.profile.admin ? [{ sep: true }, { label: 'Delete message', icon: 'trash', danger: true, fn: function () { V.del('/api/messages/' + m.id).catch(V.fail); } }] : []));
+        V.menu(b, V.REACTIONS.map(function (em) { return { label: em, fn: function () { V.api('/api/messages-react', { body: { id: m.id, emoji: em } }).catch(V.fail); } }; }).concat(m.from === S.profile.id || S.profile.admin ? [{ sep: true }, { label: V.t('Delete message'), icon: 'trash', danger: true, fn: function () { V.del('/api/messages/' + m.id).catch(V.fail); } }] : []));
       }
     });
     var offs = [
@@ -126,7 +126,7 @@ V.route('messages', function (view, r) {
 V.pickItem = function (title) {
   return V.dialog({
     title: title, wide: true,
-    body: '<input class="input" type="search" data-q placeholder="Search" autofocus><div class="pick-results"></div>',
+    body: '<input class="input" type="search" data-q placeholder="' + V.t('Search') + '" autofocus><div class="pick-results"></div>',
     onOpen: function (d, finish) {
       var out = V.$('.pick-results', d);
       var run = function (q) {
@@ -150,8 +150,8 @@ V.on('message', function (m) {
   V.updateUnread();
   var p = V.profileById(m.from);
   var conv = m.to === 'all' ? 'all' : m.from;
-  var text = (p ? p.name : 'Someone') + ': ' + (m.party ? 'invited you to a watch party' : m.item ? 'sent you “' + m.item.n + '”' : m.text);
-  V.toast(text, { action: m.party ? { label: 'Join', fn: function () { V.party.join(m.party); } } : { label: 'Open', fn: function () { V.router.go('#/messages/' + conv); } }, ms: 9000 });
+  var text = (p ? p.name : V.t('Someone')) + ': ' + (m.party ? V.t('invited you to a watch party') : m.item ? V.t('sent you “{n}”', { n: m.item.n }) : m.text);
+  V.toast(text, { action: m.party ? { label: V.t('Join'), fn: function () { V.party.join(m.party); } } : { label: V.t('Open'), fn: function () { V.router.go('#/messages/' + conv); } }, ms: 9000 });
   try { if (window.Notification && Notification.permission === 'granted' && document.hidden) new Notification(text); } catch (e) {}
 });
 V.on('read', function () { V.api('/api/social').then(function (s) { S.socialCache = s; S.unread = s.unread; V.updateUnread(); }).catch(function () {}); });
@@ -173,12 +173,12 @@ V.party = (function () {
       S.socialCache = soc;
       var others = soc.profiles.filter(function (p) { return p.id !== me(); });
       V.dialog({
-        title: 'Watch “' + it.n + '” together',
-        body: '<p class="dim">Everyone in the party sees the same thing at the same moment — play, pause and skipping stay in sync, with chat and reactions.</p>' +
-          (others.length ? '<div class="pick-people">' + others.map(function (p) { return '<label class="person"><input type="checkbox" value="' + p.id + '"' + (p.online ? ' checked' : '') + '>' + V.avatar(p.avatar, 'sm') + '<span>' + V.esc(p.name) + (p.online ? ' <small class="ok">online</small>' : '') + '</span></label>'; }).join('') + '</div>' : '<p>There’s nobody else to invite yet.</p>') +
-          '<label class="check"><input type="checkbox" data-host-only><span>Only I can pause and skip</span></label>' +
-          '<label class="check"><input type="checkbox" data-share' + (limit > 0 ? ' checked' : '') + '><span>Share one connection <small class="dim">— the server fetches it once for everyone' + (limit > 0 ? ' (your provider allows ' + (limit === 1 ? 'one stream' : limit + ' streams') + ' at a time)' : '') + '</small></span></label>',
-        actions: [{ label: 'Cancel' }, { label: 'Start the party', primary: true, fn: function (d) {
+        title: V.t('Watch “{n}” together', { n: it.n }),
+        body: '<p class="dim">' + V.t('Everyone in the party sees the same thing at the same moment — play, pause and skipping stay in sync, with chat and reactions.') + '</p>' +
+          (others.length ? '<div class="pick-people">' + others.map(function (p) { return '<label class="person"><input type="checkbox" value="' + p.id + '"' + (p.online ? ' checked' : '') + '>' + V.avatar(p.avatar, 'sm') + '<span>' + V.esc(p.name) + (p.online ? ' <small class="ok">' + V.t('online') + '</small>' : '') + '</span></label>'; }).join('') + '</div>' : '<p>' + V.t('There’s nobody else to invite yet.') + '</p>') +
+          '<label class="check"><input type="checkbox" data-host-only><span>' + V.t('Only I can pause and skip') + '</span></label>' +
+          '<label class="check"><input type="checkbox" data-share' + (limit > 0 ? ' checked' : '') + '><span>' + V.t('Share one connection') + ' <small class="dim">' + V.t('— the server fetches it once for everyone') + (limit > 0 ? ' ' + V.t('(your provider allows {x} at a time)', { x: (limit === 1 ? V.t('one stream') : V.t('{limit} streams', { limit: limit })) }) : '') + '</small></span></label>',
+        actions: [{ label: V.t('Cancel') }, { label: V.t('Start the party'), primary: true, fn: function (d) {
           var invite = V.$$('.person input:checked', d).map(function (x) { return x.value; });
           var hostOnly = V.$('[data-host-only]', d).checked;
           var share = V.$('[data-share]', d).checked;
@@ -186,7 +186,7 @@ V.party = (function () {
           return V.api('/api/party', { body: { k: it.k, n: it.n, t: it.t, i: it.i || (V.showOf(it) || {}).i || '', pos: pos, invite: invite, share: share } }).then(function (p) {
             if (hostOnly) V.api('/api/party/' + p.id + '/settings', { body: { hostOnly: true } }).catch(function () {});
             enter(p, true);
-            V.toast(invite.length ? 'Invites sent' : 'Party started');
+            V.toast(invite.length ? V.t('Invites sent') : V.t('Party started'));
           });
         } }],
       });
@@ -202,7 +202,7 @@ V.party = (function () {
     if (cur && cur.id !== p.id) leave();
     cur = p;
     var it = V.entry(p.k);
-    if (!it) { V.toast('That isn’t available on your profile', { error: true }); return leave(); }
+    if (!it) { V.toast(V.t('That isn’t available on your profile'), { error: true }); return leave(); }
     var st = p.state;
     V.play(it, { startAt: it.t === 'live' || it.t === 'radio' ? 0 : target(st), party: true, fromParty: true });
     document.body.classList.add('in-party');
@@ -237,17 +237,17 @@ V.party = (function () {
         if (!d.state.playing && !p.video.paused) p.video.pause();
       } finally { setTimeout(function () { applying = false; }, 300); }
       var who = V.profileById(d.state.by);
-      if (who) p.osd(who.name + (d.state.playing ? ' pressed play' : ' paused'), 1500);
+      if (who) p.osd(who.name + (d.state.playing ? ' ' + V.t('pressed play') : ' ' + V.t('paused')), 1500);
     } else if (d.kind === 'chat') { cur.chat.push(d); drawChat(); if (V.watch.side !== 'party') { var w = V.profileById(d.who); p.osd((w ? w.name + ': ' : '') + d.text, 4000); } }
     else if (d.kind === 'emoji') floatEmoji(d.emoji);
-    else if (d.kind === 'join') { if (cur.members.indexOf(d.who) < 0) cur.members.push(d.who); var j = V.profileById(d.who); if (j && d.who !== me()) V.toast(j.name + ' joined the party'); drawMembers(); if (cur.host === me()) setTimeout(send, 500); }
-    else if (d.kind === 'leave') { cur.members = cur.members.filter(function (x) { return x !== d.who; }); cur.host = d.host; var l = V.profileById(d.who); if (l) V.toast(l.name + ' left the party'); drawMembers(); }
+    else if (d.kind === 'join') { if (cur.members.indexOf(d.who) < 0) cur.members.push(d.who); var j = V.profileById(d.who); if (j && d.who !== me()) V.toast(V.t('{name} joined the party', { name: j.name })); drawMembers(); if (cur.host === me()) setTimeout(send, 500); }
+    else if (d.kind === 'leave') { cur.members = cur.members.filter(function (x) { return x !== d.who; }); cur.host = d.host; var l = V.profileById(d.who); if (l) V.toast(V.t('{name} left the party', { name: l.name })); drawMembers(); }
     else if (d.kind === 'settings') {
       cur.hostOnly = d.hostOnly;
       if (typeof d.share === 'boolean' && d.share !== !!cur.share) {
         cur.share = d.share;
         drawShare();
-        V.toast(d.share ? 'The party now shares one connection' : 'Everyone now plays it from the provider themselves');
+        V.toast(d.share ? V.t('The party now shares one connection') : V.t('Everyone now plays it from the provider themselves'));
         // Start again the new way, at the same moment.
         var nowIt = V.watch.it, wasOpen = V.watch.side === 'party';
         if (nowIt) V.play(nowIt, { startAt: p.vod ? p.position : 0, fromParty: true });
@@ -266,12 +266,12 @@ V.party = (function () {
   }
 
   function renderSide(side, head) {
-    if (!cur) { side.innerHTML = head('Watch party') + '<p class="dim">Not in a party.</p>'; return; }
-    side.innerHTML = head('Watch party') + '<div class="party-members"></div><div class="party-chat" role="log"></div>' +
-      '<div class="party-react">' + V.REACTIONS.map(function (e) { return '<button class="react-btn" data-emoji="' + e + '" aria-label="React ' + e + '">' + e + '</button>'; }).join('') + '</div>' +
-      '<form class="party-form"><input class="input" placeholder="Say something" maxlength="500" aria-label="Chat message"><button class="icon-btn" aria-label="Send">' + V.icon('send') + '</button></form>' +
+    if (!cur) { side.innerHTML = head(V.t('Watch party')) + '<p class="dim">' + V.t('Not in a party.') + '</p>'; return; }
+    side.innerHTML = head(V.t('Watch party')) + '<div class="party-members"></div><div class="party-chat" role="log"></div>' +
+      '<div class="party-react">' + V.REACTIONS.map(function (e) { return '<button class="react-btn" data-emoji="' + e + '" aria-label="' + V.t('React {e}', { e: e }) + '">' + e + '</button>'; }).join('') + '</div>' +
+      '<form class="party-form"><input class="input" placeholder="' + V.t('Say something') + '" maxlength="500" aria-label="' + V.t('Chat message') + '"><button class="icon-btn" aria-label="' + V.t('Send') + '">' + V.icon('send') + '</button></form>' +
       '<div class="party-share"></div>' +
-      '<button class="btn block ghost" data-invite>' + V.icon('plus') + ' Invite more</button><button class="btn block danger" data-leave>Leave the party</button>';
+      '<button class="btn block ghost" data-invite>' + V.icon('plus') + ' ' + V.t('Invite more') + '</button><button class="btn block danger" data-leave>' + V.t('Leave the party') + '</button>';
     drawMembers(); drawChat(); drawShare();
     V.$('.party-form', side).onsubmit = function (e) { e.preventDefault(); var inp = V.$('input', side); var t = inp.value.trim(); if (!t) return; inp.value = ''; V.api('/api/party/' + cur.id + '/chat', { body: { text: t } }).catch(V.fail); };
     // The side panel element is reused, so replace (not add) our listener each time it's drawn.
@@ -287,29 +287,29 @@ V.party = (function () {
   function drawMembers() {
     var box = V.$('.party-members', V.player.host);
     if (!box || !cur) return;
-    box.innerHTML = cur.members.map(function (id) { var p = V.profileById(id); return p ? '<span class="pm" title="' + V.esc(p.name) + '">' + V.avatar(p.avatar, 'xs') + V.esc(p.name) + (id === cur.host ? ' <small class="dim">host</small>' : '') + '</span>' : ''; }).join('');
+    box.innerHTML = cur.members.map(function (id) { var p = V.profileById(id); return p ? '<span class="pm" title="' + V.esc(p.name) + '">' + V.avatar(p.avatar, 'xs') + V.esc(p.name) + (id === cur.host ? ' <small class="dim">' + V.t('host') + '</small>' : '') + '</span>' : ''; }).join('');
   }
   /** "Share one connection": the host can switch it; everyone sees whether it's on. */
   function drawShare() {
     var box = V.$('.party-share', V.player.host);
     if (!box || !cur) return;
     var host = cur.host === me();
-    box.innerHTML = '<label class="check"><input type="checkbox" data-share' + (cur.share ? ' checked' : '') + (host ? '' : ' disabled') + '><span>Share one connection <small class="dim">' +
-      (cur.share ? '— the server fetches it once and everyone watches from there' : '— everyone plays it from the provider') + '</small></span></label>';
+    box.innerHTML = '<label class="check"><input type="checkbox" data-share' + (cur.share ? ' checked' : '') + (host ? '' : ' disabled') + '><span>' + V.t('Share one connection') + ' <small class="dim">' +
+      (cur.share ? V.t('— the server fetches it once and everyone watches from there') : V.t('— everyone plays it from the provider')) + '</small></span></label>';
     var cb = V.$('[data-share]', box);
     cb.onchange = function () { V.api('/api/party/' + cur.id + '/settings', { body: { share: cb.checked } }).catch(function (e) { cb.checked = !cb.checked; V.fail(e); }); };
   }
   function drawChat() {
     var box = V.$('.party-chat', V.player.host);
     if (!box || !cur) return;
-    box.innerHTML = cur.chat.map(function (m) { var p = V.profileById(m.who); return '<div class="pc' + (m.who === me() ? ' mine' : '') + '"><b>' + V.esc(p ? p.name : '') + '</b> ' + V.esc(m.text) + '</div>'; }).join('') || '<p class="dim small">Chat with everyone in the party here.</p>';
+    box.innerHTML = cur.chat.map(function (m) { var p = V.profileById(m.who); return '<div class="pc' + (m.who === me() ? ' mine' : '') + '"><b>' + V.esc(p ? p.name : '') + '</b> ' + V.esc(m.text) + '</div>'; }).join('') || '<p class="dim small">' + V.t('Chat with everyone in the party here.') + '</p>';
     box.scrollTop = box.scrollHeight;
   }
   function invite() {
     var soc = S.socialCache;
     var others = soc ? soc.profiles.filter(function (p) { return cur.members.indexOf(p.id) < 0; }) : [];
-    V.dialog({ title: 'Invite to the party', body: others.length ? '<div class="pick-people">' + others.map(function (p) { return '<label class="person"><input type="checkbox" value="' + p.id + '">' + V.avatar(p.avatar, 'sm') + '<span>' + V.esc(p.name) + '</span></label>'; }).join('') + '</div>' : '<p>Everyone’s already here.</p>',
-      actions: [{ label: 'Cancel' }, { label: 'Invite', primary: true, fn: function (d) { return Promise.all(V.$$('input:checked', d).map(function (x) { return V.api('/api/messages', { body: { to: x.value, text: 'Join my watch party: ' + cur.n, party: cur.id, item: { k: cur.k, n: cur.n, t: cur.t, i: cur.i } } }); })).then(function () { V.toast('Invited'); }); } }] });
+    V.dialog({ title: V.t('Invite to the party'), body: others.length ? '<div class="pick-people">' + others.map(function (p) { return '<label class="person"><input type="checkbox" value="' + p.id + '">' + V.avatar(p.avatar, 'sm') + '<span>' + V.esc(p.name) + '</span></label>'; }).join('') + '</div>' : '<p>' + V.t('Everyone’s already here.') + '</p>',
+      actions: [{ label: V.t('Cancel') }, { label: V.t('Invite'), primary: true, fn: function (d) { return Promise.all(V.$$('input:checked', d).map(function (x) { return V.api('/api/messages', { body: { to: x.value, text: V.t('Join my watch party: {n}', { n: cur.n }), party: cur.id, item: { k: cur.k, n: cur.n, t: cur.t, i: cur.i } } }); })).then(function () { V.toast(V.t('Invited')); }); } }] });
   }
   function leave() {
     if (!cur) return;
@@ -320,7 +320,7 @@ V.party = (function () {
     var b = V.$('[data-a=party]', V.player.host); if (b) b.classList.remove('on');
     V.api('/api/party/' + id + '/leave', { method: 'POST' }).catch(function () {});
   }
-  function leaveConfirm() { V.confirm('Leave the watch party?', { ok: 'Leave' }).then(function (ok) { if (ok) { leave(); V.closePlayer(); } }); }
+  function leaveConfirm() { V.confirm(V.t('Leave the watch party?'), { ok: V.t('Leave') }).then(function (ok) { if (ok) { leave(); V.closePlayer(); } }); }
 
   V.on('party', apply);
   return {

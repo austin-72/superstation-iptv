@@ -56,7 +56,7 @@ V._enterApp = function () {
     if (S.alerts && S.alerts.length && V.ls.get('alertDay', '') !== new Date().toDateString()) {
       V.ls.set('alertDay', new Date().toDateString());
       var a = S.alerts[0];
-      V.toast(a.kind === 'expiry' ? a.list + (a.days < 0 ? ' has expired' : ' expires in ' + V.plural(a.days, 'day')) : a.list + ': account ' + a.status, { error: true, ms: 12000, action: { label: 'Details', fn: function () { V.router.go('#/admin'); } } });
+      V.toast(a.kind === 'expiry' ? a.list + (a.days < 0 ? ' ' + V.t('has expired') : ' ' + V.t('expires in {count}', { count: V.plural(a.days, 'day') })) : a.list + V.t(': account {status}', { status: a.status }), { error: true, ms: 12000, action: { label: V.t('Details'), fn: function () { V.router.go('#/admin'); } } });
     }
     V.drawRemoteBar();
     V.warmEpisodes().then(function (changed) {
@@ -87,7 +87,7 @@ V.offerResume = function () {
   var sig = cw.it.k + '|' + Math.round(p.p);
   if (V.ls.session('resumeOffered') === sig) return;
   V.ls.session('resumeOffered', sig);
-  V.toast('Continue “' + (cw.it.t === 'episode' ? ((V.showOf(cw.it) || {}).n || cw.it.n) + ' ' + V.epLabel(cw.it) : cw.it.n) + '” from ' + V.fmtDur(p.p) + '?', { action: { label: 'Resume', fn: function () { V.play(cw.it); } }, ms: 12000 });
+  V.toast(V.t('Continue “{x}” from {p}?', { x: (cw.it.t === 'episode' ? ((V.showOf(cw.it) || {}).n || cw.it.n) + ' ' + V.epLabel(cw.it) : cw.it.n), p: V.fmtDur(p.p) }), { action: { label: V.t('Resume'), fn: function () { V.play(cw.it); } }, ms: 12000 });
 };
 
 V.boot = function () {
@@ -127,7 +127,7 @@ V.boot = function () {
   V.on('noprofile', function () {
     if (V._noProfile || !S.profile) return;
     V._noProfile = true;
-    V.toast('Choose who’s watching again — this profile was closed on another tab or device, or its PIN has to be entered again.', { ms: 9000 });
+    V.toast(V.t('Choose who’s watching again — this profile was closed on another tab or device, or its PIN has to be entered again.'), { ms: 9000 });
     V.leaveProfile();
     setTimeout(function () { V._noProfile = false; }, 3000);
   });
@@ -156,14 +156,14 @@ V.boot = function () {
   }).catch(function (e) {
     // The server may just be restarting: give it a few seconds before falling back to downloads.
     if ((e.offline && navigator.onLine !== false || e.status >= 502 && e.status <= 504) && ++tries < 5) {
-      V.loadMsg('Connecting to the server…');
+      V.loadMsg(V.t('Connecting to the server…'));
       return setTimeout(load, 1500 * tries);
     }
     V.$('#loading').hidden = true;
     if (e.status === 401) return location.replace('/');
     if (e.offline) return V.offlineMode();
     V.$('#profiles').hidden = false;
-    V.$('#profiles').innerHTML = V.empty('Can’t reach the server', V.esc(e.message), '<button class="btn primary" data-reload>Try again</button>');
+    V.$('#profiles').innerHTML = V.empty(V.t('Can’t reach the server'), V.esc(V.tm(e.message)), '<button class="btn primary" data-reload>' + V.t('Try again') + '</button>');
     var again = V.$('#profiles [data-reload]');
     if (again) again.onclick = function () { location.reload(); };
   }); };
@@ -173,7 +173,7 @@ V.boot = function () {
 /** No connection: show what's been downloaded on this device. */
 V.offlineMode = function () {
   S.settings = { brand: { name: '' }, allowDownloads: true, ffmpeg: false, routing: 'direct-only' };
-  S.profile = { id: '', name: 'Offline', avatar: 0 };
+  S.profile = { id: '', name: V.t('Offline'), avatar: 0 };
   S.data = { prefs: V.ls.get('offlinePrefs', {}), progress: {}, history: [], list: [], favs: [], hidden: [], ratings: {}, bookmarks: [], reminders: [], searches: [], home: { order: [], hidden: [], pinned: [] } };
   S.items = []; V.index([]);
   V.$('#shell').hidden = false;
@@ -181,12 +181,12 @@ V.offlineMode = function () {
   document.body.classList.add('offline');
   V.downloads.load().then(function () { location.hash = '#/downloads'; V.router.render(); });
   var offline = navigator.onLine === false;
-  V.toast(offline ? 'You’re offline — showing your downloads.' : 'Can’t reach the server — showing your downloads. Trying again…', { ms: 6000 });
+  V.toast(offline ? V.t('You’re offline — showing your downloads.') : V.t('Can’t reach the server — showing your downloads. Trying again…'), { ms: 6000 });
   // Keep checking for the server, and go back in as soon as it answers — unless a download is playing: then just offer.
   var tries = 0, timer = 0, offered = false;
   var back = function () {
     if (V.watch && V.watch.it) {
-      if (!offered) { offered = true; V.toast('The server is back.', { ms: 30000, action: { label: 'Reload', fn: function () { location.reload(); } } }); }
+      if (!offered) { offered = true; V.toast(V.t('The server is back.'), { ms: 30000, action: { label: V.t('Reload'), fn: function () { location.reload(); } } }); }
       return;
     }
     location.reload();

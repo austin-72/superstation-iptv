@@ -2,8 +2,8 @@
   "js": [
     "compat.js",
     "errors.js",
-    "core.js",
     "i18n.js",
+    "core.js",
     "avatars.js",
     "themes.js",
     "catchup.js",

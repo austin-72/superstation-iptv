@@ -6,8 +6,8 @@
 'use strict';
 (function () {
   var CHOICES = [
-    ['play', 'Won’t play'], ['buffer', 'Stutters or buffers'], ['sound', 'No sound'], ['sync', 'Sound out of sync'],
-    ['wrong', 'Plays something else'], ['subs', 'Wrong subtitles'], ['info', 'Wrong title or picture'], ['other', 'Other'],
+    ['play', V.t('Won’t play')], ['buffer', V.t('Stutters or buffers')], ['sound', V.t('No sound')], ['sync', V.t('Sound out of sync')],
+    ['wrong', V.t('Plays something else')], ['subs', V.t('Wrong subtitles')], ['info', V.t('Wrong title or picture')], ['other', V.t('Other')],
   ];
   /**
    * Likely secrets in the note ("my PIN is 4321", "password: hunter2") become "…" before it leaves the device (the
@@ -52,11 +52,11 @@
     var failed = !!(opts.failed || p._failedWith);
     var pick = failed ? 'play' : '';
     V.dialog({
-      title: 'Report a problem',
+      title: V.t('Report a problem'),
       cls: 'prob-dlg',
-      body: '<p class="dim">With “' + V.esc(nameOf(it)) + '”. What’s wrong? It’s sent to whoever looks after this server, with the details they need to look into it.</p>' +
-        '<div class="chips prob-choices" role="group" aria-label="What’s wrong">' + CHOICES.map(function (c) { return '<button type="button" class="chip" data-c="' + c[0] + '" aria-pressed="' + (c[0] === pick) + '">' + V.icon('check', 'pc-check') + V.esc(c[1]) + '</button>'; }).join('') + '</div>' +
-        '<label class="field"><span>Anything else? (optional)</span><textarea class="input" rows="3" maxlength="500" data-note placeholder="For example: it stops after about ten minutes"></textarea></label>',
+      body: '<p class="dim">' + V.t('With “{nameOf}”. What’s wrong? It’s sent to whoever looks after this server, with the details they need to look into it.', { nameOf: V.esc(nameOf(it)) }) + '</p>' +
+        '<div class="chips prob-choices" role="group" aria-label="' + V.t('What’s wrong') + '">' + CHOICES.map(function (c) { return '<button type="button" class="chip" data-c="' + c[0] + '" aria-pressed="' + (c[0] === pick) + '">' + V.icon('check', 'pc-check') + V.esc(c[1]) + '</button>'; }).join('') + '</div>' +
+        '<label class="field"><span>' + V.t('Anything else? (optional)') + '</span><textarea class="input" rows="3" maxlength="500" data-note placeholder="' + V.t('For example: it stops after about ten minutes') + '"></textarea></label>',
       onOpen: function (d) {
         V.$('.prob-choices', d).addEventListener('click', function (e) {
           var b = e.target.closest('[data-c]');
@@ -67,15 +67,15 @@
         var on = V.$('[aria-pressed=true]', d);
         if (on) setTimeout(function () { on.focus(); }, 40);
       },
-      actions: [{ label: 'Cancel', value: null }, { label: 'Send', primary: true, fn: function (d) {
-        if (!pick) { V.toast('Choose what’s wrong first', { error: true }); var f = V.$('[data-c]', d); if (f) f.focus(); return false; }
+      actions: [{ label: V.t('Cancel'), value: null }, { label: V.t('Send'), primary: true, fn: function (d) {
+        if (!pick) { V.toast(V.t('Choose what’s wrong first'), { error: true }); var f = V.$('[data-c]', d); if (f) f.focus(); return false; }
         var label = CHOICES.filter(function (c) { return c[0] === pick; })[0][1];
         var note = scrubNote(V.$('[data-note]', d).value.trim().slice(0, 500));
         var extra = details(p, it, pick, failed);
         extra.choice = pick; extra.choiceLabel = label; extra.note = note;
         var sent = V.reportError && V.reportError('user', { message: label + ' — ' + nameOf(it) }, extra);
-        if (!sent) { V.toast('You’ve sent several reports just now. Please try again in a few minutes.', { error: true }); return false; }
-        V.toast('Thanks for letting us know — your report has been sent.');
+        if (!sent) { V.toast(V.t('You’ve sent several reports just now. Please try again in a few minutes.'), { error: true }); return false; }
+        V.toast(V.t('Thanks for letting us know — your report has been sent.'));
         return true;
       } }],
     });
@@ -88,10 +88,10 @@
    */
   V.hideCopy = function (c) {
     var many = c.copies > 1;
-    return V.confirm('Hide this copy of “' + c.name + '” for everyone? It plays something else.' + (many ? ' Another copy of it takes over.' : ' There’s no other copy, so the ' + (c.t === 'episode' ? 'episode' : 'film') + ' goes until you show it again.') + ' (Admin → Languages & content shows what’s hidden.)', { ok: 'Hide this copy', danger: true }).then(function (ok) {
+    return V.confirm(V.t('Hide this copy of “{name}” for everyone? It plays something else.{x} (Admin → Languages & content shows what’s hidden.)', { name: c.name, x: (many ? ' ' + V.t('Another copy of it takes over.') : ' ' + V.t('There’s no other copy, so the {x} goes until you show it again.', { x: (c.t === 'episode' ? V.t('episode') : V.t('film')) })) }), { ok: V.t('Hide this copy'), danger: true }).then(function (ok) {
       if (!ok) return false;
       return V.api('/api/admin/badcopies', { body: { k: c.k, sk: c.sk || undefined, alt: c.alt, why: c.why || '' } }).then(function (r) {
-        V.toast('Hidden for everyone' + (r.left ? ' — ' + V.plural(r.left, 'other copy', 'other copies') + ' left' : '') + '.');
+        V.toast(V.t('Hidden for everyone{x}.', { x: (r.left ? ' ' + V.t('— {count} left', { count: V.plural(r.left, 'other copy', 'other copies') }) : '') }));
         return true;
       });
     }).catch(function (e) { V.fail(e); return false; });
@@ -100,9 +100,9 @@
   var prev = V.playerMenuExtras;
   V.playerMenuExtras = function (p, main, pages) {
     if (prev) prev(p, main, pages);
-    if (p.it) main.push({ label: 'Report a problem', value: '', fn: function () { V.reportProblem(p); } });
+    if (p.it) main.push({ label: V.t('Report a problem'), value: '', fn: function () { V.reportProblem(p); } });
     if (p.it && S.profile && S.profile.admin && (p.it.t === 'movie' || p.it.t === 'episode')) {
-      main.push({ label: 'Plays something else', value: '', fn: function () {
+      main.push({ label: V.t('Plays something else'), value: '', fn: function () {
         var it = p.it;
         V.hideCopy({ k: it.k, sk: it.sk, alt: p.alt, t: it.t, name: nameOf(it), copies: 1 + (it.a || []).length }).then(function (ok) {
           if (!ok || p.it !== it) return;

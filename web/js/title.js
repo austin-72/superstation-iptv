@@ -24,29 +24,29 @@ V.similar = function (it, n) {
 var tabMemo = {}; // (the tab last chosen on each title's page: Back from a title picked in More like this lands on it again)
 V.route('title', function (view, r) {
   var it = V.entry(r.args[0]);
-  if (!it) { view.innerHTML = V.empty('Not found', 'It may have been removed from the lists.', '<div class="btn-row empty-acts"><a class="btn" href="#/search">Search</a><a class="btn" href="#/home">Home</a></div>'); return; }
+  if (!it) { view.innerHTML = V.empty(V.t('Not found'), V.t('It may have been removed from the lists.'), '<div class="btn-row empty-acts"><a class="btn" href="#/search">' + V.t('Search') + '</a><a class="btn" href="#/home">' + V.t('Home') + '</a></div>'); return; }
   if (it.t === 'episode') it = V.showOf(it) || it;
   var isShow = it.t === 'show';
   // (Light catalogue: a film's stream address fetched while its page is read, so Play doesn't wait for it.)
   if (!isShow && it.lz && !it.u && V.fetchAddresses) V.fetchAddresses([it.k]).catch(function () {});
   var p = V.progressOf(it.k);
-  var TABS = [[isShow ? 'eps' : 'bm', isShow ? 'Episodes' : 'Bookmarks'], ['details', 'Details'], ['cast', 'Cast'], ['reviews', 'Reviews'], ['more', 'More like this']];
+  var TABS = [[isShow ? 'eps' : 'bm', isShow ? V.t('Episodes') : V.t('Bookmarks')], ['details', V.t('Details')], ['cast', V.t('Cast')], ['reviews', V.t('Reviews')], ['more', V.t('More like this')]];
   // 2.9: on a TV — and for a film on every device — no tabs: the parts one under another, each with its heading, so a
   // remote goes straight down them (and a film's page, with no episodes, isn't mostly one tab). A series on a computer
   // or phone keeps its tabs: the episodes are what it's for.
   var stack = !!V.tvMode || !isShow;
-  var PNAME = { eps: 'Episodes', bm: 'Your bookmarks', details: 'About', cast: 'Cast & crew', reviews: 'Reviews', more: 'More like this' };
+  var PNAME = { eps: V.t('Episodes'), bm: V.t('Your bookmarks'), details: V.t('About'), cast: V.t('Cast & crew'), reviews: V.t('Reviews'), more: V.t('More like this') };
   var panel = function (id, html) { return '<section class="tp-panel" data-panel="' + id + '" id="tpp-' + id + '"' + (stack ? ' aria-label="' + PNAME[id] + '"' : ' role="tabpanel" aria-labelledby="tpt-' + id + '"') + ' tabindex="-1" hidden>' + (stack && id !== 'eps' ? '<h2 class="tp-ph">' + PNAME[id] + '</h2>' : '') + html + '</section>'; };
   view.innerHTML = '<article class="title-page tp-a' + (stack ? ' tp-stacked' : '') + '">' +
     '<div class="tp-hero' + (it.bd ? '' : ' no-bd') + '" style="--tint:' + V.tint(it.n) + '"><div class="tp-bg">' + (it.bd || it.i ? '<img src="' + V.esc(it.bd || it.i) + '" alt="" referrerpolicy="no-referrer"' + (it.bd ? '' : ' class="blur"') + '>' : '') + '</div>' +
     '<div class="tp-main">' + (it.i ? '<div class="tp-poster">' + V.art(it.i, it.n, 'art') + '</div>' : '') + '<div class="tp-info">' +
-    '<div class="tp-kind">' + V.esc(isShow ? 'Series' : 'Movie') + (V.catLabel && V.catLabel(it) ? ' · ' + V.esc(V.catLabel(it)) : it.g ? ' · ' + V.esc(it.g) : '') + '</div><h1>' + V.esc(it.n) + '</h1>' +
+    '<div class="tp-kind">' + V.esc(isShow ? V.t('Series') : V.t('Movie')) + (V.catLabel && V.catLabel(it) ? ' · ' + V.esc(V.catLabel(it)) : it.g ? ' · ' + V.esc(it.g) : '') + '</div><h1>' + V.esc(it.n) + '</h1>' +
     (V.newEpsOf(it.k) ? '<div class="tp-new"><span class="badge new">' + V.esc(V.newEpsLabel(it.k)) + '</span></div>' : '') +
     '<div class="tp-meta"></div><div class="tp-ratings" hidden></div><div class="tp-acts"></div><p class="tp-plot"></p><div class="tp-credits dim"></div><div class="tp-social"></div></div></div></div>' +
-    '<div class="tabs tp-tabs" role="tablist" aria-label="About ' + V.esc(it.n) + '">' + TABS.map(function (t) {
+    '<div class="tabs tp-tabs" role="tablist" aria-label="' + V.t('About {n}', { n: V.esc(it.n) }) + '">' + TABS.map(function (t) {
       return '<button type="button" class="tab" role="tab" id="tpt-' + t[0] + '" data-tab="' + t[0] + '" aria-controls="tpp-' + t[0] + '" aria-selected="false"' + (t[0] === 'bm' || t[0] === 'cast' || t[0] === 'reviews' ? ' hidden' : '') + '>' + t[1] + '<span class="tab-n"></span></button>';
     }).join('') + '</div>' +
-    (isShow ? panel('eps', '<div class="tp-eps"><div class="eps-h"><h2 class="sr-only">Episodes</h2><select class="input" data-season aria-label="Season" hidden></select><span class="tp-order"></span><span class="sp"></span>' + ((S.settings.allowDownloads || S.profile.admin) && !V.device.tv ? '<button class="btn sm" data-a="dlseason" title="Download this season">' + V.icon('download') + ' Season</button>' : '') + '</div><div class="eps"><div class="spinner"></div></div></div><section class="tp-bm" hidden></section>')
+    (isShow ? panel('eps', '<div class="tp-eps"><div class="eps-h"><h2 class="sr-only">' + V.t('Episodes') + '</h2><select class="input" data-season aria-label="' + V.t('Season') + '" hidden></select><span class="tp-order"></span><span class="sp"></span>' + ((S.settings.allowDownloads || S.profile.admin) && !V.device.tv ? '<button class="btn sm" data-a="dlseason" title="' + V.t('Download this season') + '">' + V.icon('download') + ' ' + V.t('Season') + '</button>' : '') + '</div><div class="eps"><div class="spinner"></div></div></div><section class="tp-bm" hidden></section>')
       : panel('bm', '<section class="tp-bm" hidden></section>')) +
     panel('details', '<dl class="facts tp-facts"></dl><div class="tp-links"></div>') +
     panel('cast', '<div class="tp-crew"></div><div class="tp-cast-host"></div>') +
@@ -120,32 +120,32 @@ V.route('title', function (view, r) {
       if (rp.ep && V.warmPlay) V.warmPlay(rp.ep);
       var pe = rp.ep ? V.progressOf(rp.ep.k) : null;
       // (It says which episode: "Play S1:E1", "Resume S2:E4".)
-      var rpl = rp.label; if (rp.ep && /^Play$/i.test(rpl)) rpl = 'Play ' + V.epLabel(rp.ep);
+      var rpl = rp.label; if (rp.ep && /^Play$/i.test(rpl)) rpl = V.t('Play {ep}', { ep: V.epLabel(rp.ep) });
       html += '<button class="btn primary lg tp-play" data-a="play"' + (rp.ep ? '' : ' disabled') + '>' + V.icon('play') + '<span class="tp-pl"><span>' + V.esc(rpl) + '</span>' + bar(rp.ep ? V.pctOf(rp.ep.k) : 0) + '</span></button>';
-      if (V.shuffleShow && eps && eps.length > 1) html += '<button class="btn lg" data-a="shuffle">' + V.icon('shuffle') + ' Shuffle</button>';
-      if (pe && !pe.w && pe.d && pe.p > 20) html += '<span class="tp-left">' + V.esc(V.fmtLeft(pe.d - pe.p)) + (rp.ep.et ? ' in “' + V.esc(rp.ep.et) + '”' : '') + '</span>';
+      if (V.shuffleShow && eps && eps.length > 1) html += '<button class="btn lg" data-a="shuffle">' + V.icon('shuffle') + ' ' + V.t('Shuffle') + '</button>';
+      if (pe && !pe.w && pe.d && pe.p > 20) html += '<span class="tp-left">' + V.esc(V.fmtLeft(pe.d - pe.p)) + (rp.ep.et ? ' ' + V.t('in “{et}”', { et: V.esc(rp.ep.et) }) : '') + '</span>';
     } else {
       var resume = p && !p.w && p.p > 20;
       if (V.warmPlay) V.warmPlay(it);
-      html += '<button class="btn primary lg tp-play" data-a="play">' + V.icon('play') + '<span class="tp-pl"><span>' + (resume ? 'Resume' + (p.d ? ' · ' + V.esc(V.fmtLeft(p.d - p.p)) : '') : 'Play' + (it.d ? ' · ' + V.esc(V.fmtLen(it.d)) : '')) + '</span>' + bar(resume ? V.pctOf(it.k) : 0) + '</span></button>';
-      if (resume) html += '<button class="btn lg" data-a="restart">' + V.icon('restart') + ' From the start</button>';
+      html += '<button class="btn primary lg tp-play" data-a="play">' + V.icon('play') + '<span class="tp-pl"><span>' + (resume ? V.t('Resume') + (p.d ? ' · ' + V.esc(V.fmtLeft(p.d - p.p)) : '') : V.t('Play') + (it.d ? ' · ' + V.esc(V.fmtLen(it.d)) : '')) + '</span>' + bar(resume ? V.pctOf(it.k) : 0) + '</span></button>';
+      if (resume) html += '<button class="btn lg" data-a="restart">' + V.icon('restart') + ' ' + V.t('From the start') + '</button>';
     }
     html += '</div>';
     // (A film on several providers: how good its copies are, and a way to pick one — sources.js.)
     var more = it.a ? it.a.length : it.na || 0; // (na: the light catalogue's count, before the addresses are in)
     var srcs = !isShow && more ? more + 1 : 0;
-    if (srcs) html += '<button type="button" class="tp-src" data-a="sources" aria-haspopup="dialog">' + V.icon('stack') + '<span class="tp-src-t">' + srcs + ' sources</span>' + V.icon('next', 'tp-src-chev') + '</button>';
+    if (srcs) html += '<button type="button" class="tp-src" data-a="sources" aria-haspopup="dialog">' + V.icon('stack') + '<span class="tp-src-t">' + V.t('{srcs} sources', { srcs: srcs }) + '</span>' + V.icon('next', 'tp-src-chev') + '</button>';
     // Each with its name (it used to be a row of round icons): only what's used most; Queue, Send and Watch together
     // are under More.
     var inList = V.inList('list', it.k), rate = V.ratingOf(it.k);
     // (2.9: four or five — Trailer, My List, Like, a series' alerts, More. "Not for me" and Download are under More,
     // first, with Queue, Send and Watch together.)
     html += '<div class="tp-pills">' +
-      (trailer ? pill('trailer', 'film', 'Trailer') : '') +
-      pill('list', inList ? 'check' : 'plus', inList ? 'In My List' : 'My List', inList) +
-      pill('up', rate > 0 ? 'thumbupf' : 'thumbup', rate > 0 ? 'Liked' : 'Like', rate > 0) +
+      (trailer ? pill('trailer', 'film', V.t('Trailer')) : '') +
+      pill('list', inList ? 'check' : 'plus', inList ? V.t('In My List') : V.t('My List'), inList) +
+      pill('up', rate > 0 ? 'thumbupf' : 'thumbup', rate > 0 ? V.t('Liked') : V.t('Like'), rate > 0) +
       (isShow && V.bellButton ? V.bellButton(it, true) : '') + // (alerts for new episodes: homelists.js)
-      pill('more', 'dots', 'More', undefined, ' aria-haspopup="menu" title="Not for me, download, queue, send, watch together…"' + (rate < 0 ? ' data-dot="1"' : '')) + '</div>';
+      pill('more', 'dots', V.t('More'), undefined, ' aria-haspopup="menu" title="Not for me, download, queue, send, watch together…"' + (rate < 0 ? ' data-dot="1"' : '')) + '</div>';
     // (Drawn again — the episodes arrived, a rating — the button that had the focus keeps it: on a TV it would be lost.)
     var had = document.activeElement && V.$('.tp-acts', view).contains(document.activeElement) ? document.activeElement.getAttribute('data-a') : null;
     V.$('.tp-acts', view).innerHTML = html;
@@ -166,8 +166,8 @@ V.route('title', function (view, r) {
     else if (a === 'restart') V.play(it, { startAt: 0 });
     else if (a === 'sources' && V.sourcesDialog) V.sourcesDialog(it);
     else if (a === 'shuffle') V.shuffleShow(it);
-    else if (a === 'list') V.toggle('list', it.k).then(function (on) { again(); V.toast(on ? 'Added to My List' : 'Removed from My List'); });
-    else if (a === 'up' || a === 'down') { var v = a === 'up' ? 1 : -1; var was = V.ratingOf(it.k); V.rate(it.k, was === v ? 0 : v); again(); if (was !== v) V.toast(v > 0 ? 'Thanks — you’ll see more like this' : 'Got it — you’ll see less like this'); }
+    else if (a === 'list') V.toggle('list', it.k).then(function (on) { again(); V.toast(on ? V.t('Added to My List') : V.t('Removed from My List')); });
+    else if (a === 'up' || a === 'down') { var v = a === 'up' ? 1 : -1; var was = V.ratingOf(it.k); V.rate(it.k, was === v ? 0 : v); again(); if (was !== v) V.toast(v > 0 ? V.t('Thanks — you’ll see more like this') : V.t('Got it — you’ll see less like this')); }
     else if (a === 'trailer' && trailer) V.playTrailer(trailer, it.n);
     else if (a === 'share') V.shareDialog(it);
     else if (a === 'party') V.party.startDialog(it);
@@ -175,8 +175,8 @@ V.route('title', function (view, r) {
     else if (a === 'more') {
       var r0 = V.ratingOf(it.k);
       V.itemMenu(b, it, { onPage: true, first: [
-        { label: r0 < 0 ? 'Not for me (undo)' : 'Not for me', icon: r0 < 0 ? 'thumbdownf' : 'thumbdown', checked: r0 < 0, fn: function () { V.rate(it.k, r0 < 0 ? 0 : -1); again(); if (r0 >= 0) V.toast('Got it — you’ll see less like this'); } },
-        (S.settings.allowDownloads || S.profile.admin) && !V.device.tv ? { label: isShow ? 'Download episodes…' : 'Download', icon: 'download', fn: function () { if (isShow) { var ss = V.$('[data-season]', view); V.downloads.chooseSeries(it, ss && ss.value !== '' ? +ss.value : undefined); } else V.downloads.start(it); } } : null,
+        { label: r0 < 0 ? V.t('Not for me (undo)') : V.t('Not for me'), icon: r0 < 0 ? 'thumbdownf' : 'thumbdown', checked: r0 < 0, fn: function () { V.rate(it.k, r0 < 0 ? 0 : -1); again(); if (r0 >= 0) V.toast(V.t('Got it — you’ll see less like this')); } },
+        (S.settings.allowDownloads || S.profile.admin) && !V.device.tv ? { label: isShow ? V.t('Download episodes…') : V.t('Download'), icon: 'download', fn: function () { if (isShow) { var ss = V.$('[data-season]', view); V.downloads.chooseSeries(it, ss && ss.value !== '' ? +ss.value : undefined); } else V.downloads.start(it); } } : null,
       ] });
     }
     else if (a === 'bell' && V.toggleBell) V.toggleBell(it, b);
@@ -192,12 +192,12 @@ V.route('title', function (view, r) {
   view._tpDrawFacts = drawFacts;
   var factsOf = function (d) {
     var out = [];
-    if (!isShow && d.d) out.push(['Length', V.esc(V.fmtLen(d.d))]);
-    if (isShow && d.ne) out.push(['Here', V.esc(V.plural(d.ne, 'episode'))]);
-    if (d.lg && d.lg.length) out.push(['Language', V.esc(d.lg.map(V.langName).join(', '))]);
-    if (d.c) out.push(['Age rating', V.esc(d.c)]);
-    if (it.g) out.push(['In your lists under', V.esc(it.g)]);
-    if (it.ad) { try { out.push(['Added', V.esc(new Date(it.ad * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))]); } catch (e) {} }
+    if (!isShow && d.d) out.push([V.t('Length'), V.esc(V.fmtLen(d.d))]);
+    if (isShow && d.ne) out.push([V.t('Here'), V.esc(V.plural(d.ne, 'episode'))]);
+    if (d.lg && d.lg.length) out.push([V.t('Language'), V.esc(d.lg.map(V.langName).join(', '))]);
+    if (d.c) out.push([V.t('Age rating'), V.esc(d.c)]);
+    if (it.g) out.push([V.t('In your lists under'), V.esc(it.g)]);
+    if (it.ad) { try { out.push([V.t('Added'), V.esc(new Date(it.ad * 1000).toLocaleDateString(V.locale, { day: 'numeric', month: 'short', year: 'numeric' }))]); } catch (e) {} }
     return out;
   };
   baseFacts = factsOf(it); drawFacts();
@@ -230,15 +230,15 @@ V.route('title', function (view, r) {
     baseFacts = factsOf(Object.assign({}, it, d)); drawFacts();
     var people = function (s, max) { return String(s).split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, max || 99).map(function (x) { return '<a href="#/search?q=' + encodeURIComponent(x) + '">' + V.esc(x) + '</a>'; }).join(', '); };
     // One short line under the story (all of them are on the Cast tab): who made it, who's in it.
-    V.$('.tp-credits', view).innerHTML = [d.dir ? '<span class="tp-made">' + (isShow ? 'Created by ' : 'Directed by ') + people(d.dir, 2) + '</span>' : '', d.cast ? '<span class="tp-star">Starring ' + people(d.cast, 3) + '</span>' : ''].filter(Boolean).join('<span class="dot-sep"></span>');
+    V.$('.tp-credits', view).innerHTML = [d.dir ? '<span class="tp-made">' + (isShow ? V.t('Created by') + ' ' : V.t('Directed by') + ' ') + people(d.dir, 2) + '</span>' : '', d.cast ? '<span class="tp-star">' + V.t('Starring') + ' ' + people(d.cast, 3) + '</span>' : ''].filter(Boolean).join('<span class="dot-sep"></span>');
     // The Cast tab, from the provider's names until TMDB's (with faces) come.
     if (d.cast || d.dir) {
-      V.$('.tp-crew', view).innerHTML = d.dir ? '<p><b>' + (isShow ? 'Created by' : 'Director') + ':</b> ' + people(d.dir) + '</p>' : '';
+      V.$('.tp-crew', view).innerHTML = d.dir ? '<p><b>' + (isShow ? V.t('Created by') : V.t('Director')) + ':</b> ' + people(d.dir) + '</p>' : '';
       V.$('.tp-cast-host', view).innerHTML = d.cast ? '<p class="tp-cast-plain">' + people(d.cast) + '</p>' : '';
       showTab('cast', true);
     }
     var links = V.$('.tp-links', view);
-    if (S.settings.tmdb && !S.profile.kids) links.innerHTML = '<button class="linkish" data-fix>' + (d.fixed ? 'Details corrected by your household · change' : 'Wrong poster or details?') + '</button>';
+    if (S.settings.tmdb && !S.profile.kids) links.innerHTML = '<button class="linkish" data-fix>' + (d.fixed ? V.t('Details corrected by your household · change') : V.t('Wrong poster or details?')) + '</button>';
     var fx = V.$('[data-fix]', view);
     if (fx) fx.onclick = function () { V.fixDetails(it, d); };
     // Do its copies (and the provider's cast) fit these TMDB details? Said on the page when they may be another's.
@@ -255,7 +255,7 @@ V.route('title', function (view, r) {
     if (d.col) V.drawCollection(V.$('.tp-col', view), it);
     if (d.watchedBy && d.watchedBy.length && S.socialCache) {
       var names = d.watchedBy.map(function (id) { var pr = S.socialCache.profiles.filter(function (x) { return x.id === id; })[0]; return pr ? V.avatar(pr.avatar, 'xs') + V.esc(pr.name) : ''; }).filter(Boolean);
-      if (names.length) V.$('.tp-social', view).innerHTML = '<span class="dim">Also watched by</span> ' + names.join(' ');
+      if (names.length) V.$('.tp-social', view).innerHTML = '<span class="dim">' + V.t('Also watched by') + '</span> ' + names.join(' ');
     }
     if (isShow) {
       var eps = (d.episodes || []).map(function (e) {
@@ -268,12 +268,12 @@ V.route('title', function (view, r) {
       });
       it._eps = eps;
       if (!eps.length && d.epsError) {
-        V.$('.eps', view).innerHTML = '<p class="dim">' + V.esc(d.epsError) + '</p><button class="btn" data-eps-retry>' + V.icon('refresh') + ' Try again</button>';
+        V.$('.eps', view).innerHTML = '<p class="dim">' + V.esc(d.epsError) + '</p><button class="btn" data-eps-retry>' + V.icon('refresh') + ' ' + V.t('Try again') + '</button>';
         V.$('[data-eps-retry]', view).onclick = function () { V.router.refresh(); };
       } else drawEpisodes(eps, d.upcoming || []);
       // What's coming: the next episode's date (TMDB), under the facts at the top.
-      if (d.next && d.next.air) V.$('.tp-meta', view).insertAdjacentHTML('beforeend', '<div class="tp-next">' + V.icon('clock', 'tiny') + ' Next episode ' + V.esc(V.epLabel({ t: 'episode', s: d.next.s, e: d.next.e })) + (d.next.et && !/^Episode \d+$/i.test(d.next.et) ? ' “' + V.esc(d.next.et) + '”' : '') + ' — ' + V.esc(V.airsOn(d.next.air)) + '</div>');
-      else if (d.ended) V.$('.tp-meta', view).insertAdjacentHTML('beforeend', '<div class="tp-next dim">Series ended</div>');
+      if (d.next && d.next.air) V.$('.tp-meta', view).insertAdjacentHTML('beforeend', '<div class="tp-next">' + V.icon('clock', 'tiny') + ' ' + V.t('Next episode {eplabel}{x} —', { eplabel: V.esc(V.epLabel({ t: 'episode', s: d.next.s, e: d.next.e })), x: (d.next.et && !/^Episode \d+$/i.test(d.next.et) ? ' “' + V.esc(d.next.et) + '”' : '') }) + ' ' + V.esc(V.airsOn(d.next.air)) + '</div>');
+      else if (d.ended) V.$('.tp-meta', view).insertAdjacentHTML('beforeend', '<div class="tp-next dim">' + V.t('Series ended') + '</div>');
       drawActs(eps);
       drawBookmarks(); // (episode bookmarks, now the episodes are known)
     }
@@ -283,7 +283,7 @@ V.route('title', function (view, r) {
   }).catch(function (e) {
     reveal();
     if (!isShow) return;
-    V.$('.eps', view).innerHTML = '<p class="err">' + V.esc(e.message) + '</p><button class="btn" data-eps-retry>' + V.icon('refresh') + ' Try again</button>';
+    V.$('.eps', view).innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p><button class="btn" data-eps-retry>' + V.icon('refresh') + ' ' + V.t('Try again') + '</button>';
     V.$('[data-eps-retry]', view).onclick = function () { V.router.refresh(); };
   });
 
@@ -291,7 +291,7 @@ V.route('title', function (view, r) {
     var box = V.$('.eps', view);
     var sel = V.$('[data-season]', view);
     coming = coming || [];
-    if (!eps.length) { box.innerHTML = '<p class="dim">No episodes found.</p>'; return; }
+    if (!eps.length) { box.innerHTML = '<p class="dim">' + V.t('No episodes found.') + '</p>'; return; }
     var seasons = [];
     eps.forEach(function (e) { if (seasons.indexOf(e.s) < 0) seasons.push(e.s); });
     // (A season only TMDB knows of yet — coming soon — is listed after the others.)
@@ -300,14 +300,14 @@ V.route('title', function (view, r) {
     var cur = rp.ep ? rp.ep.s : seasons[0];
     sel.innerHTML = seasons.map(function (s) {
       var n = eps.filter(function (e) { return e.s === s; }).length, soon = coming.filter(function (c) { return c.s === s; }).length;
-      return '<option value="' + s + '"' + (s === cur ? ' selected' : '') + '>' + (s ? 'Season ' + s : 'Specials') + ' (' + (n ? n + (soon ? ' + ' + soon + ' coming' : '') : soon + ' coming') + ')</option>';
+      return '<option value="' + s + '"' + (s === cur ? ' selected' : '') + '>' + (s ? V.t('Season {s}', { s: s }) : V.t('Specials')) + ' (' + (n ? n + (soon ? ' ' + V.t('+ {soon} coming', { soon: soon }) : '') : V.t('{soon} coming', { soon: soon })) + ')</option>';
     }).join('');
     sel.hidden = seasons.length < 2;
     // Episodes after the last one here (TMDB's): still to air, or aired and not on the lists yet. Not playable.
     var comingRows = function (s) {
       return coming.filter(function (c) { return c.s === s; }).map(function (c) {
-        return '<div class="ep ep-soon" aria-disabled="true"><span class="ep-play"><span class="ep-n num">' + c.e + '</span><span class="ep-art" style="--tint:' + V.tint(it.n) + '">' + (c.i ? '<img src="' + V.esc(c.i) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '<span class="ep-when">' + V.esc(c.out ? 'Not here yet' : V.airsOn(c.air, true)) + '</span></span></span>' +
-          '<div class="ep-body"><div class="ep-t"><b>' + (c.et ? '<span class="ep-tn num">' + c.e + ' · </span>' + V.esc(c.et) : V.esc(V.epLabel({ t: 'episode', s: c.s, e: c.e }))) + '</b><span class="dim">' + [c.air ? (c.out ? 'Aired ' + V.epAirDate(c.air) + ' · not on your lists yet' : V.airsOn(c.air)) : 'Date not known yet', c.d ? V.fmtLen(c.d) : ''].filter(Boolean).join(' · ') + '</span></div>' + (c.plot ? '<p class="dim clamp3">' + V.esc(c.plot) + '</p>' : '') + '</div></div>';
+        return '<div class="ep ep-soon" aria-disabled="true"><span class="ep-play"><span class="ep-n num">' + c.e + '</span><span class="ep-art" style="--tint:' + V.tint(it.n) + '">' + (c.i ? '<img src="' + V.esc(c.i) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '<span class="ep-when">' + V.esc(c.out ? V.t('Not here yet') : V.airsOn(c.air, true)) + '</span></span></span>' +
+          '<div class="ep-body"><div class="ep-t"><b>' + (c.et ? '<span class="ep-tn num">' + c.e + ' · </span>' + V.esc(c.et) : V.esc(V.epLabel({ t: 'episode', s: c.s, e: c.e }))) + '</b><span class="dim">' + [c.air ? (c.out ? V.t('Aired {epAirDate} · not on your lists yet', { epAirDate: V.epAirDate(c.air) }) : V.airsOn(c.air)) : V.t('Date not known yet'), c.d ? V.fmtLen(c.d) : ''].filter(Boolean).join(' · ') + '</span></div>' + (c.plot ? '<p class="dim clamp3">' + V.esc(c.plot) + '</p>' : '') + '</div></div>';
       }).join('');
     };
     var render = function (s) {
@@ -316,9 +316,9 @@ V.route('title', function (view, r) {
         var img = e.i || it.i;
         var isNew = V.isNewEpisode(it.k, e.k);
         // (The number before the title shows only on phones, where the number column is hidden: "3 · Low Tide".)
-        return '<div class="ep' + (rp.ep && rp.ep.k === e.k ? ' cur' : '') + '" data-k="' + V.esc(e.k) + '"><button class="ep-play" data-ep="play" aria-label="Play ' + V.esc(V.epLabel(e) + ' ' + (e.et || '')) + '"><span class="ep-n num">' + e.e + '</span><span class="ep-art" style="--tint:' + V.tint(e.n) + '">' + (img ? '<img src="' + V.esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '<span class="ep-pl">' + V.icon('play') + '</span>' + (pct > 0 && pct < 1 ? '<span class="bar"><i style="width:' + pct * 100 + '%"></i></span>' : '') + '</span></button>' +
-          '<div class="ep-body"><div class="ep-t"><b>' + (e.et && e.e != null ? '<span class="ep-tn num">' + e.e + ' · </span>' : '') + V.esc(e.et || V.epLabel(e)) + '</b>' + (isNew ? ' <span class="badge new">New</span>' : '') + (pct >= 1 ? ' ' + V.icon('check', 'tiny ok') : '') + '<span class="dim">' + [e.air ? V.epAirDate(e.air) : '', e.d ? V.fmtLen(e.d) : '', e.r ? '★ ' + e.r : ''].filter(Boolean).join(' · ') + '</span></div>' + (e.plot ? '<p class="dim clamp3">' + V.esc(e.plot) + '</p>' : '') + '</div>' +
-          '<button class="icon-btn" data-ep="menu" aria-label="More for this episode">' + V.icon('dots') + '</button></div>';
+        return '<div class="ep' + (rp.ep && rp.ep.k === e.k ? ' cur' : '') + '" data-k="' + V.esc(e.k) + '"><button class="ep-play" data-ep="play" aria-label="' + V.t('Play {esc}', { esc: V.esc(V.epLabel(e) + ' ' + (e.et || '')) }) + '"><span class="ep-n num">' + e.e + '</span><span class="ep-art" style="--tint:' + V.tint(e.n) + '">' + (img ? '<img src="' + V.esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '<span class="ep-pl">' + V.icon('play') + '</span>' + (pct > 0 && pct < 1 ? '<span class="bar"><i style="width:' + pct * 100 + '%"></i></span>' : '') + '</span></button>' +
+          '<div class="ep-body"><div class="ep-t"><b>' + (e.et && e.e != null ? '<span class="ep-tn num">' + e.e + ' · </span>' : '') + V.esc(e.et || V.epLabel(e)) + '</b>' + (isNew ? ' <span class="badge new">' + V.t('New') + '</span>' : '') + (pct >= 1 ? ' ' + V.icon('check', 'tiny ok') : '') + '<span class="dim">' + [e.air ? V.epAirDate(e.air) : '', e.d ? V.fmtLen(e.d) : '', e.r ? '★ ' + e.r : ''].filter(Boolean).join(' · ') + '</span></div>' + (e.plot ? '<p class="dim clamp3">' + V.esc(e.plot) + '</p>' : '') + '</div>' +
+          '<button class="icon-btn" data-ep="menu" aria-label="' + V.t('More for this episode') + '">' + V.icon('dots') + '</button></div>';
       }).join('') + comingRows(s);
     };
     render(cur);
@@ -332,12 +332,12 @@ V.route('title', function (view, r) {
       if (b && b.dataset.ep === 'menu') {
         var p2 = V.progressOf(ep.k);
         V.menu(b, [
-          { label: 'Play', icon: 'play', fn: function () { V.play(ep); } },
-          p2 ? { label: 'Play from the start', icon: 'restart', fn: function () { V.play(ep, { startAt: 0 }); } } : null,
-          { label: p2 && p2.w ? 'Mark as not watched' : 'Mark as watched', icon: 'check', fn: function () { if (p2 && p2.w) { V.del('/api/history?k=' + encodeURIComponent(ep.k)).then(function () { delete S.data.progress[ep.k]; render(ep.s); }); } else { V.saveProgress(ep, ep.d || 1, ep.d || 1, true); render(ep.s); } } },
-          { label: 'Send to someone…', icon: 'send', area: 'messages', fn: function () { V.shareDialog(ep); } },
-          S.settings.allowDownloads || S.profile.admin ? { label: 'Download', icon: 'download', fn: function () { V.downloads.start(ep); } } : null,
-          { label: 'Watch together…', icon: 'party', fn: function () { V.party.startDialog(ep); } },
+          { label: V.t('Play'), icon: 'play', fn: function () { V.play(ep); } },
+          p2 ? { label: V.t('Play from the start'), icon: 'restart', fn: function () { V.play(ep, { startAt: 0 }); } } : null,
+          { label: p2 && p2.w ? V.t('Mark as not watched') : V.t('Mark as watched'), icon: 'check', fn: function () { if (p2 && p2.w) { V.del('/api/history?k=' + encodeURIComponent(ep.k)).then(function () { delete S.data.progress[ep.k]; render(ep.s); }); } else { V.saveProgress(ep, ep.d || 1, ep.d || 1, true); render(ep.s); } } },
+          { label: V.t('Send to someone…'), icon: 'send', area: 'messages', fn: function () { V.shareDialog(ep); } },
+          S.settings.allowDownloads || S.profile.admin ? { label: V.t('Download'), icon: 'download', fn: function () { V.downloads.start(ep); } } : null,
+          { label: V.t('Watch together…'), icon: 'party', fn: function () { V.party.startDialog(ep); } },
         ].concat(V.queue && !V.areaOff('queue') ? [{ sep: true }].concat(V.queue.menuItems(ep)) : []));
       } else V.play(ep);
     };
@@ -356,7 +356,7 @@ V.route('title', function (view, r) {
     // (The same moment saved twice shows once.)
     bms = bms.filter(function (b, i) { return !bms.slice(0, i).some(function (o) { return o.k === b.k && Math.abs(o.t - b.t) < 3 && (o.note || '') === (b.note || ''); }); });
     var bare = bms.every(function (b) { var x = V.entry(b.k); return !b.note && !(x && x.t === 'episode'); });
-    bs.innerHTML = '<h2' + (isShow ? '' : ' class="sr-only"') + '>Your bookmarks</h2><ul class="bms' + (bare ? ' bare' : '') + '">' + bms.map(function (b) { var x = V.entry(b.k); return '<li><button class="btn sm" data-bm="' + b.id + '">' + V.icon('play') + ' ' + V.fmtDur(b.t) + '</button><span>' + (x && x.t === 'episode' ? '<b>' + V.esc(V.epLabel(x)) + '</b> ' : '') + V.esc(b.note || '') + '</span></li>'; }).join('') + '</ul>';
+    bs.innerHTML = '<h2' + (isShow ? '' : ' class="sr-only"') + '>' + V.t('Your bookmarks') + '</h2><ul class="bms' + (bare ? ' bare' : '') + '">' + bms.map(function (b) { var x = V.entry(b.k); return '<li><button class="btn sm" data-bm="' + b.id + '">' + V.icon('play') + ' ' + V.fmtDur(b.t) + '</button><span>' + (x && x.t === 'episode' ? '<b>' + V.esc(V.epLabel(x)) + '</b> ' : '') + V.esc(b.note || '') + '</span></li>'; }).join('') + '</ul>';
     bs.onclick = function (e) { var b = e.target.closest('[data-bm]'); if (!b) return; var bm = bms.filter(function (x) { return x.id === b.dataset.bm; })[0]; V.play(V.entry(bm.k), { startAt: bm.t }); };
     if (!isShow) showTab('bm', true, bms.length);
   }
@@ -393,8 +393,8 @@ V.route('title', function (view, r) {
     ask({ k: it.k }, function () { return localOf([it.k]); }).then(function (keys) {
       if (!here()) return;
       var items = take(keys);
-      if (!items.length) { host.innerHTML = '<p class="dim">Nothing in your lists is much like this.</p>'; return; }
-      host.innerHTML = '<div class="grid poster tp-alike-grid" data-list></div><div class="tp-alike-more"><button class="btn" data-alike-more>' + V.icon('plus') + ' More</button><span class="dim small">Like the ones above</span></div>';
+      if (!items.length) { host.innerHTML = '<p class="dim">' + V.t('Nothing in your lists is much like this.') + '</p>'; return; }
+      host.innerHTML = '<div class="grid poster tp-alike-grid" data-list></div><div class="tp-alike-more"><button class="btn" data-alike-more>' + V.icon('plus') + ' ' + V.t('More') + '</button><span class="dim small">' + V.t('Like the ones above') + '</span></div>';
       var g = V.$('.tp-alike-grid', host);
       // (Every part shown at once — a film's page on a computer or TV: two rows' worth first, the rest under More. The
       // server's 80 made a wall of posters 3,600 pixels tall above the cast and the details.)
@@ -413,16 +413,16 @@ V.route('title', function (view, r) {
           return;
         }
         btn.disabled = true;
-        btn.innerHTML = '<span class="spinner sm"></span> Finding more';
+        btn.innerHTML = '<span class="spinner sm"></span> ' + V.t('Finding more');
         ask({ keys: alike.last.slice(0, 24), skip: alike.shown }, function () { return localOf(alike.last.slice(0, 12)); }).then(function (more) {
           if (!here()) return;
           var add = take(more);
-          if (!add.length) { V.$('.tp-alike-more', host).innerHTML = '<p class="dim">That’s everything alike.</p>'; return; }
+          if (!add.length) { V.$('.tp-alike-more', host).innerHTML = '<p class="dim">' + V.t('That’s everything alike.') + '</p>'; return; }
           var first = g.children.length;
           g.insertAdjacentHTML('beforeend', add.map(function (x) { return V.card(x); }).join(''));
           g._items = g._items.concat(add);
           btn.disabled = false;
-          btn.innerHTML = V.icon('plus') + ' More';
+          btn.innerHTML = V.icon('plus') + ' ' + V.t('More');
           if (hadFocus && g.children[first]) g.children[first].focus();
         });
       };
@@ -445,7 +445,7 @@ V.route('title', function (view, r) {
 
 // ---------------------------------------------------------------- new episodes
 V.newEpsOf = function (sk) { var n = S.data && S.data.newEps && S.data.newEps[sk]; return n && n.n ? n : null; };
-V.newEpsLabel = function (sk) { var n = V.newEpsOf(sk); return !n ? '' : n.n > 1 ? n.n + ' new episodes' : 'New episode'; };
+V.newEpsLabel = function (sk) { var n = V.newEpsOf(sk); return !n ? '' : n.n > 1 ? V.t('{n} new episodes', { n: n.n }) : V.t('New episode'); };
 V.isNewEpisode = function (sk, k) { var n = V.newEpsOf(sk); return !!(n && n.eps && n.eps.indexOf(k) >= 0); };
 
 // ---------------------------------------------------------------- film series ("Part of the X Collection")
@@ -455,14 +455,14 @@ V.drawCollection = function (box, it) {
     box.hidden = false;
     var next = null;
     c.parts.forEach(function (p) { var x = p.k && V.entry(p.k); if (!next && x && V.pctOf(x.k) < 1) next = x; });
-    box.innerHTML = '<div class="col-h"><h2>' + V.esc(c.name) + '</h2><span class="dim">' + c.have + ' of ' + c.parts.length + ' here</span><span class="sp"></span>' +
-      (next ? '<button class="btn" data-col-next>' + V.icon('play') + ' ' + (V.progressOf(next.k) ? 'Continue the series' : 'Watch in order') + '</button>' : '') + '</div>' +
+    box.innerHTML = '<div class="col-h"><h2>' + V.esc(c.name) + '</h2><span class="dim">' + V.t('{have} of {count} here', { have: c.have, count: c.parts.length }) + '</span><span class="sp"></span>' +
+      (next ? '<button class="btn" data-col-next>' + V.icon('play') + ' ' + (V.progressOf(next.k) ? V.t('Continue the series') : V.t('Watch in order')) + '</button>' : '') + '</div>' +
       '<ol class="col-parts">' + c.parts.map(function (p, i) {
         var x = p.k && V.entry(p.k);
         var cur = x && x.k === it.k;
         var pct = x ? V.pctOf(x.k) : 0;
         var body = '<span class="cp-art" style="--tint:' + V.tint(p.title) + '">' + (p.poster || (x && x.i) ? '<img src="' + V.esc((x && x.i) || p.poster) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-rm>' : '') + (pct >= 1 ? '<span class="cp-done">' + V.icon('check') + '</span>' : '') + (pct > 0 && pct < 1 ? '<span class="bar"><i style="width:' + pct * 100 + '%"></i></span>' : '') + '</span>' +
-          '<span class="cp-n num">' + (i + 1) + '</span><span class="cp-t">' + V.esc(p.title) + '</span><span class="dim small">' + (p.year || (p.released ? '' : 'Coming soon')) + (x ? '' : (p.released ? ' · not in your lists' : '')) + '</span>';
+          '<span class="cp-n num">' + (i + 1) + '</span><span class="cp-t">' + V.esc(p.title) + '</span><span class="dim small">' + (p.year || (p.released ? '' : V.t('Coming soon'))) + (x ? '' : (p.released ? ' ' + V.t('· not in your lists') : '')) + '</span>';
         return '<li class="' + (x ? 'have' : 'missing') + (cur ? ' cur' : '') + '">' + (x ? '<a href="' + V.hrefOf(x) + '">' + body + '</a>' : '<div>' + body + '</div>') + '</li>';
       }).join('') + '</ol>';
     var nb = V.$('[data-col-next]', box);
@@ -484,17 +484,17 @@ V.titleFit = function (view, it, d, facts) {
     if (known.length && r.tmdb && r.tmdb.d && facts) {
       var ok = known.filter(function (c) { return c.cls === 'match'; }).length;
       var lens = known.map(function (c) { return V.fmtLen(c.len); }).filter(function (x, i, a) { return a.indexOf(x) === i; }).slice(0, 4);
-      facts([['Copies', V.esc(known.length === 1 ? 'Runs ' + lens[0] : V.plural(known.length, 'copy', 'copies') + ' · ' + lens.join(', ')) +
-        '<span class="dim small"> · ' + (ok === known.length ? (known.length === 1 ? 'the same as' : 'all the same as') : ok ? ok + ' the same as' : 'none the same as') + ' TMDB’s ' + V.esc(V.fmtLen(r.tmdb.d)) +
-        (ok && ok < known.length ? ' (those play first)' : '') + '</span>']]);
+      facts([[V.t('Copies'), V.esc(known.length === 1 ? V.t('Runs {lens}', { lens: lens[0] }) : V.plural(known.length, 'copy', 'copies') + ' · ' + lens.join(', ')) +
+        '<span class="dim small"> ' + V.t('· {x} TMDB’s', { x: (ok === known.length ? (known.length === 1 ? V.t('the same as') : V.t('all the same as')) : ok ? V.t('{ok} the same as', { ok: ok }) : V.t('none the same as')) }) + ' ' + V.esc(V.fmtLen(r.tmdb.d)) +
+        (ok && ok < known.length ? ' ' + V.t('(those play first)') : '') + '</span>']]);
     }
     if (r.level !== 'warn' || V.$('.tp-fitwarn', view)) return;
     var box = document.createElement('div');
     box.className = 'tp-fitwarn';
     box.setAttribute('role', 'note');
-    box.innerHTML = V.icon('info') + '<div><b>These details may not be for this ' + (it.t === 'show' ? 'series' : 'film') + '</b>' +
+    box.innerHTML = V.icon('info') + '<div><b>' + (it.t === 'show' ? V.t('These details may not be for this series') : V.t('These details may not be for this film')) + '</b>' +
       '<span class="small">' + (r.reasons || []).map(V.esc).join(' ') + '</span>' +
-      (S.profile.kids ? '' : '<button class="linkish" data-fitfix>Find the right one</button>') + '</div>';
+      (S.profile.kids ? '' : '<button class="linkish" data-fitfix>' + V.t('Find the right one') + '</button>') + '</div>';
     var after = V.$('.tp-credits', view);
     if (!after) return;
     after.parentNode.insertBefore(box, after.nextSibling);
@@ -509,12 +509,12 @@ V.fixDetails = function (it, d) {
     var list = V.$('.fix-list', dlg);
     list.innerHTML = '<div class="spinner"></div>';
     V.api('/api/item/' + encodeURIComponent(it.k) + '/matches' + (q ? '?q=' + encodeURIComponent(q) : '')).then(function (r) {
-      if (!r.options.length) { list.innerHTML = '<p class="dim">Nothing found. Try another title below.</p>'; return; }
-      var head = r.copyLen ? '<p class="dim small fix-len">The copies here run ' + V.fmtLen(r.copyLen) + '.</p>' : '';
+      if (!r.options.length) { list.innerHTML = '<p class="dim">' + V.t('Nothing found. Try another title below.') + '</p>'; return; }
+      var head = r.copyLen ? '<p class="dim small fix-len">' + V.t('The copies here run {copyLen}.', { copyLen: V.fmtLen(r.copyLen) }) + '</p>' : '';
       list.innerHTML = r.options.map(function (o, i) {
-        return '<button class="fix-opt' + (o.current ? ' cur' : '') + '" data-i="' + i + '"><span class="fo-art">' + (o.poster ? '<img src="' + V.esc(o.poster) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-rm>' : '') + '</span><span class="fo-b"><b>' + V.esc(o.title) + '</b> <span class="dim">' + (o.year || '') + ' · ' + (o.type === 'tv' ? 'Series' : 'Movie') + (o.runtime ? ' · ' + V.fmtLen(o.runtime) : '') + (o.current ? ' · shown now' : '') + '</span>' +
-          (o.fits ? '<span class="badge fo-fits">' + V.icon('check') + ' Same length as the copies here</span>' : '') +
-          (o.original && o.original !== o.title ? '<span class="dim small">' + V.esc(o.original) + '</span>' : '') + '<span class="small clamp3">' + V.esc(o.plot || 'No description.') + '</span></span></button>';
+        return '<button class="fix-opt' + (o.current ? ' cur' : '') + '" data-i="' + i + '"><span class="fo-art">' + (o.poster ? '<img src="' + V.esc(o.poster) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-rm>' : '') + '</span><span class="fo-b"><b>' + V.esc(o.title) + '</b> <span class="dim">' + (o.year || '') + ' · ' + (o.type === 'tv' ? V.t('Series') : V.t('Movie')) + (o.runtime ? ' · ' + V.fmtLen(o.runtime) : '') + (o.current ? ' ' + V.t('· shown now') : '') + '</span>' +
+          (o.fits ? '<span class="badge fo-fits">' + V.icon('check') + ' ' + V.t('Same length as the copies here') + '</span>' : '') +
+          (o.original && o.original !== o.title ? '<span class="dim small">' + V.esc(o.original) + '</span>' : '') + '<span class="small clamp3">' + V.esc(o.plot || V.t('No description.')) + '</span></span></button>';
       }).join('');
       if (head) list.insertAdjacentHTML('afterbegin', head);
       list.onclick = function (e) {
@@ -523,21 +523,21 @@ V.fixDetails = function (it, d) {
         var o = r.options[+b.dataset.i];
         save({ id: o.id, type: o.type }, dlg, o.title);
       };
-    }).catch(function (e) { list.innerHTML = '<p class="err">' + V.esc(e.message) + '</p>'; });
+    }).catch(function (e) { list.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
   };
   var save = function (body, dlg, label) {
     V.api('/api/item/' + encodeURIComponent(it.k) + '/match', { body: body }).then(function (r) {
       Object.assign(it, r.item);
-      V.toast(body.none ? 'Details removed for everyone' : 'Fixed for everyone — now showing “' + label + '”');
+      V.toast(body.none ? V.t('Details removed for everyone') : V.t('Fixed for everyone — now showing “{label}”', { label: label }));
       if (dlg && dlg._finish) dlg._finish();
       V.router.refresh();
     }).catch(V.fail);
   };
   V.dialog({
-    title: 'Which one is “' + it.n + '”?', wide: true,
-    body: '<p class="dim">Pick the right one and everyone in the household gets the correct poster, description, cast and recommendations.</p><div class="fix-list"></div>' +
-      '<form class="inline fix-q"><input class="input" placeholder="Search for another title" value="' + V.esc(it.n) + '"><button class="btn">Search</button></form>',
-    actions: [{ label: 'None of these', fn: function (dlg) { save({ none: true }, dlg); } }, { label: 'Cancel' }],
+    title: V.t('Which one is “{n}”?', { n: it.n }), wide: true,
+    body: '<p class="dim">' + V.t('Pick the right one and everyone in the household gets the correct poster, description, cast and recommendations.') + '</p><div class="fix-list"></div>' +
+      '<form class="inline fix-q"><input class="input" placeholder="' + V.t('Search for another title') + '" value="' + V.esc(it.n) + '"><button class="btn">' + V.t('Search') + '</button></form>',
+    actions: [{ label: V.t('None of these'), fn: function (dlg) { save({ none: true }, dlg); } }, { label: V.t('Cancel') }],
     onOpen: function (dlg) {
       load(dlg);
       V.$('.fix-q', dlg).onsubmit = function (e) { e.preventDefault(); load(dlg, V.$('.fix-q input', dlg).value.trim()); };
@@ -553,16 +553,16 @@ V.airsOn = function (d, short) {
   var day = new Date(+m[1], +m[2] - 1, +m[3]), now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   var n = Math.round((day - today) / 86400e3), txt;
   try {
-    if (n === 0) txt = 'today'; else if (n === 1) txt = 'tomorrow';
-    else if (n > 1 && n < 7) txt = day.toLocaleDateString(undefined, { weekday: 'long' });
-    else txt = day.toLocaleDateString(undefined, n > 0 && n < 300 ? { weekday: 'short', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+    if (n === 0) txt = V.t('today'); else if (n === 1) txt = V.t('tomorrow');
+    else if (n > 1 && n < 7) txt = day.toLocaleDateString(V.locale, { weekday: 'long' });
+    else txt = day.toLocaleDateString(V.locale, n > 0 && n < 300 ? { weekday: 'short', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
   } catch (e) { txt = d; }
-  return short ? txt.charAt(0).toUpperCase() + txt.slice(1) : 'Airs ' + txt;
+  return short ? txt.charAt(0).toUpperCase() + txt.slice(1) : V.t('Airs {txt}', { txt: txt });
 };
 V.epAirDate = function (d) {
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || ''));
   if (!m) return '';
-  try { return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return d; }
+  try { return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(V.locale, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return d; }
 };
 
 /**
@@ -571,13 +571,13 @@ V.epAirDate = function (d) {
  * that site's page for the title when MDBList gave its address — not on a kids profile, nor on a TV (no way back).
  */
 V.titleRatingsHtml = function (list) {
-  var SHORT = { imdb: 'IMDb', tomatoes: 'RT', popcorn: 'Audience', metacritic: 'Metacritic', letterboxd: 'Letterboxd', trakt: 'Trakt', rogerebert: 'Ebert', myanimelist: 'MAL' };
+  var SHORT = { imdb: 'IMDb', tomatoes: 'RT', popcorn: V.t('Audience'), metacritic: 'Metacritic', letterboxd: 'Letterboxd', trakt: 'Trakt', rogerebert: 'Ebert', myanimelist: 'MAL' };
   var votes = function (n) { return !n ? '' : n >= 1e6 ? (Math.round(n / 1e5) / 10) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n); };
   var links = !(S.profile && S.profile.kids) && !V.tvMode;
   return list.map(function (r) {
     var v = r.src === 'imdb' || r.src === 'letterboxd' || r.src === 'rogerebert' || r.src === 'myanimelist' ? String(r.value) : r.src === 'metacritic' ? String(r.value) : r.value + '%';
     var cls = r.src + (r.src === 'tomatoes' ? (r.value >= 60 ? ' fresh' : ' rotten') : r.src === 'metacritic' ? (r.value >= 61 ? '' : r.value >= 40 ? ' mixed' : ' bad') : '');
-    var title = r.label + ': ' + v + (r.src === 'imdb' || r.src === 'letterboxd' || r.src === 'rogerebert' ? ' out of ' + (r.src === 'imdb' ? 10 : r.src === 'rogerebert' ? 4 : 5) : r.src === 'metacritic' ? ' out of 100' : '') + (r.votes ? ' (' + r.votes.toLocaleString() + ' ratings)' : '');
+    var title = r.label + ': ' + v + (r.src === 'imdb' || r.src === 'letterboxd' || r.src === 'rogerebert' ? ' ' + V.t('out of') + ' ' + (r.src === 'imdb' ? 10 : r.src === 'rogerebert' ? 4 : 5) : r.src === 'metacritic' ? ' ' + V.t('out of 100') : '') + (r.votes ? ' ' + V.t('({n} ratings)', { n: r.votes.toLocaleString() }) : '');
     var inner = '<span class="rt-src">' + V.esc(SHORT[r.src] || r.label) + '</span>' + V.esc(v) + (r.src === 'imdb' && r.votes ? ' <span class="rt-votes">' + votes(r.votes) + '</span>' : '');
     return links && r.url ? '<a class="rt-chip ' + cls + '" href="' + V.esc(r.url) + '" target="_blank" rel="noopener noreferrer" title="' + V.esc(title) + '">' + inner + '</a>' : '<span class="rt-chip ' + cls + '" title="' + V.esc(title) + '">' + inner + '</span>';
   }).join('');

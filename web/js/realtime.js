@@ -34,7 +34,7 @@ V.rt = (function () {
     on('profiles', function () { V.emit('profiles'); });
     on('health', function (d) { V.emit('health-v', d); });
     on('profile', function () { V.refreshMe().then(function () { V.loadCatalog().catch(function () {}); }); });
-    on('removed', function () { V.toast('This profile was removed.', { error: true }); V.leaveProfile(); });
+    on('removed', function () { V.toast(V.t('This profile was removed.'), { error: true }); V.leaveProfile(); });
     on('lists', function () { V.emit('shared-lists'); });
     on('notify', function (d) { V.notify(d); });
     on('devstate', function (d) { V.emit('devstate', d); });
@@ -49,7 +49,7 @@ V.rt = (function () {
     // The admin removed this device (Admin → Overview → Remove): what plays stops, and the page shows why (server.js
     // sendBanned) — any request from here is turned away until the time is up.
     on('kicked', function () { V.emit('banned'); });
-    on('restarting', function () { V.toast('The server is restarting for an update — back in a moment.', { ms: 8000 }); });
+    on('restarting', function () { V.toast(V.t('The server is restarting for an update — back in a moment.'), { ms: 8000 }); });
     es.onerror = function () {
       V.net.down();
       if (es && es.readyState === 2) {
@@ -101,7 +101,7 @@ V.refreshMe = function () {
 V.notify = function (d) {
   if (!d || !d.title) return;
   var open = function () { if (d.k) V.router.go(V.hrefOf(V.entry(d.k) || { t: 'show', k: d.k })); };
-  V.toast(d.title + (d.body ? ' — ' + d.body : ''), { action: d.k ? { label: 'Open', fn: open } : null, ms: 9000 });
+  V.toast(d.title + (d.body ? ' — ' + d.body : ''), { action: d.k ? { label: V.t('Open'), fn: open } : null, ms: 9000 });
   try {
     if (document.hidden && window.Notification && Notification.permission === 'granted') {
       var opts = { body: d.body || '', icon: d.i || '/icon-192.png', tag: d.kind + ':' + (d.k || ''), data: { url: location.origin + '/' + (d.k ? '#/title/' + encodeURIComponent(d.k) : '') } };
@@ -116,7 +116,7 @@ V.appUpdated = function () {
   V._updToast = true;
   // Not in the middle of something: just reload. Otherwise offer it.
   if (!(V.watch && V.watch.it) && !document.querySelector('dialog[open]')) { setTimeout(function () { location.reload(); }, 1500); return; }
-  V.toast('A new version is ready.', { action: { label: 'Reload', fn: function () { location.reload(); } }, ms: 30000 });
+  V.toast(V.t('A new version is ready.'), { action: { label: V.t('Reload'), fn: function () { location.reload(); } }, ms: 30000 });
 };
 
 // ---------------------------------------------------------------- connection status
@@ -131,7 +131,7 @@ V.net = (function () {
       document.body.appendChild(bar);
     }
     bar.className = offline ? 'off' : '';
-    bar.innerHTML = '<span class="nb-dot"></span><span>' + V.esc(text) + '</span>' + (offline && location.hash.indexOf('#/downloads') !== 0 ? ' <a href="#/downloads">Downloads</a>' : '');
+    bar.innerHTML = '<span class="nb-dot"></span><span>' + V.esc(text) + '</span>' + (offline && location.hash.indexOf('#/downloads') !== 0 ? ' <a href="#/downloads">' + V.t('Downloads') + '</a>' : '');
     if (!shownAt) shownAt = Date.now();
     document.body.classList.add('has-netbar');
   }
@@ -141,20 +141,20 @@ V.net = (function () {
     var was = shownAt; shownAt = 0;
     document.body.classList.remove('has-netbar');
     bar.remove(); bar = null;
-    if (Date.now() - was > 2500) V.toast('Back online.', { ms: 2500 });
+    if (Date.now() - was > 2500) V.toast(V.t('Back online.'), { ms: 2500 });
   }
   function check() {
-    if (navigator.onLine === false) return show('You’re offline. Downloads still play.', true);
+    if (navigator.onLine === false) return show(V.t('You’re offline. Downloads still play.'), true);
     // A blip (the server restarting, Wi-Fi switching) shouldn't flash a warning: only after a few seconds.
     if (downSince) return; // already waiting (the browser retries every few seconds)
     downSince = Date.now();
-    wait = setTimeout(function () { if (downSince) show('Can’t reach the server — trying again…', false); }, 6000);
+    wait = setTimeout(function () { if (downSince) show(V.t('Can’t reach the server — trying again…'), false); }, 6000);
   }
   window.addEventListener('offline', check);
   window.addEventListener('online', function () {
     if (!shownAt) return;
     // (The live connection may have stayed up through a short drop.)
-    if (V.rt.open()) hide(); else show('Reconnecting…', false);
+    if (V.rt.open()) hide(); else show(V.t('Reconnecting…'), false);
   });
   return {
     down: check,

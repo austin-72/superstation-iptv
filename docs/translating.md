@@ -43,39 +43,55 @@ A language file is its name, in that language, and its texts, each under its Eng
 
 A new language is a new file: copy `fr.json`, change its name, translate. Nothing else has to be told about it.
 
-## Putting a page of the app into V.t
+## How the code asks for a text
 
-Most of the app's pages still have their English written straight into them. A text is translated once the code
-asks for it:
+Every text the app shows goes through `V.t` (`web/js/i18n.js`, which is loaded before everything else in
+`web/order.json`):
 
 ```js
-'<h2>Profile</h2>'                              →  '<h2>' + V.t('Profile') + '</h2>'
-V.toast('Name saved')                           →  V.toast(V.t('Name saved'))
-'Enter the PIN for ' + p.name                   →  V.t('Enter the PIN for {name}', { name: p.name })
-n + (n === 1 ? ' episode' : ' episodes')        →  V.tn(n, '{n} episode', '{n} episodes')
-V.plural(n, 'day')                              (already goes through it: its entry is "{n} day")
+'<h2>' + V.t('Profile') + '</h2>'
+V.toast(V.t('Name saved'))
+V.t('Enter the PIN for {name}', { name: p.name })
+V.tn(n, '{n} episode', '{n} episodes')           // a count
+V.plural(n, 'day')                               // the same, shorter: its entry is "{n} day"
+V.secHead('Profile')                             // a Settings heading, which keeps its English for sorting
+V.tc('watched', 'History')                       // one English text said two ways: the entry "[watched] History"
+throw new Error(V.en('The stream stopped.'))     // stays English in the code; V.tm(e.message) where it is shown
 ```
 
 and in the three pages (`web/index.html`, `login.html`, `setup.html`), which the server fills in: `{{Sign in}}`.
 The sign-in and setup scripts have a small `t()` of their own.
 
+When adding to the app:
+
 - **Whole sentences.** A sentence put together from pieces (`'Made “' + name + '” from '…`) can't be said in a
-  language that orders its words differently: one text, with `{braces}` for what changes.
+  language that orders its words differently: one text, with `{braces}` for what changes. A sentence that changes
+  with a count or with what it is about is written once for each (`V.tn`, or two `V.t`).
 - **Only what is shown.** The app sometimes finds things by their English: Settings sorts its sections by their
-  headings (so a heading carries its English, `V.secHead('Profile')`), the player reads error messages, a genre is
-  sent to the server by its name. Translate where the text is written to the page, and leave what is compared,
-  stored or sent as it is: `'<span>' + V.t(genre) + '</span>'` with `value="' + genre + '"`.
-- **What the server says** (`HttpError(400, 'Give the profile a name.')`) stays English on the server and is
-  translated where it is shown: `V.fail` does it, and a page that shows `e.message` itself uses `V.t(e.message)`.
-  A message with a number in it is not found that way yet.
+  headings (`V.secHead`), a genre is sent to the server by its name, a menu's groups go by its labels. Translate
+  where the text is written to the page, and leave what is compared, stored or sent as it is:
+  `'<span>' + V.t(genre) + '</span>'` with `value="' + genre + '"`. Where a shown text has to be compared, compare
+  it with `V.t('…')` of the same text.
+- **Error messages stay English** where they are made — the player reads them (`/decode|format|codec/`) and they go
+  into error reports — and are translated where they are shown: `V.en('…', vars)` marks one for translation,
+  `V.tm(message)` finds its translation again, with whatever was filled in. `V.fail` and the player's messages do it.
+- **What the server says** (`HttpError(400, 'Give the profile a name.')`, the names of the built-in categories)
+  stays English on the server and is translated the same way where it is shown. A message the server fills in
+  (`` `The relay answered HTTP ${status}.` ``) has its entry with `{a}`, `{b}`… in the order they come:
+  `"The relay answered HTTP {a}.": "Le relais a répondu HTTP {a}."`.
 - `V.t` gives back what the English was — plain text, or HTML — so it is escaped (`V.esc`) or not exactly as the
   English would be.
 - Dates and numbers: `toLocaleDateString(V.locale, …)`, `V.num(n)`.
 - `tools/i18n-check.js` finds a text by reading `V.t('…')`: a text that reaches `V.t` through a variable (a list of
-  choices, a message from the server) is added to the language files by hand.
+  choices, a message from the server) is added to the language files by hand, and counts as used while its English
+  is still written somewhere in the code.
+- The browser code stays ES5 (old TV browsers): `test/i18n.test.js` checks `web/js/i18n.js`.
 
 ## What is done
 
-The mechanism, and in French: the sign-in and setup pages, “Who’s watching?”, the top bar and the profile menu, and
-Settings (the sections `web/js/settings.js` makes). The rest of the app is still to be put into `V.t`, a file at a
-time: `node tools/i18n-check.js fr` only knows about texts that already are.
+The whole app is in `V.t`, and French has every text of it (`node tools/i18n-check.js fr`), with the server's
+messages and the names of the built-in categories.
+
+Left in English on purpose: names of films, channels, providers and services; the genres TMDB and the providers give
+a title; the profile pictures' names; the words the quick launcher also finds a page by; what goes into an error
+report or the server's log.

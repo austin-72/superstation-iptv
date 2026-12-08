@@ -30,8 +30,8 @@
   V.channelGroups = function (type, o) {
     o = o || {};
     var all = type === 'radio' ? S.radio : S.live;
-    var out = [{ v: '', l: type === 'radio' ? 'All stations' : 'All channels', n: all.length }, { v: '__fav', l: 'Favourites', n: V.favChannels(type).length }];
-    if (o.recent !== false) out.push({ v: '__recent', l: 'Recently watched', n: V.recentChannels().filter(function (c) { return c.t === type; }).length });
+    var out = [{ v: '', l: type === 'radio' ? V.t('All stations') : V.t('All channels'), n: all.length }, { v: '__fav', l: V.t('Favourites'), n: V.favChannels(type).length }];
+    if (o.recent !== false) out.push({ v: '__recent', l: V.t('Recently watched'), n: V.recentChannels().filter(function (c) { return c.t === type; }).length });
     V.myLists().forEach(function (l) { var n = V.myListItems(l.id, type).length; if (n || o.empty) out.push({ v: '__my:' + l.id, l: l.name, n: n, my: true }); });
     // (Smarter categories: under a heading for each kind — networks, genres, sports… — in their order.)
     if (o.cats !== false) {
@@ -69,11 +69,11 @@
     var lists = V.myLists();
     var items = lists.map(function (l) {
       var on = l.keys.indexOf(c.k) >= 0;
-      return { label: l.name, checked: on, fn: function () { V.setInChannelList(l.id, c.k, !on); V.toast(on ? 'Removed from ' + l.name : 'Added to ' + l.name); } };
+      return { label: l.name, checked: on, fn: function () { V.setInChannelList(l.id, c.k, !on); V.toast(on ? V.t('Removed from {name}', { name: l.name }) : V.t('Added to {name}', { name: l.name })); } };
     });
     if (items.length) items.push({ sep: true });
-    items.push({ label: 'New list…', icon: 'plus', fn: function () { V.newChannelList([c.k]); } });
-    items.push({ label: 'Edit your lists', icon: 'edit', fn: function () { V.router.go('#/mychannels'); } });
+    items.push({ label: V.t('New list…'), icon: 'plus', fn: function () { V.newChannelList([c.k]); } });
+    items.push({ label: V.t('Edit your lists'), icon: 'edit', fn: function () { V.router.go('#/mychannels'); } });
     V.menu(anchor, items);
   };
   V.setInChannelList = function (id, k, on) {
@@ -86,15 +86,15 @@
     save(lists);
   };
   V.newChannelList = function (keys) {
-    return V.prompt('Name your list', { placeholder: 'Sports, Kids, Late night…', max: 40, ok: 'Create' }).then(function (name) {
+    return V.prompt(V.t('Name your list'), { placeholder: V.t('Sports, Kids, Late night…'), max: 40, ok: V.t('Create') }).then(function (name) {
       name = (name || '').trim();
       if (!name) return null;
       var lists = V.myLists().slice();
-      if (lists.length >= MAX_LISTS) { V.toast('That’s the most lists you can have (' + MAX_LISTS + ').', { error: true }); return null; }
+      if (lists.length >= MAX_LISTS) { V.toast(V.t('That’s the most lists you can have ({MAX_LISTS}).', { MAX_LISTS: MAX_LISTS }), { error: true }); return null; }
       var l = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: name, keys: (keys || []).slice(0, MAX_CH) };
       lists.push(l);
       save(lists);
-      V.toast('Made “' + name + '”');
+      V.toast(V.t('Made “{name}”', { name: name }));
       return l;
     });
   };
@@ -106,7 +106,7 @@
     if (sel !== '__fav' && !lists.some(function (l) { return '__my:' + l.id === sel; })) sel = '__fav';
     var startOpts = function (pref) {
       var cur = V.pref(pref) || '__last';
-      var opts = [['__last', 'Where I was last time'], ['', 'All channels'], ['__fav', 'Favourites'], ['__recent', 'Recently watched']].concat(lists.map(function (l) { return ['__my:' + l.id, l.name]; })).concat(V.groupList('live').map(function (g) { return [g.name, g.label]; }));
+      var opts = [['__last', V.t('Where I was last time')], ['', V.t('All channels')], ['__fav', V.t('Favourites')], ['__recent', V.t('Recently watched')]].concat(lists.map(function (l) { return ['__my:' + l.id, l.name]; })).concat(V.groupList('live').map(function (g) { return [g.name, g.label]; }));
       return opts.map(function (o) { return '<option value="' + V.esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + V.esc(o[1]) + '</option>'; }).join('');
     };
     var keysOf = function () { if (sel === '__fav') return V.favChannels('any').map(function (c) { return c.k; }); var l = lists.filter(function (x) { return '__my:' + x.id === sel; })[0]; return l ? l.keys.slice() : []; };
@@ -114,23 +114,23 @@
       lists = V.myLists();
       var keys = keysOf();
       var cur = lists.filter(function (x) { return '__my:' + x.id === sel; })[0];
-      view.innerHTML = V.pageHead('Your channel lists', '<div class="page-tools"><a class="btn" href="#/live">' + V.icon('tv') + ' Live TV</a></div>') +
-        '<p class="dim">Put your favourites in your own order and make lists of your own. They show up in Live TV, the guide, the channel list while you watch and the phone remote.</p>' +
+      view.innerHTML = V.pageHead(V.t('Your channel lists'), '<div class="page-tools"><a class="btn" href="#/live">' + V.icon('tv') + ' ' + V.t('Live TV') + '</a></div>') +
+        '<p class="dim">' + V.t('Put your favourites in your own order and make lists of your own. They show up in Live TV, the guide, the channel list while you watch and the phone remote.') + '</p>' +
         '<div class="mych">' +
-        '<nav class="groups mych-lists" aria-label="Your lists">' +
-        '<button class="grp' + (sel === '__fav' ? ' on' : '') + '" data-sel="__fav"><span class="truncate">' + V.icon('heartf', 'tiny') + ' Favourites</span><small>' + V.favChannels('any').length + '</small></button>' +
+        '<nav class="groups mych-lists" aria-label="' + V.t('Your lists') + '">' +
+        '<button class="grp' + (sel === '__fav' ? ' on' : '') + '" data-sel="__fav"><span class="truncate">' + V.icon('heartf', 'tiny') + ' ' + V.t('Favourites') + '</span><small>' + V.favChannels('any').length + '</small></button>' +
         lists.map(function (l) { return '<button class="grp' + (sel === '__my:' + l.id ? ' on' : '') + '" data-sel="__my:' + V.esc(l.id) + '"><span class="truncate">' + V.esc(l.name) + '</span><small>' + l.keys.length + '</small></button>'; }).join('') +
-        '<button class="btn block" data-new>' + V.icon('plus') + ' New list</button></nav>' +
+        '<button class="btn block" data-new>' + V.icon('plus') + ' ' + V.t('New list') + '</button></nav>' +
         '<section class="mych-body">' +
-        '<div class="mych-head"><h2>' + V.esc(cur ? cur.name : 'Favourites') + '</h2>' + (cur ? '<button class="btn sm" data-rename>' + V.icon('edit') + ' Rename</button><button class="btn sm danger" data-delete>' + V.icon('trash') + ' Delete list</button>' : '') + '</div>' +
-        '<form class="inline mych-add" data-addf><input class="input" type="search" data-q placeholder="Add channels: name or number" aria-label="Find a channel to add"></form><div class="mych-found"></div>' +
+        '<div class="mych-head"><h2>' + V.esc(cur ? cur.name : V.t('Favourites')) + '</h2>' + (cur ? '<button class="btn sm" data-rename>' + V.icon('edit') + ' ' + V.t('Rename') + '</button><button class="btn sm danger" data-delete>' + V.icon('trash') + ' ' + V.t('Delete list') + '</button>' : '') + '</div>' +
+        '<form class="inline mych-add" data-addf><input class="input" type="search" data-q placeholder="' + V.t('Add channels: name or number') + '" aria-label="' + V.t('Find a channel to add') + '"></form><div class="mych-found"></div>' +
         (keys.length ? '<ol class="mych-ch" data-ol>' + keys.map(function (k, i) {
           var c = V.entry(k);
           if (!c) return '';
           return '<li draggable="true" data-k="' + V.esc(k) + '"><span class="num">' + (c.no || '') + '</span>' + V.art(c.i, c.n, 'art sm') + '<span class="truncate">' + V.esc(c.n) + '</span><span class="sp"></span>' +
-            '<button class="icon-btn" data-up aria-label="Move ' + V.esc(c.n) + ' up"' + (i === 0 ? ' disabled' : '') + '>' + V.icon('back', 'chev-up') + '</button><button class="icon-btn" data-down aria-label="Move ' + V.esc(c.n) + ' down"' + (i === keys.length - 1 ? ' disabled' : '') + '>' + V.icon('back', 'chev-down') + '</button><button class="icon-btn" data-rm aria-label="Remove ' + V.esc(c.n) + '">' + V.icon('x') + '</button></li>';
-        }).join('') + '</ol>' : V.empty(cur ? 'This list is empty' : 'No favourites yet', 'Find channels above to add them.')) +
-        '<div class="grid2 mych-start"><label class="field"><span>Live TV opens on</span><select class="input" data-start="liveStart">' + startOpts('liveStart') + '</select></label><label class="field"><span>The TV guide opens on</span><select class="input" data-start="guideStart">' + startOpts('guideStart') + '</select></label></div>' +
+            '<button class="icon-btn" data-up aria-label="' + V.t('Move {n} up', { n: V.esc(c.n) }) + '"' + (i === 0 ? ' disabled' : '') + '>' + V.icon('back', 'chev-up') + '</button><button class="icon-btn" data-down aria-label="' + V.t('Move {n} down', { n: V.esc(c.n) }) + '"' + (i === keys.length - 1 ? ' disabled' : '') + '>' + V.icon('back', 'chev-down') + '</button><button class="icon-btn" data-rm aria-label="' + V.t('Remove {n}', { n: V.esc(c.n) }) + '">' + V.icon('x') + '</button></li>';
+        }).join('') + '</ol>' : V.empty(cur ? V.t('This list is empty') : V.t('No favourites yet'), V.t('Find channels above to add them.'))) +
+        '<div class="grid2 mych-start"><label class="field"><span>' + V.t('Live TV opens on') + '</span><select class="input" data-start="liveStart">' + startOpts('liveStart') + '</select></label><label class="field"><span>' + V.t('The TV guide opens on') + '</span><select class="input" data-start="guideStart">' + startOpts('guideStart') + '</select></label></div>' +
         '</section></div>';
     };
     var setKeys = function (keys) {
@@ -151,7 +151,7 @@
       var q = qi.value.trim(), have = keysOf();
       var found = q ? V.search.find(q, { types: ['live', 'radio'], limit: 12 }).filter(function (c) { return have.indexOf(c.k) < 0; }) : [];
       box.innerHTML = found.map(function (c) { return '<button class="side-ch mych-hit" data-add="' + V.esc(c.k) + '"><span class="num">' + (c.no || '') + '</span>' + V.art(c.i, c.n, 'art sm') + '<span class="truncate">' + V.esc(c.n) + '</span>' + V.icon('plus') + '</button>'; }).join('') +
-        (q && !found.length ? '<p class="dim small">No channels match “' + V.esc(q) + '”' + (have.length ? ' (or they’re already in the list)' : '') + '.</p>' : '');
+        (q && !found.length ? '<p class="dim small">' + V.t('No channels match “{q}”{x}.', { q: V.esc(q), x: (have.length ? ' ' + V.t('(or they’re already in the list)') : '') }) + '</p>' : '');
     };
     /** Draws it again after adding a channel: the search stays as it was, so several can be added in a row. */
     var redrawKeepSearch = function () {
@@ -173,8 +173,8 @@
       var b;
       if ((b = e.target.closest('[data-sel]'))) { pick(b.dataset.sel); return; }
       if (e.target.closest('[data-new]')) return V.newChannelList([]).then(function (l) { if (l) pick('__my:' + l.id); });
-      if (e.target.closest('[data-rename]')) { var cur = V.myLists().filter(function (x) { return '__my:' + x.id === sel; })[0]; if (!cur) return; return V.prompt('Rename the list', { value: cur.name, max: 40, ok: 'Rename' }).then(function (n) { n = (n || '').trim(); if (!n) return; save(V.myLists().map(function (l) { return { id: l.id, name: '__my:' + l.id === sel ? n : l.name, keys: l.keys }; })); pick(sel); }); }
-      if (e.target.closest('[data-delete]')) return V.confirm('Delete this list? The channels stay where they are.', { ok: 'Delete', danger: true }).then(function (ok) { if (!ok) return; save(V.myLists().filter(function (l) { return '__my:' + l.id !== sel; })); ['liveStart', 'guideStart'].forEach(function (p) { if (V.pref(p) === sel) V.setPref(p, '__last'); }); pick('__fav'); V.toast('List deleted'); });
+      if (e.target.closest('[data-rename]')) { var cur = V.myLists().filter(function (x) { return '__my:' + x.id === sel; })[0]; if (!cur) return; return V.prompt(V.t('Rename the list'), { value: cur.name, max: 40, ok: V.t('Rename') }).then(function (n) { n = (n || '').trim(); if (!n) return; save(V.myLists().map(function (l) { return { id: l.id, name: '__my:' + l.id === sel ? n : l.name, keys: l.keys }; })); pick(sel); }); }
+      if (e.target.closest('[data-delete]')) return V.confirm(V.t('Delete this list? The channels stay where they are.'), { ok: V.t('Delete'), danger: true }).then(function (ok) { if (!ok) return; save(V.myLists().filter(function (l) { return '__my:' + l.id !== sel; })); ['liveStart', 'guideStart'].forEach(function (p) { if (V.pref(p) === sel) V.setPref(p, '__last'); }); pick('__fav'); V.toast(V.t('List deleted')); });
       var li = e.target.closest('[data-k]');
       if (li && e.target.closest('[data-up]')) return move(li.dataset.k, -1);
       if (li && e.target.closest('[data-down]')) return move(li.dataset.k, 1);
@@ -193,7 +193,7 @@
         else { var keys = keysOf(); if (keys.indexOf(k) < 0) keys.push(k); setKeys(keys); redrawKeepSearch(); }
       }
     });
-    view.addEventListener('change', function (e) { var s = e.target.closest('[data-start]'); if (s) { V.setPref(s.dataset.start, s.value); V.toast('Saved'); } });
+    view.addEventListener('change', function (e) { var s = e.target.closest('[data-start]'); if (s) { V.setPref(s.dataset.start, s.value); V.toast(V.t('Saved')); } });
     view.addEventListener('submit', function (e) { e.preventDefault(); find(); var h = V.$('.mych-hit', view); if (h) h.focus(); }); // (Enter: to the first match)
     view.addEventListener('input', V.debounce(function (e) { if (e.target.hasAttribute('data-q')) find(); }, 150));
     // Desktop: drag a channel to a new place.

@@ -5,16 +5,16 @@
    A "listening" card shows the channel and what's on. The choice sticks while you change channels, until turned off. */
 'use strict';
 (function () {
-  var HIDDEN = 'Picture hidden (the whole stream still downloads)';
-  var note = function (p) { return p._aoHow === 'hidden' ? HIDDEN : 'Sound only'; };
+  var HIDDEN = V.t('Picture hidden (the whole stream still downloads)');
+  var note = function (p) { return p._aoHow === 'hidden' ? HIDDEN : V.t('Sound only'); };
   var card = function (p, text) {
     var it = p.it, art = V.$('.vp-art', p.host);
     if (!it || !art) return;
     var nn = V.epg && V.epg.nowNext ? V.epg.nowNext(it) : {};
     var html = V.art(it.i, it.n, 'art-radio') + '<div class="radio-name">' + V.esc(it.n) + '</div>' +
       '<div class="ao-now">' + (nn.now ? '<b>' + V.esc(nn.now.t) + '</b> <span class="dim">' + V.fmtClock(nn.now.s) + ' – ' + V.fmtClock(nn.now.e) + '</span>' : '') + '</div>' +
-      (nn.next ? '<div class="ao-next dim">Next ' + V.fmtClock(nn.next.s) + ' · ' + V.esc(nn.next.t) + '</div>' : '') +
-      '<div class="ao-tag">' + V.icon('headphones') + ' ' + V.esc(text || 'Sound only') + ' · <button class="linkish" data-a="audioonly">Show the picture</button></div>';
+      (nn.next ? '<div class="ao-next dim">' + V.t('Next {s} ·', { s: V.fmtClock(nn.next.s) }) + ' ' + V.esc(nn.next.t) + '</div>' : '') +
+      '<div class="ao-tag">' + V.icon('headphones') + ' ' + V.esc(text || V.t('Sound only')) + ' · <button class="linkish" data-a="audioonly">' + V.t('Show the picture') + '</button></div>';
     art.hidden = false;
     // (Nothing changed: left as it is, so a remote's focus on "Show the picture" isn't lost every 30 seconds.)
     if (art._aoHtml === html && art.innerHTML) return;
@@ -66,7 +66,7 @@
     toggle: function (p) {
       var a = document.activeElement, fromCard = !!(a && a.closest && a.closest('.vp-art'));
       p._aoMode = !p._aoActive;
-      if (p._aoActive) { leave(p); p.osd('Picture on', 1000); } else { enter(p); p.osd('Sound only', 1000); }
+      if (p._aoActive) { leave(p); p.osd(V.t('Picture on'), 1000); } else { enter(p); p.osd(V.t('Sound only'), 1000); }
       // "Show the picture" goes away with the card: the remote's focus moves to the player's own button.
       if (fromCard) { var b = V.$('.vz [data-a=audioonly]', p.host); (b && !b.hidden && b.offsetParent ? b : p.el).focus({ preventScroll: true }); }
       if (p.onUserAction) p.onUserAction('audioonly');
@@ -93,6 +93,6 @@
   setInterval(function () { var p = V.player; if (p && p._aoActive && p.started) card(p, note(p)); }, 30000);
   V.audioOnlyMenu = function (p, main) {
     if (!p.it || p.it.t !== 'live') return;
-    main.push({ label: 'Sound only', value: p._aoActive ? 'On' : 'Off', fn: function () { V.audioOnly.toggle(p); } });
+    main.push({ label: V.t('Sound only'), value: p._aoActive ? V.t('On') : V.t('Off'), fn: function () { V.audioOnly.toggle(p); } });
   };
 })();

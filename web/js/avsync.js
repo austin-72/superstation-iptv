@@ -70,29 +70,29 @@
     var u = a.url || '';
     return u.charAt(0) === '/' || u.indexOf(location.origin + '/') === 0;
   };
-  var label = function (ms) { return !ms ? 'Off' : (ms > 0 ? '+' : '−') + Math.abs(ms) + '\u00a0ms'; }; // (no break between number and unit)
-  var describe = function (ms) { return !ms ? 'Audio sync off' : 'Audio sync ' + label(ms) + (ms > 0 ? ' · sound later' : ' · picture held back'); };
+  var label = function (ms) { return !ms ? V.t('Off') : (ms > 0 ? '+' : '−') + Math.abs(ms) + '\u00a0ms'; }; // (no break between number and unit)
+  var describe = function (ms) { return !ms ? V.t('Audio sync off') : V.t('Audio sync') + ' ' + label(ms) + (ms > 0 ? ' ' + V.t('· sound later') : ' ' + V.t('· picture held back')); };
 
   /** Applies this player's offset (p.avOffset, ms). */
   PP.applyAvSync = function (announce) {
     var p = this, ms = p.avOffset || 0;
     if (!ms) { if (p._delay) p._delay.delayTime.value = 0; stopPicture(p); if (announce) p.osd(describe(0), 1400); return; }
     // (Sound held back needs Web Audio: a browser without it isn't sent through the relay for nothing.)
-    if (ms > 0 && !window.AudioContext && !window.webkitAudioContext) { p.osd('Holding the sound back isn’t possible on this device', 2400); return; }
+    if (ms > 0 && !window.AudioContext && !window.webkitAudioContext) { p.osd(V.t('Holding the sound back isn’t possible on this device'), 2400); return; }
     if (!readable(p)) return toRelay(p);
     try {
-      if (ms > 0) { V.audioGraph(p); if (p._delay) p._delay.delayTime.value = ms / 1000; else p.osd('Holding the sound back isn’t possible on this device', 2400); stopPicture(p); }
+      if (ms > 0) { V.audioGraph(p); if (p._delay) p._delay.delayTime.value = ms / 1000; else p.osd(V.t('Holding the sound back isn’t possible on this device'), 2400); stopPicture(p); }
       else { if (p._delay) p._delay.delayTime.value = 0; startPicture(p, -ms); }
-    } catch (e) { console.warn('[avsync]', e); p.osd('Audio sync isn’t possible in this browser', 2500); return; }
+    } catch (e) { console.warn('[avsync]', e); p.osd(V.t('Audio sync isn’t possible in this browser'), 2500); return; }
     if (announce) p.osd(describe(ms), 1600);
   };
   /** Plays the same stream through the server's relay, which this page may read. */
   function toRelay(p) {
     stopPicture(p);
-    if (S.settings.routing === 'direct-only' || !p.it || !p.url) { p.osd('Audio sync isn’t possible for this stream', 2500); return; }
-    if (p._avRelayFor === p.it.k + '|' + p.alt) { p.osd('Audio sync isn’t possible for this stream', 2500); return; } // already tried
+    if (S.settings.routing === 'direct-only' || !p.it || !p.url) { p.osd(V.t('Audio sync isn’t possible for this stream'), 2500); return; }
+    if (p._avRelayFor === p.it.k + '|' + p.alt) { p.osd(V.t('Audio sync isn’t possible for this stream'), 2500); return; } // already tried
     p._avRelayFor = p.it.k + '|' + p.alt;
-    p.osd('Audio sync needs this stream to come through the server — switching…', 3000);
+    p.osd(V.t('Audio sync needs this stream to come through the server — switching…'), 3000);
     p.load(p.it, { only: { via: 'relay', kind: '?', url: p.url }, quiet: true, alt: p.alt, startAt: p.vod ? p.position : 0 });
   }
   PP.setAvSync = function (ms, opts) {
@@ -259,19 +259,19 @@
   V.avsyncMenu = function (p, main, pages) {
     if (!p.it || p.it.t === 'radio') return;
     var cur = p.avOffset || 0;
-    main.push({ label: 'Audio sync', value: label(cur), page: 'avsync' });
+    main.push({ label: V.t('Audio sync'), value: label(cur), page: 'avsync' });
     var adj = function (d) { return function () { p.setAvSync((p.avOffset || 0) + d); }; };
     var def = +V.ls.get('avsyncDefault', 0) || 0;
     pages.avsync = [
-      { label: cur ? 'Sound ' + label(cur) + (cur > 0 ? ' (later)' : ' (earlier)') : 'Sound in sync', on: false, inert: true, fn: function () {}, back: 'avsync' },
-      { label: 'Sound earlier', value: '−' + STEP + ' ms', fn: adj(-STEP), back: 'avsync' },
-      { label: 'Sound later', value: '+' + STEP + ' ms', fn: adj(STEP), back: 'avsync' },
-      { label: 'Sound much earlier', value: '−250 ms', fn: adj(-250), back: 'avsync' },
-      { label: 'Sound much later', value: '+250 ms', fn: adj(250), back: 'avsync' },
-      { label: 'Reset', value: '0 ms', fn: function () { p.setAvSync(0); }, back: 'avsync' },
-      { label: 'Set as default', value: cur === def ? 'Current' : label(cur), fn: function () {
+      { label: cur ? V.t('Sound') + ' ' + label(cur) + (cur > 0 ? ' ' + V.t('(later)') : ' ' + V.t('(earlier)')) : V.t('Sound in sync'), on: false, inert: true, fn: function () {}, back: 'avsync' },
+      { label: V.t('Sound earlier'), value: '−' + STEP + ' ms', fn: adj(-STEP), back: 'avsync' },
+      { label: V.t('Sound later'), value: '+' + STEP + ' ms', fn: adj(STEP), back: 'avsync' },
+      { label: V.t('Sound much earlier'), value: '−250 ms', fn: adj(-250), back: 'avsync' },
+      { label: V.t('Sound much later'), value: '+250 ms', fn: adj(250), back: 'avsync' },
+      { label: V.t('Reset'), value: '0 ms', fn: function () { p.setAvSync(0); }, back: 'avsync' },
+      { label: V.t('Set as default'), value: cur === def ? V.t('Current') : label(cur), fn: function () {
         store.setDefault(cur);
-        p.osd(cur ? 'Audio sync ' + label(cur) + ' is now the default on this device' : 'Audio sync is off by default on this device', 2000);
+        p.osd(cur ? V.t('Audio sync {label} is now the default on this device', { label: label(cur) }) : V.t('Audio sync is off by default on this device'), 2000);
       }, back: 'avsync' },
     ];
   };

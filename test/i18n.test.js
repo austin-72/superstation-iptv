@@ -74,9 +74,11 @@ test('a page in a language: its texts, its code, and the script that brings the 
 // web/js/i18n.js as the browser runs it: the page's language is on <html lang>, its texts in V.LANGS.
 function browser(lang, texts, cookie) {
   const doc = { documentElement: { getAttribute: (k) => (k === 'lang' ? lang : null) }, cookie: cookie || '' };
-  const V = texts ? { LANGS: { [lang]: texts } } : {};
+  // (It comes before core.js, which uses V.t as it loads: V is the language script's when there was one, else made here.)
+  const window = texts ? { V: { LANGS: { [lang]: texts } } } : {};
   const location = { reloaded: 0, reload() { this.reloaded++; } };
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'web', 'js', 'i18n.js'), 'utf8'), { V, document: doc, location });
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'web', 'js', 'i18n.js'), 'utf8'), { window, document: doc, location });
+  const V = window.V;
   // (V.plural as web/js/core.js has it.)
   V.plural = (n, one, many) => V.tn(n, '{n} ' + one, '{n} ' + (many || one + 's'));
   return { V, doc, location };
@@ -118,6 +120,32 @@ test('in the browser: V.t, counts the way each language counts, and choosing a l
   b.V.setLang('');
   assert.match(b.doc.cookie, /^iptv_lang=; .*max-age=0$/, 'the browser\'s language again: the choice is forgotten');
   assert.strictEqual(browser('en').V.langChosen(), '');
+});
+
+test('in the browser: a message the code reads back stays English where it is made (V.en) and is translated where it is shown (V.tm)', () => {
+  const texts = {
+    'The stream stopped.': 'Le flux s’est arrêté.',
+    'The stream server answered HTTP {code}.': 'Le serveur de flux a répondu HTTP {code}.',
+    'The relay answered HTTP {a}.': 'Le relais a répondu HTTP {a}.',
+    'The relay answered HTTP {a}. Is that the relay’s address?': 'Le relais a répondu HTTP {a}. Est-ce bien l’adresse du relais ?',
+    'Couldn’t reach {a} ({b}). Check the address.': 'Impossible d’atteindre {a} ({b}). Vérifiez l’adresse.',
+    '{name} page': 'Page {name}', '{n} day': ['{n} jour', '{n} jours'],
+  };
+  const fr = browser('fr', texts).V;
+  assert.strictEqual(fr.en('The stream stopped.'), 'The stream stopped.', 'what the code tests and reports stays English');
+  assert.strictEqual(fr.en('The stream server answered HTTP {code}.', { code: 502 }), 'The stream server answered HTTP 502.');
+  assert.strictEqual(fr.tm('The stream stopped.'), 'Le flux s’est arrêté.');
+  assert.strictEqual(fr.tm(fr.en('The stream server answered HTTP {code}.', { code: 502 })), 'Le serveur de flux a répondu HTTP 502.', 'the filled-in words are found again');
+  assert.strictEqual(fr.tm('The relay answered HTTP 404. Is that the relay’s address?'), 'Le relais a répondu HTTP 404. Est-ce bien l’adresse du relais ?', 'the text with the most words of its own');
+  assert.strictEqual(fr.tm('The relay answered HTTP 404.'), 'Le relais a répondu HTTP 404.');
+  assert.strictEqual(fr.tm('Couldn’t reach http://10.0.0.2:8090 (timed out). Check the address.'), 'Impossible d’atteindre http://10.0.0.2:8090 (timed out). Vérifiez l’adresse.');
+  assert.strictEqual(fr.tm('Home page'), 'Home page', 'a text that is mostly filled-in words isn\'t guessed at');
+  assert.strictEqual(fr.tm('Something the file doesn’t have'), 'Something the file doesn’t have');
+  assert.strictEqual(fr.tm(undefined), '');
+  assert.strictEqual(fr.tm('3 day'), '3 day', 'a count isn\'t a message');
+  const en = browser('en').V;
+  assert.strictEqual(en.tm('The stream stopped.'), 'The stream stopped.');
+  assert.strictEqual(en.en('Server error {status}', { status: 500 }), 'Server error 500');
 });
 
 test('the sign-in page\'s script says its texts in the page\'s language', async () => {
@@ -180,5 +208,5 @@ test('web/js/i18n.js and what it added to the pages\' scripts are plain ES5, for
     assert.doesNotThrow(() => new vm.Script(src), f);
   }
   const order = JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'order.json'), 'utf8')).js;
-  assert.ok(order.indexOf('i18n.js') === order.indexOf('core.js') + 1, 'right after core.js: every file after it may call V.t');
+  assert.ok(order.indexOf('i18n.js') === order.indexOf('core.js') - 1, 'right before core.js: core.js and every file after it may call V.t');
 });

@@ -70,7 +70,7 @@ V.play = function (it, opts) {
     return V.fetchAddresses([it.k]).then(function () { V.play(it, Object.assign({}, opts, { _addr: true, _seq: seq1 })); }, function (e) { if (seq1 !== V._playSeq) return; V.closePlayer(); V.fail(e); });
   }
   if (it.lz && !it.u && !opts._addr) { var seq2 = V._playSeq; return V.fetchAddresses([it.k]).then(function () { V.play(it, Object.assign({}, opts, { _addr: true, _seq: seq2 })); }, V.fail); }
-  if (it.t === 'show') return V.loadEpisodes(it).then(function (eps) { var r = V.resumePoint(it, eps); if (r.ep) V.play(r.ep, Object.assign({}, opts, { startAt: r.pos })); else V.toast('No episodes found', { error: true }); }).catch(V.fail);
+  if (it.t === 'show') return V.loadEpisodes(it).then(function (eps) { var r = V.resumePoint(it, eps); if (r.ep) V.play(r.ep, Object.assign({}, opts, { startAt: r.pos })); else V.toast(V.t('No episodes found'), { error: true }); }).catch(V.fail);
   // (Episodes fetched on demand live only in the server's memory; after a server restart it reads the series again
   // itself when the player asks for one — the series goes along with the player's calls: core.js, server.js itemAsync.
   // This used to be a separate check before every first episode of a series.)
@@ -203,9 +203,9 @@ V.showLiveCard = function (auto) {
   var nn = V.epg.nowNext(it);
   var pct = nn.now ? V.clamp((Date.now() - nn.now.s) / (nn.now.e - nn.now.s), 0, 1) : 0;
   box.innerHTML = '<div class="lc-logo">' + V.art(it.i, it.n, 'art') + '</div><div class="lc-body"><div class="lc-ch"><b class="num">' + (it.no || '') + '</b> ' + V.esc(it.n) + '</div>' +
-    (nn.now ? '<div class="lc-now">' + V.esc(nn.now.t) + '</div><div class="lc-time">' + V.fmtClock(nn.now.s) + ' – ' + V.fmtClock(nn.now.e) + ' · ' + V.fmtLeft((nn.now.e - Date.now()) / 1000) + '</div><div class="bar"><i style="width:' + pct * 100 + '%"></i></div>' : '<div class="lc-now dim">No guide information</div>') +
-    (nn.next ? '<div class="lc-next">Next ' + V.fmtClock(nn.next.s) + ' · ' + V.esc(nn.next.t) + '</div>' : '') + '</div>' +
-    (V.catchup.available(it) && nn.now ? '<button class="btn sm" data-a="restart">' + V.icon('restart') + ' Start over</button>' : '');
+    (nn.now ? '<div class="lc-now">' + V.esc(nn.now.t) + '</div><div class="lc-time">' + V.fmtClock(nn.now.s) + ' – ' + V.fmtClock(nn.now.e) + ' · ' + V.fmtLeft((nn.now.e - Date.now()) / 1000) + '</div><div class="bar"><i style="width:' + pct * 100 + '%"></i></div>' : '<div class="lc-now dim">' + V.t('No guide information') + '</div>') +
+    (nn.next ? '<div class="lc-next">' + V.t('Next {s} ·', { s: V.fmtClock(nn.next.s) }) + ' ' + V.esc(nn.next.t) + '</div>' : '') + '</div>' +
+    (V.catchup.available(it) && nn.now ? '<button class="btn sm" data-a="restart">' + V.icon('restart') + ' ' + V.t('Start over') + '</button>' : '');
   box.hidden = false;
   clearTimeout(V.watch.liveT);
   V.watch.liveT = setTimeout(function () { box.hidden = true; }, auto ? 6000 : 8000);
@@ -223,7 +223,7 @@ V.zap = function (dir) {
 V.zapTo = function (num) {
   var list = V.watch.list && V.watch.list[0] && V.watch.list[0].t === 'radio' ? V.watch.list : S.live;
   var hit = list.filter(function (c) { return c.no === num; })[0] || S.live.filter(function (c) { return c.no === num; })[0];
-  if (hit) V.play(hit); else V.player.osd('No channel ' + num, 1500);
+  if (hit) V.play(hit); else V.player.osd(V.t('No channel {num}', { num: num }), 1500);
 };
 V.previousChannel = function () { if (V.watch.lastChannel) V.play(V.watch.lastChannel); };
 
@@ -234,10 +234,10 @@ V.watchTick = function (pos, tot) {
   var skip = V.$('.vp-skip', p.host);
   var m = p.markers;
   var showSkip = null;
-  if (m && m.intro && pos >= m.intro.start - 0.5 && pos < m.intro.end - 1.5) showSkip = { kind: 'intro', to: m.intro.end, label: 'Skip intro' };
+  if (m && m.intro && pos >= m.intro.start - 0.5 && pos < m.intro.end - 1.5) showSkip = { kind: 'intro', to: m.intro.end, label: V.t('Skip intro') };
   if (m && m.credits && pos >= m.credits.start && pos < m.credits.end - 2) {
     var nx = V.upNext(it);
-    showSkip = { kind: 'credits', to: m.credits.end, label: nx ? (nx.queued ? 'Play next' : 'Next episode') : 'Skip credits', next: nx };
+    showSkip = { kind: 'credits', to: m.credits.end, label: nx ? (nx.queued ? V.t('Play next') : V.t('Next episode')) : V.t('Skip credits'), next: nx };
   }
   if (showSkip && !V.watch.skipped[showSkip.kind]) {
     var auto = showSkip.kind === 'intro' ? V.pref('autoSkipIntro') : V.pref('autoSkipCredits');
@@ -276,10 +276,10 @@ V.showUpNext = function (secs) {
   if (!nx) return;
   if (box.hidden) {
     box.hidden = false;
-    var what = [nx.queued ? 'from your queue' : '', V.epLabel(nx)].filter(Boolean).join(' · ');
-    box.innerHTML = '<div class="un-art">' + V.art(nx.i || (V.showOf(nx) || {}).i, nx.n, 'art') + '</div><div class="un-body"><div class="dim small">Up next' + (what ? ' · ' + V.esc(what) : '') + '</div><div class="un-t">' + V.esc(nx.queued && nx.t === 'episode' ? ((V.showOf(nx) || {}).n || nx.n) + (nx.et ? ' · ' + nx.et : '') : nx.et || nx.n) + '</div>' +
-      '<div class="un-acts"><button class="btn primary" data-un="play">' + V.icon('play') + ' <span class="un-c">Play now</span></button><button class="btn" data-un="x">Not now</button>' +
-      '<label class="ve-auto sm" title="Play the next episode by itself"><input type="checkbox" data-un-auto checked><span class="ve-sw" aria-hidden="true"></span><span>Autoplay</span></label></div></div>';
+    var what = [nx.queued ? V.t('from your queue') : '', V.epLabel(nx)].filter(Boolean).join(' · ');
+    box.innerHTML = '<div class="un-art">' + V.art(nx.i || (V.showOf(nx) || {}).i, nx.n, 'art') + '</div><div class="un-body"><div class="dim small">' + V.t('Up next') + (what ? ' · ' + V.esc(what) : '') + '</div><div class="un-t">' + V.esc(nx.queued && nx.t === 'episode' ? ((V.showOf(nx) || {}).n || nx.n) + (nx.et ? ' · ' + nx.et : '') : nx.et || nx.n) + '</div>' +
+      '<div class="un-acts"><button class="btn primary" data-un="play">' + V.icon('play') + ' <span class="un-c">' + V.t('Play now') + '</span></button><button class="btn" data-un="x">' + V.t('Not now') + '</button>' +
+      '<label class="ve-auto sm" title="' + V.t('Play the next episode by itself') + '"><input type="checkbox" data-un-auto checked><span class="ve-sw" aria-hidden="true"></span><span>' + V.t('Autoplay') + '</span></label></div></div>';
     box.onchange = function (e) { if (e.target.hasAttribute('data-un-auto') && !e.target.checked) { e.stopPropagation(); if (V.setAutoplay) V.setAutoplay(false); else V.setPref('autoplayNext', false); V.watch.upnextDismissed = true; box.hidden = true; } };
     box.onclick = function (e) {
       if (e.target.closest('.ve-auto')) { e.stopPropagation(); return; }
@@ -292,12 +292,12 @@ V.showUpNext = function (secs) {
     if (V.device.tv) V.$('[data-un=play]', box).focus();
   }
   var c = V.$('.un-c', box);
-  if (c) c.textContent = 'Play in ' + Math.max(0, secs) + ' s';
+  if (c) c.textContent = V.t('Play in {max} s', { max: Math.max(0, secs) });
 };
 
 V.onEnded = function () {
   var it = V.watch.it;
-  if (V._sleepAt === -1) { V._sleepAt = 0; V.toast('Sleep timer: stopped'); return; }
+  if (V._sleepAt === -1) { V._sleepAt = 0; V.toast(V.t('Sleep timer: stopped')); return; }
   if (V.watch.mych && V.mychNext) return V.mychNext();
   var nx = V.upNext(it);
   var auto = V.pref('autoplayNext') !== false && !V.watch.upnextDismissed;
@@ -310,7 +310,7 @@ V.onEnded = function () {
   if (nx && auto && counted) return V.autoNext(nx);
   if (it && it.t === 'movie' && nx && auto) return V.autoNext(nx);
   if (it && it.t === 'movie' && V.showMovieEnd) return V.showMovieEnd(it);
-  if (it && (it.t === 'movie' || it.t === 'episode')) V.player._msg({ title: 'Finished', sub: it.n, actions: [{ label: 'Watch again', fn: function () { V.play(it, { startAt: 0 }); } }].concat(nx ? [{ label: 'Play next', fn: function () { V.playUpNext(nx); } }] : []).concat([{ label: 'Close', primary: true, fn: V.closePlayer }]) });
+  if (it && (it.t === 'movie' || it.t === 'episode')) V.player._msg({ title: V.t('Finished'), sub: it.n, actions: [{ label: V.t('Watch again'), fn: function () { V.play(it, { startAt: 0 }); } }].concat(nx ? [{ label: V.t('Play next'), fn: function () { V.playUpNext(nx); } }] : []).concat([{ label: V.t('Close'), primary: true, fn: V.closePlayer }]) });
 };
 
 // ---------------------------------------------------------------- side panels (episodes, channels, party)
@@ -327,11 +327,11 @@ V.openSide = function (kind) {
   V.watch.side = kind;
   side.hidden = false;
   var it = V.watch.it;
-  var head = function (t) { return '<header><h3>' + V.esc(t) + '</h3><button class="pbtn" data-side-x aria-label="Close">' + V.icon('x') + '</button></header>'; };
+  var head = function (t) { return '<header><h3>' + V.esc(t) + '</h3><button class="pbtn" data-side-x aria-label="' + V.t('Close') + '">' + V.icon('x') + '</button></header>'; };
   side.onclick = function (e) { if (e.target.closest('[data-side-x]')) { e.stopPropagation(); V.closeSide(); } };
   if (kind === 'episodes') {
     var show = V.showOf(it);
-    side.innerHTML = head(show ? show.n : 'Episodes') + '<div class="side-list"><div class="spinner"></div></div>';
+    side.innerHTML = head(show ? show.n : V.t('Episodes')) + '<div class="side-list"><div class="spinner"></div></div>';
     V.loadEpisodes(show).then(function (eps) {
       var list = V.$('.side-list', side);
       if (!list) return;
@@ -346,7 +346,7 @@ V.openSide = function (kind) {
     var ctype = cur && cur.t === 'radio' ? 'radio' : 'live';
     // Which channels: the list it was started from, or any of your groups (favourites, your lists, categories).
     var sideGroups = V.channelGroups ? V.channelGroups(ctype) : [];
-    side.innerHTML = head('Channels') + (sideGroups.length ? '<select class="input side-grp" aria-label="Channel group"><option value="__now">' + (V.watch.list && V.watch.list !== S.live && V.watch.list !== S.radio ? 'The list you were watching' : 'All channels') + '</option>' + V.groupOptions(sideGroups.slice(1).map(function (x) { return x.head ? x : { v: x.v, l: x.l, kind: x.kind }; }), null) + '</select>' : '') + '<input class="input side-filter" placeholder="Filter channels" aria-label="Filter channels"><div class="side-list"></div>';
+    side.innerHTML = head(V.t('Channels')) + (sideGroups.length ? '<select class="input side-grp" aria-label="' + V.t('Channel group') + '"><option value="__now">' + (V.watch.list && V.watch.list !== S.live && V.watch.list !== S.radio ? V.t('The list you were watching') : V.t('All channels')) + '</option>' + V.groupOptions(sideGroups.slice(1).map(function (x) { return x.head ? x : { v: x.v, l: x.l, kind: x.kind }; }), null) + '</select>' : '') + '<input class="input side-filter" placeholder="' + V.t('Filter channels') + '" aria-label="' + V.t('Filter channels') + '"><div class="side-list"></div>';
     var sg = V.$('.side-grp', side);
     if (sg) sg.onchange = function () { list = sg.value === '__now' ? (V.watch.list || S.live) : V.channelsFor(sg.value, ctype); render(V.$('.side-filter', side).value); var f = V.$('.side-list button', side); if (f) f.scrollIntoView({ block: 'nearest' }); };
     var render = function (q) {
@@ -373,14 +373,14 @@ V.initWatch = function () {
     if (nx) return V.playUpNext(nx);
     // (Pressed before the series' episodes have arrived: once they're here.)
     var show = cur && cur.t === 'episode' ? V.showOf(cur) : null;
-    if (!show || show._eps) return p.osd('This is the last episode', 1500);
-    p.osd('Finding the next episode…', 0);
+    if (!show || show._eps) return p.osd(V.t('This is the last episode'), 1500);
+    p.osd(V.t('Finding the next episode…'), 0);
     V.loadEpisodes(show).then(function () {
       if (V.watch.it !== cur) return;
       p.osd('');
       var n2 = V.upNext(cur);
-      if (n2) V.playUpNext(n2); else { p.osd('This is the last episode', 1500); var b = V.$('[data-a=next]', p.host); if (b) b.hidden = true; }
-    }, function () { p.osd('Couldn’t get the episodes just now', 2000); });
+      if (n2) V.playUpNext(n2); else { p.osd(V.t('This is the last episode'), 1500); var b = V.$('[data-a=next]', p.host); if (b) b.hidden = true; }
+    }, function () { p.osd(V.t('Couldn’t get the episodes just now'), 2000); });
   };
   p.onTap = function () { V.showLiveCard(); };
   p.onSwipe = function (dir) { var it = V.watch.it; if (it && (it.t === 'live' || it.t === 'radio')) V.zap(dir === 'up' ? 1 : -1); };
@@ -500,8 +500,8 @@ V.initWatch = function () {
     if (d.cmd !== 'watch' && d.cmd !== 'unwatch' && d.cmd !== 'takeover') V.stillHere();
     if (d.cmd === 'play' && d.k) {
       var it = V.entry(d.k);
-      if (!it) return V.toast('That isn’t available on this profile', { error: true });
-      V.toast('Playing from ' + d.from);
+      if (!it) return V.toast(V.t('That isn’t available on this profile'), { error: true });
+      V.toast(V.t('Playing from {from}', { from: d.from }));
       V.play(it, { startAt: d.pos || undefined });
     } else if (d.cmd === 'pause') p.video.pause();
     else if (d.cmd === 'resume') p.video.play().catch(function () {});
@@ -509,7 +509,7 @@ V.initWatch = function () {
     else if (d.cmd === 'stop') V.closePlayer();
     else if (d.cmd === 'seek') p.seek(d.pos || 0, true);
     else if (d.cmd === 'skip') p.skip(d.d || V.skipLen('fwd'));
-    else if (d.cmd === 'volume') { p.setVolume(V.clamp(d.v, 0, 1)); p.osd('Volume ' + Math.round(p.video.volume * 100) + '%', 900); }
+    else if (d.cmd === 'volume') { p.setVolume(V.clamp(d.v, 0, 1)); p.osd(V.t('Volume {n}%', { n: Math.round(p.video.volume * 100) }), 900); }
     else if (d.cmd === 'mute') p.toggleMute(typeof d.on === 'boolean' ? d.on : undefined);
     else if (d.cmd === 'subs') { var sb = p._tracks().subs; if (sb && sb.items[d.i]) { sb.items[d.i].fn(); p._menuRefresh(); } else p.toggleSubs(); }
     else if (d.cmd === 'audio') { var au = p._tracks().audio; if (au && au.items[d.i]) au.items[d.i].fn(); else p.cycleAudio(); }
@@ -528,7 +528,7 @@ V.initWatch = function () {
       if (V.multiview && V.multiview.takeover(d)) return;
       if (!V.watch.it) return;
       V.closePlayer();
-      V.toast((d.from || 'Someone') + (d.priority ? ' has priority and' : '') + ' needed the connection to watch on ' + (d.device || 'another device') + '.', { ms: 10000 });
+      V.toast((d.from || V.t('Someone')) + (d.priority ? ' ' + V.t('has priority and') : '') + ' ' + V.t('needed the connection to watch on {x}.', { x: (d.device || V.t('another device')) }), { ms: 10000 });
     }
     V.remotePush();
   });
@@ -537,7 +537,7 @@ V.initWatch = function () {
   // Handoff: progress made on another device for what's open here.
   V.on('remote-progress', function (d) {
     if (!V.watch.it || V.watch.it.k !== d.k || !d.rec || p.video.paused === false) return;
-    if (Math.abs((d.rec.p || 0) - p.position) > 30) V.toast('You watched further on another device', { action: { label: 'Jump to ' + V.fmtDur(d.rec.p), fn: function () { p.seek(d.rec.p); } } });
+    if (Math.abs((d.rec.p || 0) - p.position) > 30) V.toast(V.t('You watched further on another device'), { action: { label: V.t('Jump to {p}', { p: V.fmtDur(d.rec.p) }), fn: function () { p.seek(d.rec.p); } } });
   });
 };
 
@@ -563,7 +563,7 @@ V.remoteKey = function (key) {
 
 V.playCatchup = function (it, prog, offset) {
   var ce = V.catchup.entryFor(it, prog, offset || 0);
-  if (!ce) return V.toast('This channel’s archive address couldn’t be worked out.', { error: true });
+  if (!ce) return V.toast(V.t('This channel’s archive address couldn’t be worked out.'), { error: true });
   V.play(ce, { startAt: 0 });
 };
 
@@ -572,22 +572,22 @@ V.bookmarkNow = function () {
   if (!it || !p.vod) return;
   var t = p.position;
   V.addBookmark(it, t, '').then(function (b) {
-    V.toast('Bookmarked at ' + V.fmtDur(t), { action: { label: 'Add a note', fn: function () { V.prompt('Note for ' + V.fmtDur(t), { max: 500 }).then(function (n) { if (n) V.editBookmark(b.id, n); }); } } });
+    V.toast(V.t('Bookmarked at {t}', { t: V.fmtDur(t) }), { action: { label: V.t('Add a note'), fn: function () { V.prompt(V.t('Note for {t}', { t: V.fmtDur(t) }), { max: 500 }).then(function (n) { if (n) V.editBookmark(b.id, n); }); } } });
   }).catch(V.fail);
 };
 
 V.markersDialog = function (p) {
   var it = p.it, pos = p.position;
   var m = p.markers || {};
-  var fmt = function (x) { return x ? V.fmtDur(x.start) + ' – ' + V.fmtDur(x.end) : 'not set'; };
+  var fmt = function (x) { return x ? V.fmtDur(x.start) + ' – ' + V.fmtDur(x.end) : V.t('not set'); };
   V.dialog({
-    title: 'Mark the intro or credits',
-    body: '<p class="dim">Play to the start or end of the intro (or end credits) and press the buttons. Everyone in the household gets the skip button.</p>' +
-      '<p>Intro: <b data-v="intro">' + fmt(m.intro) + '</b><br>Credits: <b data-v="credits">' + fmt(m.credits) + '</b></p>' +
-      '<div class="btn-row"><button class="btn" data-m="intro-s">Intro starts here (' + V.fmtDur(pos) + ')</button><button class="btn" data-m="intro-e">Intro ends here</button></div>' +
-      '<div class="btn-row"><button class="btn" data-m="credits-s">Credits start here</button><button class="btn" data-m="credits-e">Credits end here</button></div>' +
-      (it.t === 'episode' ? '<label class="check"><input type="checkbox" data-season checked> <span>Use the same times for the rest of this season</span></label>' : ''),
-    actions: [{ label: 'Clear', fn: function (d) { return Promise.all(['intro', 'credits'].map(function (k) { return V.api('/api/markers/' + encodeURIComponent(it.k), { body: { kind: k, start: null } }); })).then(function () { p.markers = { intro: null, credits: null }; p._drawMarks(); }); } }, { label: 'Done', primary: true }],
+    title: V.t('Mark the intro or credits'),
+    body: '<p class="dim">' + V.t('Play to the start or end of the intro (or end credits) and press the buttons. Everyone in the household gets the skip button.') + '</p>' +
+      '<p>' + V.t('Intro:') + ' <b data-v="intro">' + fmt(m.intro) + '</b><br>' + V.t('Credits:') + ' <b data-v="credits">' + fmt(m.credits) + '</b></p>' +
+      '<div class="btn-row"><button class="btn" data-m="intro-s">' + V.t('Intro starts here ({pos})', { pos: V.fmtDur(pos) }) + '</button><button class="btn" data-m="intro-e">' + V.t('Intro ends here') + '</button></div>' +
+      '<div class="btn-row"><button class="btn" data-m="credits-s">' + V.t('Credits start here') + '</button><button class="btn" data-m="credits-e">' + V.t('Credits end here') + '</button></div>' +
+      (it.t === 'episode' ? '<label class="check"><input type="checkbox" data-season checked> <span>' + V.t('Use the same times for the rest of this season') + '</span></label>' : ''),
+    actions: [{ label: V.t('Clear'), fn: function (d) { return Promise.all(['intro', 'credits'].map(function (k) { return V.api('/api/markers/' + encodeURIComponent(it.k), { body: { kind: k, start: null } }); })).then(function () { p.markers = { intro: null, credits: null }; p._drawMarks(); }); } }, { label: V.t('Done'), primary: true }],
     onOpen: function (d) {
       var tmp = { intro: m.intro ? Object.assign({}, m.intro) : {}, credits: m.credits ? Object.assign({}, m.credits) : {} };
       d.addEventListener('click', function (e) {
@@ -600,7 +600,7 @@ V.markersDialog = function (p) {
         var x = tmp[kind];
         if (x.start !== undefined && x.end !== undefined && x.end > x.start) {
           var season = V.$('[data-season]', d);
-          V.api('/api/markers/' + encodeURIComponent(it.k), { body: { kind: kind, start: x.start, end: x.end, season: !!(season && season.checked) } }).then(function (res) { p.markers = res; p._drawMarks(); V.$('[data-v=' + kind + ']', d).textContent = fmt(res[kind]); V.toast('Saved'); }).catch(V.fail);
+          V.api('/api/markers/' + encodeURIComponent(it.k), { body: { kind: kind, start: x.start, end: x.end, season: !!(season && season.checked) } }).then(function (res) { p.markers = res; p._drawMarks(); V.$('[data-v=' + kind + ']', d).textContent = fmt(res[kind]); V.toast(V.t('Saved')); }).catch(V.fail);
         } else V.$('[data-v=' + kind + ']', d).textContent = (x.start !== undefined ? V.fmtDur(x.start) : '?') + ' – ' + (x.end !== undefined ? V.fmtDur(x.end) : '?');
       });
     },
@@ -611,14 +611,14 @@ V.subtitleStyleDialog = function () {
   var st = Object.assign({}, V.pref('subStyle'));
   var opt = function (k, list) { return list.map(function (o) { return '<option value="' + o[0] + '"' + (String(st[k]) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join(''); };
   V.dialog({
-    title: 'Subtitle style',
-    body: '<div class="sub-preview"><span>This is how subtitles will look.</span></div><div class="grid2">' +
-      '<label class="field"><span>Size</span><select class="input" data-k="size">' + opt('size', [[75, 'Small'], [100, 'Normal'], [130, 'Large'], [165, 'Extra large'], [200, 'Huge']]) + '</select></label>' +
-      '<label class="field"><span>Text colour</span><select class="input" data-k="color">' + opt('color', [['#ffffff', 'White'], ['#ffeb3b', 'Yellow'], ['#00e5ff', 'Cyan'], ['#69f0ae', 'Green'], ['#000000', 'Black']]) + '</select></label>' +
-      '<label class="field"><span>Background</span><select class="input" data-k="bg">' + opt('bg', [['rgba(0,0,0,0)', 'None'], ['rgba(0,0,0,0.4)', 'Light'], ['rgba(0,0,0,0.6)', 'Medium'], ['rgba(0,0,0,0.9)', 'Solid black'], ['rgba(255,255,255,0.85)', 'White']]) + '</select></label>' +
-      '<label class="field"><span>Edge</span><select class="input" data-k="edge">' + opt('edge', [['shadow', 'Drop shadow'], ['outline', 'Outline'], ['raised', 'Raised'], ['none', 'None']]) + '</select></label>' +
-      '<label class="field"><span>Font</span><select class="input" data-k="font">' + opt('font', [['sans', 'Sans-serif'], ['serif', 'Serif'], ['mono', 'Monospace'], ['casual', 'Casual']]) + '</select></label></div>',
-    actions: [{ label: 'Reset', fn: function () { V.setPref('subStyle', { size: 100, color: '#ffffff', bg: 'rgba(0,0,0,0.6)', edge: 'shadow', font: 'sans', pos: 0 }); } }, { label: 'Done', primary: true }],
+    title: V.t('Subtitle style'),
+    body: '<div class="sub-preview"><span>' + V.t('This is how subtitles will look.') + '</span></div><div class="grid2">' +
+      '<label class="field"><span>' + V.t('Size') + '</span><select class="input" data-k="size">' + opt('size', [[75, V.t('Small')], [100, V.t('Normal')], [130, V.t('Large')], [165, V.t('Extra large')], [200, V.t('Huge')]]) + '</select></label>' +
+      '<label class="field"><span>' + V.t('Text colour') + '</span><select class="input" data-k="color">' + opt('color', [['#ffffff', V.t('White')], ['#ffeb3b', V.t('Yellow')], ['#00e5ff', V.t('Cyan')], ['#69f0ae', V.t('Green')], ['#000000', V.t('Black')]]) + '</select></label>' +
+      '<label class="field"><span>' + V.t('Background') + '</span><select class="input" data-k="bg">' + opt('bg', [['rgba(0,0,0,0)', V.t('None')], ['rgba(0,0,0,0.4)', V.t('Light')], ['rgba(0,0,0,0.6)', V.t('Medium')], ['rgba(0,0,0,0.9)', V.t('Solid black')], ['rgba(255,255,255,0.85)', V.t('White')]]) + '</select></label>' +
+      '<label class="field"><span>' + V.t('Edge') + '</span><select class="input" data-k="edge">' + opt('edge', [['shadow', V.t('Drop shadow')], ['outline', V.t('Outline')], ['raised', V.t('Raised')], ['none', V.t('None')]]) + '</select></label>' +
+      '<label class="field"><span>' + V.t('Font') + '</span><select class="input" data-k="font">' + opt('font', [['sans', 'Sans-serif'], ['serif', V.t('Serif')], ['mono', V.t('Monospace')], ['casual', V.t('Casual')]]) + '</select></label></div>',
+    actions: [{ label: V.t('Reset'), fn: function () { V.setPref('subStyle', { size: 100, color: '#ffffff', bg: 'rgba(0,0,0,0.6)', edge: 'shadow', font: 'sans', pos: 0 }); } }, { label: V.t('Done'), primary: true }],
     onOpen: function (d) {
       var prev = V.$('.sub-preview span', d);
       var paint = function () { var edge = { shadow: '0 2px 4px rgba(0,0,0,.9)', outline: '-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000', raised: '1px 1px 0 #000,2px 2px 0 #000', none: 'none' }[st.edge]; prev.style.cssText = 'font-size:' + (st.size / 100 * 1.3) + 'em;color:' + st.color + ';background:' + st.bg + ';text-shadow:' + edge + ';font-family:' + ({ sans: 'system-ui', serif: 'Georgia,serif', mono: 'monospace', casual: '"Comic Sans MS",cursive' }[st.font]); };
@@ -652,14 +652,14 @@ V.cast = function (btn) {
   var items = [];
   if (window.cast && window.cast.framework) items.push({ label: 'Chromecast', icon: 'cast', fn: V.chromecast });
   if (v.webkitShowPlaybackTargetPicker) items.push({ label: 'AirPlay', icon: 'cast', fn: function () { p.airplay(); } });
-  else if (v.remote && v.remote.prompt) items.push({ label: 'Cast this video', icon: 'cast', fn: function () { v.remote.prompt().catch(function (e) { V.toast(e.message || 'No devices found', { error: true }); }); } });
+  else if (v.remote && v.remote.prompt) items.push({ label: V.t('Cast this video'), icon: 'cast', fn: function () { v.remote.prompt().catch(function (e) { V.toast(V.tm(e.message) || V.t('No devices found'), { error: true }); }); } });
   V.api('/api/devices').then(function (devs) {
     var others = devs.filter(function (d) { return d.conn !== S.conn && d.ok !== false; });
-    if (others.length) { items.push({ sep: true }); items.push({ header: 'Play on another device' }); }
-    others.forEach(function (d) { items.push({ label: d.name, icon: 'devices', hint: d.playing ? 'Playing ' + d.playing.n : 'Idle', fn: function () { V.api('/api/devices/' + d.conn + '/command', { body: { cmd: 'play', k: it.t === 'catchup' ? it.catchupOf : it.k, pos: p.vod ? p.position : 0 } }).then(function () { p.video.pause(); V.toast('Playing on ' + d.name); }).catch(V.fail); } }); });
-    if (!items.length) items.push({ label: location.protocol === 'https:' ? 'No cast devices found' : 'Casting needs the https address', fn: function () {} });
+    if (others.length) { items.push({ sep: true }); items.push({ header: V.t('Play on another device') }); }
+    others.forEach(function (d) { items.push({ label: d.name, icon: 'devices', hint: d.playing ? V.t('Playing {n}', { n: d.playing.n }) : V.t('Idle'), fn: function () { V.api('/api/devices/' + d.conn + '/command', { body: { cmd: 'play', k: it.t === 'catchup' ? it.catchupOf : it.k, pos: p.vod ? p.position : 0 } }).then(function () { p.video.pause(); V.toast(V.t('Playing on {name}', { name: d.name })); }).catch(V.fail); } }); });
+    if (!items.length) items.push({ label: location.protocol === 'https:' ? V.t('No cast devices found') : V.t('Casting needs the https address'), fn: function () {} });
     V.menu(btn, items);
-  }).catch(function () { V.menu(btn, items.length ? items : [{ label: 'No cast devices found' }]); });
+  }).catch(function () { V.menu(btn, items.length ? items : [{ label: V.t('No cast devices found') }]); });
 };
 
 V.chromecast = function () {
@@ -675,7 +675,7 @@ V.chromecast = function () {
     info.streamType = p.vod ? chrome.cast.media.StreamType.BUFFERED : chrome.cast.media.StreamType.LIVE;
     var req = new chrome.cast.media.LoadRequest(info);
     req.currentTime = p.vod ? p.position - p.base : 0;
-    return ctx.getCurrentSession().loadMedia(req).then(function () { p.video.pause(); V.toast('Casting ' + it.n); });
+    return ctx.getCurrentSession().loadMedia(req).then(function () { p.video.pause(); V.toast(V.t('Casting {n}', { n: it.n })); });
   };
   var go = function (pq, type) { return V.api('/api/cast/link', { body: { path: pq } }).then(function (r) { return send(location.origin + r.url, type); }); };
   var viaServer = function () {
@@ -705,7 +705,7 @@ V.chromecast = function () {
       a.kind === 'dash' && !it.dr ? 'application/dash+xml' : '';
     if (type && !p.sessionId) return send(a.url, type).catch(function () { return viaServer(); });
     return viaServer();
-  }).catch(function (e) { if (e && e !== 'cancel' && e.code !== 'cancel') V.toast('Casting failed: ' + (e.description || e.code || e), { error: true }); });
+  }).catch(function (e) { if (e && e !== 'cancel' && e.code !== 'cancel') V.toast(V.t('Casting failed:') + ' ' + (e.description || e.code || e), { error: true }); });
 };
 
 // ---------------------------------------------------------------- are you still watching?
@@ -723,11 +723,11 @@ V.askStillWatching = function (go) {
   p.video.pause();
   var name = it ? ((V.showOf(it) || {}).n || it.n) : '';
   p._msg({
-    title: 'Are you still watching' + (name ? ' “' + name + '”' : '') + '?',
+    title: V.t('Are you still watching{x}?', { x: (name ? ' “' + name + '”' : '') }),
     actions: [
-      { label: 'Continue watching', primary: true, fn: function () { V.stillHere(); p._msg(null); go(); } },
-      { label: 'Don’t ask again this session', fn: function () { V.ls.session('noStillWatching', 1); V.stillHere(); p._msg(null); go(); } },
-      { label: 'Stop', fn: function () { V.closePlayer(); } },
+      { label: V.t('Continue watching'), primary: true, fn: function () { V.stillHere(); p._msg(null); go(); } },
+      { label: V.t('Don’t ask again this session'), fn: function () { V.ls.session('noStillWatching', 1); V.stillHere(); p._msg(null); go(); } },
+      { label: V.t('Stop'), fn: function () { V.closePlayer(); } },
     ],
   });
   V.remotePush();
@@ -775,29 +775,29 @@ V.keyHelp = function (inPlayer, live) { // inPlayer: true, false or 'all'
   if (V.$('dialog.keys-dlg')) return;
   var row = function (keys, what) { return '<tr><td>' + keys.map(function (x) { return '<kbd>' + V.esc(x) + '</kbd>'; }).join(' ') + '</td><td>' + V.esc(what) + '</td></tr>'; };
   var player = [
-    row(['Space', 'K'], 'Play / pause'),
-    row(['←', '→'], 'Back ' + V.skipLen('back') + ' s / forward ' + V.skipLen('fwd') + ' s (with Shift: 60 s)'),
-    row(['Drag'], 'On the timeline: move away from the bar while dragging for finer steps (½, ¼, ⅒)'),
-    row(['Wheel'], 'Over the timeline: 5 s a notch (with Shift: 1 s)'),
-    row(['J', 'L'], 'Back ' + V.skipLen('back') + ' s / forward ' + V.skipLen('fwd') + ' s'),
-    row(['↑', '↓'], live ? 'Change channel' : 'Volume'),
-    row(['F'], 'Full screen'), row(['M'], 'Mute'), row(['P'], 'Picture-in-picture'), row(['U'], 'Hide the controls'),
-    row(['C'], 'Subtitles on / off'), row(['A'], 'Next audio track'),
+    row([V.t('Space'), 'K'], V.t('Play / pause')),
+    row(['←', '→'], V.t('Back {skipLen} s / forward {skipLen2} s (with Shift: 60 s)', { skipLen: V.skipLen('back'), skipLen2: V.skipLen('fwd') })),
+    row([V.t('Drag')], V.t('On the timeline: move away from the bar while dragging for finer steps (½, ¼, ⅒)')),
+    row([V.t('Wheel')], V.t('Over the timeline: 5 s a notch (with Shift: 1 s)')),
+    row(['J', 'L'], V.t('Back {skipLen} s / forward {skipLen2} s', { skipLen: V.skipLen('back'), skipLen2: V.skipLen('fwd') })),
+    row(['↑', '↓'], live ? V.t('Change channel') : V.t('Volume')),
+    row(['F'], V.t('Full screen')), row(['M'], V.t('Mute')), row(['P'], 'Picture-in-picture'), row(['U'], V.t('Hide the controls')),
+    row(['C'], V.t('Subtitles on / off')), row(['A'], V.t('Next audio track')),
     row(live ? ['Shift+G', 'H'] : ['G', 'H'], 'Subtitles 0.1 s earlier / later'),
   ];
-  var liveRows = [row(['0–9'], 'Go to channel number'), row(['X'], 'Previous channel'), row(['G'], 'TV guide'), row(['I'], 'What’s on')];
-  var vodRows = [row(['S'], 'Skip intro or credits'), row(['N'], 'Next episode'), row(['B'], 'Bookmark this moment'), row([',', '.'], 'Frame by frame (paused)'), row(['<', '>'], 'Slower / faster'), row(['I'], live === undefined ? 'Playback details (live TV: what’s on)' : 'Playback details')];
+  var liveRows = [row(['0–9'], V.t('Go to channel number')), row(['X'], V.t('Previous channel')), row(['G'], V.t('TV guide')), row(['I'], V.t('What’s on'))];
+  var vodRows = [row(['S'], V.t('Skip intro or credits')), row(['N'], V.t('Next episode')), row(['B'], V.t('Bookmark this moment')), row([',', '.'], V.t('Frame by frame (paused)')), row(['<', '>'], V.t('Slower / faster')), row(['I'], live === undefined ? V.t('Playback details (live TV: what’s on)') : V.t('Playback details'))];
   var all = inPlayer === 'all';
-  if (all) { player[3] = row(['↑', '↓'], 'Volume (live TV: change channel)'); player[player.length - 1] = row(['G', 'H'], 'Subtitles 0.1 s earlier / later (live TV: Shift+G, H)'); player = player.concat(vodRows, liveRows.slice(0, 3)); }
+  if (all) { player[3] = row(['↑', '↓'], V.t('Volume (live TV: change channel)')); player[player.length - 1] = row(['G', 'H'], 'Subtitles 0.1 s earlier / later (live TV: Shift+G, H)'); player = player.concat(vodRows, liveRows.slice(0, 3)); }
   else player = player.concat(live ? liveRows : vodRows);
-  player.push(row(['Esc'], 'Small player / close'));
-  var app = [row(['/'], 'Search'), row([/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl', 'K'], 'Quick launcher: pages, settings, channels, actions'), row(['←', '↑', '→', '↓'], 'Move around (remote or keyboard)'), row(['Enter'], 'Open / play'), row(['Menu'], 'Options for the highlighted poster or channel'), row(['Esc', 'Back'], 'Go back / close'), row(['?'], 'This list')];
+  player.push(row(['Esc'], V.t('Small player / close')));
+  var app = [row(['/'], V.t('Search')), row([/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl', 'K'], V.t('Quick launcher: pages, settings, channels, actions')), row(['←', '↑', '→', '↓'], V.t('Move around (remote or keyboard)')), row([V.t('Enter')], V.t('Open / play')), row([V.t('Menu')], V.t('Options for the highlighted poster or channel')), row(['Esc', V.t('Back')], V.t('Go back / close')), row(['?'], V.t('This list'))];
   V.dialog({
-    title: 'Keyboard shortcuts', cls: 'keys-dlg',
-    body: (inPlayer ? '<h3>While watching</h3><table class="kb-table">' + player.join('') + '</table><h3>Everywhere</h3>' : '') + '<table class="kb-table">' + app.join('') + '</table>' +
-      (inPlayer ? '' : '<p class="dim">Press ? while something is playing to see the player’s keys.</p>') +
-      (V.tvMode || all ? '<p class="dim small">On a TV remote, the arrow keys move around, OK selects and Back goes back. Channel up/down and the number keys work while watching live TV. Hold OK on Search for the quick launcher, and choose what the coloured buttons do in Settings → Remote and keyboard.</p>' : ''),
-    actions: [{ label: 'Close', primary: true }],
+    title: V.t('Keyboard shortcuts'), cls: 'keys-dlg',
+    body: (inPlayer ? '<h3>' + V.t('While watching') + '</h3><table class="kb-table">' + player.join('') + '</table><h3>' + V.t('Everywhere') + '</h3>' : '') + '<table class="kb-table">' + app.join('') + '</table>' +
+      (inPlayer ? '' : '<p class="dim">' + V.t('Press ? while something is playing to see the player’s keys.') + '</p>') +
+      (V.tvMode || all ? '<p class="dim small">' + V.t('On a TV remote, the arrow keys move around, OK selects and Back goes back. Channel up/down and the number keys work while watching live TV. Hold OK on Search for the quick launcher, and choose what the coloured buttons do in Settings → Remote and keyboard.') + '</p>' : ''),
+    actions: [{ label: V.t('Close'), primary: true }],
   });
 };
 document.addEventListener('keydown', function (e) {

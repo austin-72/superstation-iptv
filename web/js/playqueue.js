@@ -19,7 +19,7 @@
     var it = V.entry(q.k);
     if (it) return it;
     var show = q.sk ? V.entry(q.sk) : null;
-    return { k: q.k, t: q.t, n: q.n || (show && show.n) || 'Unknown', sk: q.sk, i: show ? show.i : '', missing: true };
+    return { k: q.k, t: q.t, n: q.n || (show && show.n) || V.t('Unknown'), sk: q.sk, i: show ? show.i : '', missing: true };
   };
   /** Episodes of series that only load when opened: load them, so queued ones can be shown and played. */
   var warmed = {};
@@ -72,7 +72,7 @@
   Q.add = function (it, next) {
     if (!queueable(it)) return;
     send({ op: next ? 'next' : 'add', item: itemOf(it) });
-    V.toast(next ? '“' + nameOf(it) + '” plays next' : 'Added to your queue', { action: { label: 'See queue', fn: Q.open } });
+    V.toast(next ? V.t('“{nameOf}” plays next', { nameOf: nameOf(it) }) : V.t('Added to your queue'), { action: { label: V.t('See queue'), fn: Q.open } });
   };
   Q.remove = function (k) { return send({ op: 'remove', k: k }); };
   Q.move = function (k, by) { return send({ op: 'move', k: k, by: by }); };
@@ -83,10 +83,10 @@
     var it = V.entry(q.k);
     if (it) return V.play(it);
     var show = q.sk ? V.entry(q.sk) : null;
-    if (!show) { V.toast('“' + (q.n || 'That') + '” isn’t available any more', { error: true }); Q.remove(q.k); return; }
+    if (!show) { V.toast(V.t('“{x}” isn’t available any more', { x: (q.n || V.t('That')) }), { error: true }); Q.remove(q.k); return; }
     V.loadEpisodes(show).then(function () {
       var ep = V.entry(q.k);
-      if (ep) V.play(ep); else { V.toast('That episode isn’t available any more', { error: true }); Q.remove(q.k); }
+      if (ep) V.play(ep); else { V.toast(V.t('That episode isn’t available any more'), { error: true }); Q.remove(q.k); }
     }).catch(V.fail);
   };
 
@@ -104,13 +104,13 @@
     if (!queueable(it) || V.areaOff('queue')) return [];
     var inQ = Q.has(it.k);
     return [
-      { label: 'Play next', icon: 'skipnext', fn: function () { Q.add(it, true); } },
-      inQ ? { label: 'Remove from queue', icon: 'x', fn: function () { Q.remove(it.k); V.toast('Removed from your queue'); } } : { label: 'Add to queue', icon: 'playlist', fn: function () { Q.add(it, false); } },
+      { label: V.t('Play next'), icon: 'skipnext', fn: function () { Q.add(it, true); } },
+      inQ ? { label: V.t('Remove from queue'), icon: 'x', fn: function () { Q.remove(it.k); V.toast(V.t('Removed from your queue')); } } : { label: V.t('Add to queue'), icon: 'playlist', fn: function () { Q.add(it, false); } },
     ];
   };
   /** The queue button on a title page. */
   Q.menu = function (anchor, it) {
-    V.menu(anchor, [{ header: 'Your queue' + (list().length ? ' (' + list().length + ')' : '') }].concat(Q.menuItems(it), [{ label: 'See your queue', icon: 'list', fn: Q.open }]));
+    V.menu(anchor, [{ header: V.t('Your queue') + (list().length ? ' (' + list().length + ')' : '') }].concat(Q.menuItems(it), [{ label: V.t('See your queue'), icon: 'list', fn: Q.open }]));
   };
   var prevItemExtras = V.itemMenuExtras;
   V.itemMenuExtras = function (items, it, isCh) {
@@ -129,7 +129,7 @@
     if (!p.it || p.it.t === 'catchup' || V.areaOff('queue')) return;
     var n = list().length;
     // (Opened once the menu has closed and given the focus back, so the focus can go into the panel.)
-    main.push({ label: 'Your queue', value: n ? V.plural(n, 'title') : 'Empty', fn: function () { setTimeout(Q.openSide, 0); } });
+    main.push({ label: V.t('Your queue'), value: n ? V.plural(n, 'title') : V.t('Empty'), fn: function () { setTimeout(Q.openSide, 0); } });
   };
 
   // ------------------------------------------------------------ the queue view (My stuff → Queue, and in the player)
@@ -139,10 +139,10 @@
     V.router.go('#/mine/queue');
   };
   var subOf = function (it, q) {
-    if (it.missing) return it.t === 'episode' ? 'Episode' : V.TYPE_NAMES[it.t] || '';
+    if (it.missing) return it.t === 'episode' ? V.t('Episode') : V.TYPE_NAMES[it.t] || '';
     if (it.t === 'episode') return [V.epLabel(it), it.et].filter(Boolean).join(' · ');
-    if (it.t === 'show') return 'Series · carries on where you left off';
-    return ['Film', it.y, it.d ? V.fmtLen(it.d) : ''].filter(Boolean).join(' · ');
+    if (it.t === 'show') return V.t('Series · carries on where you left off');
+    return [V.t('Film'), it.y, it.d ? V.fmtLen(it.d) : ''].filter(Boolean).join(' · ');
   };
   var titleOf = function (it) { return it.t === 'episode' ? ((V.showOf(it) || {}).n || it.n) : it.n; };
   var rows = function (compact) {
@@ -157,21 +157,21 @@
       return '<li class="q-row" data-k="' + V.esc(q.k) + '"><span class="q-n num">' + (i + 1) + '</span>' +
         '<span class="q-slot"><span class="q-art ' + (wide ? 'wide' : 'tall') + '" style="--tint:' + V.tint(t) + '">' + (img ? '<img src="' + V.esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-rm>' : '<span class="ini">' + V.esc(V.initials(t)) + '</span>') + (pct > 0 && pct < 1 ? '<span class="bar"><i style="width:' + Math.round(pct * 100) + '%"></i></span>' : '') + '</span></span>' +
         '<span class="q-b"><b class="truncate">' + V.esc(t) + '</b><span class="dim small truncate">' + V.esc(subOf(it, q)) + '</span></span>' +
-        '<span class="q-acts"><button class="icon-btn" data-q="play" aria-label="Play ' + V.esc(t) + '" title="Play now">' + V.icon('play') + '</button>' +
-        '<button class="icon-btn" data-q="up" aria-label="Move ' + V.esc(t) + ' up" title="Move up"' + (i ? '' : ' disabled') + '>' + V.icon('next', 'q-up') + '</button>' +
-        '<button class="icon-btn" data-q="down" aria-label="Move ' + V.esc(t) + ' down" title="Move down"' + (i < l.length - 1 ? '' : ' disabled') + '>' + V.icon('next', 'q-down') + '</button>' +
-        '<button class="icon-btn" data-q="del" aria-label="Remove ' + V.esc(t) + ' from the queue" title="Remove">' + V.icon('x') + '</button></span></li>';
+        '<span class="q-acts"><button class="icon-btn" data-q="play" aria-label="' + V.t('Play {t}', { t: V.esc(t) }) + '" title="' + V.t('Play now') + '">' + V.icon('play') + '</button>' +
+        '<button class="icon-btn" data-q="up" aria-label="' + V.t('Move {t} up', { t: V.esc(t) }) + '" title="' + V.t('Move up') + '"' + (i ? '' : ' disabled') + '>' + V.icon('next', 'q-up') + '</button>' +
+        '<button class="icon-btn" data-q="down" aria-label="' + V.t('Move {t} down', { t: V.esc(t) }) + '" title="' + V.t('Move down') + '"' + (i < l.length - 1 ? '' : ' disabled') + '>' + V.icon('next', 'q-down') + '</button>' +
+        '<button class="icon-btn" data-q="del" aria-label="' + V.t('Remove {t} from the queue', { t: V.esc(t) }) + '" title="' + V.t('Remove') + '">' + V.icon('x') + '</button></span></li>';
     }).join('') + '</ol>';
   };
-  var EMPTY_TEXT = 'Choose <b>Play next</b> or <b>Add to queue</b> on a film, series or episode (on its page or in its ' + V.icon('dots', 'tiny') + ' menu). They play one after another, on any of your devices.';
+  var EMPTY_TEXT = V.t('Choose <b>Play next</b> or <b>Add to queue</b> on a film, series or episode (on its page or in its {icon} menu). They play one after another, on any of your devices.', { icon: V.icon('dots', 'tiny') });
   /** Draws the queue into host and keeps it up to date. compact: the player's side panel. */
   var draw = function (host, compact) {
     var l = list();
     var focus = document.activeElement && host.contains(document.activeElement) ? document.activeElement : null;
     var keep = focus && focus.closest('[data-k]') ? { k: focus.closest('[data-k]').dataset.k, q: focus.dataset.q } : null;
-    host.innerHTML = (l.length ? '<div class="page-tools q-tools">' + (compact ? '' : '<span class="dim">' + V.plural(l.length, 'title') + ' · plays in this order</span><span class="sp"></span>') +
-      '<button class="btn sm primary" data-q="start">' + V.icon('play') + ' Play the queue</button><button class="btn sm" data-q="clear">' + V.icon('trash') + ' Clear</button></div>' + rows(compact)
-      : (compact ? '<p class="dim">Your queue is empty.</p><p class="dim small">' + EMPTY_TEXT + '</p>' : V.empty('Your queue is empty', EMPTY_TEXT, '<div class="btn-row empty-acts"><a class="btn" href="#/movies">Browse movies</a><a class="btn" href="#/series">Browse series</a></div>')));
+    host.innerHTML = (l.length ? '<div class="page-tools q-tools">' + (compact ? '' : '<span class="dim">' + V.plural(l.length, 'title') + ' ' + V.t('· plays in this order') + '</span><span class="sp"></span>') +
+      '<button class="btn sm primary" data-q="start">' + V.icon('play') + ' ' + V.t('Play the queue') + '</button><button class="btn sm" data-q="clear">' + V.icon('trash') + ' ' + V.t('Clear') + '</button></div>' + rows(compact)
+      : (compact ? '<p class="dim">' + V.t('Your queue is empty.') + '</p><p class="dim small">' + EMPTY_TEXT + '</p>' : V.empty(V.t('Your queue is empty'), EMPTY_TEXT, '<div class="btn-row empty-acts"><a class="btn" href="#/movies">' + V.t('Browse movies') + '</a><a class="btn" href="#/series">' + V.t('Browse series') + '</a></div>')));
     // Keep the focus where it was (a remote moving something up several times in a row).
     if (keep) {
       var row = V.$('[data-k="' + (window.CSS && CSS.escape ? CSS.escape(keep.k) : keep.k) + '"]', host);
@@ -193,7 +193,7 @@
     var row = b.closest('[data-k]');
     var k = row && row.dataset.k;
     if (a === 'start') { var first = list()[0]; if (first) Q.play(first); }
-    else if (a === 'clear') V.confirm('Clear your queue?', { ok: 'Clear', danger: true }).then(function (ok) { if (ok) Q.clear(); });
+    else if (a === 'clear') V.confirm(V.t('Clear your queue?'), { ok: V.t('Clear'), danger: true }).then(function (ok) { if (ok) Q.clear(); });
     else if (a === 'play') Q.play(find(k) || { k: k });
     else if (a === 'up' || a === 'down') { Q.move(k, a === 'up' ? -1 : 1); }
     else if (a === 'del') {
@@ -217,7 +217,7 @@
     V.closeSide();
     V.watch.side = 'queue';
     side.hidden = false;
-    side.innerHTML = '<header><h3>Your queue</h3><button class="pbtn" data-side-x aria-label="Close">' + V.icon('x') + '</button></header><div class="side-list q-side"></div>';
+    side.innerHTML = '<header><h3>' + V.t('Your queue') + '</h3><button class="pbtn" data-side-x aria-label="' + V.t('Close') + '">' + V.icon('x') + '</button></header><div class="side-list q-side"></div>';
     side.onclick = function (e) { if (e.target.closest('[data-side-x]')) { e.stopPropagation(); V.closeSide(); } };
     var host = V.$('.q-side', side);
     Q.render(host, true);
@@ -243,7 +243,7 @@
   function marks() {
     V.$$('[data-a=queue][data-qk]').forEach(function (b) { b.setAttribute('aria-pressed', Q.has(b.dataset.qk)); });
     var tab = V.$('.tab[href="#/mine/queue"]');
-    if (tab) tab.textContent = 'Queue' + (list().length ? ' (' + list().length + ')' : '');
+    if (tab) tab.textContent = V.t('Queue') + (list().length ? ' (' + list().length + ')' : '');
   }
   // Changed on another device (or the profile's data was reloaded).
   V.on('data', function (f) { if (f === '*' || f === 'queue') { views = views.filter(function (v) { return alive(v.host); }); views.forEach(function (v) { draw(v.host, v.compact); }); nextButton(); marks(); } });
@@ -257,7 +257,7 @@
     var nx = V.upNext(it);
     var sh = it.t === 'episode' && V.showOf ? V.showOf(it) : null;
     b.hidden = !nx && !(sh && !sh._eps); // (episodes still on their way: watch.js p.onNext)
-    var label = nx && nx.queued ? 'Play next in your queue: ' + titleOf(nx) : 'Next episode';
+    var label = nx && nx.queued ? V.t('Play next in your queue:') + ' ' + titleOf(nx) : V.t('Next episode');
     b.setAttribute('aria-label', label);
     b.title = label;
   }

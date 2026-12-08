@@ -90,7 +90,7 @@
   // ---------------------------------------------------------------- tracks inside files (index + packets from the server)
   function fileTrack(p, s) {
     var it = p.it, alt = p.alt, base = '/api/picsubs/' + encodeURIComponent(it.k) + '/' + s.i;
-    var tr = new PicTrack({ label: s.title || V.langName(s.lang) || 'Subtitles', lang: s.lang, kind: s.pic });
+    var tr = new PicTrack({ label: s.title || V.langName(s.lang) || V.t('Subtitles'), lang: s.lang, kind: s.pic });
     tr.key = it.k + '|' + alt + '|' + s.i;
     tr.done = false; tr.busy = false; tr.failed = '';
     tr.gen = 0;
@@ -99,7 +99,7 @@
       var gen = tr.gen;
       V.api(base + '?alt=' + alt + '&from=' + tr.ents.length).then(function (r) {
         if (gen !== tr.gen) return; // (stopped and started again meanwhile: that one carries on)
-        if (r.err && !(r.idx && r.idx.length) && r.done) { tr.failed = r.err; tr.running = false; if (V.player && V.player._pic === tr) V.player.osd('Subtitles: ' + r.err, 4000); return; }
+        if (r.err && !(r.idx && r.idx.length) && r.done) { tr.failed = r.err; tr.running = false; if (V.player && V.player._pic === tr) V.player.osd(V.t('Subtitles: {err}', { err: r.err }), 4000); return; }
         if (r.codec) tr.kind = r.codec;
         if (r.priv && !tr.palette) { var ix = D.parseIdx(r.priv); tr.palette = ix.palette; tr.plane = { w: ix.w, h: ix.h }; }
         (r.idx || []).forEach(function (x) { tr.ents.push({ t: x[0], d: x[1], off: x[2], len: x[3], f: x[4], data: null }); });
@@ -228,7 +228,7 @@
     var key = this.it.k + '|' + this.alt + '|' + i;
     var tr = cache[key] || (cache[key] = fileTrack(this, s));
     this.picSub(tr);
-    if (!tr.ents.length) this.osd('Loading subtitles…', 1500);
+    if (!tr.ents.length) this.osd(V.t('Loading subtitles…'), 1500);
     this._menuRefresh();
   };
   // Choosing anything else in the Subtitles menu turns the picture track off.

@@ -804,7 +804,8 @@ function publicSettings() {
 // area's own requests are refused here, so an old tab or another app can't keep using it. Watch parties and
 // downloads have their own older switches: allowParties, allowDownloads.)
 const AREAS = ['messages', 'multiview', 'trailers', 'moods', 'viewing', 'wishlist', 'queue', 'follow', 'themes', 'rightnow', 'people', 'reviews', 'logos'];
-const AREA_NAMES = { messages: 'Messages are', trailers: 'Trailers are', viewing: 'Viewing statistics are', wishlist: 'The wishlist is', queue: 'The play queue is', follow: 'Following teams is' };
+// (Whole sentences, so that each can be put into another language: web/lang.)
+const AREA_OFF = { messages: 'Messages are switched off on this server.', trailers: 'Trailers are switched off on this server.', viewing: 'Viewing statistics are switched off on this server.', wishlist: 'The wishlist is switched off on this server.', queue: 'The play queue is switched off on this server.', follow: 'Following teams is switched off on this server.' };
 const AREA_API = [
   ['messages', /^\/api\/messages(?:-react)?(?:\/|$)/, false],
   ['trailers', /^\/api\/trailers$/, false],
@@ -818,7 +819,7 @@ function areaGuard(method, pathname) {
   const o = settings().off;
   if (!o) return;
   for (const [a, re, writesOnly] of AREA_API) {
-    if (o[a] === true && re.test(pathname) && !(writesOnly && (method === 'GET' || method === 'HEAD'))) throw new HttpError(403, `${AREA_NAMES[a]} switched off on this server.`);
+    if (o[a] === true && re.test(pathname) && !(writesOnly && (method === 'GET' || method === 'HEAD'))) throw new HttpError(403, AREA_OFF[a]);
   }
 }
 

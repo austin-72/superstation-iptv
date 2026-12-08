@@ -2,10 +2,11 @@
 'use strict';
 // How far along each language is: node tools/i18n-check.js [code] [--all]
 //
-// Reads the texts the app marks for translation — V.t('…'), V.tn(n, '…', …), V.plural(n, '…'), V.secHead('…') in
-// web/js, t('…') in the sign-in and setup scripts, {{…}} in the three pages, tr.t(lang, '…') in server.js — and
-// says, for each file in web/lang, which of them it doesn't have yet and which of its entries the code no longer
-// has. Nothing here fails a build: a text without a translation is shown in English (lib/i18n.js).
+// Reads the texts the app marks for translation — V.t('…'), V.en('…'), V.tc('which', '…') (kept as "[which] …"),
+// V.tn(n, '…', …), V.plural(n, '…'), V.secHead('…') in web/js, t('…') in the sign-in and setup scripts, {{…}} in the
+// three pages, tr.t(lang, '…') in server.js — and says, for each file in web/lang, which of them it doesn't have yet
+// and which of its entries the code no longer has. Nothing here fails a build: a text without a translation is shown
+// in English (lib/i18n.js).
 //
 // A text that reaches V.t through a variable (a list of choices, a message from the server) can't be found this
 // way, so it is never listed as missing; an entry for one counts as used while its English is still written
@@ -37,7 +38,8 @@ function marked(srcs = sources()) {
     if (file === 'web/js/i18n.js') continue; // (where V.t is made: the examples in it aren't the app's texts)
     if (/\.html$/.test(file)) { all('\\{\\{([^{}]+)\\}\\}', text, (m) => add(m[1], file)); continue; }
     if (/^web\/js\//.test(file)) {
-      all('\\bV\\.(?:t|secHead)\\(\\s*' + STR, text, (m) => add(unq(m[1]), file));
+      all('\\bV\\.(?:t|en|secHead)\\(\\s*' + STR, text, (m) => add(unq(m[1]), file));
+      all('\\bV\\.tc\\(\\s*' + STR + '\\s*,\\s*' + STR, text, (m) => add('[' + unq(m[1]) + '] ' + unq(m[2]), file));
       all('\\bV\\.tn\\((?:[^,()]|\\([^()]*\\))+,\\s*' + STR, text, (m) => add(unq(m[1]), file));
       all('\\bV\\.plural\\((?:[^,()]|\\((?:[^()]|\\([^()]*\\))*\\))+,\\s*' + STR, text, (m) => add('{n} ' + unq(m[1]), file));
     } else if (file === 'web/login.js' || file === 'web/setup.js') {
@@ -54,7 +56,11 @@ function marked(srcs = sources()) {
 function written(text, srcs) {
   const forms = [text, text.replace(/'/g, "\\'"), text.replace(/"/g, '\\"')];
   if (/^\{n\} /.test(text)) forms.push(text.slice(4)); // (V.plural(n, 'day') is looked up as '{n} day')
-  return srcs.some((s) => forms.some((f) => s.text.includes(f)));
+  if (srcs.some((s) => forms.some((f) => s.text.includes(f)))) return true;
+  // A message the server fills in as it writes it (`The relay answered HTTP ${r.status}.`) is kept as
+  // 'The relay answered HTTP {a}.', which V.tm finds again: its fixed pieces, all in one file.
+  const pieces = text.split(/\{\w+\}/).filter((p) => p.trim().length > 3);
+  return pieces.length > 0 && /\{\w+\}/.test(text) && srcs.some((s) => pieces.every((p) => s.text.includes(p)));
 }
 
 /** A language file against the code: { name, total, done, missing: [text], unused: [text], wrong: [why] }. */

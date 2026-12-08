@@ -39,7 +39,7 @@
     document.body.classList.toggle('guest', isGuest());
     if (isGuest() && V._guestSaid !== S.profile.id) {
       V._guestSaid = S.profile.id;
-      V.toast('You’re watching as a guest — nothing you watch is saved, and it’s forgotten when you leave.', { ms: 6000 });
+      V.toast(V.t('You’re watching as a guest — nothing you watch is saved, and it’s forgotten when you leave.'), { ms: 6000 });
     }
   };
 
@@ -63,7 +63,7 @@
   // and anything else that asks says why.
   var toggleReminder = V.toggleReminder;
   V.toggleReminder = function () {
-    if (isGuest()) { V.toast('Reminders are for the household’s own profiles — a guest’s visit isn’t kept.'); return; }
+    if (isGuest()) { V.toast(V.t('Reminders are for the household’s own profiles — a guest’s visit isn’t kept.')); return; }
     return toggleReminder.apply(this, arguments);
   };
 

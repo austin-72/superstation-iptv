@@ -90,7 +90,7 @@
         // The sound button (shown while it plays): muted to start with, as streaming services do.
         var acts = V.$('.hero-acts', hero);
         if (acts && !V.$('.hero-snd', acts)) {
-          acts.insertAdjacentHTML('beforeend', '<button class="icon-btn lg hero-snd" hidden aria-label="Trailer sound on" aria-pressed="false">' + V.icon('mute') + '</button>');
+          acts.insertAdjacentHTML('beforeend', '<button class="icon-btn lg hero-snd" hidden aria-label="' + V.t('Trailer sound on') + '" aria-pressed="false">' + V.icon('mute') + '</button>');
         }
         var sb = V.$('.hero-snd', hero);
         if (sb) sb.onclick = function () {
@@ -100,7 +100,7 @@
           if (!c.muted) post(c, 'setVolume', [70]);
           sb.innerHTML = V.icon(c.muted ? 'mute' : 'vol');
           sb.setAttribute('aria-pressed', String(!c.muted));
-          sb.setAttribute('aria-label', c.muted ? 'Trailer sound on' : 'Trailer sound off');
+          sb.setAttribute('aria-label', c.muted ? V.t('Trailer sound on') : V.t('Trailer sound off'));
         };
       }).catch(function () {});
     }, 4000);
@@ -173,7 +173,7 @@
           cap.classList.remove('on');
           setTimeout(function () {
             if (s !== idle) return;
-            cap.innerHTML = '<div class="idle-kind">' + V.esc(it.t === 'show' ? 'Series' : 'Movie') + '</div><div class="idle-t">' + V.esc(it.n) + '</div><div class="idle-m">' + V.esc([it.y, (it.gn || []).slice(0, 2).join(' · ')].filter(Boolean).join(' · ')) + '</div>';
+            cap.innerHTML = '<div class="idle-kind">' + V.esc(it.t === 'show' ? V.t('Series') : V.t('Movie')) + '</div><div class="idle-t">' + V.esc(it.n) + '</div><div class="idle-m">' + V.esc([it.y, (it.gn || []).slice(0, 2).join(' · ')].filter(Boolean).join(' · ')) + '</div>';
             cap.classList.add('on');
           }, 600);
           s.timer = setTimeout(showNext, SLIDE);
@@ -197,9 +197,9 @@
     var el = document.createElement('div');
     el.className = 'idle-screen';
     el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-label', 'Idle screen: press any button to go back');
+    el.setAttribute('aria-label', V.t('Idle screen: press any button to go back'));
     el.innerHTML = '<div class="idle-stage"></div><div class="idle-shade"></div><div class="idle-clock num"></div><div class="idle-cap"></div>' +
-      '<div class="idle-hint">' + (V.tvMode ? 'OK: open this title · Any other button: back' : 'Click or press any key to go back') + '</div>';
+      '<div class="idle-hint">' + (V.tvMode ? V.t('OK: open this title · Any other button: back') : V.t('Click or press any key to go back')) + '</div>';
     document.body.appendChild(el);
     idle = { el: el, pool: pool, i: 0, timer: null, clock: setInterval(tickClock, 15000), shown: null };
     tickClock();

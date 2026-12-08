@@ -4,6 +4,8 @@
    lib/i18n.js says what the files hold and which language a device gets; docs/translating.md how to add to one. */
 'use strict';
 (function () {
+  // (Before core.js, which uses V.t as it loads: V is made here when the language's script didn't make it.)
+  var V = (window.V = window.V || {});
   var code = String(document.documentElement.getAttribute('lang') || 'en').toLowerCase();
   // (The page's <script src="/lang/<code>.js"> put the language's texts here — nothing in English, or if it didn't load.)
   var T = (V.LANGS && V.LANGS[code]) || null;
@@ -24,7 +26,7 @@
 
   var fill = function (s, vars) {
     if (!vars) return s;
-    return s.replace(/\{(\w+)\}/g, function (m, k) { return vars[k] === undefined || vars[k] === null ? m : String(vars[k]); });
+    return s.replace(/\{(\w+)\}/g, function (m, k) { return has.call(vars, k) ? '' + vars[k] : m; });
   };
   var entry = function (s) { return T && has.call(T, s) ? T[s] : null; };
 
@@ -39,6 +41,16 @@
     return fill(e || s, vars);
   };
 
+  /**
+   * One English text that another language says two ways — "History" is a genre, and what was watched:
+   * V.tc('watched', 'History') is the file's "[watched] History" when it has one, and V.t('History') when it doesn't.
+   */
+  V.tc = function (ctx, s, vars) {
+    var e = entry('[' + ctx + '] ' + s);
+    if (e && typeof e !== 'string') e = e[0];
+    return e ? fill(e, vars) : V.t(s, vars);
+  };
+
   /** A text that depends on a count: V.tn(n, '{n} episode', '{n} episodes'). {n} is the number, written the language's way. */
   V.tn = function (n, one, many, vars) {
     var num = Number(n) || 0, e = entry(one), s;
@@ -47,6 +59,44 @@
     var v = { n: V.num(num) };
     if (vars) for (var k in vars) if (has.call(vars, k)) v[k] = vars[k];
     return fill(s, v);
+  };
+
+  /**
+   * A text that stays in English because the code reads it back — an error's message, which is tested ("can't decode")
+   * and sent with error reports — written like V.t so that its translation is asked for, and found by V.tm where the
+   * message is shown: throw new Error(V.en('The stream server answered HTTP {code}.', { code: 502 })).
+   */
+  V.en = function (s, vars) { return fill(s, vars); };
+
+  /**
+   * A finished English message — an error's, the server's — in the app's language, when the language has it: as it
+   * is, or as one of its texts with the words in braces filled in ("The stream server answered HTTP 502.").
+   */
+  var pats = null;
+  V.tm = function (msg) {
+    msg = msg === undefined || msg === null ? '' : String(msg);
+    if (!T || !msg) return msg;
+    var e = entry(msg), i, j;
+    if (e) return typeof e === 'string' ? e : e[0];
+    if (!pats) { // (made the first time a message isn't found as it is; the texts with the most words of their own first)
+      pats = [];
+      for (var k in T) {
+        if (!has.call(T, k) || typeof T[k] !== 'string' || k.indexOf('{') < 0) continue;
+        var own = k.replace(/\{\w+\}/g, '').length, names = [];
+        if (own < 12) continue;
+        var re = k.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, function (m, n) { names.push(n); return '([\\s\\S]*?)'; });
+        pats.push({ re: new RegExp('^' + re + '$'), names: names, to: T[k], own: own });
+      }
+      pats.sort(function (a, b) { return b.own - a.own; });
+    }
+    for (i = 0; i < pats.length; i++) {
+      var m = pats[i].re.exec(msg);
+      if (!m) continue;
+      var vars = {};
+      for (j = 0; j < pats[i].names.length; j++) vars[pats[i].names[j]] = m[j + 1];
+      return fill(pats[i].to, vars);
+    }
+    return msg;
   };
 
   /** A number the way the language writes it (1,234 · 1 234). */

@@ -2,37 +2,37 @@
 'use strict';
 
 V.HOME_ROWS = [
-  { id: 'continue', name: 'Continue watching' },
-  { id: 'neweps', name: 'New episodes' },
-  { id: 'shared', name: 'Sent to you' },
-  { id: 'list', name: 'My List' },
-  { id: 'top', name: 'Top picks for you' },
-  { id: 'mix', name: 'Recommended by several things you watched' },
-  { id: 'because', name: 'Because you watched…' },
-  { id: 'people', name: 'Actors and directors you like' },
-  { id: 'live', name: 'On now' },
-  { id: 'ontv', name: 'On TV now: sports, films, kids, news' },
-  { id: 'events', name: 'Events: teams and competitions you follow' },
-  { id: 'onlater', name: 'On later today: films and sport' },
-  { id: 'favs', name: 'Favourite channels' },
-  { id: 'household', name: 'Popular in your household' },
-  { id: 'new', name: 'New additions' },
-  { id: 'genres', name: 'Your favourite genres' },
-  { id: 'pinned', name: 'Pinned categories' },
-  { id: 'sharedlists', name: 'Shared lists' },
-  { id: 'recentch', name: 'Recently watched channels' },
-  { id: 'random', name: 'Something different' },
+  { id: 'continue', name: V.t('Continue watching') },
+  { id: 'neweps', name: V.t('New episodes') },
+  { id: 'shared', name: V.t('Sent to you') },
+  { id: 'list', name: V.t('My List') },
+  { id: 'top', name: V.t('Top picks for you') },
+  { id: 'mix', name: V.t('Recommended by several things you watched') },
+  { id: 'because', name: V.t('Because you watched…') },
+  { id: 'people', name: V.t('Actors and directors you like') },
+  { id: 'live', name: V.t('On now') },
+  { id: 'ontv', name: V.t('On TV now: sports, films, kids, news') },
+  { id: 'events', name: V.t('Events: teams and competitions you follow') },
+  { id: 'onlater', name: V.t('On later today: films and sport') },
+  { id: 'favs', name: V.t('Favourite channels') },
+  { id: 'household', name: V.t('Popular in your household') },
+  { id: 'new', name: V.t('New additions') },
+  { id: 'genres', name: V.t('Your favourite genres') },
+  { id: 'pinned', name: V.t('Pinned categories') },
+  { id: 'sharedlists', name: V.t('Shared lists') },
+  { id: 'recentch', name: V.t('Recently watched channels') },
+  { id: 'random', name: V.t('Something different') },
 ];
 
 V.MOODS = [
-  { id: 'funny', label: 'Something funny', g: ['comedy', 'sitcom', 'stand-up', 'comédie', 'comedia'] },
-  { id: 'tense', label: 'Edge of my seat', g: ['thriller', 'action', 'crime', 'mystery', 'suspense'] },
-  { id: 'feelgood', label: 'Feel-good', g: ['family', 'romance', 'music', 'musical', 'animation', 'comedy'] },
-  { id: 'mind', label: 'Mind-bending', g: ['science fiction', 'sci-fi', 'sci-fi & fantasy', 'fantasy', 'mystery'] },
-  { id: 'scary', label: 'Something scary', g: ['horror', 'terror'] },
-  { id: 'learn', label: 'Learn something', g: ['documentary', 'history', 'news', 'docu'] },
-  { id: 'kids', label: 'For the kids', g: ['kids', 'family', 'animation', 'children'] },
-  { id: 'epic', label: 'Big & epic', g: ['adventure', 'war', 'western', 'action & adventure', 'history'] },
+  { id: 'funny', label: V.t('Something funny'), g: ['comedy', 'sitcom', 'stand-up', 'comédie', 'comedia'] },
+  { id: 'tense', label: V.t('Edge of my seat'), g: ['thriller', 'action', 'crime', 'mystery', 'suspense'] },
+  { id: 'feelgood', label: V.t('Feel-good'), g: ['family', 'romance', 'music', 'musical', 'animation', 'comedy'] },
+  { id: 'mind', label: V.t('Mind-bending'), g: ['science fiction', 'sci-fi', 'sci-fi & fantasy', 'fantasy', 'mystery'] },
+  { id: 'scary', label: V.t('Something scary'), g: ['horror', 'terror'] },
+  { id: 'learn', label: V.t('Learn something'), g: ['documentary', 'history', 'news', 'docu'] },
+  { id: 'kids', label: V.t('For the kids'), g: ['kids', 'family', 'animation', 'children'] },
+  { id: 'epic', label: V.t('Big & epic'), g: ['adventure', 'war', 'western', 'action & adventure', 'history'] },
 ];
 V.moodItems = function (id) {
   var m = V.MOODS.filter(function (x) { return x.id === id; })[0];
@@ -91,7 +91,7 @@ V.route('home', function (view) {
 
   var resumeMeta = function () {
     var pr = V.progressOf(resumeIt.k), left = pr && pr.d && !pr.w ? Math.max(1, Math.round((pr.d - pr.p) / 60)) : 0;
-    return [resumeIt.t === 'episode' ? V.epLabel(resumeIt) + (resumeIt.et ? ' · ' + resumeIt.et : '') : heroIt.y, resumeNext ? 'Next episode' : left ? left + ' min left' : ''].filter(Boolean);
+    return [resumeIt.t === 'episode' ? V.epLabel(resumeIt) + (resumeIt.et ? ' · ' + resumeIt.et : '') : heroIt.y, resumeNext ? V.t('Next episode') : left ? V.t('{left} min left', { left: left }) : ''].filter(Boolean);
   };
   // (What the banner shows isn't shown again in the Continue watching row right under it: inBanner. Everything else
   // you're in the middle of is in that one row — 2.9: no "Also in progress" in the banner.)
@@ -102,23 +102,23 @@ V.route('home', function (view) {
   if (heroIt && (heroIt.t === 'movie' || heroIt.t === 'show')) {
     if (resumeIt) inBanner[resumeIt.k] = 1;
     html += '<section class="hero" style="--tint:' + V.tint(heroIt.n) + '"><div class="hero-bg">' + (heroIt.bd || heroIt.i ? '<img src="' + V.esc(heroIt.bd || heroIt.i) + '" alt="" referrerpolicy="no-referrer"' + (heroIt.bd ? '' : ' class="blur"') + '>' : '') + '</div>' +
-      '<div class="hero-body"><div class="hero-kicker">' + (resumeIt ? 'Continue watching' : V.esc(heroIt.t === 'show' ? 'Series' : 'Movie') + (recs.hero === heroIt.k ? ' · Picked for you' : '')) + '</div><h2 class="hero-t">' + V.esc(heroIt.n) + '</h2>' +
+      '<div class="hero-body"><div class="hero-kicker">' + (resumeIt ? V.t('Continue watching') : V.esc(heroIt.t === 'show' ? V.t('Series') : V.t('Movie')) + (recs.hero === heroIt.k ? ' ' + V.t('· Picked for you') : '')) + '</div><h2 class="hero-t">' + V.esc(heroIt.n) + '</h2>' +
       '<div class="hero-meta">' + (resumeIt ? resumeMeta() : [heroIt.y, heroIt.c, heroIt.r ? '★ ' + heroIt.r : '', (heroIt.gn || []).slice(0, 3).join(' · ')].filter(Boolean)).map(function (x) { return '<span class="hm-i">' + V.esc(x) + '</span>'; }).join('') + '</div>' +
       (resumeIt && !resumeNext && V.pctOf(resumeIt.k) > 0 ? '<div class="hero-prog" role="presentation"><i style="width:' + Math.round(V.pctOf(resumeIt.k) * 100) + '%"></i></div>' : '') +
       '<p class="hero-plot" hidden></p>' +
-      '<div class="hero-acts"><button class="btn primary lg" data-hero="play">' + V.icon('play') + (resumeIt ? (resumeNext ? ' Play ' : ' Resume ') + (resumeIt.t === 'episode' ? V.esc(V.epLabel(resumeIt)) : '') : ' Play') + '</button><a class="btn lg hero-more" href="' + V.hrefOf(heroIt) + '" aria-label="More info">' + V.icon('info') + '<span> More info</span></a>' +
-      '<button class="icon-btn lg" data-hero="list" aria-label="My List">' + V.icon(V.inList('list', heroIt.k) ? 'check' : 'plus') + '</button></div></div>' +
+      '<div class="hero-acts"><button class="btn primary lg" data-hero="play">' + V.icon('play') + (resumeIt ? (resumeNext ? ' ' + V.t('Play') + ' ' : ' ' + V.t('Resume') + ' ') + (resumeIt.t === 'episode' ? V.esc(V.epLabel(resumeIt)) : '') : ' ' + V.t('Play')) + '</button><a class="btn lg hero-more" href="' + V.hrefOf(heroIt) + '" aria-label="' + V.t('More info') + '">' + V.icon('info') + '<span> ' + V.t('More info') + '</span></a>' +
+      '<button class="icon-btn lg" data-hero="list" aria-label="' + V.t('My List') + '">' + V.icon(V.inList('list', heroIt.k) ? 'check' : 'plus') + '</button></div></div>' +
       '</section>';
   }
-  if (hasVod && !V.areaOff('moods')) html += '<section class="row moods-row" aria-label="Moods"><div class="row-h"><h2>In the mood for…</h2></div><div class="moods"><button class="chip accent" data-home="surprise">' + V.icon('sparkle') + ' Surprise me</button>' + (S.boot && S.boot.profiles && S.boot.profiles.length > 1 ? '<a class="chip" href="#/together">' + V.icon('party') + ' Pick for several of us</a>' : '') + V.MOODS.filter(function (m) { return !(S.profile && S.profile.kids && (m.id === 'scary' || m.id === 'kids')); }).map(function (m) { return '<a class="chip" href="#/mood/' + m.id + '">' + V.esc(m.label) + '</a>'; }).join('') /* (a kids' profile: no "Something scary", and everything is for kids already) */ + '</div></section>';
-  html += '<div class="rows"></div><div class="home-foot"><button class="btn ghost" data-home="customize">' + V.icon('sliders') + ' Customise this page</button>' + (V.homeFootExtra ? V.homeFootExtra() : '') + '</div>';
-  view.innerHTML = '<h1 class="sr-only">Home</h1>' + html;
+  if (hasVod && !V.areaOff('moods')) html += '<section class="row moods-row" aria-label="' + V.t('Moods') + '"><div class="row-h"><h2>' + V.t('In the mood for…') + '</h2></div><div class="moods"><button class="chip accent" data-home="surprise">' + V.icon('sparkle') + ' ' + V.t('Surprise me') + '</button>' + (S.boot && S.boot.profiles && S.boot.profiles.length > 1 ? '<a class="chip" href="#/together">' + V.icon('party') + ' ' + V.t('Pick for several of us') + '</a>' : '') + V.MOODS.filter(function (m) { return !(S.profile && S.profile.kids && (m.id === 'scary' || m.id === 'kids')); }).map(function (m) { return '<a class="chip" href="#/mood/' + m.id + '">' + V.esc(m.label) + '</a>'; }).join('') /* (a kids' profile: no "Something scary", and everything is for kids already) */ + '</div></section>';
+  html += '<div class="rows"></div><div class="home-foot"><button class="btn ghost" data-home="customize">' + V.icon('sliders') + ' ' + V.t('Customise this page') + '</button>' + (V.homeFootExtra ? V.homeFootExtra() : '') + '</div>';
+  view.innerHTML = '<h1 class="sr-only">' + V.t('Home') + '</h1>' + html;
   if (heroIt) {
     // (3.0.0: its trailer plays behind the words a few seconds later — web/js/ambient.js.)
     if (V.heroTrailer) V.heroTrailer(view, heroIt);
     V.$('[data-hero=play]', view) && (V.$('[data-hero=play]', view).onclick = function () { V.play(resumeIt || heroIt); });
     var lb = V.$('[data-hero=list]', view);
-    if (lb) lb.onclick = function () { V.toggle('list', heroIt.k).then(function (on) { lb.innerHTML = V.icon(on ? 'check' : 'plus'); V.toast(on ? 'Added to My List' : 'Removed from My List'); }); };
+    if (lb) lb.onclick = function () { V.toggle('list', heroIt.k).then(function (on) { lb.innerHTML = V.icon(on ? 'check' : 'plus'); V.toast(on ? V.t('Added to My List') : V.t('Removed from My List')); }); };
     // The banner's words fade in once its story and lettering are here — not drawn, then pushed about as they come.
     // (A moment at most: 0.7 s. Usually they're at hand already.)
     var hb = V.$('.hero-body', view), hbShown = false;
@@ -161,13 +161,13 @@ V.route('home', function (view) {
       // (Light catalogue: these are the likeliest to be played next — their stream addresses fetched now, not after Play.)
       var need = cw.map(function (c) { return c.it; }).filter(function (x) { return x && x.lz && !x.u; }).slice(0, 40).map(function (x) { return x.k; });
       if (need.length && V.fetchAddresses) V.fetchAddresses(need).catch(function () {});
-      add({ id: 'continue', title: 'Continue watching for ' + S.profile.name, items: cw.filter(function (c) { return !(c.it && inBanner[c.it.k]); }).map(function (c) { return { it: c.it, next: c.next }; }), cardOpts: { shape: 'wide', showName: true } }); // (opens its page, with Resume: ui.js V.cardClick)
+      add({ id: 'continue', title: V.t('Continue watching for {name}', { name: S.profile.name }), items: cw.filter(function (c) { return !(c.it && inBanner[c.it.k]); }).map(function (c) { return { it: c.it, next: c.next }; }), cardOpts: { shape: 'wide', showName: true } }); // (opens its page, with Resume: ui.js V.cardClick)
     },
-    list: function () { add({ id: 'list', title: 'My List', items: V.myListOrdered ? V.myListOrdered().filter(notHidden) : keysToItems(S.data.list), more: '#/mine' }); },
+    list: function () { add({ id: 'list', title: V.t('My List'), items: V.myListOrdered ? V.myListOrdered().filter(notHidden) : keysToItems(S.data.list), more: '#/mine' }); },
     neweps: function () {
       var ne = S.data.newEps || {};
       var items = Object.keys(ne).sort(function (a, b) { return ne[b].at - ne[a].at; }).map(V.entry).filter(notHidden);
-      add({ id: 'neweps', title: 'New episodes', items: items });
+      add({ id: 'neweps', title: V.t('New episodes'), items: items });
     },
     ontv: function () {
       if (!S.live.length) return;
@@ -183,9 +183,9 @@ V.route('home', function (view) {
       if (!soc || V.areaOff('messages')) return;
       var seen = new Set(), items = [];
       (S.recentShares || []).forEach(function (m) { var it = V.entry(m.item.k); if (it && !seen.has(it.k)) { seen.add(it.k); items.push(it); } });
-      add({ id: 'shared', title: 'Sent to you', items: items.slice(0, 20), more: '#/messages' });
+      add({ id: 'shared', title: V.t('Sent to you'), items: items.slice(0, 20), more: '#/messages' });
     },
-    top: function () { rec({ id: 'top', title: 'Top picks', items: keysToItems(recs.top).slice(0, 30) }); },
+    top: function () { rec({ id: 'top', title: V.t('Top picks'), items: keysToItems(recs.top).slice(0, 30) }); },
     mix: function () { (recs.rows || []).filter(function (r) { return r.id.indexOf('mix:') === 0; }).forEach(function (r) { rec({ id: r.id, title: r.title, items: keysToItems(r.keys) }); }); },
     people: function () { (recs.rows || []).filter(function (r) { return r.id.indexOf('cast:') === 0 || r.id.indexOf('dir:') === 0; }).forEach(function (r) { rec({ id: r.id, title: r.title, items: keysToItems(r.keys) }); }); },
     because: function () { (recs.rows || []).filter(function (r) { return r.id.indexOf('because:') === 0; }).forEach(function (r) { rec({ id: r.id, title: r.title, items: keysToItems(r.keys) }); }); },
@@ -201,14 +201,14 @@ V.route('home', function (view) {
       // (Not again the eight channels the "Right now" row above already shows: the same ones, in the same order.)
       var inStrip = V.rightNow && V.rightNow.stripChannels ? V.rightNow.stripChannels().map(function (c) { return c.k; }) : [];
       if (inStrip.length) items = items.filter(function (c) { return inStrip.indexOf(c.k) < 0; });
-      add({ id: 'live', title: 'On now', items: items.slice(0, 40), more: '#/live', play: true });
+      add({ id: 'live', title: V.t('On now'), items: items.slice(0, 40), more: '#/live', play: true });
     },
     favs: function () { chan('favs', keysToItems(S.data.favs).filter(function (x) { return x.t === 'live' || x.t === 'radio'; })); },
     recentch: function () { chan('recentch', V.recentChannels().slice(0, 30)); },
-    household: function () { add({ id: 'household', title: 'Popular in your household', items: keysToItems(recs.household), numbered: true }); },
+    household: function () { add({ id: 'household', title: V.t('Popular in your household'), items: keysToItems(recs.household), numbered: true }); },
     new: function () {
       var items = V.topN([S.movies, S.shows], 40, function (x) { return x.ad && notHidden(x) ? x.ad : 0; });
-      add({ id: 'new', title: 'New additions', items: items, more: '#/movies?sort=new' });
+      add({ id: 'new', title: V.t('New additions'), items: items, more: '#/movies?sort=new' });
     },
     pinned: function () {
       (S.data.home.pinned || []).forEach(function (p) {
@@ -217,13 +217,13 @@ V.route('home', function (view) {
         if (m && m.length) add({ id: 'pinned:' + p, title: V.smart ? V.smart.label(g, type) : g, items: m.slice(0, 40), more: '#/' + ({ live: 'live', radio: 'radio', movie: 'movies', show: 'series' }[type]) + '?g=' + encodeURIComponent(g), play: type === 'live' || type === 'radio' });
       });
     },
-    sharedlists: function () { V.sharedLists().forEach(function (l) { add({ id: 'shared:' + l.id, title: l.name + ' · shared list', items: l.items.map(function (x) { return V.entry(x.k); }).filter(Boolean), more: '#/mine' }); }); },
+    sharedlists: function () { V.sharedLists().forEach(function (l) { add({ id: 'shared:' + l.id, title: l.name + ' ' + V.t('· shared list'), items: l.items.map(function (x) { return V.entry(x.k); }).filter(Boolean), more: '#/mine' }); }); },
     random: function () {
       if (!hasVod) return;
       // (24 picked straight from the lists — the same ones all day for this profile — instead of sorting all of them
       // into a random order first: on a big catalogue that was a quarter of a second of every visit to Home.)
       var ok = function (x) { return x && x.i && notHidden(x) && !V.progressOf(x.k); };
-      add({ id: 'random', title: 'Something different', items: V.sample([S.movies, S.shows], 24, V.hash(new Date().toDateString() + S.profile.id), ok), track: true });
+      add({ id: 'random', title: V.t('Something different'), items: V.sample([S.movies, S.shows], 24, V.hash(new Date().toDateString() + S.profile.id), ok), track: true });
     },
   };
   order.forEach(function (id) { curId = id; if (!hid.has(id) && builders[id]) { try { builders[id](); } catch (e) { console.error(e); } } else if (!hid.has(id) && V.homeRowBuilder) { try { V.homeRowBuilder(id, add); } catch (e) { console.error(e); } } }); // (rows from lists: homelists.js)
@@ -247,7 +247,7 @@ V.route('home', function (view) {
       if (items.length >= Math.min(8, r.items.length)) shown.push({ r: r, items: take(items) });
     });
     return shown.map(function (x, i) {
-      return V.row({ id: 'foryou', title: i ? x.r.title : 'Top picks for ' + S.profile.name, items: x.items, track: true, extra: !i && recSets.length > shown.length ? '<a class="row-more" href="#/foryou">More for you ' + V.icon('next') + '</a>' : '' });
+      return V.row({ id: 'foryou', title: i ? x.r.title : V.t('Top picks for {name}', { name: S.profile.name }), items: x.items, track: true, extra: !i && recSets.length > shown.length ? '<a class="row-more" href="#/foryou">' + V.t('More for you') + ' ' + V.icon('next') + '</a>' : '' });
     }).filter(Boolean);
   };
   var expanded = [];
@@ -258,7 +258,7 @@ V.route('home', function (view) {
       var seenCh = {};
       if (V.rightNow && V.rightNow.stripChannels) V.rightNow.stripChannels().forEach(function (c) { seenCh[c.k] = 1; });
       var both = (chanSets.favs || []).concat(chanSets.recentch || []).filter(function (c) { if (seenCh[c.k]) return false; seenCh[c.k] = 1; return true; });
-      b.el = V.row({ id: 'channels', title: 'Your channels', items: both, play: true, more: chanSets.favs && chanSets.favs.length ? '#/live?g=__fav' : '#/live' });
+      b.el = V.row({ id: 'channels', title: V.t('Your channels'), items: both, play: true, more: chanSets.favs && chanSets.favs.length ? '#/live?g=__fav' : '#/live' });
     }
     expanded.push(b);
   });
@@ -282,7 +282,7 @@ V.route('home', function (view) {
     var rest = built.slice(cut);
     var mb = document.createElement('div');
     mb.className = 'home-more';
-    mb.innerHTML = '<button class="btn" data-home="more">' + V.icon('down') + ' ' + rest.length + ' more rows</button>';
+    mb.innerHTML = '<button class="btn" data-home="more">' + V.icon('down') + ' ' + rest.length + ' ' + V.t('more rows') + '</button>';
     rows.appendChild(mb);
     V.$('button', mb).onclick = function () {
       V.ls.session('home.more', 1);
@@ -318,7 +318,7 @@ V.route('home', function (view) {
     if (sec && sec._hid) V.homeUsed(sec._hid);
   });
   if (!rows.children.length) {
-    rows.innerHTML = S.items.length ? V.empty('Nothing here yet', 'Start watching something and this page fills up with picks for you.') : V.empty('No channels or videos yet', S.profile.admin ? 'Add your playlists in Admin → Lists. Everyone sees them as soon as they’re loaded.' : 'The admin hasn’t added any playlists yet.', S.profile.admin ? '<a class="btn primary" href="#/admin/lists?add=1">Add a list</a>' + (S.admin && S.admin.settings && S.admin.settings.setupDone ? '' : ' <a class="btn" href="#/setup">The setup guide</a>') : '');
+    rows.innerHTML = S.items.length ? V.empty(V.t('Nothing here yet'), V.t('Start watching something and this page fills up with picks for you.')) : V.empty(V.t('No channels or videos yet'), S.profile.admin ? V.t('Add your playlists in Admin → Lists. Everyone sees them as soon as they’re loaded.') : V.t('The admin hasn’t added any playlists yet.'), S.profile.admin ? '<a class="btn primary" href="#/admin/lists?add=1">' + V.t('Add a list') + '</a>' + (S.admin && S.admin.settings && S.admin.settings.setupDone ? '' : ' <a class="btn" href="#/setup">' + V.t('The setup guide') + '</a>') : '');
   }
   if (!S.recs || Date.now() - (S.recsAt || 0) > 5 * 60e3) V.loadRecs();
   if (V.loadHomeLists) V.loadHomeLists();
@@ -407,9 +407,9 @@ V.details = function (k) {
  *  rows of their own. (Home shows the first three.) */
 V.route('foryou', function (view) {
   var sets = V.forYouSets || [];
-  view.innerHTML = V.pageHead('For ' + S.profile.name) + '<div class="rows"></div>';
+  view.innerHTML = V.pageHead(V.t('For {name}', { name: S.profile.name })) + '<div class="rows"></div>';
   var rows = V.$('.rows', view);
-  if (!sets.length) { rows.innerHTML = V.empty('Nothing picked yet', 'Watch and rate a few things, and picks for you appear here.'); if (!S.recs) V.loadRecs(); return; }
+  if (!sets.length) { rows.innerHTML = V.empty(V.t('Nothing picked yet'), V.t('Watch and rate a few things, and picks for you appear here.')); if (!S.recs) V.loadRecs(); return; }
   sets.forEach(function (r) { var el = V.row({ id: r.id, title: r.title, items: r.items, track: true }); if (el) rows.appendChild(el); });
 });
 
@@ -417,7 +417,7 @@ V.route('mood', function (view, r) {
   var m = V.MOODS.filter(function (x) { return x.id === r.args[0]; })[0];
   if (!m) return V.router.go('#/home', true);
   view.innerHTML = V.pageHead(m.label) + '<div class="grid-host"></div>';
-  V.grid(V.$('.grid-host', view), V.moodItems(m.id), { empty: 'Nothing matched this mood yet. Titles need genre information — the admin can turn on TMDB in Admin → Recommendations.' });
+  V.grid(V.$('.grid-host', view), V.moodItems(m.id), { empty: V.t('Nothing matched this mood yet. Titles need genre information — the admin can turn on TMDB in Admin → Recommendations.') });
 });
 
 V.customizeHome = function () {
@@ -430,17 +430,17 @@ V.customizeHome = function () {
     V.$('.rows-edit', d).innerHTML = order.map(function (id, i) {
       var r = V.HOME_ROWS.filter(function (x) { return x.id === id; })[0];
       return '<li><label class="check"><input type="checkbox" data-show="' + id + '"' + (hidden.has(id) ? '' : ' checked') + '><span>' + V.esc(r.name) + '</span></label><span class="sp"></span>' +
-        '<button class="icon-btn sm" data-up="' + i + '" aria-label="Move up"' + (i ? '' : ' disabled') + '>' + V.icon('up') + '</button><button class="icon-btn sm" data-down="' + i + '" aria-label="Move down"' + (i < order.length - 1 ? '' : ' disabled') + '>' + V.icon('down') + '</button></li>';
+        '<button class="icon-btn sm" data-up="' + i + '" aria-label="' + V.t('Move up') + '"' + (i ? '' : ' disabled') + '>' + V.icon('up') + '</button><button class="icon-btn sm" data-down="' + i + '" aria-label="' + V.t('Move down') + '"' + (i < order.length - 1 ? '' : ' disabled') + '>' + V.icon('down') + '</button></li>';
     }).join('');
-    V.$('.pins', d).innerHTML = pinned.length ? pinned.map(function (p, i) { return '<span class="chip on">' + V.esc(V.smart ? V.smart.label(p.split('|').slice(1).join('|'), p.split('|')[0]) : p.split('|').slice(1).join('|')) + ' <button class="x" data-unpin="' + i + '" aria-label="Unpin">' + V.icon('x') + '</button></span>'; }).join('') : '<span class="dim">No pinned categories yet.</span>';
+    V.$('.pins', d).innerHTML = pinned.length ? pinned.map(function (p, i) { return '<span class="chip on">' + V.esc(V.smart ? V.smart.label(p.split('|').slice(1).join('|'), p.split('|')[0]) : p.split('|').slice(1).join('|')) + ' <button class="x" data-unpin="' + i + '" aria-label="' + V.t('Unpin') + '">' + V.icon('x') + '</button></span>'; }).join('') : '<span class="dim">' + V.t('No pinned categories yet.') + '</span>';
   };
   var groupOpts = [];
   ['movie', 'show', 'live', 'radio'].forEach(function (t) { V.groupList(t).forEach(function (g) { groupOpts.push('<option value="' + V.esc(t + '|' + g.name) + '">' + V.esc(V.TYPE_NAMES[t] + ' · ' + g.label) + ' (' + g.items.length + ')</option>'); }); });
   V.dialog({
-    title: 'Customise your home page', wide: true,
-    body: '<p class="dim">Choose which rows you see. Until you move one, the page orders them itself — by the time of day, this device, and the rows you use; move any with the arrows and they stay in your order (Reset goes back). Recommendations share one “For you” row, and favourite and recent channels one “Your channels” row.</p><label class="check"><input type="checkbox" data-show="hero"' + (hidden.has('hero') ? '' : ' checked') + '><span>The big banner at the top (what to resume, or a pick for you)</span></label>' + (V.areaOff('rightnow') ? '' : '<label class="check"><input type="checkbox" data-show="rightnow"' + (hidden.has('rightnow') ? '' : ' checked') + '><span>Right now: who else is watching, new messages, your next reminder and what’s on</span></label>') + '<ul class="rows-edit"></ul>' + (V.homeFootExtra ? '<p>' + V.homeFootExtra() + '</p>' : '') + '<h3>Pinned categories</h3><p class="dim">Pinned categories get their own row.</p><div class="pins chips"></div>' +
-      '<div class="inline"><select class="input" data-pick><option value="">Choose a category…</option>' + groupOpts.join('') + '</select><button class="btn" data-pin>Pin</button></div>',
-    actions: [{ label: 'Reset', fn: function () { S.data.home = { order: [], hidden: [], pinned: [] }; V.saveHome(); V.router.refresh(); } }, { label: 'Save', primary: true, fn: function () { S.data.home = { order: moved || V.homeManual() ? order : [], hidden: Array.from(hidden), pinned: pinned }; V.saveHome(); V.router.refresh(); } }],
+    title: V.t('Customise your home page'), wide: true,
+    body: '<p class="dim">' + V.t('Choose which rows you see. Until you move one, the page orders them itself — by the time of day, this device, and the rows you use; move any with the arrows and they stay in your order (Reset goes back). Recommendations share one “For you” row, and favourite and recent channels one “Your channels” row.') + '</p><label class="check"><input type="checkbox" data-show="hero"' + (hidden.has('hero') ? '' : ' checked') + '><span>' + V.t('The big banner at the top (what to resume, or a pick for you)') + '</span></label>' + (V.areaOff('rightnow') ? '' : '<label class="check"><input type="checkbox" data-show="rightnow"' + (hidden.has('rightnow') ? '' : ' checked') + '><span>' + V.t('Right now: who else is watching, new messages, your next reminder and what’s on') + '</span></label>') + '<ul class="rows-edit"></ul>' + (V.homeFootExtra ? '<p>' + V.homeFootExtra() + '</p>' : '') + '<h3>' + V.t('Pinned categories') + '</h3><p class="dim">' + V.t('Pinned categories get their own row.') + '</p><div class="pins chips"></div>' +
+      '<div class="inline"><select class="input" data-pick><option value="">' + V.t('Choose a category…') + '</option>' + groupOpts.join('') + '</select><button class="btn" data-pin>Pin</button></div>',
+    actions: [{ label: V.t('Reset'), fn: function () { S.data.home = { order: [], hidden: [], pinned: [] }; V.saveHome(); V.router.refresh(); } }, { label: V.t('Save'), primary: true, fn: function () { S.data.home = { order: moved || V.homeManual() ? order : [], hidden: Array.from(hidden), pinned: pinned }; V.saveHome(); V.router.refresh(); } }],
     onOpen: function (d) {
       render(d);
       d.addEventListener('click', function (e) {
@@ -457,10 +457,10 @@ V.customizeHome = function () {
 
 // ---------------------------------------------------------------- on TV now, by kind (from the guide's categories)
 V.ON_TV = [
-  { id: 'sports', label: 'Sports on now', cat: /sport|football|soccer|basketball|baseball|hockey|tennis|golf|racing|motor|boxing|mma|ufc|wrestling|cricket|rugby|athletic|nfl|nba|nhl|mlb|ncaa|f1\b|formula/i, grp: /sport|espn|ppv|dazn|nfl|nba|nhl|mlb|tsn|bein|fox sports|sky sports|tnt sports|golf|racing|ufc|wwe/i },
-  { id: 'movies', label: 'Films on TV now', cat: /^(movie|movies|film|films|feature film|cinema)$|\bmovie\b/i, grp: /movie|cinema|film|hbo|starz|showtime|cinemax|tcm|amc/i, needCat: true },
-  { id: 'kids', label: 'Kids’ TV on now', cat: /kids|children|animation|cartoon|preschool|family/i, grp: /kids|cartoon|disney junior|nick jr|nickelodeon|boomerang|baby/i },
-  { id: 'news', label: 'News on now', cat: /news|current affairs/i, grp: /news|cnn|msnbc|fox news|bbc news|sky news|cnbc|bloomberg/i },
+  { id: 'sports', label: V.t('Sports on now'), cat: /sport|football|soccer|basketball|baseball|hockey|tennis|golf|racing|motor|boxing|mma|ufc|wrestling|cricket|rugby|athletic|nfl|nba|nhl|mlb|ncaa|f1\b|formula/i, grp: /sport|espn|ppv|dazn|nfl|nba|nhl|mlb|tsn|bein|fox sports|sky sports|tnt sports|golf|racing|ufc|wwe/i },
+  { id: 'movies', label: V.t('Films on TV now'), cat: /^(movie|movies|film|films|feature film|cinema)$|\bmovie\b/i, grp: /movie|cinema|film|hbo|starz|showtime|cinemax|tcm|amc/i, needCat: true },
+  { id: 'kids', label: V.t('Kids’ TV on now'), cat: /kids|children|animation|cartoon|preschool|family/i, grp: /kids|cartoon|disney junior|nick jr|nickelodeon|boomerang|baby/i },
+  { id: 'news', label: V.t('News on now'), cat: /news|current affairs/i, grp: /news|cnn|msnbc|fox news|bbc news|sky news|cnbc|bloomberg/i },
 ];
 // All four kinds in one pass over the channels (tens of thousands of them), kept for the minute: the home page is drawn
 // several times as things load.
@@ -504,21 +504,21 @@ V.surprise = function () {
   var recs = S.recs || {};
   var pool = (recs.top || []).slice(0, 40).map(V.entry).filter(function (x) { return x && !V.progressOf(x.k) && S.data.hidden.indexOf(x.k) < 0; });
   if (pool.length < 5) pool = pool.concat(S.movies.concat(S.shows).filter(function (x) { return x.i && (x.r || 0) >= 6.5 && !V.progressOf(x.k); }).slice(0, 300));
-  if (!pool.length) return V.toast('Watch a few things first and this gets better.');
+  if (!pool.length) return V.toast(V.t('Watch a few things first and this gets better.'));
   var shown = [];
   var pick = function () { var left = pool.filter(function (x) { return shown.indexOf(x) < 0; }); if (!left.length) { shown = []; left = pool; } var it = left[Math.floor(Math.random() * left.length)]; shown.push(it); return it; };
   var it = pick();
   var draw = function (d) {
-    V.$('.surprise', d).innerHTML = '<div class="sp-art">' + V.art(it.i, it.n, 'art') + '</div><div class="sp-b"><div class="dim">' + V.esc(it.t === 'show' ? 'Series' : 'Movie') + '</div><h3>' + V.esc(it.n) + '</h3><div class="dim">' + [it.y, it.r ? '★ ' + it.r : '', it.d ? V.fmtLen(it.d) : '', (it.gn || []).slice(0, 3).join(' · ')].filter(Boolean).map(V.esc).join(' · ') + '</div><p class="sp-plot dim clamp3"></p></div>';
+    V.$('.surprise', d).innerHTML = '<div class="sp-art">' + V.art(it.i, it.n, 'art') + '</div><div class="sp-b"><div class="dim">' + V.esc(it.t === 'show' ? V.t('Series') : V.t('Movie')) + '</div><h3>' + V.esc(it.n) + '</h3><div class="dim">' + [it.y, it.r ? '★ ' + it.r : '', it.d ? V.fmtLen(it.d) : '', (it.gn || []).slice(0, 3).join(' · ')].filter(Boolean).map(V.esc).join(' · ') + '</div><p class="sp-plot dim clamp3"></p></div>';
     V.details(it.k).then(function (x) { var p = V.$('.sp-plot', d); if (p && x.plot) p.textContent = x.plot; }).catch(function () {});
   };
   V.dialog({
-    title: 'How about this?', cls: 'surprise-dlg',
+    title: V.t('How about this?'), cls: 'surprise-dlg',
     body: '<div class="surprise"></div>',
     actions: [
-      { label: 'Another one', fn: function (d) { it = pick(); draw(d); return false; } },
-      { label: 'More info', fn: function () { V.router.go(V.hrefOf(it)); } },
-      { label: 'Play', primary: true, fn: function () { V.play(it); } },
+      { label: V.t('Another one'), fn: function (d) { it = pick(); draw(d); return false; } },
+      { label: V.t('More info'), fn: function () { V.router.go(V.hrefOf(it)); } },
+      { label: V.t('Play'), primary: true, fn: function () { V.play(it); } },
     ],
     onOpen: draw,
   });
@@ -528,24 +528,24 @@ V.surprise = function () {
 V.route('together', function (view, r) {
   var chosen = (r.q.get('with') || '').split(',').filter(Boolean);
   var people = ((S.boot && S.boot.profiles) || []).filter(function (p) { return p.id !== S.profile.id; });
-  view.innerHTML = V.pageHead('Pick for several of us') + '<p class="dim">Choose who’s watching with you. You get things everyone should like — and nobody has seen.</p>' +
+  view.innerHTML = V.pageHead(V.t('Pick for several of us')) + '<p class="dim">' + V.t('Choose who’s watching with you. You get things everyone should like — and nobody has seen.') + '</p>' +
     '<div class="together-who">' + people.map(function (p) { var on = chosen.indexOf(p.id) >= 0; return '<button class="who' + (on ? ' on' : '') + '" data-p="' + p.id + '" aria-pressed="' + on + '"><span class="who-av">' + V.avatar(p.avatar, 'lg') + '<span class="who-ok">' + V.icon('check') + '</span></span><span>' + V.esc(p.name) + '</span></button>'; }).join('') + '</div><div class="grid-host"></div>';
   var host = V.$('.grid-host', view);
   var seq = 0;
   var draw = function () {
     var mine = ++seq;
-    if (!people.length) { host.innerHTML = V.empty('Nobody else here yet', 'This needs more than one profile. The admin can add them in Admin → Profiles.'); return; }
-    if (!chosen.length) { host.innerHTML = V.empty('Who’s with you?', 'Tap the people watching with you.'); return; }
+    if (!people.length) { host.innerHTML = V.empty(V.t('Nobody else here yet'), V.t('This needs more than one profile. The admin can add them in Admin → Profiles.')); return; }
+    if (!chosen.length) { host.innerHTML = V.empty(V.t('Who’s with you?'), V.t('Tap the people watching with you.')); return; }
     host.innerHTML = '<div class="spinner"></div>';
     V.api('/api/recs/group?ids=' + chosen.join(',')).then(function (res) {
       if (mine !== seq) return; // (someone else was picked meanwhile)
       var items = res.keys.map(V.entry).filter(Boolean);
       host.innerHTML = '';
-      if (!res.common) host.insertAdjacentHTML('beforeend', '<p class="dim">You don’t have much in common yet, so here’s a mix of each person’s top picks.</p>');
+      if (!res.common) host.insertAdjacentHTML('beforeend', '<p class="dim">' + V.t('You don’t have much in common yet, so here’s a mix of each person’s top picks.') + '</p>');
       var g = document.createElement('div');
       host.appendChild(g);
-      V.grid(g, items, { empty: 'Nothing yet — watch a few things first.' });
-    }).catch(function (e) { if (mine === seq) host.innerHTML = '<p class="err">' + V.esc(e.message) + '</p>'; });
+      V.grid(g, items, { empty: V.t('Nothing yet — watch a few things first.') });
+    }).catch(function (e) { if (mine === seq) host.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
   };
   // Picking someone updates the picks in place (focus and scroll stay where they are — easier with a remote).
   V.$$('[data-p]', view).forEach(function (b) {
@@ -568,15 +568,15 @@ V.onboard = function () {
     if (items.length < 8) { V.setPref('onboarded', true); return; }
     var picked = [];
     V.dialog({
-      title: 'What do you like?', wide: true, cls: 'onboard-dlg', dismiss: false,
-      body: '<p class="dim">Pick a few things you’ve enjoyed (3 or more), and your recommendations start from there.</p><div class="onb-grid">' + items.map(function (it) {
+      title: V.t('What do you like?'), wide: true, cls: 'onboard-dlg', dismiss: false,
+      body: '<p class="dim">' + V.t('Pick a few things you’ve enjoyed (3 or more), and your recommendations start from there.') + '</p><div class="onb-grid">' + items.map(function (it) {
         return '<button class="onb" data-k="' + V.esc(it.k) + '" aria-pressed="false">' + V.art(it.i, it.n, 'art') + '<span class="onb-t">' + V.esc(it.n) + '</span><span class="onb-ok">' + V.icon('check') + '</span></button>';
       }).join('') + '</div>',
       actions: [
-        { label: 'Skip', fn: function () { V.setPref('onboarded', true); } },
-        { label: 'Done', primary: true, fn: function (d) {
-          if (picked.length < 3) { V.toast('Pick at least 3'); return false; }
-          return V.api('/api/onboard', { body: { keys: picked } }).then(function () { S.data.prefs.onboarded = true; picked.forEach(function (k) { S.data.ratings[k] = 1; }); V.toast('Thanks! Your picks are being worked out.'); setTimeout(function () { V.loadRecs(); }, 2500); });
+        { label: V.t('Skip'), fn: function () { V.setPref('onboarded', true); } },
+        { label: V.t('Done'), primary: true, fn: function (d) {
+          if (picked.length < 3) { V.toast(V.t('Pick at least 3')); return false; }
+          return V.api('/api/onboard', { body: { keys: picked } }).then(function () { S.data.prefs.onboarded = true; picked.forEach(function (k) { S.data.ratings[k] = 1; }); V.toast(V.t('Thanks! Your picks are being worked out.')); setTimeout(function () { V.loadRecs(); }, 2500); });
         } },
       ],
       onOpen: function (d) {
@@ -587,7 +587,7 @@ V.onboard = function () {
           if (i >= 0) picked.splice(i, 1); else picked.push(k);
           b.setAttribute('aria-pressed', i < 0);
           b.classList.toggle('on', i < 0);
-          V.$('.dlg-f .primary', d).textContent = picked.length ? 'Done (' + picked.length + ')' : 'Done';
+          V.$('.dlg-f .primary', d).textContent = picked.length ? V.t('Done ({count})', { count: picked.length }) : V.t('Done');
         });
       },
     });

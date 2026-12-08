@@ -23,7 +23,7 @@
       { name: 'MX Player', href: intent(url, 'com.mxtech.videoplayer.ad', title) },
       { name: 'MX Player Pro', href: intent(url, 'com.mxtech.videoplayer.pro', title) },
       { name: 'Just Player', href: intent(url, 'com.brouken.player', title) },
-      { name: 'Another app…', href: intent(url, '', title), hint: 'Android asks which app' },
+      { name: V.t('Another app…'), href: intent(url, '', title), hint: V.t('Android asks which app') },
     ];
     if (plat === 'apple') return [
       { name: 'Infuse', href: 'infuse://x-callback-url/play?url=' + e },
@@ -31,7 +31,7 @@
       { name: 'Outplayer', href: 'outplayer://' + url },
       { name: 'nPlayer', href: 'nplayer-' + url },
     ];
-    return [{ name: 'VLC', href: 'vlc://' + url, hint: 'If nothing happens, use the playlist file below — VLC opens it' }];
+    return [{ name: 'VLC', href: 'vlc://' + url, hint: V.t('If nothing happens, use the playlist file below — VLC opens it') }];
   };
   /** A one-entry playlist file most players open. */
   var m3u = function (url, title) { return '#EXTM3U\n#EXTINF:-1,' + String(title || '').replace(/[\r\n]/g, ' ') + '\n' + url + '\n'; };
@@ -48,26 +48,26 @@
       var blob = URL.createObjectURL(new Blob([m3u(r.url, title)], { type: 'audio/x-mpegurl' }));
       var file = (title || 'stream').replace(/[^\w\- ]+/g, '').trim().slice(0, 60) || 'stream';
       V.dialog({
-        title: 'Open in another app',
+        title: V.t('Open in another app'),
         cls: 'extapp-dlg',
         body: '<p class="dim">' + V.esc(title) + '</p><div class="ext-apps">' +
           apps.map(function (a, i) { return '<a class="btn block" data-app="' + i + '"' + (i ? '' : ' autofocus') + ' href="' + V.esc(a.href) + '">' + V.icon('openapp') + ' ' + V.esc(a.name) + (a.hint ? '<small class="dim">' + V.esc(a.hint) + '</small>' : '') + '</a>'; }).join('') +
-          '<a class="btn block" data-m3u href="' + blob + '" download="' + V.esc(file) + '.m3u">' + V.icon('download') + ' Download playlist (.m3u)</a>' +
-          '<button class="btn block" data-copy>' + V.icon('copy') + ' Copy the address</button></div>' +
-          '<p class="dim small">' + (r.how === 'direct' ? 'The app plays it straight from the provider.' : 'The app plays it through this server. The link works for ' + (r.hours || 12) + ' hours.') + ' It uses one of the provider’s connections, like watching here.</p>',
-        actions: [{ label: 'Close' }],
+          '<a class="btn block" data-m3u href="' + blob + '" download="' + V.esc(file) + '.m3u">' + V.icon('download') + ' ' + V.t('Download playlist (.m3u)') + '</a>' +
+          '<button class="btn block" data-copy>' + V.icon('copy') + ' ' + V.t('Copy the address') + '</button></div>' +
+          '<p class="dim small">' + (r.how === 'direct' ? V.t('The app plays it straight from the provider.') : V.t('The app plays it through this server. The link works for {x} hours.', { x: (r.hours || 12) })) + ' ' + V.t('It uses one of the provider’s connections, like watching here.') + '</p>',
+        actions: [{ label: V.t('Close') }],
         onOpen: function (d) {
           d.addEventListener('click', function (e) {
             var a = e.target.closest('[data-app]');
             if (a) {
               // The other app takes over: stop here so the provider's connection is free for it.
               setTimeout(function () { if (V.watch && V.watch.it) V.closePlayer(); }, 400);
-              V.toast('Opening ' + apps[+a.dataset.app].name + '…');
+              V.toast(V.t('Opening {name}…', { name: apps[+a.dataset.app].name }));
             }
             if (e.target.closest('[data-copy]')) {
-              var done = function () { V.toast('Address copied'); };
-              if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(r.url).then(done, function () { window.prompt('Copy this address', r.url); });
-              else window.prompt('Copy this address', r.url);
+              var done = function () { V.toast(V.t('Address copied')); };
+              if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(r.url).then(done, function () { window.prompt(V.t('Copy this address'), r.url); });
+              else window.prompt(V.t('Copy this address'), r.url);
             }
           });
         },
@@ -78,6 +78,6 @@
   // In the player's settings menu, and the options menus of channels, films and episodes.
   V.extPlayerMenu = function (p, main) {
     if (!p.it || p.it.t === 'catchup') return;
-    main.push({ label: 'Open in another app', value: '', fn: function () { V.openInApp(p.it, { alt: p.alt }); } });
+    main.push({ label: V.t('Open in another app'), value: '', fn: function () { V.openInApp(p.it, { alt: p.alt }); } });
   };
 })();

@@ -10,38 +10,38 @@
   // ---------------------------------------------------------------- controls
   // n: name · ic: icon · t: drawn as text · when: when it shows at all (whatever the layout) · lock: can't be hidden
   var C = {
-    back: { n: 'Back', ic: 'back', lock: 1, when: 'Always. Full screen: leaves the player. On top of its page: makes it the small player.' },
-    title: { n: 'Title', t: 'title', when: 'Always: the title, and the episode or programme under it.' },
-    party: { n: 'Watch together', ic: 'party', some: 1, when: 'When watch parties are allowed (Admin → Playback). Not on catch-up.' },
-    cast: { n: 'Cast', ic: 'cast', some: 1, when: 'In Chrome on the https address, when there’s a Chromecast to cast to.' },
-    mini: { n: 'Small player', ic: 'mini', when: 'Keep watching in a corner while you browse.' },
-    play: { n: 'Play / pause', ic: 'play', lock: 1, when: 'Always.' },
-    rw: { n: 'Back 10 seconds', ic: 'rw', some: 1, when: 'Films, episodes and catch-up.' },
-    ff: { n: 'Forward 30 seconds', ic: 'ff', some: 1, when: 'Films, episodes and catch-up.' },
-    vol: { n: 'Volume', ic: 'vol', when: 'Always. A slider opens beside it on a computer.' },
-    golive: { n: 'Live / Back to live', t: 'live', some: 1, when: 'Live TV and catch-up.' },
-    next: { n: 'Next episode', ic: 'skipnext', some: 1, when: 'Episodes with a next one.' },
-    episodes: { n: 'Episodes', ic: 'stack', some: 1, when: 'Episodes: the series’ episodes beside the video.' },
-    channels: { n: 'Channels', ic: 'list', some: 1, when: 'Live TV, radio and catch-up: the channel list beside the video.' },
-    audioonly: { n: 'Sound only', ic: 'headphones', some: 1, when: 'Live TV: picture off, less data. Also in Settings.' },
-    cc: { n: 'Subtitles and audio', ic: 'cc', when: 'Always.' },
-    bookmark: { n: 'Bookmark', ic: 'bookmark', some: 1, when: 'Films and episodes.' },
-    gear: { n: 'Settings', ic: 'gear', lock: 1, when: 'Always: quality, speed, sleep timer, source, picture, sound and more.' },
-    hidectl: { n: 'Hide the controls', ic: 'eyeoff', some: 1, when: 'With a mouse: hides everything until the mouse moves. Never on touch screens or TVs.' },
-    pip: { n: 'Picture in picture', ic: 'pip', some: 1, when: 'Browsers that have picture in picture.' },
-    fs: { n: 'Full screen', ic: 'fs', when: 'Always.' },
-    elapsed: { n: 'Time played', t: 'time', txt: '24:10', when: 'Always (live TV: how far behind live).' },
-    timeleft: { n: 'Time left / Ends at', t: 'time', txt: '−18:52', some: 1, when: 'Films, episodes and catch-up. Press it for the clock time it ends.' },
-    mclose: { n: 'Stop', ic: 'x', lock: 1, act: 'close', when: 'Small player: stops and closes it.' },
-    mmute: { n: 'Mute', ic: 'vol', act: 'mute', when: 'Small player.' },
-    mopen: { n: 'Back to full screen', ic: 'fs', act: 'open', when: 'Small player. Tapping the video does the same.' },
-    mplay: { n: 'Play / pause', ic: 'play', act: 'toggle', when: 'Small player.' },
-    mrw: { n: 'Back 10 seconds', ic: 'rw', act: 'rw', some: 1, when: 'Small player: films, episodes and catch-up.' },
-    mff: { n: 'Forward 30 seconds', ic: 'ff', act: 'ff', some: 1, when: 'Small player: films, episodes and catch-up.' },
-    mnext: { n: 'Next episode', ic: 'skipnext', act: 'next', some: 1, when: 'Small player: episodes with a next one.' }
+    back: { n: V.t('Back'), ic: 'back', lock: 1, when: V.t('Always. Full screen: leaves the player. On top of its page: makes it the small player.') },
+    title: { n: V.t('Title'), t: 'title', when: V.t('Always: the title, and the episode or programme under it.') },
+    party: { n: V.t('Watch together'), ic: 'party', some: 1, when: V.t('When watch parties are allowed (Admin → Playback). Not on catch-up.') },
+    cast: { n: V.t('Cast'), ic: 'cast', some: 1, when: V.t('In Chrome on the https address, when there’s a Chromecast to cast to.') },
+    mini: { n: V.t('Small player'), ic: 'mini', when: V.t('Keep watching in a corner while you browse.') },
+    play: { n: V.t('Play / pause'), ic: 'play', lock: 1, when: V.t('Always.') },
+    rw: { n: V.t('Back 10 seconds'), ic: 'rw', some: 1, when: V.t('Films, episodes and catch-up.') },
+    ff: { n: V.t('Forward 30 seconds'), ic: 'ff', some: 1, when: V.t('Films, episodes and catch-up.') },
+    vol: { n: V.t('Volume'), ic: 'vol', when: V.t('Always. A slider opens beside it on a computer.') },
+    golive: { n: V.t('Live / Back to live'), t: 'live', some: 1, when: V.t('Live TV and catch-up.') },
+    next: { n: V.t('Next episode'), ic: 'skipnext', some: 1, when: V.t('Episodes with a next one.') },
+    episodes: { n: V.t('Episodes'), ic: 'stack', some: 1, when: V.t('Episodes: the series’ episodes beside the video.') },
+    channels: { n: V.t('Channels'), ic: 'list', some: 1, when: V.t('Live TV, radio and catch-up: the channel list beside the video.') },
+    audioonly: { n: V.t('Sound only'), ic: 'headphones', some: 1, when: V.t('Live TV: picture off, less data. Also in Settings.') },
+    cc: { n: V.t('Subtitles and audio'), ic: 'cc', when: V.t('Always.') },
+    bookmark: { n: V.t('Bookmark'), ic: 'bookmark', some: 1, when: V.t('Films and episodes.') },
+    gear: { n: V.t('Settings'), ic: 'gear', lock: 1, when: V.t('Always: quality, speed, sleep timer, source, picture, sound and more.') },
+    hidectl: { n: V.t('Hide the controls'), ic: 'eyeoff', some: 1, when: V.t('With a mouse: hides everything until the mouse moves. Never on touch screens or TVs.') },
+    pip: { n: V.t('Picture in picture'), ic: 'pip', some: 1, when: V.t('Browsers that have picture in picture.') },
+    fs: { n: V.t('Full screen'), ic: 'fs', when: V.t('Always.') },
+    elapsed: { n: V.t('Time played'), t: 'time', txt: '24:10', when: V.t('Always (live TV: how far behind live).') },
+    timeleft: { n: V.t('Time left / Ends at'), t: 'time', txt: '−18:52', some: 1, when: V.t('Films, episodes and catch-up. Press it for the clock time it ends.') },
+    mclose: { n: V.t('Stop'), ic: 'x', lock: 1, act: 'close', when: V.t('Small player: stops and closes it.') },
+    mmute: { n: V.t('Mute'), ic: 'vol', act: 'mute', when: V.t('Small player.') },
+    mopen: { n: V.t('Back to full screen'), ic: 'fs', act: 'open', when: V.t('Small player. Tapping the video does the same.') },
+    mplay: { n: V.t('Play / pause'), ic: 'play', act: 'toggle', when: V.t('Small player.') },
+    mrw: { n: V.t('Back 10 seconds'), ic: 'rw', act: 'rw', some: 1, when: V.t('Small player: films, episodes and catch-up.') },
+    mff: { n: V.t('Forward 30 seconds'), ic: 'ff', act: 'ff', some: 1, when: V.t('Small player: films, episodes and catch-up.') },
+    mnext: { n: V.t('Next episode'), ic: 'skipnext', act: 'next', some: 1, when: V.t('Small player: episodes with a next one.') }
   };
   V.PL_CONTROLS = C;
-  var ZN = { 'top-left': 'Top bar, left', 'top-right': 'Top bar, right', center: 'Middle of the picture', 'seek-left': 'Before the seek bar', 'seek-right': 'After the seek bar', 'row-left': 'Control bar, left', 'row-right': 'Control bar, right', 'mini-left': 'Top left', 'mini-right': 'Top right', hidden: 'Not shown' };
+  var ZN = { 'top-left': V.t('Top bar, left'), 'top-right': V.t('Top bar, right'), center: V.t('Middle of the picture'), 'seek-left': V.t('Before the seek bar'), 'seek-right': V.t('After the seek bar'), 'row-left': V.t('Control bar, left'), 'row-right': V.t('Control bar, right'), 'mini-left': V.t('Top left'), 'mini-right': V.t('Top right'), hidden: V.t('Not shown') };
 
   // ---------------------------------------------------------------- the layouts, as built in
   var TOP = function () { return { 'top-left': ['back', 'title'], 'top-right': ['mini', 'party', 'cast', 'gear'] }; };
@@ -64,16 +64,16 @@
   };
   // How each one is shown in the editor.
   var LAYOUTS = [
-    { id: 'desk-episode', g: 'Computer', name: 'Film or episode', shape: 'desk', note: 'The player filling the window or the screen.' },
-    { id: 'desk-live', g: 'Computer', name: 'Live TV', shape: 'desk', live: 1, note: 'Live channels and radio, and catch-up (which also gets the film controls this one hides, where Film or episode has them).' },
-    { id: 'desk-mini', g: 'Computer', name: 'Small player', shape: 'mini', note: 'In a corner while you browse.' },
-    { id: 'phone-up-episode', g: 'Phone', name: 'Upright · film or episode', shape: 'dock', note: 'Held upright: the video on top of its page.' },
-    { id: 'phone-up-live', g: 'Phone', name: 'Upright · live TV', shape: 'dock', live: 1, note: 'Held upright: the video on top of the channel’s page.' },
-    { id: 'phone-up-full', g: 'Phone', name: 'Upright full screen · film or episode', shape: 'upfull', note: 'Held upright with “video on top of its page” switched off.' },
-    { id: 'phone-up-full-live', g: 'Phone', name: 'Upright full screen · live TV', shape: 'upfull', live: 1, note: 'Held upright with “video on top of its page” switched off.' },
-    { id: 'phone-side-episode', g: 'Phone', name: 'Sideways · film or episode', shape: 'side', note: 'Turned sideways, or with Full screen.' },
-    { id: 'phone-side-live', g: 'Phone', name: 'Sideways · live TV', shape: 'side', live: 1, note: 'Turned sideways, or with Full screen.' },
-    { id: 'phone-mini', g: 'Phone', name: 'Small player', shape: 'mini', note: 'In a corner while you browse; tap it to bring it back.' }
+    { id: 'desk-episode', g: V.t('Computer'), name: V.t('Film or episode'), shape: 'desk', note: V.t('The player filling the window or the screen.') },
+    { id: 'desk-live', g: V.t('Computer'), name: V.t('Live TV'), shape: 'desk', live: 1, note: V.t('Live channels and radio, and catch-up (which also gets the film controls this one hides, where Film or episode has them).') },
+    { id: 'desk-mini', g: V.t('Computer'), name: V.t('Small player'), shape: 'mini', note: V.t('In a corner while you browse.') },
+    { id: 'phone-up-episode', g: V.t('Phone'), name: V.t('Upright · film or episode'), shape: 'dock', note: V.t('Held upright: the video on top of its page.') },
+    { id: 'phone-up-live', g: V.t('Phone'), name: V.t('Upright · live TV'), shape: 'dock', live: 1, note: V.t('Held upright: the video on top of the channel’s page.') },
+    { id: 'phone-up-full', g: V.t('Phone'), name: V.t('Upright full screen · film or episode'), shape: 'upfull', note: V.t('Held upright with “video on top of its page” switched off.') },
+    { id: 'phone-up-full-live', g: V.t('Phone'), name: V.t('Upright full screen · live TV'), shape: 'upfull', live: 1, note: V.t('Held upright with “video on top of its page” switched off.') },
+    { id: 'phone-side-episode', g: V.t('Phone'), name: V.t('Sideways · film or episode'), shape: 'side', note: V.t('Turned sideways, or with Full screen.') },
+    { id: 'phone-side-live', g: V.t('Phone'), name: V.t('Sideways · live TV'), shape: 'side', live: 1, note: V.t('Turned sideways, or with Full screen.') },
+    { id: 'phone-mini', g: V.t('Phone'), name: V.t('Small player'), shape: 'mini', note: V.t('In a corner while you browse; tap it to bring it back.') }
   ];
   var idsOf = function (z) { var a = []; Object.keys(z).forEach(function (k) { a = a.concat(z[k]); }); return a; };
 
@@ -155,8 +155,8 @@
       if (!box) return;
       box.innerHTML = z[zn].map(function (c) {
         var d = C[c], ic = d.ic, n = d.n;
-        if (c === 'mmute' && v && v.muted) { ic = 'mute'; n = 'Unmute'; }
-        if (c === 'mplay' && v && !v.paused) { ic = 'pause'; n = 'Pause'; }
+        if (c === 'mmute' && v && v.muted) { ic = 'mute'; n = V.t('Unmute'); }
+        if (c === 'mplay' && v && !v.paused) { ic = 'pause'; n = V.t('Pause'); }
         var off = ((c === 'mrw' || c === 'mff') && !vod) || (c === 'mnext' && (!nextB || nextB.hidden));
         return off ? '' : '<button class="icon-btn sm" data-mini="' + d.act + '" aria-label="' + V.esc(n) + '" title="' + V.esc(n) + '">' + V.icon(ic) + '</button>';
       }).join('');
@@ -170,7 +170,7 @@
   V.on('settings', function () { var l = V.$('#player-layer'); if (V.player) V.player._plKey = null; if (l && !l.hidden) { V.relayout(); V.drawMiniBar(); } });
 
   // ---------------------------------------------------------------- Admin → Player layout
-  (V.adminExtraTabs = V.adminExtraTabs || []).push(['player', 'Player layout', 'playback']);
+  (V.adminExtraTabs = V.adminExtraTabs || []).push(['player', V.t('Player layout'), 'playback']);
   V.adminTabs = V.adminTabs || {};
   V.adminTabs.player = function (body, A) {
     var saved = JSON.parse(JSON.stringify((A.settings && A.settings.playerLayout) || {}));
@@ -185,8 +185,8 @@
     var chip = function (c) {
       var d = C[c], l = L(cur), on = sel === c, inner, cls = 'ple-c';
       if (d.ic) { cls += ' ic'; inner = V.icon(d.ic) + '<span class="ple-n">' + V.esc(d.n) + '</span>'; }
-      else if (d.t === 'title') { cls += ' tx ttl'; inner = '<b>' + (l.live ? 'Nova News 24' : 'Harbor Lights') + '</b><small>' + (l.live ? 'Morning Briefing' : 'S1 · E2 · The Tide Line') + '</small>'; }
-      else if (d.t === 'live') { cls += ' tx lv'; inner = 'Live'; }
+      else if (d.t === 'title') { cls += ' tx ttl'; inner = '<b>' + (l.live ? V.t('Nova News 24') : V.t('Harbor Lights')) + '</b><small>' + (l.live ? V.t('Morning Briefing') : V.t('S1 · E2 · The Tide Line')) + '</small>'; }
+      else if (d.t === 'live') { cls += ' tx lv'; inner = V.t('Live'); }
       else { cls += ' tx tm'; inner = l.live && c === 'elapsed' ? '−0:42' : d.txt; }
       if (d.some) cls += ' some';
       if (c === 'play' && cur.indexOf('mini') < 0) cls += ' big';
@@ -204,31 +204,31 @@
         '<div class="ple-row">' + zone('seek-left') + '<div class="ple-track' + (l.live ? ' lv' : '') + '"><i></i></div>' + zone('seek-right') + '</div>' +
         '<div class="ple-row">' + zone('row-left') + '<span class="grow"></span>' + zone('row-right') + '</div></div>';
       var pic = '<div class="ple-pic' + (l.live ? ' lv' : '') + '"></div>';
-      if (l.shape === 'dock') return '<div class="ple-dev dock"><div class="ple-strip">' + pic + ui + '</div><div class="ple-page"><b>' + (l.live ? 'Nova News 24' : 'Harbor Lights') + '</b><span>' + (l.live ? 'The channel’s page: today’s schedule' : 'The title page: episodes, details, cast, reviews, more like this') + '</span></div></div>';
+      if (l.shape === 'dock') return '<div class="ple-dev dock"><div class="ple-strip">' + pic + ui + '</div><div class="ple-page"><b>' + (l.live ? V.t('Nova News 24') : V.t('Harbor Lights')) + '</b><span>' + (l.live ? V.t('The channel’s page: today’s schedule') : V.t('The title page: episodes, details, cast, reviews, more like this')) + '</span></div></div>';
       return '<div class="ple-dev ' + l.shape + '">' + pic + ui + '</div>';
     };
     var draw = function () {
       var l = L(cur), z = sel && work[cur], at = null;
       if (sel) Object.keys(z).forEach(function (k) { if (z[k].indexOf(sel) >= 0) at = k; });
       var d = sel && C[sel];
-      var groups = ['Computer', 'Phone'].map(function (g) {
+      var groups = [V.t('Computer'), V.t('Phone')].map(function (g) {
         return '<div class="ple-g"><span class="ple-gh">' + g + '</span>' + LAYOUTS.filter(function (x) { return x.g === g; }).map(function (x) {
-          return '<button type="button" class="chip' + (x.id === cur ? ' on' : '') + '" data-lay="' + x.id + '" aria-pressed="' + (x.id === cur) + '">' + V.esc(x.name) + (changed(x.id) ? ' <span class="ple-dot" title="Changed">•</span>' : '') + '</button>';
+          return '<button type="button" class="chip' + (x.id === cur ? ' on' : '') + '" data-lay="' + x.id + '" aria-pressed="' + (x.id === cur) + '">' + V.esc(x.name) + (changed(x.id) ? ' <span class="ple-dot" title="' + V.t('Changed') + '">•</span>' : '') + '</button>';
         }).join('') + '</div>';
       }).join('');
       body.innerHTML = '<section class="card adm-sec ple">' +
-        '<p class="dim">Where each control sits in the player, for every way it’s shown. Drag a control to another place, or into “Not shown” to leave it out; or tap one and use the buttons under the picture. Changes save by themselves and reach every screen at once. A control with a dashed outline only shows up sometimes (tap it to see when).</p>' +
-        '<label class="switch"><input type="checkbox" data-tappause' + (A.settings.tapToPause ? ' checked' : '') + '><span class="sw"></span><span><b>Tap or click the picture to pause</b><small>Off: only the pause button pauses, and a tap on the picture shows or hides the controls (a click shows them). The small player works as before either way.</small></span></label>' +
+        '<p class="dim">' + V.t('Where each control sits in the player, for every way it’s shown. Drag a control to another place, or into “Not shown” to leave it out; or tap one and use the buttons under the picture. Changes save by themselves and reach every screen at once. A control with a dashed outline only shows up sometimes (tap it to see when).') + '</p>' +
+        '<label class="switch"><input type="checkbox" data-tappause' + (A.settings.tapToPause ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Tap or click the picture to pause') + '</b><small>' + V.t('Off: only the pause button pauses, and a tap on the picture shows or hides the controls (a click shows them). The small player works as before either way.') + '</small></span></label>' +
         '<div class="ple-groups">' + groups + '</div>' +
         '<div class="ple-head"><h3>' + V.esc(l.g + ' · ' + l.name) + '</h3><span class="dim small">' + V.esc(l.note) + '</span></div>' +
         '<div class="ple-stage">' + frame() + '</div>' +
-        '<div class="ple-tray"><span class="ple-gh">Not shown here</span>' + zone('hidden', 'tray') + '</div>' +
-        '<div class="ple-insp" aria-live="polite">' + (d ? '<div class="grow"><b>' + V.esc(d.n) + '</b> <span class="dim small">· ' + V.esc(ZN[at]) + '</span><div class="dim small">' + V.esc(d.when) + (d.lock ? ' Can’t be left out.' : '') + '</div></div>' +
-          '<div class="ple-acts"><button type="button" class="btn sm" data-mv="-1"' + (z[at].indexOf(sel) === 0 ? ' disabled' : '') + '>◀ Earlier</button><button type="button" class="btn sm" data-mv="1"' + (z[at].indexOf(sel) === z[at].length - 1 ? ' disabled' : '') + '>Later ▶</button>' +
-          '<label class="sr-only" for="ple-to">Move to</label><select class="input sm" id="ple-to">' + Object.keys(z).filter(function (k) { return k !== 'hidden' || !d.lock; }).map(function (k) { return '<option value="' + k + '"' + (k === at ? ' selected' : '') + '>' + (k === at ? 'Move to…' : ZN[k]) + '</option>'; }).join('') + '</select>' +
-          '<button type="button" class="btn sm" data-done>Done</button></div>'
-          : '<span class="dim small">Tap a control to move it without dragging.</span>') + '</div>' +
-        '<div class="btn-row"><button type="button" class="btn" data-reset' + (changed(cur) ? '' : ' disabled') + '>Back to the built-in layout</button><button type="button" class="btn" data-reset-all' + (LAYOUTS.some(function (x) { return changed(x.id); }) ? '' : ' disabled') + '>All layouts back to built-in</button><span class="dim small ple-saved"></span></div>' +
+        '<div class="ple-tray"><span class="ple-gh">' + V.t('Not shown here') + '</span>' + zone('hidden', 'tray') + '</div>' +
+        '<div class="ple-insp" aria-live="polite">' + (d ? '<div class="grow"><b>' + V.esc(d.n) + '</b> <span class="dim small">· ' + V.esc(ZN[at]) + '</span><div class="dim small">' + V.esc(d.when) + (d.lock ? ' ' + V.t('Can’t be left out.') : '') + '</div></div>' +
+          '<div class="ple-acts"><button type="button" class="btn sm" data-mv="-1"' + (z[at].indexOf(sel) === 0 ? ' disabled' : '') + '>' + V.t('◀ Earlier') + '</button><button type="button" class="btn sm" data-mv="1"' + (z[at].indexOf(sel) === z[at].length - 1 ? ' disabled' : '') + '>' + V.t('Later ▶') + '</button>' +
+          '<label class="sr-only" for="ple-to">' + V.t('Move to') + '</label><select class="input sm" id="ple-to">' + Object.keys(z).filter(function (k) { return k !== 'hidden' || !d.lock; }).map(function (k) { return '<option value="' + k + '"' + (k === at ? ' selected' : '') + '>' + (k === at ? V.t('Move to…') : ZN[k]) + '</option>'; }).join('') + '</select>' +
+          '<button type="button" class="btn sm" data-done>' + V.t('Done') + '</button></div>'
+          : '<span class="dim small">' + V.t('Tap a control to move it without dragging.') + '</span>') + '</div>' +
+        '<div class="btn-row"><button type="button" class="btn" data-reset' + (changed(cur) ? '' : ' disabled') + '>' + V.t('Back to the built-in layout') + '</button><button type="button" class="btn" data-reset-all' + (LAYOUTS.some(function (x) { return changed(x.id); }) ? '' : ' disabled') + '>' + V.t('All layouts back to built-in') + '</button><span class="dim small ple-saved"></span></div>' +
         '</section>';
       if (sel) { var b = V.$('.ple-c[data-c="' + sel + '"]', body); if (b) b.focus({ preventScroll: true }); }
     };
@@ -239,14 +239,14 @@
         LAYOUTS.forEach(function (l) { if (changed(l.id)) o[l.id] = work[l.id]; });
         V.put('/api/admin/settings', { playerLayout: Object.keys(o).length ? o : null }).then(function (s) {
           S.admin.settings = s; S.settings.playerLayout = s.playerLayout || null; V.emit('settings');
-          var t = V.$('.ple-saved', body); if (t) t.textContent = 'Saved';
+          var t = V.$('.ple-saved', body); if (t) t.textContent = V.t('Saved');
         }).catch(V.fail);
       }, 400);
     };
     var where = function (c) { var z = work[cur]; for (var k in z) if (z[k].indexOf(c) >= 0) return { z: k, i: z[k].indexOf(c) }; return null; };
     var move = function (c, zn, i) {
       var z = work[cur], w = where(c);
-      if (!w || !z[zn] || (zn === 'hidden' && C[c].lock)) { if (zn === 'hidden') V.toast(C[c].n + ' can’t be left out'); return; }
+      if (!w || !z[zn] || (zn === 'hidden' && C[c].lock)) { if (zn === 'hidden') V.toast(V.t('{n} can’t be left out', { n: C[c].n })); return; }
       z[w.z].splice(w.i, 1);
       if (w.z === zn && i > w.i) i--;
       i = i === null || i === undefined ? z[zn].length : Math.max(0, Math.min(i, z[zn].length));
@@ -264,7 +264,7 @@
       if (t.closest('[data-done]')) { sel = null; draw(); return; }
       if (t.closest('[data-reset]')) { work[cur] = complete(cur, null); sel = null; draw(); save(); return; }
       if (t.closest('[data-reset-all]')) {
-        V.confirm('Put every layout back to the built-in one?', { title: 'Player layout', ok: 'Put back' }).then(function (ok) { if (ok) all(); });
+        V.confirm(V.t('Put every layout back to the built-in one?'), { title: V.t('Player layout'), ok: V.t('Put back') }).then(function (ok) { if (ok) all(); });
       }
     };
     var all = function () { LAYOUTS.forEach(function (l) { work[l.id] = complete(l.id, null); }); sel = null; draw(); save(); };
