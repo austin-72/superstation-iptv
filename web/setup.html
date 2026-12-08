@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="__LANG__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0b0d12">
-<title>Set up your server</title>
+<title>{{Set up your server}}</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
   :root { color-scheme: dark; }
@@ -70,35 +70,36 @@
 <body>
 <main style="display:contents">
 <form id="f" autocomplete="off" novalidate>
-  <h1>Welcome</h1>
-  <p class="lead">Two things and you're in: a password for this server, and your own profile.</p>
+  <h1>{{Welcome}}</h1>
+  <p class="lead">{{Two things and you're in: a password for this server, and your own profile.}}</p>
   <!--away-->
-  <div class="step">The site password</div>
+  <div class="step">{{The site password}}</div>
   <div class="field">
-    <label for="pw">Password for this server</label>
+    <label for="pw">{{Password for this server}}</label>
     <div class="pw">
       <input id="pw" name="password" type="password" autocomplete="new-password" minlength="6" required autofocus aria-describedby="pwh">
-      <button class="eye" type="button" id="eye" aria-label="Show password" aria-pressed="false">
+      <button class="eye" type="button" id="eye" aria-label="{{Show password}}" aria-pressed="false">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
     </div>
-    <p class="hint" id="pwh">Everyone in your household types it once on each device (a TV can scan a code from a phone instead). At least 6 characters.</p>
+    <p class="hint" id="pwh">{{Everyone in your household types it once on each device (a TV can scan a code from a phone instead). At least 6 characters.}}</p>
   </div>
-  <div class="step">Your profile</div>
+  <div class="step">{{Your profile}}</div>
   <div class="field">
-    <label for="name">Your name</label>
+    <label for="name">{{Your name}}</label>
     <input id="name" name="name" maxlength="30" required aria-describedby="nameh" autocomplete="nickname">
-    <p class="hint" id="nameh">Your profile is the admin: the only one that can add playlists and change the settings. Everyone else adds their own profile afterwards.</p>
+    <p class="hint" id="nameh">{{Your profile is the admin: the only one that can add playlists and change the settings. Everyone else adds their own profile afterwards.}}</p>
   </div>
   <div class="field">
-    <label for="pin">A PIN for it, 4 to 8 digits</label>
+    <label for="pin">{{A PIN for it, 4 to 8 digits}}</label>
     <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" required aria-describedby="pinh" autocomplete="new-password">
-    <p class="hint" id="pinh">So nobody else can open the admin settings.</p>
+    <p class="hint" id="pinh">{{So nobody else can open the admin settings.}}</p>
   </div>
-  <button type="submit" id="go">Set up and start</button>
+  <button type="submit" id="go">{{Set up and start}}</button>
   <div class="err" id="err" role="alert" aria-live="assertive"></div>
 </form>
 </main>
+<script src="/lang/__LANG__.js"></script>
 <script src="/setup.js"></script>
 </body>
 </html>

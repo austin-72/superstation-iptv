@@ -71,10 +71,10 @@ V.renderShell = function () {
   var b = S.settings.brand || {};
   var logo = b.logo ? (/^data:|^https?:|^\//.test(b.logo) ? '<img src="' + V.esc(b.logo) + '" alt="">' : '<span class="brand-emoji">' + V.esc(b.logo) + '</span>') : '';
   V.$('#brand').innerHTML = logo + '<span class="brand-name">' + V.esc(b.name || '') + '</span>';
-  V.$('#brand').setAttribute('aria-label', (b.name || 'Home') + ' — home');
-  V.$('#me-btn').innerHTML = V.avatar(S.profile.avatar, 'sm') + '<span class="sr-only">' + V.esc(S.profile.name) + ' — profile menu</span>';
+  V.$('#brand').setAttribute('aria-label', V.t('{name} — home', { name: b.name || V.t('Home') }));
+  V.$('#me-btn').innerHTML = V.avatar(S.profile.avatar, 'sm') + '<span class="sr-only">' + V.esc(V.t('{name} — profile menu', { name: S.profile.name })) + '</span>';
   // (Admin — or, for a profile the admin made a manager, the few sections that role has.)
-  V.$$('[data-admin-only]').forEach(function (x) { x.hidden = !V.canManage(); var nm = S.profile.admin ? 'Admin' : 'Manage'; x.setAttribute('aria-label', nm); x.title = nm; });
+  V.$$('[data-admin-only]').forEach(function (x) { x.hidden = !V.canManage(); var nm = S.profile.admin ? V.t('Admin') : V.t('Manage'); x.setAttribute('aria-label', nm); x.title = nm; });
   V.applyAreas();
   // (Which kinds there are, from the lists already sorted by kind: not a pass over half a million items.)
   var types = new Set();
@@ -87,7 +87,7 @@ V.renderShell = function () {
   V.$$('[data-need]').forEach(function (x) { x.hidden = !x.dataset.need.split(',').some(function (t) { return types.has(t); }); });
   // Phones: the one Live TV tab opens radio when there are radio stations and no TV channels.
   var lt = V.$('#tabbar [data-nav=live]');
-  if (lt) { var radioOnly = !types.has('live') && types.has('radio'); lt.setAttribute('href', radioOnly ? '#/radio' : '#/live'); V.$('span', lt).textContent = radioOnly ? 'Radio' : 'Live TV'; V.$('use', lt).setAttribute('href', radioOnly ? '#i-radio' : '#i-tv'); }
+  if (lt) { var radioOnly = !types.has('live') && types.has('radio'); lt.setAttribute('href', radioOnly ? '#/radio' : '#/live'); V.$('span', lt).textContent = radioOnly ? V.t('Radio') : V.t('Live TV'); V.$('use', lt).setAttribute('href', radioOnly ? '#i-radio' : '#i-tv'); }
   V.updateUnread();
   V.headerSearch();
   document.title = b.name || '';
@@ -106,10 +106,10 @@ V.headerSearch = function () {
   // (Voice and the on-screen keyboard from here too: each opens the Search page with that one going — the keyboard on a
   // screen with no touch, as there; voice where the browser can listen.)
   var voice = window.SpeechRecognition || window.webkitSpeechRecognition, osk = V.tvMode || !(V.device && V.device.touch);
-  f.innerHTML = '<span class="hs-i">' + V.icon('search') + '</span><input type="search" class="hs-in" placeholder="Search" aria-label="Search films, series, channels and people" enterkeyhint="search" spellcheck="false">' +
+  f.innerHTML = '<span class="hs-i">' + V.icon('search') + '</span><input type="search" class="hs-in" placeholder="' + V.t('Search') + '" aria-label="' + V.t('Search films, series, channels and people') + '" enterkeyhint="search" spellcheck="false">' +
     (voice || osk ? '<span class="hs-acts">' +
-      (voice ? '<button type="button" class="icon-btn hs-b" data-hs="voice" aria-label="Search by voice" title="Search by voice">' + V.icon('mic') + '</button>' : '') +
-      (osk ? '<button type="button" class="icon-btn hs-b" data-hs="osk" aria-label="Search with the on-screen keyboard" title="On-screen keyboard">' + V.icon('keyboard') + '</button>' : '') +
+      (voice ? '<button type="button" class="icon-btn hs-b" data-hs="voice" aria-label="' + V.t('Search by voice') + '" title="' + V.t('Search by voice') + '">' + V.icon('mic') + '</button>' : '') +
+      (osk ? '<button type="button" class="icon-btn hs-b" data-hs="osk" aria-label="' + V.t('Search with the on-screen keyboard') + '" title="' + V.t('On-screen keyboard') + '">' + V.icon('keyboard') + '</button>' : '') +
       '</span>' : '');
   f.classList.toggle('has-acts', !!(voice || osk));
   f.style.setProperty('--hs-acts', String((voice ? 1 : 0) + (osk ? 1 : 0)));
@@ -145,18 +145,18 @@ V.updateUnread = function () {
 V.profileMenu = function (btn) {
   var items = [
     { header: S.profile.name },
-    { label: 'Settings', icon: 'gear', fn: function () { V.router.go('#/settings'); } },
-    { label: 'My List & history', icon: 'bookmark', fn: function () { V.router.go('#/mine'); } },
-    V.palette ? { label: 'Quick launcher', icon: 'search', hint: V.device.touch || V.tvMode ? '' : 'Ctrl+K', fn: function () { V.palette.open(); } } : null,
-    { label: 'Wishlist', icon: 'star', area: 'wishlist', fn: function () { V.router.go('#/wishlist'); } },
-    { label: 'Your viewing', icon: 'chart', area: 'viewing', fn: function () { V.router.go('#/viewing'); } },
-    { label: 'Downloads', icon: 'download', fn: function () { V.router.go('#/downloads'); } },
-    V.dvr && V.dvr.visible() ? { label: 'Recordings', icon: 'rec', fn: function () { V.router.go('#/recordings'); } } : null,
-    V.canManage() ? { label: S.profile.admin ? 'Admin' : 'Manage', icon: 'shield', fn: function () { V.router.go('#/admin'); } } : null,
+    { label: V.t('Settings'), icon: 'gear', fn: function () { V.router.go('#/settings'); } },
+    { label: V.t('My List & history'), icon: 'bookmark', fn: function () { V.router.go('#/mine'); } },
+    V.palette ? { label: V.t('Quick launcher'), icon: 'search', hint: V.device.touch || V.tvMode ? '' : 'Ctrl+K', fn: function () { V.palette.open(); } } : null,
+    { label: V.t('Wishlist'), icon: 'star', area: 'wishlist', fn: function () { V.router.go('#/wishlist'); } },
+    { label: V.t('Your viewing'), icon: 'chart', area: 'viewing', fn: function () { V.router.go('#/viewing'); } },
+    { label: V.t('Downloads'), icon: 'download', fn: function () { V.router.go('#/downloads'); } },
+    V.dvr && V.dvr.visible() ? { label: V.t('Recordings'), icon: 'rec', fn: function () { V.router.go('#/recordings'); } } : null,
+    V.canManage() ? { label: S.profile.admin ? V.t('Admin') : V.t('Manage'), icon: 'shield', fn: function () { V.router.go('#/admin'); } } : null,
     { sep: true },
-    { label: 'Switch profile', icon: 'users', fn: function () { V.leaveProfile(); } },
-    S.profile.hasPin ? { label: 'Lock profile', icon: 'shield', hint: 'Ask for the PIN next time', fn: function () { V.leaveProfile(true); } } : null,
-    { label: 'Sign out of this device', icon: 'logout', fn: function () { V.confirm('Sign out of this device? You’ll need the site password to come back.', { ok: 'Sign out' }).then(function (ok) { if (ok) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }); }); } },
+    { label: V.t('Switch profile'), icon: 'users', fn: function () { V.leaveProfile(); } },
+    S.profile.hasPin ? { label: V.t('Lock profile'), icon: 'shield', hint: V.t('Ask for the PIN next time'), fn: function () { V.leaveProfile(true); } } : null,
+    { label: V.t('Sign out of this device'), icon: 'logout', fn: function () { V.confirm(V.t('Sign out of this device? You’ll need the site password to come back.'), { ok: V.t('Sign out') }).then(function (ok) { if (ok) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }); }); } },
   ];
   V.menu(btn, items);
 };

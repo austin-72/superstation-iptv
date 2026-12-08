@@ -26,7 +26,7 @@ V._enterApp = function () {
   V.$('#loading').hidden = false;
   V.loadMsg('');
   // Just after the server (re)starts, the catalogue takes a moment: say so instead of a bare spinner.
-  var slow = setTimeout(function () { V.loadMsg('Getting the channels and films ready…'); }, 2500);
+  var slow = setTimeout(function () { V.loadMsg(V.t('Getting the channels and films ready…')); }, 2500);
   return V.refreshMe().then(function () {
     V.applyTheme(S.data.prefs.theme || 'midnight');
     V.ls.set('theme', S.data.prefs.theme || 'midnight');

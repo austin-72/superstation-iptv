@@ -14,6 +14,13 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
   });
 };
 (function () {
+  // The page's texts in its language: /lang/<code>.js put them in V.LANGS (in English there is none). See lib/i18n.js.
+  function t(s, vars) {
+    var T = (window.V && window.V.LANGS && window.V.LANGS[document.documentElement.lang]) || {};
+    var x = Object.prototype.hasOwnProperty.call(T, s) ? T[s] : s;
+    if (typeof x !== 'string') x = x[0];
+    return x.replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? vars[k] : m; });
+  }
   // Signed in: into the app, at the page asked for. (A plain location.replace('/#/home') while already at /#/home only
   // moves to that spot on the page — the browser doesn't load it — so this page stayed until a refresh: then reload.)
   function into() {
@@ -22,13 +29,13 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
     else location.replace(to);
   }
   var f = document.getElementById('f'), pw = document.getElementById('pw'), go = document.getElementById('go'), err = document.getElementById('err'), eye = document.getElementById('eye');
-  eye.onclick = function () { var show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; eye.setAttribute('aria-pressed', show); eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); pw.focus(); };
+  eye.onclick = function () { var show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; eye.setAttribute('aria-pressed', show); eye.setAttribute('aria-label', show ? t('Hide password') : t('Show password')); pw.focus(); };
   f.onsubmit = function (e) {
     e.preventDefault();
     go.disabled = true; err.textContent = '';
     fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App': '1' }, body: JSON.stringify({ password: pw.value }) })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || (r.status >= 500 ? 'The server isn’t answering properly right now (' + r.status + '). Try again in a moment.' : 'Sign-in failed')); into(); }); })
-      .catch(function (x) { err.textContent = x instanceof TypeError ? 'Can’t reach the server.' : x.message; go.disabled = false; pw.select(); });
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || (r.status >= 500 ? t('The server isn’t answering properly right now ({status}). Try again in a moment.', { status: r.status }) : 'Sign-in failed')); into(); }); })
+      .catch(function (x) { err.textContent = t(x instanceof TypeError ? 'Can’t reach the server.' : x.message); go.disabled = false; pw.select(); }); // (the server's own words are English: t() has them in the page's language)
   };
 
   // Sign in with a phone: show a code (and QR code); a signed-in phone approves it.
@@ -42,19 +49,19 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
       document.getElementById('code').textContent = j.code;
       document.getElementById('qr').innerHTML = j.qr;
       document.getElementById('plink').textContent = j.link.replace(/^https?:\/\//, '');
-      document.getElementById('pwait').textContent = 'Waiting for your phone…';
+      document.getElementById('pwait').textContent = t('Waiting for your phone…');
       clearInterval(timer);
       timer = setInterval(poll, 2000);
       // (How long this code lasts: a new one comes by itself before it runs out.)
       clearInterval(start._tick);
       var renew = Date.now() + Math.max(60000, j.expires - Date.now() - 15000);
-      var tick = function () { var s = Math.max(0, Math.round((renew - Date.now()) / 1000)); document.getElementById('pexp').textContent = 'A new code comes in ' + Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); };
+      var tick = function () { var s = Math.max(0, Math.round((renew - Date.now()) / 1000)); document.getElementById('pexp').textContent = t('A new code comes in {time}', { time: Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2) }); };
       tick(); start._tick = setInterval(tick, 1000);
       setTimeout(function () { if (cur === j) start(); }, Math.max(60000, j.expires - Date.now() - 15000));
     }).catch(function (e) {
       // Couldn't get a code (offline, or too many asked for): say so and try again in a little while.
       cur = null; clearInterval(timer);
-      document.getElementById('pwait').textContent = (e instanceof TypeError || !e || !e.message ? 'Can’t reach the server.' : e.message) + ' Trying again shortly…';
+      document.getElementById('pwait').textContent = t('{problem} Trying again shortly…', { problem: t(e instanceof TypeError || !e || !e.message ? 'Can’t reach the server.' : e.message) });
       clearTimeout(start._retry);
       start._retry = setTimeout(function () { if (!pair.classList.contains('hide') && !cur) start(); }, 20000);
     });
@@ -63,7 +70,7 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
     if (!cur) return;
     fetch('/api/pair/' + cur.id + '?s=' + encodeURIComponent(cur.secret), { headers: { 'X-App': '1' } }).then(function (r) {
       if (r.status === 404 || r.status === 410) { start(); return; }
-      return r.json().then(function (j) { if (j.ok) { clearInterval(timer); document.getElementById('pwait').textContent = 'Signed in!'; into(); } });
+      return r.json().then(function (j) { if (j.ok) { clearInterval(timer); document.getElementById('pwait').textContent = t('Signed in!'); into(); } });
     }).catch(function () {});
   }
   function show(phone) {
@@ -71,7 +78,7 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
     if (phone) { start(); document.getElementById('usepw').focus(); } else { clearInterval(timer); clearInterval(start._tick); cur = null; pw.focus(); }
   }
   // (On a phone, "your phone" is this one: the other device is what approves it.)
-  if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) && Math.min(screen.width, screen.height) < 820) document.getElementById('usephone-t').textContent = 'Sign in with another device';
+  if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) && Math.min(screen.width, screen.height) < 820) document.getElementById('usephone-t').textContent = t('Sign in with another device');
   document.getElementById('usephone').onclick = function () { show(true); };
   document.getElementById('usepw').onclick = function () { show(false); };
   // TVs: typing a password with a remote is no fun — start with the code.

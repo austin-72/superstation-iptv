@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="__LANG__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -17,10 +17,11 @@
 __ACCENT__
 <script src="/early.js?v=__V__"></script>
 <script src="/vendor/hls.min.js" defer></script>
+<script src="/lang/__LANG__.js?v=__V__" defer></script>
 <script src="/app.js?v=__V__" defer></script>
 </head>
 <body>
-<a class="skip-link" href="#view">Skip to content</a>
+<a class="skip-link" href="#view">{{Skip to content}}</a>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></symbol>
   <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" fill="currentColor" stroke="none"/></symbol>
@@ -123,36 +124,36 @@ __ACCENT__
   <symbol id="i-aspect" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M6 11V8.5h3M18 13v2.5h-3"/></symbol>
   <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18c1.1 0 1.6-.8 1.6-1.6 0-1.2-1-1.6-1-2.6 0-.9.7-1.6 1.6-1.6H17a4 4 0 004-4c0-4.5-4-8.2-9-8.2z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.3" r="1"/><circle cx="14.5" cy="7.3" r="1"/></symbol>
 </svg>
-<div id="loading" class="loading"><div class="spinner lg" role="progressbar" aria-label="Loading"></div></div>
+<div id="loading" class="loading"><div class="spinner lg" role="progressbar" aria-label="{{Loading}}"></div></div>
 <div id="profiles" class="screen" role="main" hidden></div>
 <div id="shell" hidden>
   <header id="topbar">
     <a id="brand" class="brand" href="#/home"></a>
-    <nav class="mainnav" aria-label="Main">
-      <a data-nav="home" href="#/home">Home</a>
-      <a data-nav="live" href="#/live" data-need="live">Live TV</a>
-      <a data-nav="guide" href="#/guide" data-need="live">Guide</a>
-      <a data-nav="movies" href="#/movies" data-need="movie">Movies</a>
-      <a data-nav="series" href="#/series" data-need="show">Series</a>
-      <a data-nav="radio" href="#/radio" data-need="radio">Radio</a>
-      <a data-nav="mine" href="#/mine">My List</a>
+    <nav class="mainnav" aria-label="{{Main}}">
+      <a data-nav="home" href="#/home">{{Home}}</a>
+      <a data-nav="live" href="#/live" data-need="live">{{Live TV}}</a>
+      <a data-nav="guide" href="#/guide" data-need="live">{{Guide}}</a>
+      <a data-nav="movies" href="#/movies" data-need="movie">{{Movies}}</a>
+      <a data-nav="series" href="#/series" data-need="show">{{Series}}</a>
+      <a data-nav="radio" href="#/radio" data-need="radio">{{Radio}}</a>
+      <a data-nav="mine" href="#/mine">{{My List}}</a>
     </nav>
     <span class="sp"></span>
-    <a class="icon-btn" data-nav="search" href="#/search" aria-label="Search" title="Search (/)"><svg class="i" aria-hidden="true"><use href="#i-search" xlink:href="#i-search"/></svg></a>
-    <a class="icon-btn msg-btn" data-nav="messages" href="#/messages" aria-label="Messages" title="Messages"><svg class="i" aria-hidden="true"><use href="#i-chat" xlink:href="#i-chat"/></svg><span class="unread-badge" hidden></span></a>
-    <a class="icon-btn" data-nav="admin" href="#/admin" aria-label="Admin" title="Admin" data-admin-only hidden><svg class="i" aria-hidden="true"><use href="#i-shield" xlink:href="#i-shield"/></svg></a>
+    <a class="icon-btn" data-nav="search" href="#/search" aria-label="{{Search}}" title="{{Search (/)}}"><svg class="i" aria-hidden="true"><use href="#i-search" xlink:href="#i-search"/></svg></a>
+    <a class="icon-btn msg-btn" data-nav="messages" href="#/messages" aria-label="{{Messages}}" title="{{Messages}}"><svg class="i" aria-hidden="true"><use href="#i-chat" xlink:href="#i-chat"/></svg><span class="unread-badge" hidden></span></a>
+    <a class="icon-btn" data-nav="admin" href="#/admin" aria-label="{{Admin}}" title="{{Admin}}" data-admin-only hidden><svg class="i" aria-hidden="true"><use href="#i-shield" xlink:href="#i-shield"/></svg></a>
     <button id="me-btn" class="me-btn" aria-haspopup="menu"></button>
   </header>
   <main id="view" class="view" tabindex="-1"></main>
-  <nav id="tabbar" aria-label="Main">
-    <a data-nav="home" href="#/home"><svg class="i" aria-hidden="true"><use href="#i-home" xlink:href="#i-home"/></svg><span>Home</span></a>
-    <a data-nav="live" data-also="guide,radio,channel" href="#/live" data-need="live,radio"><svg class="i" aria-hidden="true"><use href="#i-tv" xlink:href="#i-tv"/></svg><span>Live TV</span></a>
-    <a data-nav="movies" href="#/movies" data-need="movie"><svg class="i" aria-hidden="true"><use href="#i-film" xlink:href="#i-film"/></svg><span>Movies</span></a>
-    <a data-nav="series" href="#/series" data-need="show"><svg class="i" aria-hidden="true"><use href="#i-stack" xlink:href="#i-stack"/></svg><span>Series</span></a>
-    <a data-nav="mine" href="#/mine"><svg class="i" aria-hidden="true"><use href="#i-bookmark" xlink:href="#i-bookmark"/></svg><span>My List</span></a>
+  <nav id="tabbar" aria-label="{{Main}}">
+    <a data-nav="home" href="#/home"><svg class="i" aria-hidden="true"><use href="#i-home" xlink:href="#i-home"/></svg><span>{{Home}}</span></a>
+    <a data-nav="live" data-also="guide,radio,channel" href="#/live" data-need="live,radio"><svg class="i" aria-hidden="true"><use href="#i-tv" xlink:href="#i-tv"/></svg><span>{{Live TV}}</span></a>
+    <a data-nav="movies" href="#/movies" data-need="movie"><svg class="i" aria-hidden="true"><use href="#i-film" xlink:href="#i-film"/></svg><span>{{Movies}}</span></a>
+    <a data-nav="series" href="#/series" data-need="show"><svg class="i" aria-hidden="true"><use href="#i-stack" xlink:href="#i-stack"/></svg><span>{{Series}}</span></a>
+    <a data-nav="mine" href="#/mine"><svg class="i" aria-hidden="true"><use href="#i-bookmark" xlink:href="#i-bookmark"/></svg><span>{{My List}}</span></a>
   </nav>
 </div>
-<div id="player-layer" role="region" aria-label="Player" hidden>
+<div id="player-layer" role="region" aria-label="{{Player}}" hidden>
   <div id="player-host"></div>
   <div class="mini-bar ml" data-z="mini-left"></div><div class="mini-bar mr" data-z="mini-right"></div>
 </div>

@@ -40,7 +40,8 @@
     if (!box || box._grouped) return;
     box._grouped = true;
     var secs = V.$$('.settings > .card-sec', view);
-    secs.forEach(function (s) { var h = V.$('h2', s); s._stTitle = h ? h.textContent.trim() : ''; s.dataset.cat = catOf(s._stTitle); });
+    // (A heading's English is kept on it, data-h, when it's shown in another language: V.secHead in settings.js.)
+    secs.forEach(function (s) { var h = V.$('h2', s); s._stTitle = h ? h.getAttribute('data-h') || h.textContent.trim() : ''; s.dataset.cat = catOf(s._stTitle); });
     // A guest's: the profile's own sections aren't theirs (web/js/guest.js) — out before the list is made, or "You",
     // "Sports" and "Privacy & parental" were listed and opened on nothing.
     if (S.profile && S.profile.guest && V.guestGone) secs = secs.filter(function (s) { if (!V.guestGone[s._stTitle]) return true; s.parentNode.removeChild(s); return false; });
@@ -52,9 +53,9 @@
 
     var nav = document.createElement('nav');
     nav.className = 'st-nav';
-    nav.setAttribute('aria-label', 'Settings sections');
+    nav.setAttribute('aria-label', V.t('Settings sections'));
     nav.innerHTML = have.map(function (c) {
-      return '<a class="st-n' + (c.id === cur ? ' on' : '') + '" href="#/settings?s=' + c.id + '"' + (c.id === cur ? ' aria-current="page"' : '') + '>' + V.icon(c.ic) + '<span><b>' + V.esc(c.l) + '</b><small>' + V.esc(c.d) + '</small></span>' + V.icon('next', 'st-chev') + '</a>';
+      return '<a class="st-n' + (c.id === cur ? ' on' : '') + '" href="#/settings?s=' + c.id + '"' + (c.id === cur ? ' aria-current="page"' : '') + '>' + V.icon(c.ic) + '<span><b>' + V.esc(V.t(c.l)) + '</b><small>' + V.esc(V.t(c.d)) + '</small></span>' + V.icon('next', 'st-chev') + '</a>';
     }).join('');
     var wrap = document.createElement('div');
     wrap.className = 'st-wrap' + (cur ? '' : ' st-listing');
@@ -68,9 +69,9 @@
       var back = document.createElement('a');
       back.className = 'st-back';
       back.href = '#/settings';
-      back.innerHTML = V.icon('back') + '<span>Settings</span>';
+      back.innerHTML = V.icon('back') + '<span>' + V.t('Settings') + '</span>';
       box.insertBefore(back, box.firstChild);
-      var h1 = V.$('.page-h h1', view); if (h1 && c0) h1.textContent = c0.l;
+      var h1 = V.$('.page-h h1', view); if (h1 && c0) h1.textContent = V.t(c0.l);
     }
     // (Moving between sections replaces the page in the history on a computer; on a phone, Back goes to the list.)
     nav.addEventListener('click', function (e) {
@@ -128,7 +129,7 @@
         var more = document.createElement('button');
         more.type = 'button';
         more.className = 'btn th-all';
-        more.innerHTML = V.icon('palette') + ' All ' + all.length + ' looks';
+        more.innerHTML = V.icon('palette') + ' ' + V.t('All {n} looks', { n: all.length });
         more.onclick = function () { th.classList.add('show-all'); more.remove(); var f = V.$('.th-more', th); if (f) f.focus(); };
         th.parentNode.insertBefore(more, th.nextSibling);
       }
@@ -147,7 +148,7 @@
       lp.classList.add('lp-short');
       var find = document.createElement('div');
       find.className = 'lang-find';
-      find.innerHTML = '<button type="button" class="btn sm" data-lp-add>' + V.icon('plus') + ' Add a language</button><input type="search" class="input" data-lp-q placeholder="Find a language" aria-label="Find a language" hidden>';
+      find.innerHTML = '<button type="button" class="btn sm" data-lp-add>' + V.icon('plus') + ' ' + V.t('Add a language') + '</button><input type="search" class="input" data-lp-q placeholder="' + V.t('Find a language') + '" aria-label="' + V.t('Find a language') + '" hidden>';
       lp.parentNode.insertBefore(find, lp.nextSibling);
       var q = V.$('[data-lp-q]', find);
       V.$('[data-lp-add]', find).onclick = function () { lp.classList.remove('lp-short'); V.$$('details', lp).forEach(function (d) { d.open = true; }); this.hidden = true; q.hidden = false; q.focus(); };

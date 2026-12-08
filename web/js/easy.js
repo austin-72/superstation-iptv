@@ -129,7 +129,7 @@
         ? { label: 'Control from your phone', icon: 'remote', fn: function () { V.phoneRemoteDialog(); } }
         : { label: 'Use as a remote', icon: 'remote', hint: screens.length ? (playingOn()[0] || screens[0]).name : '', fn: function () { V.router.go(target()); } };
       var at = 0;
-      for (var i = 0; i < items.length; i++) if (items[i] && items[i].label === 'Downloads') at = i + 1;
+      for (var i = 0; i < items.length; i++) if (items[i] && items[i].label === V.t('Downloads')) at = i + 1;
       items.splice(at || 3, 0, add);
       return realMenu(b, items);
     };
@@ -150,8 +150,8 @@
       nav.setAttribute('aria-label', 'Settings sections');
       var seen = {};
       nav.innerHTML = secs.map(function (s, i) {
-        var t = V.$('h2', s).textContent.trim();
-        var label = short[t] !== undefined ? short[t] : t;
+        var h = V.$('h2', s), t = h.getAttribute('data-h') || h.textContent.trim(); // (data-h: the heading's English, V.secHead)
+        var label = V.t(short[t] !== undefined ? short[t] : t);
         if (!label || seen[label]) return '';
         seen[label] = true;
         if (!s.id) s.id = 'st-' + i;

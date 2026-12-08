@@ -3,6 +3,7 @@
     "compat.js",
     "errors.js",
     "core.js",
+    "i18n.js",
     "avatars.js",
     "themes.js",
     "catchup.js",
