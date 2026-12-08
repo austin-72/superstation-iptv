@@ -61,7 +61,7 @@
     var job = p.job, running = job && !job.done;
     var est = p.estimate || {};
     var line = p.rate === null ? '<span class="dim">' + V.t('No plays or checks in the last 7 days.') + '</span>' : V.t('<b>{rate}%</b> of {count} worked in the last 7 days', { rate: p.rate, count: V.plural(p.ok + p.fail, 'attempt') });
-    var now = p.current ? V.t('Checking “{n}”…', { n: esc(p.current.n) }) : running ? (p.waiting ? V.t('Waiting: {waiting}', { waiting: esc(p.waiting) }) : V.t('Checking…')) : p.waiting && A.opts.on && A.inWindow ? V.t('Waiting: {waiting}', { waiting: esc(p.waiting) }) : '';
+    var now = p.current ? V.t('Checking “{n}”…', { n: esc(p.current.n) }) : running ? (p.waiting ? V.t('Waiting: {waiting}', { waiting: esc(V.tm(p.waiting)) }) : V.t('Checking…')) : p.waiting && A.opts.on && A.inWindow ? V.t('Waiting: {waiting}', { waiting: esc(V.tm(p.waiting)) }) : '';
     return '<li class="hl-prov" data-id="' + esc(p.id) + '"><div class="hl-ph"><b>' + esc(p.name) + '</b><span class="chip sm hl-st ' + s[1] + '">' + s[0] + '</span>' + (p.enabled ? '' : '<span class="chip sm">' + V.t('Off') + '</span>') + '<span class="sp"></span>' +
       (p.checkable ? (running ? '<button class="btn sm" data-stop>' + V.icon('x') + ' ' + V.t('Stop checking') + '</button>' : '<button class="btn sm" data-check>' + V.icon('pulse') + ' ' + V.t('Check now') + '</button>') : '') + '</div>' +
       '<div class="hl-pb">' + bars(p) + '<div class="hl-pt small"><div>' + line + '</div>' +
@@ -75,7 +75,7 @@
   var copyHtml = function (c, f, A) {
     var where = esc(A.names[c.list] || V.t('Removed list')) + (c.alt < 0 ? '' : ' <span class="dim">' + V.t('(backup {x})', { x: (c.alt + 1) }) + '</span>');
     if (!c.failing) return '<li class="hl-copy">' + where + ' · ' + (c.works ? '<span class="ok-t">' + V.icon('check', 'tiny') + ' ' + V.t('works') + '</span> <span class="dim">' + V.fmtAgo(c.lastOk) + '</span>' : '<span class="dim">' + V.t('not tried lately') + '</span>') + (f.prefer === c.id ? ' ' + V.t('· <b>plays first</b>') : '') + '</li>';
-    return '<li class="hl-copy bad">' + where + ' · <span class="err">' + esc(c.err || V.t('Didn’t play')) + '</span> <span class="dim">' + V.t('· {count} in a row', { count: V.plural(c.n, 'time') }) + (c.since ? V.t(', since {since}', { since: V.fmtAgo(c.since) }) : '') + (c.by === 'c' ? ' ' + V.t('· last seen by a check') : ' ' + V.t('· last seen by a viewer')) + '</span>' + (f.prefer === c.id ? ' ' + V.t('· <b>plays first</b>') : '') + '</li>';
+    return '<li class="hl-copy bad">' + where + ' · <span class="err">' + esc(V.tm(c.err) || V.t('Didn’t play')) + '</span> <span class="dim">' + V.t('· {count} in a row', { count: V.plural(c.n, 'time') }) + (c.since ? V.t(', since {since}', { since: V.fmtAgo(c.since) }) : '') + (c.by === 'c' ? ' ' + V.t('· last seen by a check') : ' ' + V.t('· last seen by a viewer')) + '</span>' + (f.prefer === c.id ? ' ' + V.t('· <b>plays first</b>') : '') + '</li>';
   };
 
   var rowHtml = function (f, A) {

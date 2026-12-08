@@ -143,6 +143,14 @@ test('in the browser: a message the code reads back stays English where it is ma
   assert.strictEqual(fr.tm('Something the file doesn’t have'), 'Something the file doesn’t have');
   assert.strictEqual(fr.tm(undefined), '');
   assert.strictEqual(fr.tm('3 day'), '3 day', 'a count isn\'t a message');
+  // A message with a message in it: the word in capitals is said in the language too; a name in small letters is left.
+  const parts = browser('fr', {
+    'Stream {a} started, then {WHY}.': 'Le flux {a} a démarré, puis : {WHY}.', 'the provider closed the connection': 'le fournisseur a fermé la connexion',
+    'Couldn’t play “{a}” just now.': 'Impossible de lire « {a} » pour l’instant.', 'Home': 'Accueil',
+  }).V;
+  assert.strictEqual(parts.tm('Stream 2 started, then the provider closed the connection.'), 'Le flux 2 a démarré, puis : le fournisseur a fermé la connexion.');
+  assert.strictEqual(parts.tm('Stream 2 started, then ECONNRESET.'), 'Le flux 2 a démarré, puis : ECONNRESET.', 'a part the file doesn\'t have stays as it is');
+  assert.strictEqual(parts.tm('Couldn’t play “Home” just now.'), 'Impossible de lire « Home » pour l’instant.', 'a film called Home keeps its name');
   const en = browser('en').V;
   assert.strictEqual(en.tm('The stream stopped.'), 'The stream stopped.');
   assert.strictEqual(en.en('Server error {status}', { status: 500 }), 'Server error 500');

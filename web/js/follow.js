@@ -90,7 +90,7 @@
   var card = function (x, i) {
     var c = chanOf(x);
     if (!c) return '';
-    var sub = (x.lg ? x.lg + ' · ' : '') + c.n + (x.also ? ' ' + V.t('· also on {also}', { also: x.also }) : '');
+    var sub = (x.lg ? V.tm(x.lg) + ' · ' : '') + c.n + (x.also ? ' ' + V.t('· also on {also}', { also: x.also }) : '');
     var label = (x.live ? V.t('Watch') + ' ' : '') + x.t + ', ' + (x.live ? V.t('live now') : when(x)) + ' on ' + c.n;
     return '<button class="ol-card k-sport ev-card' + (x.live ? ' live' : '') + '" data-ev="' + i + '" aria-label="' + V.esc(label) + '">' +
       '<span class="ol-when">' + (x.live ? '<b class="ev-live">' + V.t('Live') + '</b>' : V.esc(when(x))) + '</span><b class="clamp2">' + V.esc(short(x)) + '</b>' +
@@ -101,7 +101,7 @@
     var c = chanOf(x);
     if (!c) return;
     if (x.live) return V.play(c);
-    V.programmeDialog(c, { s: x.s, e: x.e, t: x.t, st: x.st, c: x.lg ? [V.t('Sports'), x.lg] : [V.t('Sports')] }, list);
+    V.programmeDialog(c, { s: x.s, e: x.e, t: x.t, st: x.st, c: x.lg ? [V.t('Sports'), V.tm(x.lg)] : [V.t('Sports')] }, list);
   };
 
   /** Home: the Events row (games of what you follow: on now, then next). */
@@ -138,7 +138,7 @@
         var i = items.indexOf(x), c = chanOf(x);
         var rem = V.hasReminder(c, x);
         return '<li class="ol-i' + (x.live ? ' ev-on' : '') + '"><button class="ol-b" data-ev="' + i + '"><span class="ol-time num">' + (x.live ? '<b class="ev-live">' + V.t('Live') + '</b>' : whenHtml(x)) + '</span>' + V.art(c.i, c.n, 'art sm') +
-          '<span class="ol-main"><b class="clamp2">' + V.esc(short(x)) + '</b><small class="dim truncate">' + V.esc(c.n) + (x.lg ? ' · ' + V.esc(x.lg) : '') + (x.also ? ' ' + V.t('· also on {count}', { count: V.plural(x.also, 'channel') }) : '') + (x.why && nk(x.why) !== nk(x.lg) ? ' · ' + V.icon('starf', 'tiny') + ' ' + V.esc(x.why) : '') + '</small></span></button>' +
+          '<span class="ol-main"><b class="clamp2">' + V.esc(short(x)) + '</b><small class="dim truncate">' + V.esc(c.n) + (x.lg ? ' · ' + V.esc(V.tm(x.lg)) : '') + (x.also ? ' ' + V.t('· also on {count}', { count: V.plural(x.also, 'channel') }) : '') + (x.why && nk(x.why) !== nk(x.lg) ? ' · ' + V.icon('starf', 'tiny') + ' ' + V.esc(x.why) : '') + '</small></span></button>' +
           (x.live ? '<button class="btn sm primary" data-watch="' + i + '">' + V.icon('play') + ' ' + V.t('Watch') + '</button>' : '<button class="icon-btn" data-evrem="' + i + '" aria-pressed="' + rem + '" aria-label="' + V.t('Remind me about {t}', { t: V.esc(x.t) }) + '">' + V.icon(rem ? 'bellf' : 'bell') + '</button>') + '</li>';
       };
       box.innerHTML = '<h2 class="ev-h">' + V.t('Events') + ' <a class="btn ghost sm" href="#/follow">' + V.icon('star') + ' ' + V.t('Teams you follow') + '</a></h2>' +

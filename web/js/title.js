@@ -268,7 +268,7 @@ V.route('title', function (view, r) {
       });
       it._eps = eps;
       if (!eps.length && d.epsError) {
-        V.$('.eps', view).innerHTML = '<p class="dim">' + V.esc(d.epsError) + '</p><button class="btn" data-eps-retry>' + V.icon('refresh') + ' ' + V.t('Try again') + '</button>';
+        V.$('.eps', view).innerHTML = '<p class="dim">' + V.esc(V.tm(d.epsError)) + '</p><button class="btn" data-eps-retry>' + V.icon('refresh') + ' ' + V.t('Try again') + '</button>';
         V.$('[data-eps-retry]', view).onclick = function () { V.router.refresh(); };
       } else drawEpisodes(eps, d.upcoming || []);
       // What's coming: the next episode's date (TMDB), under the facts at the top.

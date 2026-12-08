@@ -194,7 +194,7 @@
       var src = { 'tmdb-list': V.t('TMDB list'), 'tmdb-collection': V.t('TMDB collection'), 'tmdb-keyword': V.t('TMDB keyword'), 'tmdb-discover': V.t('Made by choosing, from TMDB'), mdblist: V.t('MDBList list'), 'mdblist-official': V.t('From MDBList') }[L.kind] || V.t('List');
       box.innerHTML = V.pageHead(L.name, '<button class="btn" data-hl="refresh">' + V.icon('refresh') + ' ' + V.t('Check again') + '</button><button class="icon-btn" data-hl-menu="' + V.esc(L.id) + '" aria-label="' + V.t('Row options') + '">' + V.icon('dots') + '</button>') +
         '<p class="hl-sum"><b>' + here.length + ' ' + V.t('of {total} here', { total: L.total }) + '</b> <span class="dim">· ' + V.esc(src) + (L.listName && L.listName !== L.name ? ': ' + V.esc(L.listName) : '') + (L.at ? ' ' + V.t('· checked {at}', { at: V.fmtAgo(L.at) }) : '') + '</span></p>' +
-        (L.err ? '<p class="note warn">' + V.icon('info') + ' ' + V.t('The last check failed: {err}', { err: V.esc(L.err) }) + '</p>' : '') +
+        (L.err ? '<p class="note warn">' + V.icon('info') + ' ' + V.t('The last check failed: {err}', { err: V.esc(V.tm(L.err)) }) + '</p>' : '') +
         V.chips([{ v: 'all', l: V.t('Everything'), n: items.length }, { v: 'here', l: V.t('Here'), n: here.length }, { v: 'missing', l: V.t('Not here'), n: missing.length }], show, 'show') +
         (missing.length && show !== 'here' ? '<p class="dim small" data-area="wishlist">' + V.t('Titles that aren’t here can go on your <a href="#/wishlist">wishlist</a>: you’ll get an alert when one arrives.') + '</p>' : '') +
         '<div class="grid poster hl-grid" data-list></div>';
@@ -360,7 +360,7 @@
     var draw = function () {
       box.innerHTML = list.length ? list.map(function (a) {
         var it = a.k && V.entry(a.k);
-        return '<div class="al' + (a.read ? '' : ' unread') + '" role="listitem">' + V.art(a.i || (it && it.i), a.title, 'art al-art') + '<div class="grow"><b>' + V.esc(a.title) + '</b>' + (a.body ? '<div class="dim small">' + V.esc(a.body) + '</div>' : '') + '<div class="faint small">' + V.fmtAgo(a.at) + '</div></div>' +
+        return '<div class="al' + (a.read ? '' : ' unread') + '" role="listitem">' + V.art(a.i || (it && it.i), a.title, 'art al-art') + '<div class="grow"><b>' + V.esc(V.noteText(a).title) + '</b>' + (a.body ? '<div class="dim small">' + V.esc(V.noteText(a).body) + '</div>' : '') + '<div class="faint small">' + V.fmtAgo(a.at) + '</div></div>' +
           '<div class="al-acts">' + (it ? '<a class="btn sm primary" href="' + V.hrefOf(it) + '">' + V.t('Open') + '</a>' : '') + '<button class="icon-btn sm" data-al-del="' + a.id + '" aria-label="' + V.t('Delete this alert') + '">' + V.icon('x') + '</button></div></div>';
       }).join('') : '<p class="dim center">' + V.t('No alerts yet. You get one when a new episode of a series you watch arrives{x}.', { x: (V.areaOff('wishlist') ? '' : V.t(', or something on your <a href="#/wishlist">wishlist</a>')) }) + '</p>';
     };

@@ -70,7 +70,8 @@
 
   /**
    * A finished English message — an error's, the server's — in the app's language, when the language has it: as it
-   * is, or as one of its texts with the words in braces filled in ("The stream server answered HTTP 502.").
+   * is, or as one of its texts with the words in braces filled in ("The stream server answered HTTP 502."). A word
+   * in braces written in capitals ({WHY}) is a message of its own, said in the language too ("Stream 2 started, then {WHY}.").
    */
   var pats = null;
   V.tm = function (msg) {
@@ -93,7 +94,7 @@
       var m = pats[i].re.exec(msg);
       if (!m) continue;
       var vars = {};
-      for (j = 0; j < pats[i].names.length; j++) vars[pats[i].names[j]] = m[j + 1];
+      for (j = 0; j < pats[i].names.length; j++) vars[pats[i].names[j]] = /^[A-Z]+$/.test(pats[i].names[j]) ? V.tm(m[j + 1]) : m[j + 1];
       return fill(pats[i].to, vars);
     }
     return msg;

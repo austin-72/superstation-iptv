@@ -65,7 +65,7 @@
       body.innerHTML = '<p>' + V.t('Add what your provider gave you: a <b>playlist address</b> (an M3U link) or an <b>Xtream Codes</b> login (a server, a username and a password). It’s read straight away, and everyone in the household sees it.') + '</p>' +
         (A.lists.length ? '<ul class="sg-lists">' + A.lists.map(function (l) {
           var st = l.status || {};
-          return '<li>' + V.icon(st.error ? 'info' : 'check', st.error ? '' : 'ok') + ' <b>' + V.esc(l.name) + '</b> <span class="dim">' + (st.error ? '<span class="err">' + V.esc(st.error) + '</span>' : V.plural(st.count || 0, 'item')) + '</span></li>';
+          return '<li>' + V.icon(st.error ? 'info' : 'check', st.error ? '' : 'ok') + ' <b>' + V.esc(l.name) + '</b> <span class="dim">' + (st.error ? '<span class="err">' + V.esc(V.tm(st.error)) + '</span>' : V.plural(st.count || 0, 'item')) + '</span></li>';
         }).join('') + '</ul>' : '') +
         '<div class="btn-row"><button class="btn ' + (A.lists.length ? '' : 'primary') + '" data-add>' + V.icon('plus') + ' ' + (A.lists.length ? V.t('Add another') : V.t('Add a list')) + '</button>' + (A.lists.length ? '<a class="btn" href="#/admin/lists">' + V.t('All the lists') + '</a>' : '') + '</div>' +
         '<p class="dim small">' + V.t('Also possible: a MAC portal, your own video folders, Jellyfin, Plex or Emby (in the same window).') + '</p>';

@@ -153,6 +153,18 @@ V.route('home', function (view) {
   // The recommendation rows (top picks, because you watched…, genres, people) are one row, "For you", with a chip
   // for each; the two channel rows are one, "Your channels". Each sits where the first of its parts would have.
   var recSets = [], chanSets = {};
+  // The server writes these rows' titles in English ("Because you watched Heat", "Comedy picks for you"): said here in
+  // the viewer's language, from what kind of row it is (its id) and the name the title ends with.
+  var recTitle = function (r) {
+    var t = r.title || '', kind = r.id.slice(0, r.id.indexOf(':'));
+    var rest = function (pre) { return t.indexOf(pre) === 0 ? t.slice(pre.length) : ''; }, n;
+    if (kind === 'genre') return V.t('{genre} picks for you', { genre: V.t(r.id.slice(6).replace(/(^|[\s\/-])(\S)/g, function (m, a, c) { return a + c.toUpperCase(); })) });
+    if (kind === 'mix' && (n = rest('Because you watched ')) && / and more$/.test(n)) return V.t('Because you watched {names} and more', { names: n.slice(0, -9) });
+    if ((kind === 'mix' || kind === 'because') && (n = rest('Because you watched '))) return V.t('Because you watched {name}', { name: n });
+    if (kind === 'cast' && (n = rest('More with '))) return V.t('More with {name}', { name: n });
+    if (kind === 'dir' && (n = rest('Directed by '))) return V.t('Directed by {name}', { name: n });
+    return t;
+  };
   var rec = function (o) { if (o.items && o.items.length) { if (!recSets.length) built.push({ id: 'foryou', ph: 'foryou' }); recSets.push(o); } };
   var chan = function (which, items) { if (!chanSets.favs && !chanSets.recentch) built.push({ id: 'channels', ph: 'channels' }); chanSets[which] = items; };
   var builders = {
@@ -186,10 +198,10 @@ V.route('home', function (view) {
       add({ id: 'shared', title: V.t('Sent to you'), items: items.slice(0, 20), more: '#/messages' });
     },
     top: function () { rec({ id: 'top', title: V.t('Top picks'), items: keysToItems(recs.top).slice(0, 30) }); },
-    mix: function () { (recs.rows || []).filter(function (r) { return r.id.indexOf('mix:') === 0; }).forEach(function (r) { rec({ id: r.id, title: r.title, items: keysToItems(r.keys) }); }); },
-    people: function () { (recs.rows || []).filter(function (r) { return r.id.indexOf('cast:') === 0 || r.id.indexOf('dir:') === 0; }).forEach(function (r) { rec({ id: r.id, title: r.title, items: keysToItems(r.keys) }); }); },
-    because: function () { (recs.rows || []).filter(function (r) { return r.id.indexOf('because:') === 0; }).forEach(function (r) { rec({ id: r.id, title: r.title, items: keysToItems(r.keys) }); }); },
-    genres: function () { (recs.rows || []).filter(function (r) { return r.id.indexOf('genre:') === 0; }).forEach(function (r) { rec({ id: r.id, title: r.title, items: keysToItems(r.keys) }); }); },
+    mix: function () { (recs.rows || []).filter(function (r) { return r.id.indexOf('mix:') === 0; }).forEach(function (r) { rec({ id: r.id, title: recTitle(r), items: keysToItems(r.keys) }); }); },
+    people: function () { (recs.rows || []).filter(function (r) { return r.id.indexOf('cast:') === 0 || r.id.indexOf('dir:') === 0; }).forEach(function (r) { rec({ id: r.id, title: recTitle(r), items: keysToItems(r.keys) }); }); },
+    because: function () { (recs.rows || []).filter(function (r) { return r.id.indexOf('because:') === 0; }).forEach(function (r) { rec({ id: r.id, title: recTitle(r), items: keysToItems(r.keys) }); }); },
+    genres: function () { (recs.rows || []).filter(function (r) { return r.id.indexOf('genre:') === 0; }).forEach(function (r) { rec({ id: r.id, title: recTitle(r), items: keysToItems(r.keys) }); }); },
     live: function () {
       var favs = keysToItems(S.data.favs).filter(function (x) { return x.t === 'live'; });
       var recent = V.recentChannels().filter(function (x) { return x.t === 'live'; });

@@ -173,10 +173,10 @@
       // Facts, on the Details tab after the basics (title.js draws them together).
       var f = m.facts || {}, rows = [];
       var row = function (k, v) { if (v) rows.push([k, v]); };
-      row(V.t('Status'), V.esc(f.status || ''));
+      row(V.t('Status'), V.esc(V.tm(f.status)));
       row(V.t('Original title'), f.original ? V.esc(f.original) + (f.lang && V.langName(f.lang) && V.langName(f.lang) !== f.lang ? ' <span class="dim">(' + V.esc(V.langName(f.lang)) + ')</span>' : '') : '');
       if (!f.original && f.lang && f.lang !== 'en') row(V.t('Original language'), V.esc(V.langName(f.lang) || f.lang));
-      (m.dates || []).forEach(function (x) { row(V.esc(x.what), V.esc(date(x.date))); });
+      (m.dates || []).forEach(function (x) { row(V.esc(V.tm(x.what)), V.esc(date(x.date))); });
       if (isShow) {
         row(V.t('First shown'), f.first ? V.esc(date(f.first)) + (f.last && f.last !== f.first ? ' <span class="dim">' + V.t('· last {date}', { date: V.esc(date(f.last)) }) + '</span>' : '') : '');
         row(V.t('Made'), f.seasons ? V.plural(f.seasons, 'season') + (f.episodes ? ', ' + V.plural(f.episodes, 'episode') : '') : '');
@@ -285,7 +285,7 @@
       box.innerHTML = '<ul class="eo-ul">' + opts.map(function (o) {
         var cur = (r.current || '') === o.id;
         return '<li><button class="btn ghost block eo-pick' + (cur ? ' cur' : '') + '" data-id="' + V.esc(o.id) + '" aria-pressed="' + cur + '"><span class="eo-n"><b>' + V.esc(o.name) + '</b>' + (cur ? ' <span class="badge">' + V.t('In use') + '</span>' : '') + '</span>' +
-          '<small class="dim">' + V.esc([o.kind, o.seasons ? V.plural(o.seasons, 'season') : '', o.episodes ? V.plural(o.episodes, 'episode') : ''].filter(Boolean).join(' · ')) + '</small>' + (o.note ? '<small class="dim eo-note">' + V.esc(o.note) + '</small>' : '') + '</button></li>';
+          '<small class="dim">' + V.esc([V.tm(o.kind), o.seasons ? V.plural(o.seasons, 'season') : '', o.episodes ? V.plural(o.episodes, 'episode') : ''].filter(Boolean).join(' · ')) + '</small>' + (o.note ? '<small class="dim eo-note">' + V.esc(o.note) + '</small>' : '') + '</button></li>';
       }).join('') + '</ul>';
       box.onclick = function (e) {
         var b = e.target.closest('.eo-pick');

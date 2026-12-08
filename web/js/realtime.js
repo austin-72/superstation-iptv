@@ -97,16 +97,36 @@ V.refreshMe = function () {
   });
 };
 
+/** A notification the server wrote in English ("New episode of Lost" · "Season 2, episode 3"), in the viewer's language:
+ *  by its kind, so that a title or an episode's name in it is left as it is. → { title, body } */
+V.noteText = function (d) {
+  var t = String((d && d.title) || ''), b = String((d && d.body) || ''), m;
+  if (d && d.kind === 'episode') {
+    if ((m = /^(\d+) new episodes of ([\s\S]+)$/.exec(t))) t = V.t('{count} new episodes of {name}', { count: m[1], name: m[2] });
+    else if ((m = /^New episode of ([\s\S]+)$/.exec(t))) t = V.t('New episode of {name}', { name: m[1] });
+    if ((m = /^Season (\d+), episode (\d+)$/.exec(b))) b = V.t('Season {season}, episode {episode}', { season: m[1], episode: m[2] });
+  } else if (d && d.kind === 'wish') {
+    if ((m = /^([\s\S]+) is here$/.exec(t))) t = V.t('{name} is here', { name: m[1] });
+    b = V.tm(b);
+  } else if (d && d.kind === 'subs') {
+    if ((m = /^Subtitles for “([\s\S]+)” are ready$/.exec(t))) t = V.t('Subtitles for “{name}” are ready', { name: m[1] });
+    else if ((m = /^Subtitles for “([\s\S]+)” couldn’t be made$/.exec(t))) t = V.t('Subtitles for “{name}” couldn’t be made', { name: m[1] });
+    b = V.tm(b);
+  }
+  return { title: t, body: b };
+};
+
 /** Something worth telling the profile about (a new episode…): a toast here, and a system notification when allowed. */
 V.notify = function (d) {
   if (!d || !d.title) return;
   var open = function () { if (d.k) V.router.go(V.hrefOf(V.entry(d.k) || { t: 'show', k: d.k })); };
-  V.toast(d.title + (d.body ? ' — ' + d.body : ''), { action: d.k ? { label: V.t('Open'), fn: open } : null, ms: 9000 });
+  var said = V.noteText(d);
+  V.toast(said.title + (said.body ? ' — ' + said.body : ''), { action: d.k ? { label: V.t('Open'), fn: open } : null, ms: 9000 });
   try {
     if (document.hidden && window.Notification && Notification.permission === 'granted') {
-      var opts = { body: d.body || '', icon: d.i || '/icon-192.png', tag: d.kind + ':' + (d.k || ''), data: { url: location.origin + '/' + (d.k ? '#/title/' + encodeURIComponent(d.k) : '') } };
-      if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(function (reg) { reg.showNotification(d.title, opts); });
-      else { var n = new Notification(d.title, opts); n.onclick = function () { window.focus(); open(); n.close(); }; }
+      var opts = { body: said.body || '', icon: d.i || '/icon-192.png', tag: d.kind + ':' + (d.k || ''), data: { url: location.origin + '/' + (d.k ? '#/title/' + encodeURIComponent(d.k) : '') } };
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(function (reg) { reg.showNotification(said.title, opts); });
+      else { var n = new Notification(said.title, opts); n.onclick = function () { window.focus(); open(); n.close(); }; }
     }
   } catch (e) {}
 };

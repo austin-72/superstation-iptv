@@ -94,7 +94,7 @@
           return '<details class="er-issue' + (x.status === 'fixed' ? ' fixed' : '') + '" data-id="' + x.id + '"><summary>' +
             '<span class="er-kind-ic">' + V.icon(ICON[x.kind] || 'info') + '</span><span class="er-sum"><span class="er-title">' + esc(x.title) + '</span>' +
             (x.kind === 'user' && x.note ? '<span class="er-note">“' + esc(x.note) + '”</span>' : '') +
-            '<span class="small dim">' + esc(x.label) + ' ' + V.t('· <b>{count}×</b> · {count2} · last', { count: x.count, count2: V.plural(devs, 'device') }) + ' ' + when(x.last) + (x.where ? ' · <code>' + esc(x.where) + '</code>' : '') + (x.reopened ? ' · <span class="err">' + V.t('came back') + '</span>' : '') + (x.status === 'fixed' ? ' ' + V.t('· fixed') : '') +
+            '<span class="small dim">' + esc(V.tm(x.label)) + ' ' + V.t('· <b>{count}×</b> · {count2} · last', { count: x.count, count2: V.plural(devs, 'device') }) + ' ' + when(x.last) + (x.where ? ' · <code>' + esc(x.where) + '</code>' : '') + (x.reopened ? ' · <span class="err">' + V.t('came back') + '</span>' : '') + (x.status === 'fixed' ? ' ' + V.t('· fixed') : '') +
             // (Only seen on versions of the app before the one devices load now: it may well be fixed already.)
             (x.status === 'open' && x.kind !== 'server' && R.current && x.versions && x.versions.length && x.versions.indexOf(R.current) < 0 ? ' · <span class="er-old" title="' + V.t('Every report of this came from an older version of the app') + '">' + V.t('not seen since the last update') + '</span>' : '') + '</span></span></summary>' +
             '<div class="er-body"></div></details>';

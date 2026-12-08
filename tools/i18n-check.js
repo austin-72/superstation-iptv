@@ -59,8 +59,36 @@ function written(text, srcs) {
   if (srcs.some((s) => forms.some((f) => s.text.includes(f)))) return true;
   // A message the server fills in as it writes it (`The relay answered HTTP ${r.status}.`) is kept as
   // 'The relay answered HTTP {a}.', which V.tm finds again: its fixed pieces, all in one file.
-  const pieces = text.split(/\{\w+\}/).filter((p) => p.trim().length > 3);
-  return pieces.length > 0 && /\{\w+\}/.test(text) && srcs.some((s) => pieces.every((p) => s.text.includes(p)));
+  const parts = text.split(/\{\w+\}/);
+  const pieces = parts.filter((p) => p.trim().length > 3);
+  if (pieces.length > 0 && parts.length > 1 && srcs.some((s) => pieces.every((p) => s.text.includes(p)))) return true;
+  // …or puts together from parts (`That’s all for today.${again}`, 'stream' + (n > 1 ? 's' : '')): its words are
+  // then all within a few lines of one another in one of the server's files, in runs of five characters or more with
+  // at most a short word between two. (Looked for around each place twelve characters of it are written.)
+  if (text.length < 20) return false;
+  for (const s of srcs) {
+    if (/^web\//.test(s.file)) continue;
+    for (const p of parts) for (let o = 0; o + 12 <= p.length; o++) {
+      const key = p.slice(o, o + 12);
+      for (let at = s.text.indexOf(key), n = 0; at >= 0 && n < 20; at = s.text.indexOf(key, at + 1), n++) {
+        const near = s.text.slice(Math.max(0, at - 1500), at + 1500);
+        if (parts.every((q) => covered(q, near))) return true;
+      }
+    }
+  }
+  return false;
+}
+function covered(part, src) {
+  const n = part.length, gap = new Array(n + 1).fill(9); // (the fewest characters in no run just before each place; 9: not reached)
+  gap[0] = 0;
+  for (let i = 0; i < n; i++) {
+    if (gap[i] > 4) continue;
+    let lo = 0, hi = n - i; // (the longest run from here that the text has: a run it has, it has the start of too)
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (src.includes(part.slice(i, i + mid))) lo = mid; else hi = mid - 1; }
+    for (let l = 5; l <= lo; l++) gap[i + l] = 0;
+    gap[i + 1] = Math.min(gap[i + 1], gap[i] + 1);
+  }
+  return gap[n] <= 4;
 }
 
 /** A language file against the code: { name, total, done, missing: [text], unused: [text], wrong: [why] }. */

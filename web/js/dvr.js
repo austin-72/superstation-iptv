@@ -106,7 +106,7 @@
     acts += '<button class="icon-btn sm" data-d="del" data-id="' + V.esc(r.id) + '" aria-label="' + (r.state === 'done' ? V.t('Delete') : r.state === 'failed' ? V.t('Remove') : V.t('Cancel')) + ' ' + V.esc(r.t) + '" title="' + (r.state === 'done' ? V.t('Delete') : r.state === 'failed' ? V.t('Remove') : V.t('Don’t record')) + '">' + V.icon(r.state === 'done' || r.state === 'failed' ? 'trash' : 'x') + '</button>';
     return '<li class="dvr-row s-' + r.state + '">' + logo + '<div class="grow"><b>' + V.esc(r.t) + '</b>' + (r.st ? ' <span class="dim">· ' + V.esc(r.st) + '</span>' : '') +
       '<div class="dim small">' + meta.filter(Boolean).map(V.esc).join(' · ') + '</div>' +
-      (stateText[r.state] ? '<div class="small dvr-st">' + (r.state === 'recording' ? '<span class="dvr-dot"></span>' : '') + V.esc(stateText[r.state]) + (r.state === 'failed' && r.err ? ': ' + V.esc(r.err) : r.state === 'waiting' && r.err && !/^Waiting/.test(r.err) ? ' (' + V.esc(r.err) + ')' : '') + '</div>' : '') +
+      (stateText[r.state] ? '<div class="small dvr-st">' + (r.state === 'recording' ? '<span class="dvr-dot"></span>' : '') + V.esc(stateText[r.state]) + (r.state === 'failed' && r.err ? ': ' + V.esc(V.tm(r.err)) : r.state === 'waiting' && r.err && !/^Waiting/.test(r.err) ? ' (' + V.esc(V.tm(r.err)) + ')' : '') + '</div>' : '') +
       '</div><div class="dvr-acts">' + acts + '</div></li>';
   }
   V.route('recordings', function (view) {

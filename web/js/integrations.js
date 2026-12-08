@@ -80,11 +80,11 @@
   var rowHtml = function (x, left) {
     var meta = [x.from, x.pack ? V.t('whole season') : '', x.downloads ? V.plural(x.downloads, 'download') : '', x.votes >= 2 ? V.t('rated {n}/10', { n: (Math.round(x.rating * 10) / 10) }) : '', x.fromTrusted ? V.t('trusted uploader') : '', x.cached ? V.t('saved here') : x.costly ? V.t('uses 1 of today’s OpenSubtitles downloads') : ''].filter(Boolean).join(' · ');
     return '<li data-kind="' + V.esc(x.kind || 'full') + '"><button class="btn ghost block os-pick' + (x.bad ? ' os-bad' : '') + '" data-f="' + V.esc(x.id || x.fileId) + '" data-l="' + V.esc(x.lang) + '" data-s="' + V.esc(x.from || '') + '"' + (x.costly && left === 0 ? ' disabled' : '') + '>' +
-      '<span class="os-top"><span class="os-head"><b>' + V.esc(V.langName(x.lang) || x.lang) + '</b> <span class="os-what os-k-' + V.esc(x.kind || 'full') + '">' + V.esc(x.what || (x.hi ? V.t('With sounds described (SDH)') : V.t('Everything spoken'))) + '</span></span>' +
-      (x.best ? '<span class="os-tag best">' + V.t('Best match') + '</span>' : '') + (x.tags || []).map(function (t) { return '<span class="os-tag">' + V.esc(t) + '</span>'; }).join('') + '</span>' +
+      '<span class="os-top"><span class="os-head"><b>' + V.esc(V.langName(x.lang) || x.lang) + '</b> <span class="os-what os-k-' + V.esc(x.kind || 'full') + '">' + V.esc(V.tm(x.what) || (x.hi ? V.t('With sounds described (SDH)') : V.t('Everything spoken'))) + '</span></span>' +
+      (x.best ? '<span class="os-tag best">' + V.t('Best match') + '</span>' : '') + (x.tags || []).map(function (t) { return '<span class="os-tag">' + V.esc(V.tm(t)) + '</span>'; }).join('') + '</span>' +
       (x.bad ? '<span class="os-line os-warnline">' + V.icon('info', 'tiny') + ' ' + V.t('Probably not right: {bad}.', { bad: V.esc(x.bad) }) + '</span>' : '') +
-      (x.warn || []).map(function (w) { return '<span class="os-line os-warnline">' + V.icon('info', 'tiny') + ' ' + V.esc(w) + '</span>'; }).join('') +
-      '<span class="os-line os-rel" title="' + V.esc(x.name) + '">' + V.esc(x.name) + '</span>' +
+      (x.warn || []).map(function (w) { return '<span class="os-line os-warnline">' + V.icon('info', 'tiny') + ' ' + V.esc(V.tm(w)) + '</span>'; }).join('') +
+      '<span class="os-line os-rel" title="' + V.esc(V.tm(x.name)) + '">' + V.esc(V.tm(x.name)) + '</span>' +
       (x.note ? '<span class="os-line os-note">“' + V.esc(x.note) + '”</span>' : '') +
       '<small class="dim">' + meta + '</small></button></li>';
   };
@@ -129,7 +129,7 @@
           V.addExtSub(p, g.url, subLabel(b.dataset.l, b.dataset.s), b.dataset.l);
           p._extAuto = null; // (picked by hand: never swapped for another automatically)
           var d = body.closest('dialog'); if (d && d._finish) d._finish(null);
-          if (g.warn) V.toast(V.t('These may be the wrong subtitles.') + ' ' + g.warn, { ms: 9000 });
+          if (g.warn) V.toast(V.t('These may be the wrong subtitles.') + ' ' + V.tm(g.warn), { ms: 9000 });
           else p.osd && p.osd(g.moved ? movedWords(g.moved) : V.t('Subtitles on'), g.moved ? 3500 : 1200);
         }).catch(function (err) { b.disabled = false; V.fail(err); });
       };
@@ -163,7 +163,7 @@
         (r.state === 'done' ? '<button class="btn ghost block os-pick" data-gen-show><b>' + V.esc(genLabel(r.lang)) + '</b> <span class="dim small">' + V.t('written by this server from what’s said · timing and words won’t be perfect') + '</span></button>' + (S.profile.admin ? '<button class="linkish small" data-gen-del>' + V.t('Delete these and start over') + '</button>' : '')
           : busy ? '<p class="os-gen-st" role="status"><span class="spinner sm"></span> ' + V.esc(what) + ' <span class="dim small">' + V.t('You can close this and keep watching: a note arrives when they’re ready.') + '</span></p>' + (r.mine || S.profile.admin ? '<button class="linkish small" data-gen-del>' + V.t('Stop') + '</button>' : '')
             : !r.can ? '<p class="dim small">' + (S.settings.subGen === 'admin' ? V.t('The admin can have this server write subtitles from what’s said.') : '') + '</p>'
-              : (r.state === 'failed' ? '<p class="err small">' + V.t('Last time it didn’t work: {esc}', { esc: V.esc(r.err || 'unknown') }) + '</p>' : '') + '<p class="dim small">' + V.t('Nothing that fits? This server can listen to the whole {x} and write subtitles in the language spoken. It takes a while (often a quarter of the running time, more on a small server) and doesn’t change how anything plays.', { x: (it.t === 'movie' ? V.t('film') : V.t('episode')) }) + '</p><button class="btn" data-gen-go>' + V.icon('cc') + ' ' + V.t('Make subtitles from the sound') + '</button>');
+              : (r.state === 'failed' ? '<p class="err small">' + V.t('Last time it didn’t work: {esc}', { esc: V.esc(V.tm(r.err) || 'unknown') }) + '</p>' : '') + '<p class="dim small">' + V.t('Nothing that fits? This server can listen to the whole {x} and write subtitles in the language spoken. It takes a while (often a quarter of the running time, more on a small server) and doesn’t change how anything plays.', { x: (it.t === 'movie' ? V.t('film') : V.t('episode')) }) + '</p><button class="btn" data-gen-go>' + V.icon('cc') + ' ' + V.t('Make subtitles from the sound') + '</button>');
       if (busy) timer = setTimeout(load, 5000);
     };
     var load = function () { return V.api('/api/subgen?k=' + encodeURIComponent(it.k)).then(draw).catch(function () { if (!gone) box.innerHTML = ''; }); };
@@ -446,7 +446,7 @@
           row('prov', V.t('From {name} (straight to this device)', { name: t.name }), out.prov + ' ' + V.t('Mbit/s · first byte after {ttfb} ms', { ttfb: x.ttfb }));
         }, function () {
           return V.api('/api/speedtest/provider', { body: { list: id } }).then(function (r) {
-            if (!r.ok) { row('prov', V.t('From {name}', { name: t.name }), V.esc(r.error || 'failed')); return; }
+            if (!r.ok) { row('prov', V.t('From {name}', { name: t.name }), V.esc(V.tm(r.error) || 'failed')); return; }
             out.prov = r.mbps;
             out.provByServer = true;
             row('prov', V.t('From {name} (measured by the server)', { name: t.name }), r.mbps + ' ' + V.t('Mbit/s · first byte after {ttfb} ms', { ttfb: r.ttfb }));
@@ -573,7 +573,7 @@
           return '<article class="pv' + (rows.length || used ? ' busy' : '') + '"><header class="pv-h"><b class="pv-name">' + V.esc(l.name) + '</b><span class="pv-st ' + st.cls + '">' + V.esc(st.label) + '</span><span class="sp"></span>' +
             '<span class="pv-conn' + (limit && used >= limit ? ' full' : '') + '">' + dots + (limit ? V.t('{used} of {count}', { used: used, count: V.plural(limit, 'connection') }) : used ? V.t('{count} in use', { count: V.plural(used, 'connection') }) : V.t('idle')) + '</span></header>' +
             (st.note ? '<div class="pv-meta small dim">' + V.esc(st.note) + '</div>' : '') +
-            (st.error ? '<div class="pv-meta small err">' + V.t('Last check: {error}', { error: V.esc(st.error) }) + '</div>' : '') +
+            (st.error ? '<div class="pv-meta small err">' + V.t('Last check: {error}', { error: V.esc(V.tm(st.error)) }) + '</div>' : '') +
             (rows.length ? '<ul class="pv-list">' + rows.map(viewerRow).join('') + '</ul>' : '') +
             (l.other && l.other.length ? '<div class="pv-meta small">' + l.other.map(function (o) { return V.esc((o.who ? o.who + ' · ' : '') + (o.device || '') + (o.n ? ': ' + o.n : '')); }).join('<br>') + '</div>' : '') +
             (!rows.length && !(l.other && l.other.length) ? '<div class="pv-none small dim">' + V.t('Nobody watching') + '</div>' : '') + '</article>';
@@ -656,7 +656,7 @@
           (g.available ? '<p>' + V.icon('check', 'tiny ok') + ' ' + V.t('Found: <b>{esc}</b>', { esc: V.esc(g.kind === 'cpp' ? 'whisper.cpp' : 'whisper') }) + ' <span class="dim small">' + V.esc(g.bin) + (g.model ? ' ' + V.t('· model {model}', { model: V.esc(g.model) }) : '') + '</span></p>' +
             (g.ffmpeg ? '' : '<p class="note warn">' + V.icon('info') + ' <span>' + V.t('It also needs ffmpeg, which isn’t on this server.') + '</span></p>') +
             '<label class="field"><span>' + V.t('Who can ask for them') + '</span><select class="input" data-subgen-mode>' + [['everyone', V.t('Everyone')], ['admin', V.t('Only the admin')], ['off', V.t('Nobody (off)')]].map(function (o) { return '<option value="' + o[0] + '"' + (g.mode === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>'
-            : '<p class="note">' + V.icon('info') + ' <span>' + V.t('Not set up: {esc} See “Subtitles made from the sound” in docs/integrations.md.', { esc: V.esc(g.why || V.t('no program found')) }) + '</span></p><div class="btn-row"><button class="btn sm" data-subgen-again>' + V.t('Look again') + '</button></div>');
+            : '<p class="note">' + V.icon('info') + ' <span>' + V.t('Not set up: {esc} See “Subtitles made from the sound” in docs/integrations.md.', { esc: V.esc(V.tm(g.why) || V.t('no program found')) }) + '</span></p><div class="btn-row"><button class="btn sm" data-subgen-again>' + V.t('Look again') + '</button></div>');
       };
       V.api('/api/admin/subgen').then(drawGen).catch(function () { var sec = V.$('[data-subgen]', body); if (sec) sec.remove(); });
       // (This page is drawn again into the same element after a save: its listeners are added once.)
@@ -693,7 +693,7 @@
           V.api('/api/admin/integrations/subtitles/test', { method: 'POST' }).then(function (r) {
             box.innerHTML = '<ul class="simple">' + Object.keys(NAMES).map(function (k) {
               var x = r[k] || {};
-              var msg = !x.on ? '<span class="dim">' + V.t('off') + '</span>' : !x.ok ? '<span class="err">' + V.esc(x.error || 'failed') + '</span>' :
+              var msg = !x.on ? '<span class="dim">' + V.t('off') + '</span>' : !x.ok ? '<span class="err">' + V.esc(V.tm(x.error) || 'failed') + '</span>' :
                 V.icon('check', 'tiny ok') + ' ' + V.t('works') + (k === 'gestdown' ? ' ' + V.t('(episodes only)') : x.found !== undefined ? ' ' + V.t('— {count} for The Matrix', { count: V.plural(x.found, 'result') }) : '');
               return '<li><b>' + NAMES[k] + '</b>: ' + msg + '</li>';
             }).join('') + '</ul>';
@@ -703,7 +703,7 @@
         if (tb) {
           var out = V.$('.os-test', body);
           out.textContent = V.t('Testing…');
-          V.api('/api/admin/integrations/opensubtitles/test', { method: 'POST' }).then(function (r) { out.innerHTML = r.ok ? V.icon('check', 'tiny ok') + ' ' + V.t('The API key works') + (r.account ? V.t(', and the account signed in.') : r.error ? V.t(', but the account didn’t sign in: {error}', { error: V.esc(r.error) }) : '.') : '<span class="err">' + V.esc(r.error || V.t('It didn’t work.')) + '</span>'; })
+          V.api('/api/admin/integrations/opensubtitles/test', { method: 'POST' }).then(function (r) { out.innerHTML = r.ok ? V.icon('check', 'tiny ok') + ' ' + V.t('The API key works') + (r.account ? V.t(', and the account signed in.') : r.error ? V.t(', but the account didn’t sign in: {error}', { error: V.esc(V.tm(r.error)) }) : '.') : '<span class="err">' + V.esc(V.tm(r.error) || V.t('It didn’t work.')) + '</span>'; })
             .catch(function (e) { out.innerHTML = '<span class="err">' + V.esc(V.tm(e.message)) + '</span>'; }).then(again);
         }
       };
@@ -729,7 +729,7 @@
         '<div class="grid2"><label class="field"><span>' + V.t('Address') + '</span><input class="input" data-h="url" placeholder="http://homeassistant.local:8123/api/webhook/iptv" spellcheck="false"></label><label class="field"><span>' + V.t('Name') + '</span><input class="input" data-h="name" placeholder="' + V.t('Home Assistant') + '" maxlength="60"></label></div>' +
         '<div class="chips">' + Object.keys(I.events).map(function (e) { return '<label class="chip-check"><input type="checkbox" data-ev="' + e + '"' + (/^playback/.test(e) ? ' checked' : '') + '><span>' + V.esc(V.t(I.events[e])) + '</span></label>'; }).join('') + '</div>' +
         '<button class="btn primary" data-a="newhook">' + V.icon('plus') + ' ' + V.t('Add webhook') + '</button>' +
-        '<h3>' + V.t('Recent deliveries') + '</h3>' + (I.deliveries.length ? '<ul class="simple small">' + I.deliveries.map(function (d) { return '<li>' + (d.ok ? V.icon('check', 'tiny ok') : V.icon('x', 'tiny err')) + ' <b>' + V.esc(d.event) + '</b> → ' + V.esc(d.name) + ' <span class="dim">· ' + V.fmtAgo(d.at) + ' · ' + (d.status ? 'HTTP ' + d.status : V.esc(d.error || V.t('no answer'))) + (d.attempt > 1 ? ' ' + V.t('· try {attempt}', { attempt: d.attempt }) : '') + '</span></li>'; }).join('') + '</ul>' : '<p class="dim small">' + V.t('None yet.') + '</p>') + '</section>';
+        '<h3>' + V.t('Recent deliveries') + '</h3>' + (I.deliveries.length ? '<ul class="simple small">' + I.deliveries.map(function (d) { return '<li>' + (d.ok ? V.icon('check', 'tiny ok') : V.icon('x', 'tiny err')) + ' <b>' + V.esc(d.event) + '</b> → ' + V.esc(d.name) + ' <span class="dim">· ' + V.fmtAgo(d.at) + ' · ' + (d.status ? 'HTTP ' + d.status : V.esc(V.tm(d.error) || V.t('no answer'))) + (d.attempt > 1 ? ' ' + V.t('· try {attempt}', { attempt: d.attempt }) : '') + '</span></li>'; }).join('') + '</ul>' : '<p class="dim small">' + V.t('None yet.') + '</p>') + '</section>';
       focusBack(body, refocus);
       // A key or secret to copy (V.copy also works on plain-http addresses, where the clipboard API doesn't).
       var showSecret = function (title, intro, value, copy) {

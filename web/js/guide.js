@@ -214,7 +214,7 @@ V.guideWhy = function (c) {
   V.api('/api/epg/why/' + encodeURIComponent(c.k)).then(function (w) {
     V.dialog({
       title: V.t('No listings for {n}', { n: c.n }),
-      body: '<p>' + V.esc(w.text) + (w.until ? ' ' + V.t('They run until {esc}.', { esc: V.esc(V.fmtDay(w.until) + ', ' + V.fmtClock(w.until)) }) : '') + '</p><p class="dim">' + V.esc(w.fix || '') + '</p>',
+      body: '<p>' + V.esc(V.tm(w.text)) + (w.until ? ' ' + V.t('They run until {esc}.', { esc: V.esc(V.fmtDay(w.until) + ', ' + V.fmtClock(w.until)) }) : '') + '</p><p class="dim">' + V.esc(V.tm(w.fix) || '') + '</p>',
       actions: [{ label: V.t('Watch the channel'), primary: true, fn: function () { V.play(c); } }, { label: V.t('Close') }]
     });
   }).catch(V.fail);

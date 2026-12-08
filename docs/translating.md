@@ -78,20 +78,30 @@ When adding to the app:
 - **What the server says** (`HttpError(400, 'Give the profile a name.')`, the names of the built-in categories)
   stays English on the server and is translated the same way where it is shown. A message the server fills in
   (`` `The relay answered HTTP ${status}.` ``) has its entry with `{a}`, `{b}`… in the order they come:
-  `"The relay answered HTTP {a}.": "Le relais a répondu HTTP {a}."`.
+  `"The relay answered HTTP {a}.": "Le relais a répondu HTTP {a}."`. Where what is filled in is itself a message
+  of the server's, its word is in capitals, and it is said in the language too:
+  `"Stream {a} started, then {WHY}.": "Le flux {a} a démarré, puis : {WHY}."` with
+  `"the provider closed the connection": "le fournisseur a fermé la connexion"`. A name (a film, a list, a profile)
+  goes in small letters and is left as it is — a film called *Home* isn't the Home page.
+- **A title or a name next to the server's words** (`Because you watched Heat`, `New episode of Lost`) isn't put
+  through `V.tm`, which could take an episode called *Home* for a text of the app: the page says the sentence itself,
+  from what the server tells it of the kind (`recTitle` in `web/js/home.js`, `V.noteText` in `web/js/realtime.js`).
 - `V.t` gives back what the English was — plain text, or HTML — so it is escaped (`V.esc`) or not exactly as the
   English would be.
 - Dates and numbers: `toLocaleDateString(V.locale, …)`, `V.num(n)`.
 - `tools/i18n-check.js` finds a text by reading `V.t('…')`: a text that reaches `V.t` through a variable (a list of
   choices, a message from the server) is added to the language files by hand, and counts as used while its English
-  is still written somewhere in the code.
+  is still written somewhere in the code — whole, or for a sentence the server puts together from parts, in pieces
+  a few lines from one another.
 - The browser code stays ES5 (old TV browsers): `test/i18n.test.js` checks `web/js/i18n.js`.
 
 ## What is done
 
 The whole app is in `V.t`, and French has every text of it (`node tools/i18n-check.js fr`), with the server's
-messages and the names of the built-in categories.
+messages and the names of the built-in categories: what it refuses, the titles of the rows of picks, notifications,
+why a channel has no listings, what it says of subtitles, recordings, a list's refresh and the connection test.
 
 Left in English on purpose: names of films, channels, providers and services; the genres TMDB and the providers give
 a title; the profile pictures' names; the words the quick launcher also finds a page by; what goes into an error
-report or the server's log.
+report or the server's log; a device's name ("Chrome on Windows"), which is kept and can be changed; and what the
+server writes for other apps — the lists and guides they read, what it answers them.
