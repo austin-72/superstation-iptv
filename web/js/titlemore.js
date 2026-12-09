@@ -7,7 +7,7 @@
   var inDoc = function (el) { return !!el && document.documentElement.contains(el); };
   var money = function (n) {
     if (!n) return '';
-    var v = n >= 1e9 ? (n / 1e9).toFixed(n >= 1e10 ? 0 : 1) + ' billion' : n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + ' million' : Math.round(n / 1000) + ' thousand';
+    var v = n >= 1e9 ? V.t('{n} billion', { n: (n / 1e9).toFixed(n >= 1e10 ? 0 : 1) }) : n >= 1e6 ? V.t('{n} million', { n: (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) }) : V.t('{n} thousand', { n: Math.round(n / 1000) });
     return '$' + v.replace(/\.0 /, ' ');
   };
   var personHref = function (c, people) { return people && c.id ? '#/person/' + c.id : '#/search?q=' + encodeURIComponent(c.name); };
@@ -136,7 +136,7 @@
       if ((m.crew || []).length) {
         var by = {}, order = [];
         m.crew.forEach(function (c) { if (!by[c.job]) { by[c.job] = []; order.push(c.job); } by[c.job].push(c); });
-        var plural = { Director: 'Directors', Writer: 'Writers', Creator: 'Created by', Music: 'Music', Photography: 'Photography', Book: 'From the book by' };
+        var plural = { Director: V.t('Directors'), Writer: V.t('Writers'), Creator: V.t('Created by'), Music: V.t('Music'), Photography: V.t('Photography'), Book: V.t('From the book by') };
         var crew = V.$('.tp-crew', view);
         if (crew) crew.innerHTML = '<dl class="facts tp-crew-l">' + order.map(function (job) {
           var l = by[job];
@@ -145,7 +145,7 @@
         var lead = by.Creator || by.Director;
         var made = V.$('.tp-made', view);
         if (lead) {
-          var mh = '<span class="tp-made">' + (by.Creator ? 'Created by ' : 'Directed by ') + lead.slice(0, 2).map(link).join(', ') + '</span>';
+          var mh = '<span class="tp-made">' + (by.Creator ? V.t('Created by') + ' ' : V.t('Directed by') + ' ') + lead.slice(0, 2).map(link).join(', ') + '</span>';
           var cr0 = V.$('.tp-credits', view);
           if (made) made.outerHTML = mh; else if (cr0) cr0.insertAdjacentHTML('afterbegin', mh + (cr0.children.length ? '<span class="dot-sep"></span>' : ''));
         }
@@ -154,18 +154,18 @@
       // A series whose episodes may be in another order than TMDB's usual: said by the episode list.
       var ob = V.$('.tp-order', view);
       if (ob && isShow && m.order !== undefined && !S.profile.kids && !V.$('[data-order]', ob)) {
-        ob.innerHTML = '<button class="linkish" data-order>' + (m.order ? 'Episodes shown in another order · change' : 'Episodes in the wrong order?') + '</button>';
+        ob.innerHTML = '<button class="linkish" data-order>' + (m.order ? V.t('Episodes shown in another order · change') : V.t('Episodes in the wrong order?')) + '</button>';
         V.$('[data-order]', ob).onclick = function () { V.episodeOrder(it); };
       }
 
       // The cast, with faces (in place of the provider's names).
       var castHost = V.$('.tp-cast-host', view);
       if ((m.cast || []).length && castHost) {
-        castHost.innerHTML = '<section class="tp-cast"><h2 class="sr-only">Cast</h2><ul class="pc-grid">' + m.cast.map(function (c) {
+        castHost.innerHTML = '<section class="tp-cast"><h2 class="sr-only">' + V.t('Cast') + '</h2><ul class="pc-grid">' + m.cast.map(function (c) {
           return '<li><a class="pc" href="' + personHref(c, m.people) + '"><span class="pc-face" style="--tint:' + V.tint(c.name) + '">' + faceHtml(c) + '</span><span class="pc-n">' + V.esc(c.name) + '</span>' +
             (c.as ? '<span class="pc-as">' + V.esc(c.as) + '</span>' : '') + (c.n ? '<span class="pc-as">' + V.plural(c.n, 'episode') + '</span>' : '') + '</a></li>';
         }).join('') + '</ul></section>';
-        var star = V.$('.tp-star', view), sh = '<span class="tp-star">Starring ' + m.cast.slice(0, 3).map(link).join(', ') + '</span>';
+        var star = V.$('.tp-star', view), sh = '<span class="tp-star">' + V.t('Starring {map}', { map: m.cast.slice(0, 3).map(link).join(', ') }) + '</span>';
         var cr1 = V.$('.tp-credits', view);
         if (star) star.outerHTML = sh; else if (cr1) cr1.insertAdjacentHTML('beforeend', (cr1.children.length ? '<span class="dot-sep"></span>' : '') + sh);
         showTab('cast', true, m.cast.length);
@@ -173,23 +173,23 @@
       // Facts, on the Details tab after the basics (title.js draws them together).
       var f = m.facts || {}, rows = [];
       var row = function (k, v) { if (v) rows.push([k, v]); };
-      row('Status', V.esc(f.status || ''));
-      row('Original title', f.original ? V.esc(f.original) + (f.lang && V.langName(f.lang) && V.langName(f.lang) !== f.lang ? ' <span class="dim">(' + V.esc(V.langName(f.lang)) + ')</span>' : '') : '');
-      if (!f.original && f.lang && f.lang !== 'en') row('Original language', V.esc(V.langName(f.lang) || f.lang));
-      (m.dates || []).forEach(function (x) { row(V.esc(x.what), V.esc(date(x.date))); });
+      row(V.t('Status'), V.esc(V.tm(f.status)));
+      row(V.t('Original title'), f.original ? V.esc(f.original) + (f.lang && V.langName(f.lang) && V.langName(f.lang) !== f.lang ? ' <span class="dim">(' + V.esc(V.langName(f.lang)) + ')</span>' : '') : '');
+      if (!f.original && f.lang && f.lang !== 'en') row(V.t('Original language'), V.esc(V.langName(f.lang) || f.lang));
+      (m.dates || []).forEach(function (x) { row(V.esc(V.tm(x.what)), V.esc(date(x.date))); });
       if (isShow) {
-        row('First shown', f.first ? V.esc(date(f.first)) + (f.last && f.last !== f.first ? ' <span class="dim">· last ' + V.esc(date(f.last)) + '</span>' : '') : '');
-        row('Made', f.seasons ? V.plural(f.seasons, 'season') + (f.episodes ? ', ' + V.plural(f.episodes, 'episode') : '') : '');
-        row('Network', V.esc((f.networks || []).join(', ')));
+        row(V.t('First shown'), f.first ? V.esc(date(f.first)) + (f.last && f.last !== f.first ? ' <span class="dim">' + V.t('· last {date}', { date: V.esc(date(f.last)) }) + '</span>' : '') : '');
+        row(V.t('Made'), f.seasons ? V.plural(f.seasons, 'season') + (f.episodes ? ', ' + V.plural(f.episodes, 'episode') : '') : '');
+        row(V.t('Network'), V.esc((f.networks || []).join(', ')));
       }
-      row('Studio', V.esc((f.studios || []).join(', ')));
-      row('Budget', money(f.budget));
-      row('Box office', money(f.revenue));
-      if (m.cert && m.certFrom && m.certFrom !== 'US') row('Age rating', V.esc(m.cert) + ' <span class="dim">(' + V.esc(m.certFrom) + ')</span>');
+      row(V.t('Studio'), V.esc((f.studios || []).join(', ')));
+      row(V.t('Budget'), money(f.budget));
+      row(V.t('Box office'), money(f.revenue));
+      if (m.cert && m.certFrom && m.certFrom !== 'US') row(V.t('Age rating'), V.esc(m.cert) + ' <span class="dim">(' + V.esc(m.certFrom) + ')</span>');
       var links = [];
-      if (f.site) links.push('<a href="' + V.esc(f.site) + '" target="_blank" rel="noopener noreferrer">Official site</a>');
+      if (f.site) links.push('<a href="' + V.esc(f.site) + '" target="_blank" rel="noopener noreferrer">' + V.t('Official site') + '</a>');
       if (m.imdb) links.push('<a href="https://www.imdb.com/title/' + V.esc(m.imdb) + '/" target="_blank" rel="noopener noreferrer">IMDb</a>');
-      if (!S.profile.kids) row('Links', links.join(' · '));
+      if (!S.profile.kids) row(V.t('Links'), links.join(' · '));
       view._tpFacts = rows;
       if (view._tpDrawFacts) view._tpDrawFacts();
       // What viewers wrote: the first few, sorted as chosen, and more from TMDB a page at a time.
@@ -199,7 +199,7 @@
   };
 
   // ---------------------------------------------------------------- what viewers wrote
-  var RV_SORTS = [['tmdb', 'As on TMDB'], ['new', 'Newest first'], ['old', 'Oldest first'], ['high', 'Highest rated first'], ['low', 'Lowest rated first'], ['long', 'Longest first']];
+  var RV_SORTS = [['tmdb', V.t('As on TMDB')], ['new', V.t('Newest first')], ['old', V.t('Oldest first')], ['high', V.t('Highest rated first')], ['low', V.t('Lowest rated first')], ['long', V.t('Longest first')]];
   var rvSorted = function (list, by) {
     var a = list.slice(), st = function (r) { return r.stars || 0; };
     if (by === 'new') a.sort(function (x, y) { return String(y.at).localeCompare(String(x.at)); });
@@ -220,16 +220,16 @@
     var moreLeft = function () { return pages === null ? (total === null ? list.length >= 6 : total > list.length) : page < pages; };
     var draw = function (focus) {
       var shown = rvSorted(list, sort);
-      host.innerHTML = '<section class="tp-reviews"><h2 class="sr-only">What viewers wrote</h2>' +
-        '<div class="rv-bar"><p class="dim small">From people on TMDB. They may give the story away.</p><span class="sp"></span>' +
-        '<label class="rv-sort"><span>Sort</span><select class="input" data-rv-sort>' + RV_SORTS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === sort ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>' +
+      host.innerHTML = '<section class="tp-reviews"><h2 class="sr-only">' + V.t('What viewers wrote') + '</h2>' +
+        '<div class="rv-bar"><p class="dim small">' + V.t('From people on TMDB. They may give the story away.') + '</p><span class="sp"></span>' +
+        '<label class="rv-sort"><span>' + V.t('Sort') + '</span><select class="input" data-rv-sort>' + RV_SORTS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === sort ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>' +
         shown.map(function (r, i) {
           var long = r.text.length > 420;
           return '<article class="rv"><div class="rv-h"><b>' + V.esc(r.by) + '</b>' + (r.stars ? '<span class="rv-s">★ ' + r.stars + '<span class="dim">/10</span></span>' : '') + (r.at ? '<span class="dim">' + V.esc(date(r.at)) + '</span>' : '') + '</div>' +
-            '<p class="rv-t' + (long ? ' clamped' : '') + '" id="rv' + i + '">' + V.esc(r.text).replace(/\n+/g, '<br>') + '</p>' + (long ? '<button class="linkish" data-rv="' + i + '" aria-expanded="false" aria-controls="rv' + i + '">Read it all</button>' : '') + '</article>';
+            '<p class="rv-t' + (long ? ' clamped' : '') + '" id="rv' + i + '">' + V.esc(r.text).replace(/\n+/g, '<br>') + '</p>' + (long ? '<button class="linkish" data-rv="' + i + '" aria-expanded="false" aria-controls="rv' + i + '">' + V.t('Read it all') + '</button>' : '') + '</article>';
         }).join('') +
-        '<div class="rv-more">' + (moreLeft() ? '<button class="btn" data-rv-more>' + (busy ? '<span class="spinner sm"></span> ' : '') + 'More reviews</button>' : '') +
-        (list.length > 1 ? '<span class="dim small">' + V.plural(list.length, 'review') + (total > list.length ? ' of ' + total.toLocaleString() : '') + '</span>' : '') + '</div></section>';
+        '<div class="rv-more">' + (moreLeft() ? '<button class="btn" data-rv-more>' + (busy ? '<span class="spinner sm"></span> ' : '') + V.t('More reviews') + '</button>' : '') +
+        (list.length > 1 ? '<span class="dim small">' + V.plural(list.length, 'review') + (total > list.length ? ' ' + V.t('of {total}', { total: total.toLocaleString() }) : '') + '</span>' : '') + '</div></section>';
       var f = focus && V.$(focus, host);
       if (f) f.focus();
     };
@@ -249,7 +249,7 @@
           if (list.length === before && page < pages) return want();
         });
       };
-      want().catch(function (e) { V.toast(e.message, { error: true }); page = Math.max(0, page - 1); }).then(function () {
+      want().catch(function (e) { V.toast(V.tm(e.message), { error: true }); page = Math.max(0, page - 1); }).then(function () {
         busy = false;
         if (!document.documentElement.contains(host)) return;
         // (All of them now: TMDB's count takes in reviews too short to show.)
@@ -262,7 +262,7 @@
       var b = e.target.closest('[data-rv]');
       if (!b) return;
       var t = V.$('#rv' + b.getAttribute('data-rv'), host), open = t.classList.toggle('clamped') === false;
-      b.textContent = open ? 'Show less' : 'Read it all'; b.setAttribute('aria-expanded', open ? 'true' : 'false');
+      b.textContent = open ? V.t('Show less') : V.t('Read it all'); b.setAttribute('aria-expanded', open ? 'true' : 'false');
     };
     host.onchange = function (e) {
       if (!e.target.matches('[data-rv-sort]')) return;
@@ -275,17 +275,17 @@
   // ---------------------------------------------------------------- the order of a series' episodes
   V.episodeOrder = function (it) {
     var body = document.createElement('div');
-    body.innerHTML = '<p class="dim">Some series are numbered differently on disc or by your provider than when they were first shown. Pick the order that matches the episodes here, and their titles, pictures and descriptions line up — for everyone.</p><div class="eo-list"><div class="spinner"></div></div>';
-    var dlg = V.dialog({ title: 'Episode order for “' + it.n + '”', wide: true, body: body, actions: [{ label: 'Close' }] });
+    body.innerHTML = '<p class="dim">' + V.t('Some series are numbered differently on disc or by your provider than when they were first shown. Pick the order that matches the episodes here, and their titles, pictures and descriptions line up — for everyone.') + '</p><div class="eo-list"><div class="spinner"></div></div>';
+    var dlg = V.dialog({ title: V.t('Episode order for “{n}”', { n: it.n }), wide: true, body: body, actions: [{ label: V.t('Close') }] });
     V.api('/api/item/' + encodeURIComponent(it.k) + '/orders').then(function (r) {
       var box = V.$('.eo-list', body);
       if (!box) return;
-      var opts = [{ id: '', name: 'As first shown', kind: 'TMDB’s usual order', note: '' }].concat(r.options || []);
-      if (opts.length < 2) { box.innerHTML = '<p>TMDB has only one order for this series.</p>'; return; }
+      var opts = [{ id: '', name: V.t('As first shown'), kind: V.t('TMDB’s usual order'), note: '' }].concat(r.options || []);
+      if (opts.length < 2) { box.innerHTML = '<p>' + V.t('TMDB has only one order for this series.') + '</p>'; return; }
       box.innerHTML = '<ul class="eo-ul">' + opts.map(function (o) {
         var cur = (r.current || '') === o.id;
-        return '<li><button class="btn ghost block eo-pick' + (cur ? ' cur' : '') + '" data-id="' + V.esc(o.id) + '" aria-pressed="' + cur + '"><span class="eo-n"><b>' + V.esc(o.name) + '</b>' + (cur ? ' <span class="badge">In use</span>' : '') + '</span>' +
-          '<small class="dim">' + V.esc([o.kind, o.seasons ? V.plural(o.seasons, 'season') : '', o.episodes ? V.plural(o.episodes, 'episode') : ''].filter(Boolean).join(' · ')) + '</small>' + (o.note ? '<small class="dim eo-note">' + V.esc(o.note) + '</small>' : '') + '</button></li>';
+        return '<li><button class="btn ghost block eo-pick' + (cur ? ' cur' : '') + '" data-id="' + V.esc(o.id) + '" aria-pressed="' + cur + '"><span class="eo-n"><b>' + V.esc(o.name) + '</b>' + (cur ? ' <span class="badge">' + V.t('In use') + '</span>' : '') + '</span>' +
+          '<small class="dim">' + V.esc([V.tm(o.kind), o.seasons ? V.plural(o.seasons, 'season') : '', o.episodes ? V.plural(o.episodes, 'episode') : ''].filter(Boolean).join(' · ')) + '</small>' + (o.note ? '<small class="dim eo-note">' + V.esc(o.note) + '</small>' : '') + '</button></li>';
       }).join('') + '</ul>';
       box.onclick = function (e) {
         var b = e.target.closest('.eo-pick');
@@ -293,13 +293,13 @@
         V.$$('.eo-pick', box).forEach(function (x) { x.disabled = true; });
         V.api('/api/item/' + encodeURIComponent(it.k) + '/order', { body: { id: b.dataset.id } }).then(function () {
           delete cache[it.k];
-          V.toast('Episode order changed for everyone');
+          V.toast(V.t('Episode order changed for everyone'));
           var d = body.closest('dialog'); if (d && d._finish) d._finish(null);
           V.router.refresh();
         }).catch(function (er) { V.$$('.eo-pick', box).forEach(function (x) { x.disabled = false; }); V.fail(er); });
       };
       var first = V.$('.eo-pick.cur', box) || V.$('.eo-pick', box); if (first) first.focus();
-    }).catch(function (e) { var box = V.$('.eo-list', body); if (box) box.innerHTML = '<p class="err">' + V.esc(e.message) + '</p>'; });
+    }).catch(function (e) { var box = V.$('.eo-list', body); if (box) box.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
     return dlg;
   };
 
@@ -314,13 +314,13 @@
   };
   V.route('person', function (view, r) {
     var id = r.args[0] || '', name = r.q.get('n') || '';
-    if (V.areaOff('people') || !S.settings.tmdb) { view.innerHTML = V.empty('Not available', 'People’s pages are turned off on this server.', '<div class="btn-row empty-acts"><a class="btn" href="#/home">Home</a></div>'); return; }
+    if (V.areaOff('people') || !S.settings.tmdb) { view.innerHTML = V.empty(V.t('Not available'), V.t('People’s pages are turned off on this server.'), '<div class="btn-row empty-acts"><a class="btn" href="#/home">' + V.t('Home') + '</a></div>'); return; }
     // (Shapes where the page's parts will be while it's fetched — the name already, when it's known.)
     var sk = '';
     for (var si = 0; si < 14; si++) sk += '<span class="sk-card"><span class="sk sk-art"></span><span class="sk sk-l" style="width:72%"></span></span>';
     view.innerHTML = '<div class="person-page pp-sk" aria-busy="true"><header class="pp-h"><div class="pp-face sk"></div><div class="pp-info" style="flex:1">' +
       (name ? '<h1>' + V.esc(name) + '</h1>' : '<span class="sk sk-h"></span>') + '<span class="sk sk-l" style="width:40%"></span><span class="sk sk-l"></span><span class="sk sk-l"></span><span class="sk sk-l" style="width:75%"></span></div></header>' +
-      '<section class="pp-here"><h2>Here</h2><div class="grid">' + sk + '</div></section><span class="sr-only" role="status">Loading</span></div>';
+      '<section class="pp-here"><h2>' + V.t('Here') + '</h2><div class="grid">' + sk + '</div></section><span class="sr-only" role="status">' + V.t('Loading') + '</span></div>';
     var url = '/api/person/' + (/^\d+$/.test(id) ? id : '0') + (name ? '?n=' + encodeURIComponent(name) : '');
     Promise.all([V.personData(url), V.areaOff('wishlist') || S.profile.kids ? Promise.resolve({ list: [] }) : V.api('/api/wishlist').catch(function () { return { list: [] }; })]).then(function (res) {
       var p = res[0], wishes = res[1].list || [];
@@ -329,28 +329,28 @@
       if (!/^\d+$/.test(id) && p.id) { try { history.replaceState(null, '', '#/person/' + p.id); } catch (e) {} }
       document.title = p.name + ' · ' + ((S.settings.brand && S.settings.brand.name) || document.title.split(' · ').pop());
       var a = age(p.born, p.died);
-      var facts = [p.dept, p.born ? 'Born ' + date(p.born) + (a && !p.died ? ' (' + a + ')' : '') : '', p.died ? 'Died ' + date(p.died) + (a ? ' (aged ' + a + ')' : '') : '', p.place].filter(Boolean);
+      var facts = [p.dept, p.born ? V.t('Born') + ' ' + date(p.born) + (a && !p.died ? ' (' + a + ')' : '') : '', p.died ? V.t('Died') + ' ' + date(p.died) + (a ? ' ' + V.t('(aged {a})', { a: a }) : '') : '', p.place].filter(Boolean);
       var here = (p.here || []).map(function (h) { var it = V.entry(h.k); return it ? { it: it, as: h.as, n: h.n } : null; }).filter(Boolean);
       var wishFor = function (x) { return wishes.filter(function (w) { return String(w.tmdb || '') === String(x.tmdb) && (w.t === 'show') === (x.type === 'tv'); })[0]; };
       var missCard = function (x, i) {
         var w = wishFor(x), can = !V.areaOff('wishlist');
-        var label = x.title + (x.year ? ' (' + x.year + ')' : '') + ', not here. ' + (!can ? '' : w ? 'On your wishlist — press to remove' : 'Press to add to your wishlist');
+        var label = x.title + (x.year ? ' (' + x.year + ')' : '') + V.t(', not here.') + ' ' + (!can ? '' : w ? V.t('On your wishlist — press to remove') : V.t('Press to add to your wishlist'));
         return '<button class="card poster hl-miss' + (w ? ' wished' : '') + '" data-miss="' + i + '" aria-label="' + V.esc(label) + '" aria-pressed="' + !!w + '"' + (can ? '' : ' disabled') + '>' +
           '<div class="card-art" style="--tint:' + V.tint(x.title) + '">' + (x.poster ? '<img src="' + V.esc(x.poster) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="' + V.esc(V.initials(x.title)) + '" data-title="' + V.esc(x.title) + '">' : '<span class="card-tt big">' + V.esc(x.title) + '</span>') +
-          '<span class="badges"><span class="badge">Not here</span></span>' + (can ? '<span class="hl-wish">' + V.icon(w ? 'check' : 'plus') + '<span>Wishlist</span></span>' : '') + '</div>' +
-          '<div class="card-meta"><div class="card-t truncate">' + V.esc(x.title) + '</div><div class="card-s truncate">' + V.esc([x.year, x.as || (x.type === 'tv' ? 'Series' : 'Film')].filter(Boolean).join(' · ')) + '</div></div></button>';
+          '<span class="badges"><span class="badge">' + V.t('Not here') + '</span></span>' + (can ? '<span class="hl-wish">' + V.icon(w ? 'check' : 'plus') + '<span>' + V.t('Wishlist') + '</span></span>' : '') + '</div>' +
+          '<div class="card-meta"><div class="card-t truncate">' + V.esc(x.title) + '</div><div class="card-s truncate">' + V.esc([x.year, x.as || (x.type === 'tv' ? V.t('Series') : V.t('Film'))].filter(Boolean).join(' · ')) + '</div></div></button>';
       };
       var long = (p.bio || '').length > 520;
       view.innerHTML = '<article class="person-page"><header class="pp-h"><div class="pp-face" style="--tint:' + V.tint(p.name) + '">' + (p.img ? '<img src="' + V.esc(p.img) + '" alt="" referrerpolicy="no-referrer" data-rm>' : '<span class="pc-in" aria-hidden="true">' + V.esc(V.initials(p.name)) + '</span>') + '</div>' +
         '<div class="pp-info"><h1>' + V.esc(p.name) + '</h1><div class="pp-facts dim">' + facts.map(function (x) { return '<span class="hm-i">' + V.esc(x) + '</span>'; }).join('') + '</div>' +
-        (p.bio ? '<p class="pp-bio' + (long ? ' clamped' : '') + '" id="pp-bio">' + V.esc(p.bio).replace(/\n+/g, '<br><br>') + '</p>' + (long ? '<button class="linkish" data-bio aria-expanded="false" aria-controls="pp-bio">Read more</button>' : '') : '') +
-        (p.imdb && !S.profile.kids ? '<p class="small"><a href="https://www.imdb.com/name/' + V.esc(p.imdb) + '/" target="_blank" rel="noopener noreferrer">On IMDb</a></p>' : '') + '</div></header>' +
-        '<section class="pp-here"><h2>Here <span class="dim">' + here.length + (p.total ? ' of ' + p.total : '') + '</span></h2><div class="pp-grid"></div></section>' +
-        ((p.more || []).length ? '<section class="pp-more"><h2>Also known for <span class="dim">not in your lists</span></h2><div class="grid poster pp-miss">' + p.more.map(missCard).join('') + '</div></section>' : '') + '</article>';
+        (p.bio ? '<p class="pp-bio' + (long ? ' clamped' : '') + '" id="pp-bio">' + V.esc(p.bio).replace(/\n+/g, '<br><br>') + '</p>' + (long ? '<button class="linkish" data-bio aria-expanded="false" aria-controls="pp-bio">' + V.t('Read more') + '</button>' : '') : '') +
+        (p.imdb && !S.profile.kids ? '<p class="small"><a href="https://www.imdb.com/name/' + V.esc(p.imdb) + '/" target="_blank" rel="noopener noreferrer">' + V.t('On IMDb') + '</a></p>' : '') + '</div></header>' +
+        '<section class="pp-here"><h2>' + V.t('Here') + ' <span class="dim">' + here.length + (p.total ? ' ' + V.t('of {total}', { total: p.total }) : '') + '</span></h2><div class="pp-grid"></div></section>' +
+        ((p.more || []).length ? '<section class="pp-more"><h2>' + V.t('Also known for') + ' <span class="dim">' + V.t('not in your lists') + '</span></h2><div class="grid poster pp-miss">' + p.more.map(missCard).join('') + '</div></section>' : '') + '</article>';
       var bb = V.$('[data-bio]', view);
-      if (bb) bb.onclick = function () { var open = V.$('#pp-bio', view).classList.toggle('clamped') === false; bb.textContent = open ? 'Show less' : 'Read more'; bb.setAttribute('aria-expanded', open ? 'true' : 'false'); };
+      if (bb) bb.onclick = function () { var open = V.$('#pp-bio', view).classList.toggle('clamped') === false; bb.textContent = open ? V.t('Show less') : V.t('Read more'); bb.setAttribute('aria-expanded', open ? 'true' : 'false'); };
       var grid = V.$('.pp-grid', view);
-      if (!here.length) grid.innerHTML = '<p class="dim">Nothing of theirs is in your lists right now.</p>';
+      if (!here.length) grid.innerHTML = '<p class="dim">' + V.t('Nothing of theirs is in your lists right now.') + '</p>';
       else {
         // (Who they play, under each title — in place of its year and genre.)
         var roles = {};
@@ -366,10 +366,10 @@
         b.disabled = true;
         var redraw = function () { b.outerHTML = missCard(x, i); var n = V.$('[data-miss="' + i + '"]', miss); if (n) n.focus(); };
         var undo = function (er) { b.disabled = false; V.fail(er); };
-        if (w) V.del('/api/wishlist/' + w.id).then(function () { wishes = wishes.filter(function (y) { return y !== w; }); V.toast('Removed from your wishlist'); redraw(); }).catch(undo);
+        if (w) V.del('/api/wishlist/' + w.id).then(function () { wishes = wishes.filter(function (y) { return y !== w; }); V.toast(V.t('Removed from your wishlist')); redraw(); }).catch(undo);
         else V.api('/api/wishlist', { body: { t: x.type === 'tv' ? 'show' : 'movie', n: x.title, y: x.year, tmdb: String(x.tmdb), p: x.poster } }).then(function (r2) {
-          if (r2.here) { V.toast('It’s here!'); V.router.go(V.hrefOf(V.entry(r2.here) || { t: x.type === 'tv' ? 'show' : 'movie', k: r2.here })); return; }
-          wishes.push(r2.item); V.toast('On your wishlist — you’ll get an alert when it arrives'); redraw();
+          if (r2.here) { V.toast(V.t('It’s here!')); V.router.go(V.hrefOf(V.entry(r2.here) || { t: x.type === 'tv' ? 'show' : 'movie', k: r2.here })); return; }
+          wishes.push(r2.item); V.toast(V.t('On your wishlist — you’ll get an alert when it arrives')); redraw();
         }).catch(undo);
       };
       var h1 = V.$('h1', view); if (h1 && V.device && V.device.tv) { var f1 = V.$('.card, .linkish, a', view); if (f1) f1.focus(); }
@@ -388,7 +388,7 @@
       }
     }).catch(function (e) {
       if (!inDoc(view)) return;
-      view.innerHTML = V.empty('Couldn’t find them', V.esc(e.message), '<div class="btn-row empty-acts">' + (name ? '<a class="btn" href="#/search?q=' + encodeURIComponent(name) + '">Search for ' + V.esc(name) + '</a>' : '') + '<a class="btn" href="#/home">Home</a></div>');
+      view.innerHTML = V.empty(V.t('Couldn’t find them'), V.esc(V.tm(e.message)), '<div class="btn-row empty-acts">' + (name ? '<a class="btn" href="#/search?q=' + encodeURIComponent(name) + '">' + V.t('Search for') + ' ' + V.esc(name) + '</a>' : '') + '<a class="btn" href="#/home">' + V.t('Home') + '</a></div>');
     });
   });
   /** Where a person's name leads: their page when those are on, a search otherwise. */

@@ -36,12 +36,12 @@ V.parental = (function () {
   function schedule() { clearTimeout(timer); if (isOpen()) timer = setTimeout(close, Math.min(until - Date.now() + 500, 2147483000)); }
 
   function ask(it) {
-    if (S.profile && S.profile.kids) { V.toast('That’s locked.', { error: true }); return Promise.resolve(false); }
-    if (!S.settings.parentalPin) { V.toast('That’s locked, and no parental PIN has been set yet. Ask the admin (Admin → Channels).', { error: true, ms: 7000 }); return Promise.resolve(false); }
+    if (S.profile && S.profile.kids) { V.toast(V.t('That’s locked.'), { error: true }); return Promise.resolve(false); }
+    if (!S.settings.parentalPin) { V.toast(V.t('That’s locked, and no parental PIN has been set yet. Ask the admin (Admin → Channels).'), { error: true, ms: 7000 }); return Promise.resolve(false); }
     return V.dialog({
-      title: 'Parental PIN',
-      body: '<p>' + V.esc(it && it.n ? '“' + it.n + '” is locked.' : 'This is locked.') + ' Enter the parental PIN to unlock locked channels on this device for 30 minutes.</p><label class="field"><span>PIN</span><input class="input pin-in" data-pin type="password" inputmode="numeric" autocomplete="off" maxlength="8" autofocus></label><p class="err small" data-err hidden></p>',
-      actions: [{ label: 'Cancel', value: false }, { label: 'Unlock', primary: true, fn: function (d) { return submit(d); } }],
+      title: V.t('Parental PIN'),
+      body: '<p>' + V.esc(it && it.n ? V.t('“{n}” is locked.', { n: it.n }) : V.t('This is locked.')) + ' ' + V.t('Enter the parental PIN to unlock locked channels on this device for 30 minutes.') + '</p><label class="field"><span>PIN</span><input class="input pin-in" data-pin type="password" inputmode="numeric" autocomplete="off" maxlength="8" autofocus></label><p class="err small" data-err hidden></p>',
+      actions: [{ label: V.t('Cancel'), value: false }, { label: V.t('Unlock'), primary: true, fn: function (d) { return submit(d); } }],
       onOpen: function (d, finish) { V.$('[data-pin]', d).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(d).then(function (ok) { if (ok) finish(true); }, V.fail); } }); },
     }).then(function (ok) { return !!ok; });
   }
@@ -50,7 +50,7 @@ V.parental = (function () {
     var err = V.$('[data-err]', d);
     // (Enter and Unlock together, or Enter twice, send it once: a wrong PIN sent twice counts twice.)
     if (d._busy) return Promise.resolve(false);
-    if (!pin) { err.hidden = false; err.textContent = 'Enter the PIN first.'; V.$('[data-pin]', d).focus(); return Promise.resolve(false); }
+    if (!pin) { err.hidden = false; err.textContent = V.t('Enter the PIN first.'); V.$('[data-pin]', d).focus(); return Promise.resolve(false); }
     d._busy = true;
     return V.api('/api/parental/unlock', { body: { pin: pin } }).then(function (r) {
       until = r.until;

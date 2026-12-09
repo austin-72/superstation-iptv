@@ -45,6 +45,7 @@ const catsnap = require('./lib/catsnap');
 const Titles = require('./lib/titles');
 const Smart = require('./lib/smartcats');
 const { cssFallbacks } = require('./lib/cssfallbacks');
+const { I18n } = require('./lib/i18n');
 const { Accounts } = require('./lib/accounts');
 const { UserData } = require('./lib/userdata');
 const { Hub, Social } = require('./lib/social');
@@ -803,7 +804,8 @@ function publicSettings() {
 // area's own requests are refused here, so an old tab or another app can't keep using it. Watch parties and
 // downloads have their own older switches: allowParties, allowDownloads.)
 const AREAS = ['messages', 'multiview', 'trailers', 'moods', 'viewing', 'wishlist', 'queue', 'follow', 'themes', 'rightnow', 'people', 'reviews', 'logos'];
-const AREA_NAMES = { messages: 'Messages are', trailers: 'Trailers are', viewing: 'Viewing statistics are', wishlist: 'The wishlist is', queue: 'The play queue is', follow: 'Following teams is' };
+// (Whole sentences, so that each can be put into another language: web/lang.)
+const AREA_OFF = { messages: 'Messages are switched off on this server.', trailers: 'Trailers are switched off on this server.', viewing: 'Viewing statistics are switched off on this server.', wishlist: 'The wishlist is switched off on this server.', queue: 'The play queue is switched off on this server.', follow: 'Following teams is switched off on this server.' };
 const AREA_API = [
   ['messages', /^\/api\/messages(?:-react)?(?:\/|$)/, false],
   ['trailers', /^\/api\/trailers$/, false],
@@ -817,7 +819,7 @@ function areaGuard(method, pathname) {
   const o = settings().off;
   if (!o) return;
   for (const [a, re, writesOnly] of AREA_API) {
-    if (o[a] === true && re.test(pathname) && !(writesOnly && (method === 'GET' || method === 'HEAD'))) throw new HttpError(403, `${AREA_NAMES[a]} switched off on this server.`);
+    if (o[a] === true && re.test(pathname) && !(writesOnly && (method === 'GET' || method === 'HEAD'))) throw new HttpError(403, AREA_OFF[a]);
   }
 }
 
@@ -963,6 +965,7 @@ route('GET', '/api/boot', (req, res, p, q, ctx) => ({
   firstRun: accounts.profiles.length === 0,
   defaultPassword: accounts.d.site.isDefault,
   languages: L.list ? L.list() : [],
+  uiLangs: langs().list(), // (the languages the app itself can be shown in: Settings → This device)
 }), 'site');
 route('POST', '/api/profiles', async (req, res, p, q, ctx) => {
   const b = await readObj(req);
@@ -4364,25 +4367,36 @@ function exportXmltv(req, res) {
 const WEB = path.join(cfg.root, 'web');
 const PUBLIC = path.join(cfg.root, 'public');
 let bundle = null;
+// The app in other languages (lib/i18n.js): one file each in web/lang.
+let i18n = null;
+const langs = () => (process.env.DEV || !i18n ? (i18n = new I18n(path.join(WEB, 'lang'), log)) : i18n);
 function buildBundle() {
   const order = JSON.parse(fs.readFileSync(path.join(WEB, 'order.json'), 'utf8'));
   const parts = order.js.map((f) => ({ file: f, text: fs.readFileSync(path.join(WEB, 'js', f), 'utf8') }));
   const js = parts.map((p) => `/* ${p.file} */\n` + p.text).join('\n;\n');
   const css = cssFallbacks(order.css.map((f) => fs.readFileSync(path.join(WEB, 'css', f), 'utf8')).join('\n'));
   const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
-  const v = crypto.createHash('sha1').update(js + css + html).digest('hex').slice(0, 10);
+  const tr = langs();
+  const v = crypto.createHash('sha1').update(js + css + html + tr.stamp()).digest('hex').slice(0, 10);
   const mk = (s) => { const raw = Buffer.from(s); return { raw, gz: zlib.gzipSync(raw, { level: 9 }), etag: `"${crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16)}"` }; };
-  bundle = { v, js: mk(js), css: mk(css), html, sw: mk(fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8').replace('__VERSION__', v)) };
+  bundle = { v, js: mk(js), css: mk(css), html, lang: new Map(tr.list().filter((l) => l.code !== 'en').map((l) => [l.code, mk(tr.script(l.code))])), sw: mk(fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8').replace('__VERSION__', v)) };
   reports.setBundle(v, parts); // (so error reports can name the file and line in web/js)
   return bundle;
 }
 const getBundle = () => (process.env.DEV ? buildBundle() : bundle || buildBundle());
-function appHtml() {
+/** /lang/<code>.js: a language's texts for the page's script. (Asked for by the sign-in page too.) */
+function sendLang(req, res, pathname) {
+  const m = /^\/lang\/([a-z0-9-]+)\.js$/.exec(pathname);
+  const l = m && getBundle().lang.get(m[1]);
+  if (!l) throw new HttpError(404, 'Not found');
+  return sendGz(req, res, l.raw, l.gz, 'text/javascript; charset=utf-8', l.etag);
+}
+function appHtml(req) {
   const b = getBundle();
   const s = settings();
   const brand = s.brand || {};
   const esc = (x) => String(x || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  return b.html.replace(/__V__/g, b.v).replace(/__BRAND__/g, esc(brand.name)).replace('__ACCENT__', /^#[0-9a-f]{6}$/i.test(brand.accent || '') ? `<style>:root{--brand:${brand.accent}}</style>` : '');
+  return langs().page(b.html, langs().pick(req)).replace(/__V__/g, b.v).replace(/__BRAND__/g, esc(brand.name)).replace('__ACCENT__', /^#[0-9a-f]{6}$/i.test(brand.accent || '') ? `<style>:root{--brand:${brand.accent}}</style>` : '');
 }
 const LOGIN_HTML = () => fs.readFileSync(path.join(WEB, 'login.html'), 'utf8');
 const SETUP_HTML = () => fs.readFileSync(path.join(WEB, 'setup.html'), 'utf8');
@@ -4565,13 +4579,16 @@ async function handle(req, res) {
       // A new install: the setup page (the site password and the admin profile) instead of signing in.
       const setup = !!accounts.d.site.setup;
       if (setup && pathname === '/setup.js') return serveFile(req, res, path.join(WEB, 'setup.js'), { type: 'text/javascript; charset=utf-8' });
+      if (pathname.startsWith('/lang/')) return sendLang(req, res, pathname);
       if (pathname !== '/') { res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' }); return res.end(); }
-      if (setup) return sendText(res, 200, SETUP_HTML().replace('<!--away-->', awayFrom(req) ? '<p class="away" role="alert">This device isn’t on the same home network as the server. Set it up from one that is: on the server itself, open http://localhost:' + cfg.port + '</p>' : ''), 'text/html; charset=utf-8', { 'Cache-Control': 'no-store' });
-      return sendText(res, 200, LOGIN_HTML(), 'text/html; charset=utf-8', { 'Cache-Control': 'no-store' });
+      const tr = langs(), lang = tr.pick(req);
+      if (setup) return sendText(res, 200, tr.page(SETUP_HTML(), lang).replace('<!--away-->', awayFrom(req) ? '<p class="away" role="alert">' + tr.t(lang, 'This device isn’t on the same home network as the server. Set it up from one that is: on the server itself, open {address}', { address: 'http://localhost:' + cfg.port }) + '</p>' : ''), 'text/html; charset=utf-8', { 'Cache-Control': 'no-store' });
+      return sendText(res, 200, tr.page(LOGIN_HTML(), lang), 'text/html; charset=utf-8', { 'Cache-Control': 'no-store' });
     }
     const b = getBundle();
     if (pathname === '/app.js') return sendGz(req, res, b.js.raw, b.js.gz, 'text/javascript; charset=utf-8', b.js.etag);
     if (pathname === '/app.css') return sendGz(req, res, b.css.raw, b.css.gz, 'text/css; charset=utf-8', b.css.etag);
+    if (pathname.startsWith('/lang/')) return sendLang(req, res, pathname);
     // (The page's two small scripts that used to be written into it: see CSP.)
     if (pathname === '/early.js' || pathname === '/login.js') return serveFile(req, res, path.join(WEB, pathname.slice(1)), { type: 'text/javascript; charset=utf-8' });
     if (pathname === '/sw.js') return sendGz(req, res, b.sw.raw, b.sw.gz, 'text/javascript; charset=utf-8', b.sw.etag);
@@ -4591,7 +4608,7 @@ async function handle(req, res) {
       }
       return serveFile(req, res, path.join(PUBLIC, 'icon.svg'));
     }
-    if (pathname === '/' || !path.extname(pathname)) return sendText(res, 200, appHtml(), 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache', 'X-Page': 'app' });
+    if (pathname === '/' || !path.extname(pathname)) return sendText(res, 200, appHtml(req), 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache', 'X-Page': 'app' });
     const file = path.join(PUBLIC, path.normalize(pathname.slice(1)));
     if (!file.startsWith(PUBLIC + path.sep)) throw new HttpError(403, 'Forbidden');
     return serveFile(req, res, file, { cache: pathname.startsWith('/vendor/') ? 'public, max-age=2592000, immutable' : 'no-cache' });

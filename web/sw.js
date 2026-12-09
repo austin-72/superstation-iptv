@@ -12,7 +12,7 @@ self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (u.origin !== location.origin || e.request.method !== 'GET' || u.pathname.startsWith('/api/') || u.pathname.startsWith('/c/') || u.pathname.startsWith('/k/')) return;
   const key = e.request.mode === 'navigate' ? '/' : u.pathname;
-  if (!SHELL.includes(key) && !u.pathname.startsWith('/vendor/')) return;
+  if (!SHELL.includes(key) && !u.pathname.startsWith('/vendor/') && !u.pathname.startsWith('/lang/')) return; // (/lang/: the app's texts in another language)
   // Network first (so updates arrive), the saved copy when offline.
   e.respondWith(fetch(e.request).then((r) => {
     if (r.ok && !r.redirected && (e.request.mode !== 'navigate' || r.headers.get('X-Page') === 'app')) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(key, copy)); }

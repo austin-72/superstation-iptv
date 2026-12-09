@@ -57,7 +57,7 @@ V.downloads = (function () {
         var output = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: false }), target: new M.StreamTarget(out, { chunked: true }) });
         return M.Conversion.init({ input: input, output: output, tracks: 'primary', audio: keep || !enc ? {} : { codec: enc, numberOfChannels: 2 }, showWarnings: false });
       }).then(function (conv) {
-        if (!conv.isValid || (conv.discardedTracks || []).some(function (d) { return d.track && d.track.type === 'audio'; })) throw new Error('can’t be converted in the browser');
+        if (!conv.isValid || (conv.discardedTracks || []).some(function (d) { return d.track && d.track.type === 'audio'; })) throw new Error(V.en('can’t be converted in the browser'));
         r.type = 'video/mp4'; r.size = 0; r.progress = 0;
         var last = 0;
         conv.onProgress = function (p) { r.progress = p; if (Date.now() - last > 700) { last = Date.now(); save(r); } };
@@ -69,7 +69,7 @@ V.downloads = (function () {
 
   /** The device has no room left (not something the provider or the server did). */
   var full = function (e) { return !!e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || '')); };
-  var FULL_MSG = 'There’s no room left on this device. Delete some downloads and try again.';
+  var FULL_MSG = V.t('There’s no room left on this device. Delete some downloads and try again.');
 
   function load() {
     return V.idb.all('dl').then(function (list) {
@@ -93,8 +93,8 @@ V.downloads = (function () {
 
   function start(it, opts) {
     opts = opts || {};
-    if (!S.settings.allowDownloads && !S.profile.admin) return V.toast('Downloads are turned off on this server.', { error: true });
-    if (it.t === 'live' || it.t === 'show') return V.toast('Only movies, episodes and audio can be downloaded.', { error: true });
+    if (!S.settings.allowDownloads && !S.profile.admin) return V.toast(V.t('Downloads are turned off on this server.'), { error: true });
+    if (it.t === 'live' || it.t === 'show') return V.toast(V.t('Only movies, episodes and audio can be downloaded.'), { error: true });
     if (opts.quality === undefined) return chooser(it);
     var url = '/api/download/' + encodeURIComponent(it.k) + (opts.quality ? '?height=' + opts.quality : '');
     var du = opts.quality ? '' : directUrl(it);
@@ -102,14 +102,14 @@ V.downloads = (function () {
     if ((!canStore() || opts.asFile) && du && window.showSaveFilePicker && !opts.quiet) {
       var name = String(it.n || 'video').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 120) + '.mp4';
       var rr = { k: it.k, n: it.n, bytes: 0, size: 0 }, ac0 = new AbortController();
-      window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'Video', accept: { 'video/mp4': ['.mp4'] } }] }).then(function (fh) {
+      window.showSaveFilePicker({ suggestedName: name, types: [{ description: V.t('Video'), accept: { 'video/mp4': ['.mp4'] } }] }).then(function (fh) {
         return fh.createWritable().then(function (w) {
-          V.toast('Downloading straight from the provider…');
+          V.toast(V.t('Downloading straight from the provider…'));
           return directTo(du, w, rr, ac0).then(function () { return w.close(); }, function (e) { return w.abort().catch(function () {}).then(function () { throw e; }); });
         });
-      }).then(function () { V.toast('Saved: ' + it.n); }, function (e) {
+      }).then(function () { V.toast(V.t('Saved: {n}', { n: it.n })); }, function (e) {
         if (e && e.name === 'AbortError') return; // (the viewer closed the save window)
-        V.toast('The provider doesn’t allow that from a web page — the server will fetch it instead.');
+        V.toast(V.t('The provider doesn’t allow that from a web page — the server will fetch it instead.'));
         var a0 = document.createElement('a'); a0.href = url; a0.download = ''; document.body.appendChild(a0); a0.click(); a0.remove();
       });
       return;
@@ -118,7 +118,7 @@ V.downloads = (function () {
       var a = document.createElement('a');
       a.href = url; a.download = '';
       document.body.appendChild(a); a.click(); a.remove();
-      if (!opts.quiet) V.toast('Download started — the server converts it to MP4 if needed.');
+      if (!opts.quiet) V.toast(V.t('Download started — the server converts it to MP4 if needed.'));
       return;
     }
     var show = V.showOf(it);
@@ -126,7 +126,7 @@ V.downloads = (function () {
     save(r);
     queue.push(r);
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
-    if (!opts.quiet) V.toast('Added to Downloads', { action: { label: 'View', fn: function () { V.router.go('#/downloads'); } } });
+    if (!opts.quiet) V.toast(V.t('Added to Downloads'), { action: { label: V.t('View'), fn: function () { V.router.go('#/downloads'); } } });
     pump();
   }
 
@@ -139,14 +139,14 @@ V.downloads = (function () {
     // (Inside the app: this profile's own copies count, not another profile's on this device. As files: nothing to go by.)
     var have = function (k) { var r = items.get(k); return !opts.asFile && r && (!r.pid || r.pid === S.profile.id) && r.status !== 'failed' && r.status !== 'cancelled'; };
     var todo = eps.filter(function (e) { return e && e.k && !have(e.k); });
-    if (!todo.length) return V.toast('Those are all downloaded already.');
+    if (!todo.length) return V.toast(V.t('Those are all downloaded already.'));
     if (opts.asFile) {
       // One at a time, the next when the server says the one before has finished: twenty at once would take every
       // connection the provider's account has (and twenty conversions on the server).
-      V.toast('Saving ' + V.plural(todo.length, 'episode') + ' as files, one after another — keep this page open. Your browser may ask whether this site may save several.', { ms: 9000 });
+      V.toast(V.t('Saving {count} as files, one after another — keep this page open. Your browser may ask whether this site may save several.', { count: V.plural(todo.length, 'episode') }), { ms: 9000 });
       var left = todo.slice(), total = todo.length;
       var nextOne = function (ended0) {
-        if (!left.length) return V.toast(total > 1 ? 'All ' + total + ' episodes have been sent to your browser.' : 'Sent to your browser.');
+        if (!left.length) return V.toast(total > 1 ? V.t('All {total} episodes have been sent to your browser.', { total: total }) : V.t('Sent to your browser.'));
         start(left.shift(), { quality: opts.quality, asFile: true, quiet: true });
         var began = Date.now(), going = false;
         var poll = setInterval(function () {
@@ -164,47 +164,47 @@ V.downloads = (function () {
       return;
     }
     todo.forEach(function (e) { start(e, { quality: opts.quality, quiet: true }); });
-    V.toast(V.plural(todo.length, 'episode') + ' added to Downloads' + (eps.length > todo.length ? ' (' + (eps.length - todo.length) + ' downloaded already)' : ''), { action: { label: 'View', fn: function () { V.router.go('#/downloads'); } } });
+    V.toast(V.t('{count} added to Downloads', { count: V.plural(todo.length, 'episode') }) + (eps.length > todo.length ? ' ' + V.t('({n} downloaded already)', { n: (eps.length - todo.length) }) : ''), { action: { label: V.t('View'), fn: function () { V.router.go('#/downloads'); } } });
   }
 
   /** A series' Download: which episodes (this season, the whole series, the ones not watched yet), and the quality. */
   function chooseSeries(show, season) {
-    if (!S.settings.allowDownloads && !S.profile.admin) return V.toast('Downloads are turned off on this server.', { error: true });
+    if (!S.settings.allowDownloads && !S.profile.admin) return V.toast(V.t('Downloads are turned off on this server.'), { error: true });
     var stored = canStore();
     V.loadEpisodes(show).then(function (eps) {
       eps = (eps || []).filter(function (e) { return e && e.t === 'episode'; });
-      if (!eps.length) return V.toast('No episodes to download.', { error: true });
+      if (!eps.length) return V.toast(V.t('No episodes to download.'), { error: true });
       var seasons = [];
       eps.forEach(function (e) { if (seasons.indexOf(e.s) < 0) seasons.push(e.s); });
       var unwatched = eps.filter(function (e) { var pr = V.progressOf(e.k); return !(pr && pr.w); });
       var cur = season !== undefined && seasons.indexOf(season) >= 0 ? season : seasons[0];
       var opt = function (v, label, n, sel) { return '<option value="' + v + '"' + (sel ? ' selected' : '') + '>' + V.esc(label) + ' (' + V.plural(n, 'episode') + ')</option>'; };
       V.dialog({
-        title: 'Download “' + show.n + '”',
-        body: '<label class="field"><span>Episodes</span><select class="input" data-which>' +
-            seasons.map(function (s) { return opt('s' + s, s ? 'Season ' + s : 'Specials', eps.filter(function (e) { return e.s === s; }).length, s === cur); }).join('') +
-            (unwatched.length && unwatched.length < eps.length ? opt('new', 'Not watched yet', unwatched.length) : '') +
-            (seasons.length > 1 ? opt('all', 'The whole series', eps.length) : '') + '</select></label>' +
-          '<label class="field"><span>Quality</span><select class="input" data-q><option value="0">Original</option><option value="1080">1080p</option><option value="720" selected>720p (smaller)</option><option value="480">480p (smallest)</option></select></label>' +
-          (stored ? '<label class="check"><input type="checkbox" data-file><span>Save as files on this device instead of inside the app</span></label>' : '<p class="dim small">This address isn’t secure (https), so each episode is saved as an MP4 file. On https they can be kept inside the app for offline watching.</p>') +
-          '<p class="dim small">They download one at a time. You can keep watching meanwhile; Downloads shows how far along they are.</p>',
-        actions: [{ label: 'Cancel' }, { label: 'Download', primary: true, fn: function (d) {
+        title: V.t('Download “{n}”', { n: show.n }),
+        body: '<label class="field"><span>' + V.t('Episodes') + '</span><select class="input" data-which>' +
+            seasons.map(function (s) { return opt('s' + s, s ? V.t('Season {s}', { s: s }) : V.t('Specials'), eps.filter(function (e) { return e.s === s; }).length, s === cur); }).join('') +
+            (unwatched.length && unwatched.length < eps.length ? opt('new', V.t('Not watched yet'), unwatched.length) : '') +
+            (seasons.length > 1 ? opt('all', V.t('The whole series'), eps.length) : '') + '</select></label>' +
+          '<label class="field"><span>' + V.t('Quality') + '</span><select class="input" data-q><option value="0">' + V.t('Original') + '</option><option value="1080">1080p</option><option value="720" selected>' + V.t('720p (smaller)') + '</option><option value="480">' + V.t('480p (smallest)') + '</option></select></label>' +
+          (stored ? '<label class="check"><input type="checkbox" data-file><span>' + V.t('Save as files on this device instead of inside the app') + '</span></label>' : '<p class="dim small">' + V.t('This address isn’t secure (https), so each episode is saved as an MP4 file. On https they can be kept inside the app for offline watching.') + '</p>') +
+          '<p class="dim small">' + V.t('They download one at a time. You can keep watching meanwhile; Downloads shows how far along they are.') + '</p>',
+        actions: [{ label: V.t('Cancel') }, { label: V.t('Download'), primary: true, fn: function (d) {
           var w = V.$('[data-which]', d).value, q = +V.$('[data-q]', d).value, f = V.$('[data-file]', d);
           var pick = w === 'all' ? eps : w === 'new' ? unwatched : eps.filter(function (e) { return 's' + e.s === w; });
           startMany(pick.slice().sort(function (a, b) { return (a.s - b.s) || (a.e - b.e); }), { quality: q, asFile: !stored || (f && f.checked) });
         } }],
       });
-    }, function (e) { V.toast('Couldn’t get the episodes: ' + e.message, { error: true }); });
+    }, function (e) { V.toast(V.t('Couldn’t get the episodes: {message}', { message: e.message }), { error: true }); });
   }
 
   function chooser(it) {
     var stored = canStore();
     V.dialog({
-      title: 'Download “' + it.n + '”',
-      body: '<label class="field"><span>Quality</span><select class="input" data-q><option value="0">Original</option><option value="1080">1080p</option><option value="720" selected>720p (smaller)</option><option value="480">480p (smallest)</option></select></label>' +
-        (stored ? '<label class="check"><input type="checkbox" data-file><span>Save as a file on this device instead of inside the app</span></label>' : '<p class="dim small">This address isn’t secure (https), so the video is saved as an MP4 file you open with any player. On https it can be kept inside the app for offline watching.</p>') +
-        '<p class="dim small">In the original quality it comes straight from the provider when it allows that (converted to MP4 in this browser if needed); otherwise, and for the smaller sizes, the server fetches and converts it.</p>',
-      actions: [{ label: 'Cancel' }, { label: 'Download', primary: true, fn: function (d) { var q = +V.$('[data-q]', d).value; var f = V.$('[data-file]', d); start(it, { quality: q, asFile: !stored || (f && f.checked) }); } }],
+      title: V.t('Download “{n}”', { n: it.n }),
+      body: '<label class="field"><span>' + V.t('Quality') + '</span><select class="input" data-q><option value="0">' + V.t('Original') + '</option><option value="1080">1080p</option><option value="720" selected>' + V.t('720p (smaller)') + '</option><option value="480">' + V.t('480p (smallest)') + '</option></select></label>' +
+        (stored ? '<label class="check"><input type="checkbox" data-file><span>' + V.t('Save as a file on this device instead of inside the app') + '</span></label>' : '<p class="dim small">' + V.t('This address isn’t secure (https), so the video is saved as an MP4 file you open with any player. On https it can be kept inside the app for offline watching.') + '</p>') +
+        '<p class="dim small">' + V.t('In the original quality it comes straight from the provider when it allows that (converted to MP4 in this browser if needed); otherwise, and for the smaller sizes, the server fetches and converts it.') + '</p>',
+      actions: [{ label: V.t('Cancel') }, { label: V.t('Download'), primary: true, fn: function (d) { var q = +V.$('[data-q]', d).value; var f = V.$('[data-file]', d); start(it, { quality: q, asFile: !stored || (f && f.checked) }); } }],
     });
   }
 
@@ -224,14 +224,14 @@ V.downloads = (function () {
           r.status = 'done'; r.doneAt = Date.now();
           return navigator.storage.getDirectory().then(function (dir) { return dir.getFileHandle(fileName(r.k)); }).then(function (fh) { return fh.getFile(); }).then(function (f) { r.size = r.bytes = f.size; });
         })
-        .then(function () { save(r); V.toast('Downloaded: ' + r.n); active = null; if (cur0.done) cur0.done(); pump(); }, function (e) {
+        .then(function () { save(r); V.toast(V.t('Downloaded: {n}', { n: r.n })); active = null; if (cur0.done) cur0.done(); pump(); }, function (e) {
           var stop = function () { if (active === cur0) active = null; if (cur0.done) cur0.done(); };
           (wd ? wd.abort().catch(function () {}) : Promise.resolve()).then(function () {
             if (e && e.name === 'AbortError' || ac.signal.aborted) { r.status = 'cancelled'; stop(); if (!cur0.removing) remove(r.k, true); pump(); return; }
             // No room left: fetching it again through the server wouldn't help.
             if (full(e)) {
               r.status = 'failed'; r.error = FULL_MSG; stop(); save(r);
-              V.toast('Download failed: ' + FULL_MSG, { error: true });
+              V.toast(V.t('Download failed: {FULL_MSG}', { FULL_MSG: FULL_MSG }), { error: true });
               navigator.storage.getDirectory().then(function (dir) { return dir.removeEntry(fileName(r.k)); }).catch(function () {}).then(pump);
               return;
             }
@@ -268,14 +268,14 @@ V.downloads = (function () {
       .then(function () {
         r.status = 'done'; r.size = r.bytes; r.doneAt = Date.now();
         save(r);
-        V.toast('Downloaded: ' + r.n);
+        V.toast(V.t('Downloaded: {n}', { n: r.n }));
       }, function (e) {
         // Close the half-written file first (an open one can't be deleted, and its part would stay and use space).
         if (reader) reader.cancel().catch(function () {});
         return (w ? w.abort().catch(function () {}) : Promise.resolve()).then(function () {
           if (e && e.name === 'AbortError' || cur.ac.signal.aborted) { r.status = 'cancelled'; if (active === cur) active = null; if (!cur.removing) return remove(r.k, true); return; }
-          r.status = 'failed'; r.error = full(e) ? FULL_MSG : (e && e.message) || 'unknown error'; save(r);
-          V.toast('Download failed: ' + r.error, { error: true });
+          r.status = 'failed'; r.error = full(e) ? FULL_MSG : (e && e.message) || V.t('unknown error'); save(r);
+          V.toast(V.t('Download failed: {error}', { error: r.error }), { error: true });
           return navigator.storage.getDirectory().then(function (dir) { return dir.removeEntry(fileName(r.k)); }).catch(function () {});
         });
       }).then(function () { if (active === cur) active = null; if (cur.done) cur.done(); pump(); });
@@ -299,7 +299,7 @@ V.downloads = (function () {
       return V.idb.del(k, 'dl');
     }).then(function () {
       V.emit('downloads');
-      if (!quiet) V.toast('Removed from this device');
+      if (!quiet) V.toast(V.t('Removed from this device'));
     });
   }
 
@@ -317,7 +317,7 @@ V.downloads = (function () {
         });
         var base = V.entry(k) || { k: r.k, n: r.n, t: r.t, i: r.i, sk: r.sk, s: r.s, e: r.e, et: r.et, d: r.dur || r.d };
         V.play(Object.assign({}, base, { offlineUrl: url, d: r.dur || base.d }));
-      }).catch(function () { V.toast('That download is missing. Download it again.', { error: true }); });
+      }).catch(function () { V.toast(V.t('That download is missing. Download it again.'), { error: true }); });
   }
 
   // Remove downloads you've finished watching (if the profile wants that).
@@ -333,18 +333,18 @@ V.downloads = (function () {
 V.route('downloads', function (view) {
   var draw = function () {
     var list = V.downloads.list().filter(function (r) { return !S.profile || !S.profile.id || r.pid === S.profile.id || !r.pid; });
-    view.innerHTML = V.pageHead('Downloads', '<div class="page-tools"><span class="dim" data-usage></span></div>') +
-      (V.downloads.canStore() ? '' : '<p class="note">' + V.icon('info') + ' This address isn’t secure (https), so downloads are saved as MP4 files instead of inside the app. See the README to turn on https.</p>') +
+    view.innerHTML = V.pageHead(V.t('Downloads'), '<div class="page-tools"><span class="dim" data-usage></span></div>') +
+      (V.downloads.canStore() ? '' : '<p class="note">' + V.icon('info') + ' ' + V.t('This address isn’t secure (https), so downloads are saved as MP4 files instead of inside the app. See the README to turn on https.') + '</p>') +
       (list.length ? '<ul class="dl-list">' + list.map(function (r) {
         var pct = r.size ? r.bytes / r.size : 0;
         return '<li data-k="' + V.esc(r.k) + '">' + V.art(r.i, r.n, 'art dl-art') + '<div class="dl-b"><b>' + V.esc(r.show ? r.show + ' · S' + r.s + ':E' + r.e : r.n) + '</b>' +
-          '<span class="dim">' + (r.status === 'done' ? V.fmtSize(r.size) + (r.quality ? ' · ' + r.quality + 'p' : '') : r.status === 'downloading' ? (r.progress !== undefined && r.direct && !r.size ? 'Converting in this browser · ' + Math.round(r.progress * 100) + '%' : V.fmtSize(r.bytes) + (r.size ? ' of ' + V.fmtSize(r.size) : r.direct ? ' (straight from the provider)' : ' (converting on the server)')) : r.status === 'failed' ? 'Failed: ' + V.esc(r.error || '') : 'Waiting…') + '</span>' +
+          '<span class="dim">' + (r.status === 'done' ? V.fmtSize(r.size) + (r.quality ? ' · ' + r.quality + 'p' : '') : r.status === 'downloading' ? (r.progress !== undefined && r.direct && !r.size ? V.t('Converting in this browser · {n}%', { n: Math.round(r.progress * 100) }) : V.fmtSize(r.bytes) + (r.size ? ' ' + V.t('of {size}', { size: V.fmtSize(r.size) }) : r.direct ? ' ' + V.t('(straight from the provider)') : ' ' + V.t('(converting on the server)'))) : r.status === 'failed' ? V.t('Failed: {esc}', { esc: V.esc(V.tm(r.error) || '') }) : V.t('Waiting…')) + '</span>' +
           (r.status === 'downloading' ? (r.progress !== undefined && r.direct && !r.size ? '<span class="bar"><i style="width:' + Math.round(r.progress * 100) + '%"></i></span>' : '<span class="bar"><i style="width:' + (r.size ? pct * 100 : 30) + '%"' + (r.size ? '' : ' class="indet"') + '></i></span>') : '') + '</div>' +
-          (r.status === 'done' ? '<button class="btn sm primary" data-d="play">' + V.icon('play') + ' Play</button>' : r.status === 'failed' ? '<button class="btn sm" data-d="retry">Retry</button>' : '') +
-          '<button class="icon-btn" data-d="del" aria-label="Delete download">' + V.icon('trash') + '</button></li>';
-      }).join('') + '</ul>' : V.empty('No downloads', 'Use ' + V.icon('download', 'tiny') + ' on a film, an episode or a series (a season, or all of it) to watch it without a connection.')) +
-      '<label class="check"><input type="checkbox" data-auto' + (V.pref('autoDeleteWatched') ? ' checked' : '') + '><span>Delete downloads automatically once watched</span></label>';
-    if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { var u = V.$('[data-usage]', view); if (u) u.textContent = V.fmtSize(e.usage || 0) + ' used of ' + V.fmtSize(e.quota || 0) + ' available'; });
+          (r.status === 'done' ? '<button class="btn sm primary" data-d="play">' + V.icon('play') + ' ' + V.t('Play') + '</button>' : r.status === 'failed' ? '<button class="btn sm" data-d="retry">' + V.t('Retry') + '</button>' : '') +
+          '<button class="icon-btn" data-d="del" aria-label="' + V.t('Delete download') + '">' + V.icon('trash') + '</button></li>';
+      }).join('') + '</ul>' : V.empty(V.t('No downloads'), V.t('Use {icon} on a film, an episode or a series (a season, or all of it) to watch it without a connection.', { icon: V.icon('download', 'tiny') }))) +
+      '<label class="check"><input type="checkbox" data-auto' + (V.pref('autoDeleteWatched') ? ' checked' : '') + '><span>' + V.t('Delete downloads automatically once watched') + '</span></label>';
+    if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { var u = V.$('[data-usage]', view); if (u) u.textContent = V.t('{size} used of {size2} available', { size: V.fmtSize(e.usage || 0), size2: V.fmtSize(e.quota || 0) }); });
     var auto = V.$('[data-auto]', view);
     if (auto) auto.onchange = function (e) { V.setPref('autoDeleteWatched', e.target.checked); };
   };
@@ -354,7 +354,7 @@ V.route('downloads', function (view) {
     var k = b.closest('[data-k]').dataset.k;
     if (b.dataset.d === 'play') V.downloads.play(k);
     else if (b.dataset.d === 'retry') V.downloads.retry(k);
-    else V.confirm('Delete this download from this device?', { ok: 'Delete', danger: true }).then(function (ok) { if (ok) V.downloads.remove(k); });
+    else V.confirm(V.t('Delete this download from this device?'), { ok: V.t('Delete'), danger: true }).then(function (ok) { if (ok) V.downloads.remove(k); });
   });
   var off = V.on('downloads', V.throttle(draw, 500));
   V.pageCleanup = off;

@@ -55,8 +55,9 @@ V.norm = function (s) {
 };
 
 // ---------- formatting
-V.plural = function (n, one, many) { return Number(n).toLocaleString() + ' ' + (n === 1 ? one : (many || one + 's')); };
-V.fmtClock = function (ms) { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+/** "3 days": the count and its word. In another language the entry is the one for '{n} day' (see V.tn, i18n.js). */
+V.plural = function (n, one, many) { return V.tn(n, '{n} ' + one, '{n} ' + (many || one + 's')); };
+V.fmtClock = function (ms) { return new Date(ms).toLocaleTimeString(V.locale || [], { hour: 'numeric', minute: '2-digit' }); };
 V.fmtDur = function (sec) {
   sec = Math.max(0, Math.floor(sec || 0));
   var h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
@@ -68,23 +69,23 @@ V.fmtLen = function (sec) {
   var m = Math.max(1, Math.round(sec / 60));
   return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60 ? (m % 60) + ' min' : '') : m + ' min';
 };
-V.fmtLeft = function (sec) { var m = Math.max(1, Math.round(sec / 60)); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min left' : m + ' min left'; };
+V.fmtLeft = function (sec) { var m = Math.max(1, Math.round(sec / 60)); return m >= 60 ? V.t('{h} h {m} min left', { h: Math.floor(m / 60), m: m % 60 }) : V.t('{m} min left', { m: m }); };
 V.fmtAgo = function (ms) {
-  if (!ms) return 'never';
+  if (!ms) return V.t('never');
   var s = (Date.now() - ms) / 1000;
-  if (s < 60) return 'just now';
-  if (s < 3600) return Math.floor(s / 60) + ' min ago';
-  if (s < 86400) return Math.floor(s / 3600) + ' h ago';
-  if (s < 7 * 86400) return Math.floor(s / 86400) + ' d ago';
-  return new Date(ms).toLocaleDateString();
+  if (s < 60) return V.t('just now');
+  if (s < 3600) return V.t('{n} min ago', { n: Math.floor(s / 60) });
+  if (s < 86400) return V.t('{n} h ago', { n: Math.floor(s / 3600) });
+  if (s < 7 * 86400) return V.t('{n} d ago', { n: Math.floor(s / 86400) });
+  return new Date(ms).toLocaleDateString(V.locale);
 };
 V.fmtDay = function (ms) {
   var today = new Date(); today.setHours(0, 0, 0, 0);
   var diff = Math.round((new Date(ms).setHours(0, 0, 0, 0) - today) / 86400e3);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Tomorrow';
-  if (diff === -1) return 'Yesterday';
-  return new Date(ms).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  if (diff === 0) return V.t('Today');
+  if (diff === 1) return V.t('Tomorrow');
+  if (diff === -1) return V.t('Yesterday');
+  return new Date(ms).toLocaleDateString(V.locale || [], { weekday: 'short', month: 'short', day: 'numeric' });
 };
 V.fmtBits = function (bps) { if (!bps) return '–'; return bps >= 1e6 ? (bps / 1e6).toFixed(1) + ' Mbps' : Math.round(bps / 1e3) + ' kbps'; };
 V.fmtSize = function (b) { if (!b) return '0 B'; var u = ['B', 'KB', 'MB', 'GB', 'TB']; var i = Math.min(4, Math.floor(Math.log(b) / Math.log(1024))); return (b / Math.pow(1024, i)).toFixed(i > 1 ? 1 : 0) + ' ' + u[i]; };
@@ -148,9 +149,9 @@ V.device = (function () {
   var tv = /Tizen|SMART-TV|SmartTV|Web0S|webOS|NetCast|BRAVIA|AFT[A-Z]|CrKey|GoogleTV|Google TV|Android TV|AndroidTV|HbbTV|Viera|Roku|PlayStation|Xbox|SHIELD|Chromecast|MiTV|MIBOX|BeyondTV/i.test(ua) ||
     (/Android/.test(ua) && !/Mobile/.test(ua) && !touch) ||
     (!touch && !!window.matchMedia && matchMedia('(any-pointer: none)').matches);
-  var os = /iPhone/.test(ua) ? 'iPhone' : /iPad|Macintosh.*Mobile/.test(ua) ? 'iPad' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Android phone' : tv ? 'Android TV' : 'Android tablet') : tv ? 'TV' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows PC' : /CrOS/.test(ua) ? 'Chromebook' : 'Computer';
+  var os = /iPhone/.test(ua) ? 'iPhone' : /iPad|Macintosh.*Mobile/.test(ua) ? 'iPad' : /Android/.test(ua) ? (/Mobile/.test(ua) ? V.t('Android phone') : tv ? V.t('Android TV') : V.t('Android tablet')) : tv ? 'TV' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? V.t('Windows PC') : /CrOS/.test(ua) ? 'Chromebook' : V.t('Computer');
   var br = /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
-  return { id: id, tv: tv, touch: touch, ios: /iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && touch), name: V.ls.get('deviceName') || (br ? br + ' on ' + os : os) };
+  return { id: id, tv: tv, touch: touch, ios: /iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && touch), name: V.ls.get('deviceName') || (br ? V.t('{br} on {os}', { br: br, os: os }) : os) };
 })();
 
 // ---------- events
@@ -162,7 +163,7 @@ V.emit = function (n, d) { (V._ev[n] || []).slice().forEach(function (fn) { try 
 // ---------- server calls
 V.api = function (path, opts) {
   opts = opts || {};
-  var offline = function (e) { var err = new Error(navigator.onLine === false ? 'You’re offline.' : 'Can’t reach the server.'); err.offline = true; err.cause = e; return err; };
+  var offline = function (e) { var err = new Error(navigator.onLine === false ? V.en('You’re offline.') : V.en('Can’t reach the server.')); err.offline = true; err.cause = e; return err; };
   var h = { 'X-App': '1' };
   if (S.conn) h['X-Conn'] = S.conn;
   var body = opts.body;
@@ -189,13 +190,13 @@ V.api = function (path, opts) {
           return new Promise(function (ok) { setTimeout(ok, 2000); }).then(function () { return V.api(path, Object.assign({}, opts, { _tries: (opts._tries || 0) + 1 })); });
         }
         if (r.status === 503 && j && j.starting && (opts._tries || 0) < 48) {
-          if (V.loadMsg && V.$('#loading') && !V.$('#loading').hidden) V.loadMsg('The server is starting up — getting the channels and films ready…');
+          if (V.loadMsg && V.$('#loading') && !V.$('#loading').hidden) V.loadMsg(V.t('The server is starting up — getting the channels and films ready…'));
           return new Promise(function (ok) { setTimeout(ok, 5000); }).then(function () { return V.api(path, Object.assign({}, opts, { _tries: (opts._tries || 0) + 1 })); });
         }
         if (!r.ok) {
           // (No message from the app: a proxy in front of it — Cloudflare — answered instead. Say what that means.)
-          var plain = { 502: 'The server couldn’t be reached just now (or it’s restarting). Try again in a moment.', 503: 'The server is busy or restarting. Try again in a moment.', 504: 'The server took too long to answer. Try again in a moment.', 520: 'The server gave an unexpected answer. Try again in a moment.', 521: 'The server is down or restarting. Try again in a moment.', 522: 'The server took too long to answer. Try again in a moment.', 523: 'The server can’t be reached just now.', 524: 'The server took too long to answer (more than 100 seconds). It may still be working on it — check again in a minute.' }[r.status];
-          var err = new Error((j && j.error) || plain || ('Server error ' + r.status)); err.status = r.status; if (!j && plain && r.status !== 504 && r.status !== 524) err.down = true;
+          var plain = { 502: V.t('The server couldn’t be reached just now (or it’s restarting). Try again in a moment.'), 503: V.t('The server is busy or restarting. Try again in a moment.'), 504: V.t('The server took too long to answer. Try again in a moment.'), 520: V.t('The server gave an unexpected answer. Try again in a moment.'), 521: V.t('The server is down or restarting. Try again in a moment.'), 522: V.t('The server took too long to answer. Try again in a moment.'), 523: V.t('The server can’t be reached just now.'), 524: V.t('The server took too long to answer (more than 100 seconds). It may still be working on it — check again in a minute.') }[r.status];
+          var err = new Error((j && j.error) || plain || V.en('Server error {status}', { status: r.status })); err.status = r.status; if (!j && plain && r.status !== 504 && r.status !== 524) err.down = true;
           // (Answered by the proxy in front of the server, not the app: nothing in the app to fix — not reported as a bug.)
           if (!j && plain) err.proxy = true;
           // (The profile this page had open was closed meanwhile — on another tab or device on this browser, or its PIN
@@ -223,7 +224,7 @@ V.toast = function (msg, o) {
   if (V.crumb) V.crumb('toast', (o.error ? 'error: ' : '') + msg);
   t.className = 'toast' + (o.error ? ' error' : '');
   t.setAttribute('role', o.error ? 'alert' : 'status');
-  t.innerHTML = '<span>' + V.esc(msg) + '</span>' + (o.action ? '<button class="toast-act">' + V.esc(o.action.label) + '</button>' : '') + '<button class="toast-x" aria-label="Dismiss">' + V.icon('x') + '</button>';
+  t.innerHTML = '<span>' + V.esc(msg) + '</span>' + (o.action ? '<button class="toast-act">' + V.esc(o.action.label) + '</button>' : '') + '<button class="toast-x" aria-label="' + V.t('Dismiss') + '">' + V.icon('x') + '</button>';
   var close = function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 250); };
   if (o.action) t.querySelector('.toast-act').onclick = function () { o.action.fn(); close(); };
   t.querySelector('.toast-x').onclick = close;
@@ -242,7 +243,7 @@ V.fail = function (e) {
   if (e && e.name === 'AbortError') return;
   if (e && e.noProfile && V._noProfile) return; // ("Who's watching?" is on its way: main.js 'noprofile')
   console.warn(e);
-  V.toast((e && e.message) || String(e), { error: true });
+  V.toast(V.tm((e && e.message) || String(e)), { error: true }); // (a message from the server is in English: in the app's language when its file has it)
   // A failure that isn't the server saying no or the network being down is a bug: report it (errors.js).
   if (V.reportError && e && !e.offline && !e.proxy && !(e.status && e.status < 500)) V.reportError('shown', e instanceof Error ? e : { message: String((e && e.message) || e) }, e.status ? { status: e.status } : {});
 };
@@ -253,7 +254,7 @@ V.dialog = function (o) {
     var d = document.createElement('dialog');
     d.className = 'dlg' + (o.wide ? ' wide' : '') + (o.cls ? ' ' + o.cls : '');
     if (o.title) d.setAttribute('aria-label', o.title);
-    d.innerHTML = (o.title ? '<header class="dlg-h"><h2>' + V.esc(o.title) + '</h2><button class="icon-btn dlg-x" data-x aria-label="Close">' + V.icon('x') + '</button></header>' : '') +
+    d.innerHTML = (o.title ? '<header class="dlg-h"><h2>' + V.esc(o.title) + '</h2><button class="icon-btn dlg-x" data-x aria-label="' + V.t('Close') + '">' + V.icon('x') + '</button></header>' : '') +
       '<div class="dlg-b"></div>' + (o.actions && o.actions.length ? '<footer class="dlg-f"></footer>' : '');
     var b = d.querySelector('.dlg-b');
     if (typeof o.body === 'string') b.innerHTML = o.body; else if (o.body) b.appendChild(o.body);
@@ -318,14 +319,14 @@ V.dialog = function (o) {
 };
 V.confirm = function (text, o) {
   o = o || {};
-  return V.dialog({ title: o.title || 'Are you sure?', body: '<p>' + V.esc(text) + '</p>', actions: [{ label: o.cancel || 'Cancel', value: false }, { label: o.ok || 'OK', primary: !o.danger, danger: !!o.danger, value: true }] }).then(function (v) { return !!v; });
+  return V.dialog({ title: o.title || V.t('Are you sure?'), body: '<p>' + V.esc(text) + '</p>', actions: [{ label: o.cancel || V.t('Cancel'), value: false }, { label: o.ok || V.t('OK'), primary: !o.danger, danger: !!o.danger, value: true }] }).then(function (v) { return !!v; });
 };
 V.prompt = function (title, o) {
   o = o || {};
   return V.dialog({
     title: title,
     body: (o.text ? '<p>' + V.esc(o.text) + '</p>' : '') + '<label class="field"><span>' + V.esc(o.label || '') + '</span><input class="input" data-v type="' + (o.type || 'text') + '" value="' + V.esc(o.value || '') + '" placeholder="' + V.esc(o.placeholder || '') + '" ' + (o.max ? 'maxlength="' + o.max + '"' : '') + ' autofocus></label>',
-    actions: [{ label: 'Cancel', value: null }, { label: o.ok || 'OK', primary: true, fn: function (d) { return d.querySelector('[data-v]').value; } }],
+    actions: [{ label: V.t('Cancel'), value: null }, { label: o.ok || V.t('OK'), primary: true, fn: function (d) { return d.querySelector('[data-v]').value; } }],
     onOpen: function (d, finish) { d.querySelector('[data-v]').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); finish(e.target.value); } }); },
   });
 };
@@ -349,7 +350,7 @@ V.applyAreas = function () {
   if (V.applyTheme && V.themeWanted && V.themeWanted !== 'auto') V.applyTheme(V.themeWanted);
   // Messages off: the button at the top is for alerts only (new episodes, wishlist arrivals).
   var mb = V.$('.msg-btn');
-  if (mb) { var mo = V.areaOff('messages'); mb.setAttribute('href', mo ? '#/messages/alerts' : '#/messages'); mb.setAttribute('aria-label', mo ? 'New for you' : 'Messages'); mb.title = mo ? 'New for you' : 'Messages'; }
+  if (mb) { var mo = V.areaOff('messages'); mb.setAttribute('href', mo ? '#/messages/alerts' : '#/messages'); mb.setAttribute('aria-label', mo ? V.t('New for you') : V.t('Messages')); mb.title = mo ? V.t('New for you') : V.t('Messages'); }
   if (V.updateUnread) V.updateUnread();
 };
 V.menu = function (anchor, items, o) {
@@ -416,7 +417,7 @@ V.selectMenu = function (sel) {
   if (!items.length) return false;
   var m = V.menu(sel, items, { align: 'left' });
   m.classList.add('pm-select');
-  m.setAttribute('aria-label', sel.getAttribute('aria-label') || 'Choose');
+  m.setAttribute('aria-label', sel.getAttribute('aria-label') || V.t('Choose'));
   if (cur !== null) setTimeout(function () { var b = m.querySelector('[data-i="' + cur + '"]'); if (b) { b.focus(); b.scrollIntoView({ block: 'nearest' }); } }, 30);
   return true;
 };
@@ -448,12 +449,12 @@ V.closeMenus = function (by) { V.$$('.popmenu').forEach(function (m) { var a = m
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && V.$('.popmenu')) { e.preventDefault(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); else e.stopPropagation(); V.closeMenus(); } }, true);
 
 V.copy = function (text, msg) {
-  var done = function () { V.toast(msg || 'Copied'); };
-  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(done, function () { V.prompt('Copy this', { value: text }); });
+  var done = function () { V.toast(msg || V.t('Copied')); };
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(done, function () { V.prompt(V.t('Copy this'), { value: text }); });
   var ta = document.createElement('textarea');
   ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
   document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); done(); } catch (e) { V.prompt('Copy this', { value: text }); }
+  try { document.execCommand('copy'); done(); } catch (e) { V.prompt(V.t('Copy this'), { value: text }); }
   ta.remove();
 };
 V.download = function (name, data, type) {
@@ -466,7 +467,7 @@ V.download = function (name, data, type) {
 };
 V.loadScript = (function () {
   var cache = {};
-  var one = function (src) { return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.async = true; s.onload = res; s.onerror = function () { s.remove(); rej(new Error('Couldn’t load ' + src)); }; document.head.appendChild(s); }); };
+  var one = function (src) { return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.async = true; s.onload = res; s.onerror = function () { s.remove(); rej(new Error(V.en('Couldn’t load {src}', { src: src }))); }; document.head.appendChild(s); }); };
   return function (src) {
     // (A script that didn't arrive — the connection blinked: once more after a second, before saying so.)
     if (!cache[src]) cache[src] = one(src).catch(function () { return new Promise(function (ok) { setTimeout(ok, 1000); }).then(function () { return one(src); }); }).catch(function (e) { delete cache[src]; throw e; });

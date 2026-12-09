@@ -4,13 +4,13 @@ V.route('search', function (view, r) {
   var q0 = r.q.get('q') || '';
   var voice = window.SpeechRecognition || window.webkitSpeechRecognition;
   var oskWanted = V.tvMode || !(V.device && V.device.touch);
-  view.innerHTML = '<h1 class="sr-only">Search</h1><div class="search-page"><form class="search-box" role="search"><span class="sb-i">' + V.icon('search') + '</span>' +
-    '<input type="search" class="input" data-q placeholder="Movies, series, channels, people…" aria-label="Search" autocomplete="off" enterkeyhint="search" value="' + V.esc(q0) + '">' +
-    (voice ? '<button type="button" class="icon-btn" data-voice aria-label="Search by voice">' + V.icon('mic') + '</button>' : '') +
+  view.innerHTML = '<h1 class="sr-only">' + V.t('Search') + '</h1><div class="search-page"><form class="search-box" role="search"><span class="sb-i">' + V.icon('search') + '</span>' +
+    '<input type="search" class="input" data-q placeholder="' + V.t('Movies, series, channels, people…') + '" aria-label="' + V.t('Search') + '" autocomplete="off" enterkeyhint="search" value="' + V.esc(q0) + '">' +
+    (voice ? '<button type="button" class="icon-btn" data-voice aria-label="' + V.t('Search by voice') + '">' + V.icon('mic') + '</button>' : '') +
     // (An on-screen keyboard for a TV remote with no keys to type with — and anyone else who'd rather; not on a phone,
     // which has its own.)
-    (oskWanted ? '<button type="button" class="icon-btn" data-osk aria-label="On-screen keyboard" aria-expanded="false" aria-controls="sr-osk">' + V.icon('keyboard') + '</button>' : '') +
-    '</form>' + (oskWanted ? '<div class="sr-osk" id="sr-osk" role="group" aria-label="On-screen keyboard" hidden></div>' : '') + '<div class="search-out"></div></div>';
+    (oskWanted ? '<button type="button" class="icon-btn" data-osk aria-label="' + V.t('On-screen keyboard') + '" aria-expanded="false" aria-controls="sr-osk">' + V.icon('keyboard') + '</button>' : '') +
+    '</form>' + (oskWanted ? '<div class="sr-osk" id="sr-osk" role="group" aria-label="' + V.t('On-screen keyboard') + '" hidden></div>' : '') + '<div class="search-out"></div></div>';
   var input = V.$('[data-q]', view), out = V.$('.search-out', view);
   var epgReq = 0, peopleReq = 0, rec = null, partial = false, ranLen = 0;
   // Voice input still listening when the page is left: stop it (a late result would search on another page).
@@ -24,8 +24,8 @@ V.route('search', function (view, r) {
       var recent = S.data.searches;
       var trending = (S.recs && S.recs.top || []).slice(0, 12).map(V.entry).filter(Boolean);
       recent = recent.slice(0, 10);
-      out.innerHTML = (recent.length ? '<div class="sr-recent-h"><h2>Recent searches</h2><button class="btn sm ghost" data-clear-s>Clear all</button></div><div class="chips">' + recent.map(function (x) { return '<span class="chip"><button class="chip-b" data-s="' + V.esc(x) + '">' + V.icon('clock', 'tiny') + ' ' + V.esc(x) + '</button><button class="x" data-del-s="' + V.esc(x) + '" aria-label="Remove “' + V.esc(x) + '” from recent searches">' + V.icon('x') + '</button></span>'; }).join('') + '</div>' : '') + '<div class="sr-rows"></div>';
-      var row = V.row({ id: 'sugg', title: 'Suggestions for you', items: trending });
+      out.innerHTML = (recent.length ? '<div class="sr-recent-h"><h2>' + V.t('Recent searches') + '</h2><button class="btn sm ghost" data-clear-s>' + V.t('Clear all') + '</button></div><div class="chips">' + recent.map(function (x) { return '<span class="chip"><button class="chip-b" data-s="' + V.esc(x) + '">' + V.icon('clock', 'tiny') + ' ' + V.esc(x) + '</button><button class="x" data-del-s="' + V.esc(x) + '" aria-label="' + V.t('Remove “{esc}” from recent searches', { esc: V.esc(x) }) + '">' + V.icon('x') + '</button></span>'; }).join('') + '</div>' : '') + '<div class="sr-rows"></div>';
+      var row = V.row({ id: 'sugg', title: V.t('Suggestions for you'), items: trending });
       if (row) V.$('.sr-rows', out).appendChild(row);
       return;
     }
@@ -98,7 +98,7 @@ V.route('search', function (view, r) {
 
   // ---------------------------------------------------------------- drawing: chips to narrow it down, then the rows
   var cur = null, sel = { type: 'all', cat: null, dec: 0 };
-  var TYPES = [['all', 'All'], ['people', 'People'], ['movie', 'Films'], ['show', 'Series'], ['live', 'Channels'], ['episode', 'Episodes'], ['radio', 'Radio']];
+  var TYPES = [['all', V.t('All')], ['people', V.t('People')], ['movie', V.t('Films')], ['show', V.t('Series')], ['live', V.t('Channels')], ['episode', V.t('Episodes')], ['radio', V.t('Radio')]];
   var showOf = function (it) { return it.t === 'episode' ? V.showOf(it) || it : it; };
   /** The category chips: what the results fall into (and categories named like the search), most of them first. */
   var catsOf = function (D, list) {
@@ -163,9 +163,9 @@ V.route('search', function (view, r) {
     if (sel.type !== 'all' && !cnt[sel.type] && !(sel.type === 'people' && D.people.length)) sel.type = 'all';
     var types = TYPES.filter(function (t) { return t[0] === 'all' || cnt[t[0]]; });
     var chips = (types.length > 2 || D.cats.length || decs.length ? '<div class="sr-filters">' +
-      (types.length > 2 ? '<div class="chips sr-types" role="group" aria-label="Show">' + types.map(function (t) { var on = sel.type === t[0]; return '<button type="button" class="chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-ty="' + t[0] + '">' + t[1] + (t[0] !== 'all' ? ' <span class="dim">' + cnt[t[0]] + '</span>' : '') + '</button>'; }).join('') + '</div>' : '') +
-      (D.cats.length && sel.type !== 'people' ? '<div class="chips sr-cats" role="group" aria-label="In the category"><span class="sr-cats-h">In</span>' + D.cats.map(function (c) { var on = sel.cat === c.id; return '<button type="button" class="chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-cat="' + V.esc(c.id) + '">' + V.esc(c.label) + ' <span class="dim">' + c.n + '</span></button>'; }).join('') + '</div>' : '') +
-      (decs.length && sel.type !== 'live' && sel.type !== 'radio' ? '<div class="chips sr-cats" role="group" aria-label="From"><span class="sr-cats-h">From</span>' + decs.map(function (d) { var on = sel.dec === d; return '<button type="button" class="chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-dec="' + d + '">' + d + 's <span class="dim">' + decN[d] + '</span></button>'; }).join('') + '</div>' : '') +
+      (types.length > 2 ? '<div class="chips sr-types" role="group" aria-label="' + V.t('Show') + '">' + types.map(function (t) { var on = sel.type === t[0]; return '<button type="button" class="chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-ty="' + t[0] + '">' + t[1] + (t[0] !== 'all' ? ' <span class="dim">' + cnt[t[0]] + '</span>' : '') + '</button>'; }).join('') + '</div>' : '') +
+      (D.cats.length && sel.type !== 'people' ? '<div class="chips sr-cats" role="group" aria-label="' + V.t('In the category') + '"><span class="sr-cats-h">' + V.t('In') + '</span>' + D.cats.map(function (c) { var on = sel.cat === c.id; return '<button type="button" class="chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-cat="' + V.esc(c.id) + '">' + V.esc(c.label) + ' <span class="dim">' + c.n + '</span></button>'; }).join('') + '</div>' : '') +
+      (decs.length && sel.type !== 'live' && sel.type !== 'radio' ? '<div class="chips sr-cats" role="group" aria-label="' + V.t('From') + '"><span class="sr-cats-h">' + V.t('From') + '</span>' + decs.map(function (d) { var on = sel.dec === d; return '<button type="button" class="chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-dec="' + d + '">' + d + 's <span class="dim">' + decN[d] + '</span></button>'; }).join('') + '</div>' : '') +
       '</div>' : '');
     out.innerHTML = chips + '<div class="sr-rows"></div>';
     var rows = V.$('.sr-rows', out), any = false;
@@ -179,7 +179,7 @@ V.route('search', function (view, r) {
     }
     // A category: a link to all of it.
     var c0 = sel.cat && D.cats.filter(function (c) { return c.id === sel.cat; })[0];
-    if (c0 && c0.id.indexOf('gn:') < 0 && (c0.t === 'movie' || c0.t === 'show' || c0.t === 'live')) rows.insertAdjacentHTML('afterbegin', '<p class="sr-catlink"><a class="btn sm" href="#/' + (c0.t === 'movie' ? 'movies' : c0.t === 'show' ? 'series' : 'live') + '?g=' + encodeURIComponent(c0.id) + '">' + V.esc('Everything in ' + c0.label) + ' ' + V.icon('next') + '</a></p>');
+    if (c0 && c0.id.indexOf('gn:') < 0 && (c0.t === 'movie' || c0.t === 'show' || c0.t === 'live')) rows.insertAdjacentHTML('afterbegin', '<p class="sr-catlink"><a class="btn sm" href="#/' + (c0.t === 'movie' ? 'movies' : c0.t === 'show' ? 'series' : 'live') + '?g=' + encodeURIComponent(c0.id) + '">' + V.esc(V.t('Everything in {label}', { label: c0.label })) + ' ' + V.icon('next') + '</a></p>');
     if (sel.type === 'all' && !sel.cat && !D.pq) (D.named || []).forEach(function (d) {
       [['movie', 'films', 'movies'], ['show', 'series', 'series'], ['live', 'channels', 'live']].forEach(function (t) {
         var items = V.groupItems(t[0], d.id).filter(function (x) { return !V.inList('hidden', x.k) && inDec(x); });
@@ -203,25 +203,25 @@ V.route('search', function (view, r) {
       if (pp.dir.length) mk(pp.dir, both || pp.role !== 'cast' ? made : '');
       if (pp.cast.length) mk(pp.cast, both ? ' · starring' : '');
     });
-    if (sel.type === 'all') add({ id: 'top', title: 'Top results', items: top });
-    if (sel.type === 'all' || sel.type === 'live') add({ id: 'ch', title: 'Channels', items: byT.live, play: true });
-    if (sel.type === 'all') { add({ id: 'mv', title: 'Movies', items: byT.movie }); add({ id: 'sh', title: 'Series', items: byT.show }); }
-    if (want('episode')) add({ id: 'ep', title: 'Episodes', items: byT.episode, play: true, cardOpts: { showName: true } });
-    if (want('radio')) add({ id: 'ra', title: 'Radio', items: byT.radio, play: true });
+    if (sel.type === 'all') add({ id: 'top', title: V.t('Top results'), items: top });
+    if (sel.type === 'all' || sel.type === 'live') add({ id: 'ch', title: V.t('Channels'), items: byT.live, play: true });
+    if (sel.type === 'all') { add({ id: 'mv', title: V.t('Movies'), items: byT.movie }); add({ id: 'sh', title: V.t('Series'), items: byT.show }); }
+    if (want('episode')) add({ id: 'ep', title: V.t('Episodes'), items: byT.episode, play: true, cardOpts: { showName: true } });
+    if (want('radio')) add({ id: 'ra', title: V.t('Radio'), items: byT.radio, play: true });
     // What titles are about (TMDB's keywords: "heist", "time travel").
     if (sel.type === 'all' || sel.type === 'movie' || sel.type === 'show') D.about.forEach(function (a) {
-      add({ id: 'kw:' + a.name, title: 'About “' + a.name + '”', items: sel.type === 'all' ? a.items : a.items.filter(function (it) { return it.t === sel.type; }) });
+      add({ id: 'kw:' + a.name, title: V.t('About “{name}”', { name: a.name }), items: sel.type === 'all' ? a.items : a.items.filter(function (it) { return it.t === sel.type; }) });
     });
     // On TV: programmes in the guide.
     if ((sel.type === 'all' || sel.type === 'live') && D.tv.length && !sel.cat) {
       var now = Date.now(), sec = document.createElement('section');
       sec.className = 'row';
-      sec.innerHTML = '<div class="row-h"><h2>On TV</h2></div><ul class="hits">' + D.tv.slice(0, 20).map(function (h, i) { var c = V.entry(h.k); if (!c) return ''; return '<li><button class="hit" data-h="' + i + '"><span class="dim num">' + V.fmtDay(h.s) + ' ' + V.fmtClock(h.s) + '</span><b>' + V.esc(h.t) + '</b><span class="dim truncate">' + V.esc(c.n) + (h.s <= now && h.e > now ? ' · on now' : '') + '</span></button></li>'; }).join('') + '</ul>';
+      sec.innerHTML = '<div class="row-h"><h2>' + V.t('On TV') + '</h2></div><ul class="hits">' + D.tv.slice(0, 20).map(function (h, i) { var c = V.entry(h.k); if (!c) return ''; return '<li><button class="hit" data-h="' + i + '"><span class="dim num">' + V.fmtDay(h.s) + ' ' + V.fmtClock(h.s) + '</span><b>' + V.esc(h.t) + '</b><span class="dim truncate">' + V.esc(c.n) + (h.s <= now && h.e > now ? ' ' + V.t('· on now') : '') + '</span></button></li>'; }).join('') + '</ul>';
       sec.onclick = function (e) { var b = e.target.closest('[data-h]'); if (b) { var h = D.tv[+b.dataset.h]; V.programmeDialog(V.entry(h.k), h); } };
       rows.appendChild(sec); any = true;
     }
-    if (!any) rows.innerHTML = D.pq ? '<div class="empty"><h2>' + (late ? 'Nobody called “' + V.esc(D.pq.name) + '”' : 'Looking for “' + V.esc(D.pq.name) + '”…') + '</h2>' + (late ? '<p>Check the spelling, or try just their surname.</p>' : '') + '</div>'
-      : '<div class="empty"><h2>No matches for “' + V.esc(D.q) + '”' + (sel.cat ? ' in this category' : '') + '</h2><p>' + (sel.cat ? 'Try another category, or all of them.' : 'Try fewer words, check the spelling, or search for an actor or director.') + '</p></div>';
+    if (!any) rows.innerHTML = D.pq ? '<div class="empty"><h2>' + (late ? V.t('Nobody called “{name}”', { name: V.esc(D.pq.name) }) : V.t('Looking for “{name}”…', { name: V.esc(D.pq.name) })) + '</h2>' + (late ? '<p>' + V.t('Check the spelling, or try just their surname.') + '</p>' : '') + '</div>'
+      : '<div class="empty"><h2>' + V.t('No matches for “{q}”', { q: V.esc(D.q) }) + (sel.cat ? ' ' + V.t('in this category') : '') + '</h2><p>' + (sel.cat ? V.t('Try another category, or all of them.') : V.t('Try fewer words, check the spelling, or search for an actor or director.')) + '</p></div>';
     if (fk || fr) { var back = (fr && fk && V.$('[data-row="' + fr + '"] [data-k="' + fk + '"]', out)) || (fk && V.$('[data-k="' + fk + '"]', out)); if (back) try { back.focus({ preventScroll: true }); } catch (e) {} }
   };
   var fitsF = function (it, f) { return (!f.from || (it.y && it.y >= f.from && it.y <= f.to)) && (!f.genres.length || f.genres.every(function (g) { return (it.gn || []).indexOf(g) >= 0; })); };
@@ -240,12 +240,12 @@ V.route('search', function (view, r) {
     if (!osk) return;
     if (on && !osk.firstChild) {
       osk.innerHTML = '<div class="osk-acts">' +
-        '<button type="button" class="osk-k wide" data-key=" ">Space</button>' +
-        '<button type="button" class="osk-k wide" data-key="del" aria-label="Delete a letter">' + V.icon('backspace') + ' Delete</button>' +
-        '<button type="button" class="osk-k wide" data-key="clear">Clear</button>' +
-        '<button type="button" class="osk-k wide go" data-key="go">' + V.icon('search') + ' Search</button>' +
-        '<button type="button" class="osk-k wide" data-key="close" aria-label="Close the keyboard">' + V.icon('x') + '</button></div>' +
-        '<div class="osk-keys">' + KEYS.map(function (k) { return '<button type="button" class="osk-k" data-key="' + V.esc(k) + '">' + V.esc(k === ' ' ? 'Space' : k.toUpperCase()) + '</button>'; }).join('') + '</div>';
+        '<button type="button" class="osk-k wide" data-key=" ">' + V.t('Space') + '</button>' +
+        '<button type="button" class="osk-k wide" data-key="del" aria-label="' + V.t('Delete a letter') + '">' + V.icon('backspace') + ' ' + V.t('Delete') + '</button>' +
+        '<button type="button" class="osk-k wide" data-key="clear">' + V.t('Clear') + '</button>' +
+        '<button type="button" class="osk-k wide go" data-key="go">' + V.icon('search') + ' ' + V.t('Search') + '</button>' +
+        '<button type="button" class="osk-k wide" data-key="close" aria-label="' + V.t('Close the keyboard') + '">' + V.icon('x') + '</button></div>' +
+        '<div class="osk-keys">' + KEYS.map(function (k) { return '<button type="button" class="osk-k" data-key="' + V.esc(k) + '">' + V.esc(k === ' ' ? V.t('Space') : k.toUpperCase()) + '</button>'; }).join('') + '</div>';
     }
     osk.hidden = !on;
     if (oskBtn) { oskBtn.setAttribute('aria-expanded', String(on)); oskBtn.classList.toggle('on', on); }
@@ -262,7 +262,7 @@ V.route('search', function (view, r) {
       if (k === 'go') { clearTimeout(typeT); if (input.value !== lastRun) { lastRun = input.value; run(input.value); } if (input.value.trim()) V.addSearch(input.value.trim()); oskOpen(false); var first = V.$('.sr-filters button, .search-out .card, .search-out button', view); if (first) first.focus(); return; }
       input.value = k === 'del' ? v.slice(0, -1) : k === 'clear' ? '' : v + k;
       runSoon();
-      V.announce(input.value ? input.value : 'Empty');
+      V.announce(input.value ? input.value : V.t('Empty'));
     };
     // Back on the remote, or Escape: the keyboard closes (and not the page).
     osk.addEventListener('keydown', function (e) {
@@ -307,11 +307,11 @@ V.route('search', function (view, r) {
     rec.lang = navigator.language || 'en-US';
     rec.interimResults = true;
     vb.classList.add('listening');
-    V.announce('Listening');
+    V.announce(V.t('Listening'));
     var me = rec;
     rec.onresult = function (ev) { if (me !== rec || !document.contains(view)) return; var t = Array.prototype.map.call(ev.results, function (x) { return x[0].transcript; }).join(''); input.value = t; run(t); };
     rec.onend = function () { if (me !== rec) return; rec = null; vb.classList.remove('listening'); if (input.value && document.contains(view)) V.addSearch(input.value); };
-    rec.onerror = function (ev) { if (me !== rec) return; vb.classList.remove('listening'); if (ev.error !== 'no-speech') V.toast('Voice search: ' + ev.error, { error: true }); };
+    rec.onerror = function (ev) { if (me !== rec) return; vb.classList.remove('listening'); if (ev.error !== 'no-speech') V.toast(V.t('Voice search: {error}', { error: ev.error }), { error: true }); };
     rec.start();
   };
   lastRun = q0;
@@ -354,7 +354,7 @@ V.searchFilters = function (q) {
     rest.push(w);
   }
   if (!genres.length && !from) return null;
-  var label = (genres.length ? genres.join(' & ') : 'Films and series') + (from ? (from === to ? ' from ' + from : ' from the ' + from + 's') : '');
+  var label = (genres.length ? genres.join(' & ') : V.t('Films and series')) + (from ? (from === to ? ' ' + V.t('from {from}', { from: from }) : ' ' + V.t('from the {from}s', { from: from })) : '');
   return { genres: genres, from: from, to: to, rest: rest.join(' '), label: label };
 };
 

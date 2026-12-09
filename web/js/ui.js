@@ -45,7 +45,7 @@ V.router = {
     // (The tab's name back to the server's: a person's page named it after them, and every page after kept that name.
     // Not while something plays — the player names it after what's on.)
     if (!(V.watch && V.watch.it) && S.settings) document.title = (S.settings.brand && S.settings.brand.name) || document.title.split(' · ').pop();
-    try { fn(view, r); } catch (e) { console.error(e); view.innerHTML = '<div class="empty"><h2>Something went wrong</h2><p>' + V.esc(e.message) + '</p></div>'; }
+    try { fn(view, r); } catch (e) { console.error(e); view.innerHTML = '<div class="empty"><h2>' + V.t('Something went wrong') + '</h2><p>' + V.esc(V.tm(e.message)) + '</p></div>'; }
     V.emit('route', r); // (easy.js: the section links on Settings)
     var y = keepScroll ? window.scrollY : V.router.scroll[r.hash] || 0;
     window.scrollTo(0, y);
@@ -54,7 +54,7 @@ V.router = {
     if (tab && tab.parentNode.scrollWidth > tab.parentNode.clientWidth) tab.parentNode.scrollLeft = Math.max(0, tab.offsetLeft - tab.parentNode.offsetLeft - (tab.parentNode.clientWidth - tab.offsetWidth) / 2);
     if (!keepScroll) {
       var h1 = V.$('h1', view);
-      V.announce((h1 ? h1.textContent : r.name) + ' page');
+      V.announce(V.t('{name} page', { name: h1 ? h1.textContent : r.name }));
       if (!V.tvMode) view.focus({ preventScroll: true });
       // (Unless the page has already put focus somewhere itself, like the guide on what's on now.)
       else setTimeout(function () { var a = document.activeElement, vw = V.$('#view'); if (a && a !== document.body && vw && vw.contains(a)) return; var pick = ['#view .hero-acts .btn', '#view .tp-acts .btn', '#view .grp.on', '#view .card', '#view button', '#view a']; var f = null; for (var i = 0; i < pick.length && !f; i++) f = V.$(pick[i]); if (f) f.focus({ preventScroll: true }); }, 60); // (in that order: Play on a title page, not the first genre chip)
@@ -71,10 +71,10 @@ V.renderShell = function () {
   var b = S.settings.brand || {};
   var logo = b.logo ? (/^data:|^https?:|^\//.test(b.logo) ? '<img src="' + V.esc(b.logo) + '" alt="">' : '<span class="brand-emoji">' + V.esc(b.logo) + '</span>') : '';
   V.$('#brand').innerHTML = logo + '<span class="brand-name">' + V.esc(b.name || '') + '</span>';
-  V.$('#brand').setAttribute('aria-label', (b.name || 'Home') + ' — home');
-  V.$('#me-btn').innerHTML = V.avatar(S.profile.avatar, 'sm') + '<span class="sr-only">' + V.esc(S.profile.name) + ' — profile menu</span>';
+  V.$('#brand').setAttribute('aria-label', V.t('{name} — home', { name: b.name || V.t('Home') }));
+  V.$('#me-btn').innerHTML = V.avatar(S.profile.avatar, 'sm') + '<span class="sr-only">' + V.esc(V.t('{name} — profile menu', { name: S.profile.name })) + '</span>';
   // (Admin — or, for a profile the admin made a manager, the few sections that role has.)
-  V.$$('[data-admin-only]').forEach(function (x) { x.hidden = !V.canManage(); var nm = S.profile.admin ? 'Admin' : 'Manage'; x.setAttribute('aria-label', nm); x.title = nm; });
+  V.$$('[data-admin-only]').forEach(function (x) { x.hidden = !V.canManage(); var nm = S.profile.admin ? V.t('Admin') : V.t('Manage'); x.setAttribute('aria-label', nm); x.title = nm; });
   V.applyAreas();
   // (Which kinds there are, from the lists already sorted by kind: not a pass over half a million items.)
   var types = new Set();
@@ -87,7 +87,7 @@ V.renderShell = function () {
   V.$$('[data-need]').forEach(function (x) { x.hidden = !x.dataset.need.split(',').some(function (t) { return types.has(t); }); });
   // Phones: the one Live TV tab opens radio when there are radio stations and no TV channels.
   var lt = V.$('#tabbar [data-nav=live]');
-  if (lt) { var radioOnly = !types.has('live') && types.has('radio'); lt.setAttribute('href', radioOnly ? '#/radio' : '#/live'); V.$('span', lt).textContent = radioOnly ? 'Radio' : 'Live TV'; V.$('use', lt).setAttribute('href', radioOnly ? '#i-radio' : '#i-tv'); }
+  if (lt) { var radioOnly = !types.has('live') && types.has('radio'); lt.setAttribute('href', radioOnly ? '#/radio' : '#/live'); V.$('span', lt).textContent = radioOnly ? V.t('Radio') : V.t('Live TV'); V.$('use', lt).setAttribute('href', radioOnly ? '#i-radio' : '#i-tv'); }
   V.updateUnread();
   V.headerSearch();
   document.title = b.name || '';
@@ -106,10 +106,10 @@ V.headerSearch = function () {
   // (Voice and the on-screen keyboard from here too: each opens the Search page with that one going — the keyboard on a
   // screen with no touch, as there; voice where the browser can listen.)
   var voice = window.SpeechRecognition || window.webkitSpeechRecognition, osk = V.tvMode || !(V.device && V.device.touch);
-  f.innerHTML = '<span class="hs-i">' + V.icon('search') + '</span><input type="search" class="hs-in" placeholder="Search" aria-label="Search films, series, channels and people" enterkeyhint="search" spellcheck="false">' +
+  f.innerHTML = '<span class="hs-i">' + V.icon('search') + '</span><input type="search" class="hs-in" placeholder="' + V.t('Search') + '" aria-label="' + V.t('Search films, series, channels and people') + '" enterkeyhint="search" spellcheck="false">' +
     (voice || osk ? '<span class="hs-acts">' +
-      (voice ? '<button type="button" class="icon-btn hs-b" data-hs="voice" aria-label="Search by voice" title="Search by voice">' + V.icon('mic') + '</button>' : '') +
-      (osk ? '<button type="button" class="icon-btn hs-b" data-hs="osk" aria-label="Search with the on-screen keyboard" title="On-screen keyboard">' + V.icon('keyboard') + '</button>' : '') +
+      (voice ? '<button type="button" class="icon-btn hs-b" data-hs="voice" aria-label="' + V.t('Search by voice') + '" title="' + V.t('Search by voice') + '">' + V.icon('mic') + '</button>' : '') +
+      (osk ? '<button type="button" class="icon-btn hs-b" data-hs="osk" aria-label="' + V.t('Search with the on-screen keyboard') + '" title="' + V.t('On-screen keyboard') + '">' + V.icon('keyboard') + '</button>' : '') +
       '</span>' : '');
   f.classList.toggle('has-acts', !!(voice || osk));
   f.style.setProperty('--hs-acts', String((voice ? 1 : 0) + (osk ? 1 : 0)));
@@ -145,18 +145,18 @@ V.updateUnread = function () {
 V.profileMenu = function (btn) {
   var items = [
     { header: S.profile.name },
-    { label: 'Settings', icon: 'gear', fn: function () { V.router.go('#/settings'); } },
-    { label: 'My List & history', icon: 'bookmark', fn: function () { V.router.go('#/mine'); } },
-    V.palette ? { label: 'Quick launcher', icon: 'search', hint: V.device.touch || V.tvMode ? '' : 'Ctrl+K', fn: function () { V.palette.open(); } } : null,
-    { label: 'Wishlist', icon: 'star', area: 'wishlist', fn: function () { V.router.go('#/wishlist'); } },
-    { label: 'Your viewing', icon: 'chart', area: 'viewing', fn: function () { V.router.go('#/viewing'); } },
-    { label: 'Downloads', icon: 'download', fn: function () { V.router.go('#/downloads'); } },
-    V.dvr && V.dvr.visible() ? { label: 'Recordings', icon: 'rec', fn: function () { V.router.go('#/recordings'); } } : null,
-    V.canManage() ? { label: S.profile.admin ? 'Admin' : 'Manage', icon: 'shield', fn: function () { V.router.go('#/admin'); } } : null,
+    { label: V.t('Settings'), icon: 'gear', fn: function () { V.router.go('#/settings'); } },
+    { label: V.t('My List & history'), icon: 'bookmark', fn: function () { V.router.go('#/mine'); } },
+    V.palette ? { label: V.t('Quick launcher'), icon: 'search', hint: V.device.touch || V.tvMode ? '' : 'Ctrl+K', fn: function () { V.palette.open(); } } : null,
+    { label: V.t('Wishlist'), icon: 'star', area: 'wishlist', fn: function () { V.router.go('#/wishlist'); } },
+    { label: V.t('Your viewing'), icon: 'chart', area: 'viewing', fn: function () { V.router.go('#/viewing'); } },
+    { label: V.t('Downloads'), icon: 'download', fn: function () { V.router.go('#/downloads'); } },
+    V.dvr && V.dvr.visible() ? { label: V.t('Recordings'), icon: 'rec', fn: function () { V.router.go('#/recordings'); } } : null,
+    V.canManage() ? { label: S.profile.admin ? V.t('Admin') : V.t('Manage'), icon: 'shield', fn: function () { V.router.go('#/admin'); } } : null,
     { sep: true },
-    { label: 'Switch profile', icon: 'users', fn: function () { V.leaveProfile(); } },
-    S.profile.hasPin ? { label: 'Lock profile', icon: 'shield', hint: 'Ask for the PIN next time', fn: function () { V.leaveProfile(true); } } : null,
-    { label: 'Sign out of this device', icon: 'logout', fn: function () { V.confirm('Sign out of this device? You’ll need the site password to come back.', { ok: 'Sign out' }).then(function (ok) { if (ok) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }); }); } },
+    { label: V.t('Switch profile'), icon: 'users', fn: function () { V.leaveProfile(); } },
+    S.profile.hasPin ? { label: V.t('Lock profile'), icon: 'shield', hint: V.t('Ask for the PIN next time'), fn: function () { V.leaveProfile(true); } } : null,
+    { label: V.t('Sign out of this device'), icon: 'logout', fn: function () { V.confirm(V.t('Sign out of this device? You’ll need the site password to come back.'), { ok: V.t('Sign out') }).then(function (ok) { if (ok) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }); }); } },
   ];
   V.menu(btn, items);
 };
@@ -172,26 +172,26 @@ V.card = function (it, o) {
   var alt = it.i2 || (t === 'episode' && it.i ? (V.showOf(it) || {}).i : '') || '';
   var badges = '';
   var ne = t === 'show' && V.newEpsOf ? V.newEpsOf(it.k) : null;
-  if (o.next) badges += '<span class="badge">Next</span>';
-  else if (ne) badges += '<span class="badge new">' + (ne.n > 1 ? ne.n + ' new' : 'New episode') + '</span>';
-  else if (V.isNew(it) && t !== 'live' && t !== 'radio') badges += '<span class="badge new">New</span>';
-  if (it.es === 'live') badges += '<span class="badge live">Live</span>';
-  if (it.cu) badges += '<span class="badge" title="Catch-up">' + V.icon('archive') + '</span>';
-  if (it.cam) badges += '<span class="badge warn" title="Recorded in a cinema: poor picture and sound">CAM</span>';
-  if (it.lo) badges += '<span class="badge" title="On the server">' + V.icon('server') + '</span>';
-  if (it.lk && V.parental && !V.parental.open(it)) badges += '<span class="badge" title="Locked: needs the parental PIN">' + V.icon('lock') + '</span>';
+  if (o.next) badges += '<span class="badge">' + V.t('Next') + '</span>';
+  else if (ne) badges += '<span class="badge new">' + (ne.n > 1 ? V.t('{n} new', { n: ne.n }) : V.t('New episode')) + '</span>';
+  else if (V.isNew(it) && t !== 'live' && t !== 'radio') badges += '<span class="badge new">' + V.t('New') + '</span>';
+  if (it.es === 'live') badges += '<span class="badge live">' + V.t('Live') + '</span>';
+  if (it.cu) badges += '<span class="badge" title="' + V.t('Catch-up') + '">' + V.icon('archive') + '</span>';
+  if (it.cam) badges += '<span class="badge warn" title="' + V.t('Recorded in a cinema: poor picture and sound') + '">CAM</span>';
+  if (it.lo) badges += '<span class="badge" title="' + V.t('On the server') + '">' + V.icon('server') + '</span>';
+  if (it.lk && V.parental && !V.parental.open(it)) badges += '<span class="badge" title="' + V.t('Locked: needs the parental PIN') + '">' + V.icon('lock') + '</span>';
   var sub = o.sub;
   if (sub === undefined) {
-    if (t === 'live' || t === 'radio') { var nn = V.epg.nowNext(it); sub = nn.now ? nn.now.t : it.ev ? (it.es === 'ended' ? 'Ended · ' : '') + it.ev : it.es === 'none' ? 'No event right now' : V.catLabel ? V.catLabel(it) : it.g; }
+    if (t === 'live' || t === 'radio') { var nn = V.epg.nowNext(it); sub = nn.now ? nn.now.t : it.ev ? (it.es === 'ended' ? V.t('Ended ·') + ' ' : '') + it.ev : it.es === 'none' ? V.t('No event right now') : V.catLabel ? V.catLabel(it) : it.g; }
     else if (t === 'episode') sub = V.epLabel(it) + (it.et ? ' · ' + it.et : '');
-    else sub = [it.y, t === 'show' ? (it.ne ? V.plural(it.ne, 'episode') : 'Series') : it.d ? V.fmtLen(it.d) : ''].filter(Boolean).join(' · ');
+    else sub = [it.y, t === 'show' ? (it.ne ? V.plural(it.ne, 'episode') : V.t('Series')) : it.d ? V.fmtLen(it.d) : ''].filter(Boolean).join(' · ');
   }
   var title = t === 'episode' && o.showName ? (V.showOf(it) || {}).n || it.n : it.n;
   var bar = '';
   if (pct > 0 && pct < 1) bar = '<div class="bar"><i style="width:' + pct * 100 + '%"></i></div>';
   if (t === 'live' && !o.noLive) { var n2 = V.epg.nowNext(it); if (n2.now) bar = '<div class="bar live"><i style="width:' + V.clamp((Date.now() - n2.now.s) / (n2.now.e - n2.now.s), 0, 1) * 100 + '%"></i></div>'; }
-  var watched = pct >= 1 ? '<span class="watched" title="Watched">' + V.icon('check') + '</span>' : '';
-  var label = title + (sub ? ', ' + sub : '') + (pct > 0 && pct < 1 ? ', ' + Math.round(pct * 100) + '% watched' : '');
+  var watched = pct >= 1 ? '<span class="watched" title="' + V.t('Watched') + '">' + V.icon('check') + '</span>' : '';
+  var label = title + (sub ? ', ' + sub : '') + (pct > 0 && pct < 1 ? ', ' + V.t('{n}% watched', { n: Math.round(pct * 100) }) : '');
   return '<a class="card ' + shape + '" href="' + V.hrefOf(it) + '" data-k="' + V.esc(it.k) + '" aria-label="' + V.esc(label) + '" draggable="false">' +
     '<div class="card-art" style="--tint:' + V.tint(it.n) + '">' + (o.rank ? '<span class="rank">' + o.rank + '</span>' : '') +
     (img ? '<img src="' + V.esc(img) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fallback="' + V.esc(V.initials(title)) + '"' + (alt && alt !== img ? ' data-alt="' + V.esc(alt) + '"' : '') + (shape === 'poster' ? ' data-title="' + V.esc(title) + '"' : '') + '>' : '<span class="ini">' + V.esc(V.initials(title)) + '</span>') +
@@ -250,17 +250,17 @@ V.itemMenu = function (anchor, it, opts) {
   var isCh = it.t === 'live' || it.t === 'radio';
   var items = [
     { header: it.n },
-    { label: isCh ? 'Watch' : V.progressOf(it.k) && !V.progressOf(it.k).w ? 'Resume' : 'Play', icon: 'play', fn: function () { V.play(it); } },
-    !isCh ? { label: 'Details', icon: 'info', fn: function () { V.router.go(V.hrefOf(it)); } } : { label: 'Programme guide', icon: 'clock', fn: function () { V.router.go('#/channel/' + encodeURIComponent(it.k)); } },
-    isCh ? { label: V.inList('favs', it.k) ? 'Remove from favourites' : 'Add to favourites', icon: V.inList('favs', it.k) ? 'heartf' : 'heart', fn: function () { V.toggle('favs', it.k).then(function (on) { V.toast(on ? 'Added to favourites' : 'Removed from favourites'); }); } }
-      : { label: V.inList('list', u.k) ? 'Remove from My List' : 'Add to My List', icon: V.inList('list', u.k) ? 'check' : 'plus', fn: function () { V.toggle('list', u.k).then(function (on) { V.toast(on ? 'Added to My List' : 'Removed from My List'); }); } },
-    { label: 'Send to someone…', icon: 'send', area: 'messages', fn: function () { V.shareDialog(it); } },
-    S.settings.allowParties ? { label: 'Watch together…', icon: 'party', fn: function () { V.party.startDialog(it); } } : null,
-    it.t === 'live' && V.multiview && S.live.length > 1 ? { label: 'Add to multiview', icon: 'grid', area: 'multiview', fn: function () { V.multiview.open(it); } } : null,
-    !isCh && S.settings.allowDownloads && it.t !== 'show' ? { label: 'Download', icon: 'download', fn: function () { V.downloads.start(it); } } : null,
-    V.sharedLists && V.sharedLists().length ? { label: 'Add to a shared list…', icon: 'stack', fn: function () { V.addToSharedList(u); } } : null,
+    { label: isCh ? V.t('Watch') : V.progressOf(it.k) && !V.progressOf(it.k).w ? V.t('Resume') : V.t('Play'), icon: 'play', fn: function () { V.play(it); } },
+    !isCh ? { label: V.t('Details'), icon: 'info', fn: function () { V.router.go(V.hrefOf(it)); } } : { label: V.t('Programme guide'), icon: 'clock', fn: function () { V.router.go('#/channel/' + encodeURIComponent(it.k)); } },
+    isCh ? { label: V.inList('favs', it.k) ? V.t('Remove from favourites') : V.t('Add to favourites'), icon: V.inList('favs', it.k) ? 'heartf' : 'heart', fn: function () { V.toggle('favs', it.k).then(function (on) { V.toast(on ? V.t('Added to favourites') : V.t('Removed from favourites')); }); } }
+      : { label: V.inList('list', u.k) ? V.t('Remove from My List') : V.t('Add to My List'), icon: V.inList('list', u.k) ? 'check' : 'plus', fn: function () { V.toggle('list', u.k).then(function (on) { V.toast(on ? V.t('Added to My List') : V.t('Removed from My List')); }); } },
+    { label: V.t('Send to someone…'), icon: 'send', area: 'messages', fn: function () { V.shareDialog(it); } },
+    S.settings.allowParties ? { label: V.t('Watch together…'), icon: 'party', fn: function () { V.party.startDialog(it); } } : null,
+    it.t === 'live' && V.multiview && S.live.length > 1 ? { label: V.t('Add to multiview'), icon: 'grid', area: 'multiview', fn: function () { V.multiview.open(it); } } : null,
+    !isCh && S.settings.allowDownloads && it.t !== 'show' ? { label: V.t('Download'), icon: 'download', fn: function () { V.downloads.start(it); } } : null,
+    V.sharedLists && V.sharedLists().length ? { label: V.t('Add to a shared list…'), icon: 'stack', fn: function () { V.addToSharedList(u); } } : null,
     { sep: true },
-    (V.progressOf(it.k) || (it.sk && Object.keys(S.data.progress).some(function (x) { return S.data.progress[x].sk === it.sk; }))) ? { label: 'Remove from Continue Watching', icon: 'x', fn: function () {
+    (V.progressOf(it.k) || (it.sk && Object.keys(S.data.progress).some(function (x) { return S.data.progress[x].sk === it.sk; }))) ? { label: V.t('Remove from Continue Watching'), icon: 'x', fn: function () {
       // For a series: every episode's place, so an earlier episode doesn't take its spot. History is kept.
       var key = it.sk || it.k;
       V.del('/api/history?progress=1&k=' + encodeURIComponent(key)).then(function () {
@@ -268,7 +268,7 @@ V.itemMenu = function (anchor, it, opts) {
         V.router.refresh();
       });
     } } : null,
-    { label: V.inList('hidden', u.k) ? 'Show it again' : 'Not interested', icon: 'eyeoff', fn: function () { V.toggle('hidden', u.k).then(function (on) { V.toast(on ? 'Hidden. You won’t be recommended this.' : 'It’ll show up again.'); V.router.refresh(); }); } },
+    { label: V.inList('hidden', u.k) ? V.t('Show it again') : V.t('Not interested'), icon: 'eyeoff', fn: function () { V.toggle('hidden', u.k).then(function (on) { V.toast(on ? V.t('Hidden. You won’t be recommended this.') : V.t('It’ll show up again.')); V.router.refresh(); }); } },
   ];
   if (V.itemMenuExtras) V.itemMenuExtras(items, it, isCh);
   if (opts.onPage) {
@@ -276,7 +276,7 @@ V.itemMenu = function (anchor, it, opts) {
     items = items.filter(function (x) { return !x || x.sep || x.header || !onPage[x.icon]; });
     // (No separator first or last, nor two in a row.)
     items = items.filter(function (x, i, a) { return x && !(x.sep && (i === 1 || i === a.length - 1 || (a[i - 1] && a[i - 1].sep))); });
-    if (items.length <= 1 && !(opts.first && opts.first.filter(Boolean).length)) { V.toast('Everything for this is on the page'); return; }
+    if (items.length <= 1 && !(opts.first && opts.first.filter(Boolean).length)) { V.toast(V.t('Everything for this is on the page')); return; }
   }
   // (A page's own choices that live in its More menu — a title's "Not for me", Download — come first.)
   if (opts.first && opts.first.filter(Boolean).length) Array.prototype.splice.apply(items, [1, 0].concat(opts.first.filter(Boolean), items.length > 1 ? [{ sep: true }] : []));
@@ -332,9 +332,9 @@ V.row = function (o) {
   sec.dataset.row = o.id || '';
   sec.setAttribute('aria-label', o.title);
   // (The page buttons: always there on a device with a mouse — see .row-pg in p27.css — with which page of how many.)
-  var pager = '<div class="row-pg"><button class="row-pg-b prev" type="button" aria-label="Previous titles in ' + V.esc(o.title) + '" tabindex="-1" disabled>' + V.icon('back') + '</button><span class="row-pg-n" aria-hidden="true"></span><button class="row-pg-b next" type="button" aria-label="More titles in ' + V.esc(o.title) + '" tabindex="-1">' + V.icon('next') + '</button></div>';
+  var pager = '<div class="row-pg"><button class="row-pg-b prev" type="button" aria-label="' + V.t('Previous titles in {title}', { title: V.esc(o.title) }) + '" tabindex="-1" disabled>' + V.icon('back') + '</button><span class="row-pg-n" aria-hidden="true"></span><button class="row-pg-b next" type="button" aria-label="' + V.t('More titles in {title}', { title: V.esc(o.title) }) + '" tabindex="-1">' + V.icon('next') + '</button></div>';
   sec.innerHTML = '<div class="row-h"><h2>' + (o.more ? '<a href="' + o.more + '">' + V.esc(o.title) + ' ' + V.icon('next') + '</a>' : V.esc(o.title)) + '</h2>' + (o.extra || '') + pager + '</div>' +
-    '<div class="row-wrap"><button class="row-btn prev" aria-label="Scroll left" tabindex="-1">' + V.icon('back') + '</button><div class="row-scroll" data-list></div><button class="row-btn next" aria-label="Scroll right" tabindex="-1">' + V.icon('next') + '</button></div>';
+    '<div class="row-wrap"><button class="row-btn prev" aria-label="' + V.t('Scroll left') + '" tabindex="-1">' + V.icon('back') + '</button><div class="row-scroll" data-list></div><button class="row-btn next" aria-label="' + V.t('Scroll right') + '" tabindex="-1">' + V.icon('next') + '</button></div>';
   var sc = V.$('.row-scroll', sec);
   sc._items = o.items;
   var n = 0;
@@ -460,23 +460,23 @@ V.empty = function (title, text, action) {
 // ---------------------------------------------------------------- sharing
 V.shareDialog = function (it, opts) {
   opts = opts || {};
-  if (V.areaOff('messages')) { V.toast('Messages are switched off on this server.'); return Promise.resolve(); }
+  if (V.areaOff('messages')) { V.toast(V.t('Messages are switched off on this server.')); return Promise.resolve(); }
   return V.api('/api/social').then(function (soc) {
     var others = soc.profiles.filter(function (p) { return p.id !== S.profile.id; });
-    if (!others.length) return V.toast('There’s nobody else to send it to yet. Add more profiles first.');
+    if (!others.length) return V.toast(V.t('There’s nobody else to send it to yet. Add more profiles first.'));
     var pos = opts.pos || 0;
     V.dialog({
-      title: 'Send “' + it.n + '”',
-      body: '<div class="pick-people">' + [{ id: 'all', name: 'Everyone', all: true }].concat(others).map(function (p) { return '<label class="person"><input type="checkbox" value="' + p.id + '">' + (p.all ? '<span class="avatar sm all">' + V.icon('users') + '</span>' : V.avatar(p.avatar, 'sm')) + '<span>' + V.esc(p.name) + '</span></label>'; }).join('') + '</div>' +
-        '<label class="field"><span>Message (optional)</span><textarea class="input" rows="2" data-msg maxlength="2000" placeholder="You have to watch this!"></textarea></label>' +
-        (pos ? '<label class="check"><input type="checkbox" data-pos checked><span>Start at ' + V.fmtDur(pos) + '</span></label>' : ''),
-      actions: [{ label: 'Cancel' }, { label: 'Send', primary: true, fn: function (d) {
+      title: V.t('Send “{n}”', { n: it.n }),
+      body: '<div class="pick-people">' + [{ id: 'all', name: V.t('Everyone'), all: true }].concat(others).map(function (p) { return '<label class="person"><input type="checkbox" value="' + p.id + '">' + (p.all ? '<span class="avatar sm all">' + V.icon('users') + '</span>' : V.avatar(p.avatar, 'sm')) + '<span>' + V.esc(p.name) + '</span></label>'; }).join('') + '</div>' +
+        '<label class="field"><span>' + V.t('Message (optional)') + '</span><textarea class="input" rows="2" data-msg maxlength="2000" placeholder="' + V.t('You have to watch this!') + '"></textarea></label>' +
+        (pos ? '<label class="check"><input type="checkbox" data-pos checked><span>' + V.t('Start at {pos}', { pos: V.fmtDur(pos) }) + '</span></label>' : ''),
+      actions: [{ label: V.t('Cancel') }, { label: V.t('Send'), primary: true, fn: function (d) {
         var to = V.$$('.person input:checked', d).map(function (x) { return x.value; });
-        if (!to.length) { V.toast('Pick who to send it to', { error: true }); return false; }
+        if (!to.length) { V.toast(V.t('Pick who to send it to'), { error: true }); return false; }
         if (to.indexOf('all') >= 0) to = ['all'];
         var text = V.$('[data-msg]', d).value;
         var usePos = V.$('[data-pos]', d) && V.$('[data-pos]', d).checked;
-        return Promise.all(to.map(function (id) { return V.api('/api/messages', { body: { to: id, text: text, item: { k: it.k, n: it.n, t: it.t, i: it.i || (V.showOf(it) || {}).i || '', pos: usePos ? pos : 0 } } }); })).then(function () { V.toast('Sent'); });
+        return Promise.all(to.map(function (id) { return V.api('/api/messages', { body: { to: id, text: text, item: { k: it.k, n: it.n, t: it.t, i: it.i || (V.showOf(it) || {}).i || '', pos: usePos ? pos : 0 } } }); })).then(function () { V.toast(V.t('Sent')); });
       } }],
     });
   }).catch(V.fail);
@@ -488,14 +488,14 @@ V.loadSharedLists = function () { return V.api('/api/social').then(function (s) 
 V.addToSharedList = function (it) {
   var lists = V.sharedLists();
   V.dialog({
-    title: 'Add to a shared list',
-    body: '<div class="pick-list">' + lists.map(function (l) { var has = l.items.some(function (x) { return x.k === it.k; }); return '<button class="btn block" data-l="' + l.id + '"' + (has ? ' disabled' : '') + '>' + V.esc(l.name) + (has ? ' · already there' : '') + '</button>'; }).join('') + '</div>' +
-      '<button class="btn block ghost" data-new>' + V.icon('plus') + ' New shared list</button>',
+    title: V.t('Add to a shared list'),
+    body: '<div class="pick-list">' + lists.map(function (l) { var has = l.items.some(function (x) { return x.k === it.k; }); return '<button class="btn block" data-l="' + l.id + '"' + (has ? ' disabled' : '') + '>' + V.esc(l.name) + (has ? ' ' + V.t('· already there') : '') + '</button>'; }).join('') + '</div>' +
+      '<button class="btn block ghost" data-new>' + V.icon('plus') + ' ' + V.t('New shared list') + '</button>',
     onOpen: function (d, finish) {
       d.addEventListener('click', function (e) {
         var b = e.target.closest('[data-l]');
-        if (b) V.put('/api/lists/' + b.dataset.l, { add: { k: it.k } }).then(function () { V.toast('Added'); V.loadSharedLists(); finish(); }).catch(V.fail);
-        if (e.target.closest('[data-new]')) V.prompt('Name the shared list', { placeholder: 'Movie night', max: 60 }).then(function (n) { if (!n) return; V.api('/api/lists', { body: { name: n } }).then(function (l) { return V.put('/api/lists/' + l.id, { add: { k: it.k } }); }).then(function () { V.toast('Added'); V.loadSharedLists(); finish(); }).catch(V.fail); });
+        if (b) V.put('/api/lists/' + b.dataset.l, { add: { k: it.k } }).then(function () { V.toast(V.t('Added')); V.loadSharedLists(); finish(); }).catch(V.fail);
+        if (e.target.closest('[data-new]')) V.prompt(V.t('Name the shared list'), { placeholder: V.t('Movie night'), max: 60 }).then(function (n) { if (!n) return; V.api('/api/lists', { body: { name: n } }).then(function (l) { return V.put('/api/lists/' + l.id, { add: { k: it.k } }); }).then(function () { V.toast(V.t('Added')); V.loadSharedLists(); finish(); }).catch(V.fail); });
       });
     },
   });

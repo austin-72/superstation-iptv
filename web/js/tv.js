@@ -154,7 +154,7 @@
       // At Home inside one of the TV apps (tv-apps/): Back twice leaves, as TV apps do.
       else if (V.inTvApp()) {
         if (Date.now() - leaveAt < 2500) V.leaveApp();
-        else { leaveAt = Date.now(); V.toast('Press Back again to leave', { ms: 2400 }); }
+        else { leaveAt = Date.now(); V.toast(V.t('Press Back again to leave'), { ms: 2400 }); }
       }
       return;
     }

@@ -39,7 +39,7 @@
     document.body.classList.toggle('guest', isGuest());
     if (isGuest() && V._guestSaid !== S.profile.id) {
       V._guestSaid = S.profile.id;
-      V.toast('You’re watching as a guest — nothing you watch is saved, and it’s forgotten when you leave.', { ms: 6000 });
+      V.toast(V.t('You’re watching as a guest — nothing you watch is saved, and it’s forgotten when you leave.'), { ms: 6000 });
     }
   };
 
@@ -48,13 +48,13 @@
   V.profileMenu = function (btn) {
     if (!isGuest()) return profileMenu.apply(this, arguments);
     V.menu(btn, [
-      { header: 'Guest — nothing is saved' },
-      { label: 'Settings', icon: 'gear', fn: function () { V.router.go('#/settings'); } },
-      { label: 'My List & history', icon: 'bookmark', hint: 'This visit', fn: function () { V.router.go('#/mine'); } },
-      V.palette ? { label: 'Quick launcher', icon: 'search', hint: V.device.touch || V.tvMode ? '' : 'Ctrl+K', fn: function () { V.palette.open(); } } : null,
+      { header: V.t('Guest — nothing is saved') },
+      { label: V.t('Settings'), icon: 'gear', fn: function () { V.router.go('#/settings'); } },
+      { label: V.t('My List & history'), icon: 'bookmark', hint: V.t('This visit'), fn: function () { V.router.go('#/mine'); } },
+      V.palette ? { label: V.t('Quick launcher'), icon: 'search', hint: V.device.touch || V.tvMode ? '' : 'Ctrl+K', fn: function () { V.palette.open(); } } : null,
       { sep: true },
-      { label: 'Leave guest', icon: 'users', hint: 'Forgets this visit', fn: function () { V.leaveProfile(); } },
-      { label: 'Sign out of this device', icon: 'logout', fn: function () { V.confirm('Sign out of this device? You’ll need the site password to come back.', { ok: 'Sign out' }).then(function (ok) { if (ok) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }); }); } },
+      { label: V.t('Leave guest'), icon: 'users', hint: V.t('Forgets this visit'), fn: function () { V.leaveProfile(); } },
+      { label: V.t('Sign out of this device'), icon: 'logout', fn: function () { V.confirm(V.t('Sign out of this device? You’ll need the site password to come back.'), { ok: V.t('Sign out') }).then(function (ok) { if (ok) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }); }); } },
     ].filter(Boolean));
   };
 
@@ -63,7 +63,7 @@
   // and anything else that asks says why.
   var toggleReminder = V.toggleReminder;
   V.toggleReminder = function () {
-    if (isGuest()) { V.toast('Reminders are for the household’s own profiles — a guest’s visit isn’t kept.'); return; }
+    if (isGuest()) { V.toast(V.t('Reminders are for the household’s own profiles — a guest’s visit isn’t kept.')); return; }
     return toggleReminder.apply(this, arguments);
   };
 
@@ -76,7 +76,7 @@
     setTimeout(function () {
       var box = V.$('#view .settings');
       if (!box || V.$('.guest-note', box)) return;
-      V.$$('.card-sec', box).forEach(function (s) { var h = V.$('h2', s); if (h && GONE[h.textContent.trim()]) s.remove(); });
+      V.$$('.card-sec', box).forEach(function (s) { var h = V.$('h2', s); if (h && GONE[h.getAttribute('data-h') || h.textContent.trim()]) s.remove(); }); // (data-h: the heading's English, V.secHead)
       box.insertAdjacentHTML('afterbegin', '<p class="guest-note dim">You’re a guest: these settings last until you leave.</p>');
     }, 0);
   });

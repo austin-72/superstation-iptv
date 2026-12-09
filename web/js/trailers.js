@@ -14,14 +14,14 @@
     return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?autoplay=1&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&enablejsapi=1' + (muted ? '&mute=1' : '');
   };
   var frame = function (id, muted, title) {
-    return '<iframe class="trl-frame" src="' + embed(id, muted) + '" title="' + V.esc(title ? 'Trailer: ' + title : 'Trailer') + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+    return '<iframe class="trl-frame" src="' + embed(id, muted) + '" title="' + V.esc(title ? V.t('Trailer: {title}', { title: title }) : V.t('Trailer')) + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
   };
 
   /** "Watch the trailer": in a window here. */
   V.playTrailer = function (tr, title) {
     var id = V.ytId(tr);
-    if (!id) return V.toast('There’s no trailer for this one.', { error: true });
-    V.dialog({ title: title ? 'Trailer: ' + title : 'Trailer', wide: true, cls: 'trl-dlg', body: '<div class="trl-box">' + frame(id, false, title) + '</div>' });
+    if (!id) return V.toast(V.t('There’s no trailer for this one.'), { error: true });
+    V.dialog({ title: title ? V.t('Trailer: {title}', { title: title }) : V.t('Trailer'), wide: true, cls: 'trl-dlg', body: '<div class="trl-box">' + frame(id, false, title) + '</div>' });
   };
 
   // ------------------------------------------------------------ the Trailers page
@@ -47,13 +47,13 @@
     var muted = true;
     try { muted = V.ls.get('trl.sound') !== '1'; } catch (e) {}
     view.innerHTML = '<div class="trl">' +
-      '<div class="trl-top"><a class="icon-btn" href="#/' + (type === 'show' ? 'series' : 'movies') + '" aria-label="Back">' + V.icon('back') + '</a><h1>Trailers</h1>' +
-      '<div class="chips">' + [['', 'All'], ['movie', 'Films'], ['show', 'Series']].map(function (c) { return '<a class="chip' + (c[0] === type ? ' on' : '') + '" href="#/trailers' + (c[0] ? '?t=' + c[0] : '') + '">' + c[1] + '</a>'; }).join('') + '</div></div>' +
+      '<div class="trl-top"><a class="icon-btn" href="#/' + (type === 'show' ? 'series' : 'movies') + '" aria-label="' + V.t('Back') + '">' + V.icon('back') + '</a><h1>' + V.t('Trailers') + '</h1>' +
+      '<div class="chips">' + [['', V.t('All')], ['movie', V.t('Films')], ['show', V.t('Series')]].map(function (c) { return '<a class="chip' + (c[0] === type ? ' on' : '') + '" href="#/trailers' + (c[0] ? '?t=' + c[0] : '') + '">' + c[1] + '</a>'; }).join('') + '</div></div>' +
       '<div class="trl-stage"><div class="trl-vid"><div class="spinner"></div></div>' +
       '<div class="trl-info"></div>' +
-      '<div class="trl-nav"><button class="icon-btn trl-up" data-prev aria-label="Previous trailer">' + V.icon('back') + '</button><button class="icon-btn trl-down" data-next aria-label="Next trailer">' + V.icon('back') + '</button></div></div></div>';
+      '<div class="trl-nav"><button class="icon-btn trl-up" data-prev aria-label="' + V.t('Previous trailer') + '">' + V.icon('back') + '</button><button class="icon-btn trl-down" data-next aria-label="' + V.t('Next trailer') + '">' + V.icon('back') + '</button></div></div></div>';
     var vid = V.$('.trl-vid', view), info = V.$('.trl-info', view);
-    if (!list.length) { vid.innerHTML = ''; info.innerHTML = V.empty('No trailers yet', 'Films and series with pictures show up here once your lists are loaded.'); return; }
+    if (!list.length) { vid.innerHTML = ''; info.innerHTML = V.empty(V.t('No trailers yet'), V.t('Films and series with pictures show up here once your lists are loaded.')); return; }
 
     // Trailers are looked up a few titles at a time, ahead of where you are.
     var more = function () {
@@ -73,20 +73,20 @@
     var show = function () {
       var f = found[cur];
       if (!f) {
-        if (ended || asked >= list.length) { vid.innerHTML = ''; info.innerHTML = V.empty('That’s all for now', S.settings.tmdb ? 'No more trailers among your titles.' : 'Trailers come from your provider, or from TMDB once a TMDB key is added (Admin → Recommendations).'); }
+        if (ended || asked >= list.length) { vid.innerHTML = ''; info.innerHTML = V.empty(V.t('That’s all for now'), S.settings.tmdb ? V.t('No more trailers among your titles.') : V.t('Trailers come from your provider, or from TMDB once a TMDB key is added (Admin → Recommendations).')); }
         return;
       }
       var it = f.it, mine = V.inList('list', it.k);
       // (Its picture behind, until the video has loaded.)
       vid.style.backgroundImage = it.bd || it.i ? 'url("' + String(it.bd || it.i).replace(/["\\]/g, '') + '")' : '';
       vid.innerHTML = frame(f.v, muted, it.n);
-      info.innerHTML = '<div class="trl-t"><h2>' + V.esc(it.n) + '</h2><div class="trl-meta dim">' + [it.y || '', it.t === 'show' ? 'Series' : 'Film', it.r ? '★ ' + it.r : '', (it.gn || []).slice(0, 3).join(', ')].filter(Boolean).map(V.esc).join(' · ') + '</div>' +
+      info.innerHTML = '<div class="trl-t"><h2>' + V.esc(it.n) + '</h2><div class="trl-meta dim">' + [it.y || '', it.t === 'show' ? V.t('Series') : V.t('Film'), it.r ? '★ ' + it.r : '', (it.gn || []).slice(0, 3).join(', ')].filter(Boolean).map(V.esc).join(' · ') + '</div>' +
         (f.p ? '<p class="trl-plot clamp3">' + V.esc(f.p) + '</p>' : '') + '</div>' +
-        '<div class="trl-acts"><button class="btn primary" data-a="play">' + V.icon('play') + ' ' + (it.t === 'show' ? 'Episodes' : 'Play') + '</button>' +
-        '<button class="btn" data-a="list" aria-pressed="' + mine + '">' + V.icon(mine ? 'check' : 'plus') + ' My List</button>' +
-        '<a class="btn" href="#/title/' + encodeURIComponent(it.k) + '">' + V.icon('info') + ' Details</a>' +
-        '<button class="btn" data-a="sound">' + V.icon(muted ? 'mute' : 'vol') + ' ' + (muted ? 'Sound on' : 'Sound off') + '</button></div>' +
-        '<div class="trl-count dim">' + (cur + 1) + (ended && found.length ? ' of ' + found.length : '') + '</div>';
+        '<div class="trl-acts"><button class="btn primary" data-a="play">' + V.icon('play') + ' ' + (it.t === 'show' ? V.t('Episodes') : V.t('Play')) + '</button>' +
+        '<button class="btn" data-a="list" aria-pressed="' + mine + '">' + V.icon(mine ? 'check' : 'plus') + ' ' + V.t('My List') + '</button>' +
+        '<a class="btn" href="#/title/' + encodeURIComponent(it.k) + '">' + V.icon('info') + ' ' + V.t('Details') + '</a>' +
+        '<button class="btn" data-a="sound">' + V.icon(muted ? 'mute' : 'vol') + ' ' + (muted ? V.t('Sound on') : V.t('Sound off')) + '</button></div>' +
+        '<div class="trl-count dim">' + (cur + 1) + (ended && found.length ? ' ' + V.t('of {count}', { count: found.length }) : '') + '</div>';
       V.$('[data-prev]', view).disabled = cur === 0;
       if (found.length - cur < 4) more();
     };
@@ -132,6 +132,6 @@
     V.pageCleanup = function () { document.removeEventListener('keydown', onKey, true); vid.innerHTML = ''; };
 
     var p = more();
-    if (p) p.then(show, function (e) { vid.innerHTML = ''; info.innerHTML = '<p class="err">' + V.esc(e.message) + '</p>'; });
+    if (p) p.then(show, function (e) { vid.innerHTML = ''; info.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
   });
 })();

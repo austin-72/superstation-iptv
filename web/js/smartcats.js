@@ -27,9 +27,9 @@
     label: function (id, type) {
       if (id && id.indexOf('p:') === 0) return id.slice(2);
       var d = defs()[id];
-      return d ? (d.nt && d.nt[type]) || d.n : id;
+      return d ? V.t((d.nt && d.nt[type]) || d.n) : id; // (a built-in name in the app's language; one the admin gave, as it is)
     },
-    kindName: function (k) { var ks = cfg().kinds || []; for (var i = 0; i < ks.length; i++) if (ks[i].k === k) return ks[i].n; return k === 'prov' ? 'From your providers' : ''; },
+    kindName: function (k) { var ks = cfg().kinds || []; for (var i = 0; i < ks.length; i++) if (ks[i].k === k) return V.t(ks[i].n); return k === 'prov' ? V.t('From your providers') : ''; },
     season: function () { return cfg().season || []; },
   };
 
@@ -176,7 +176,7 @@
     var nets = list.filter(function (x) { return x.kind === 'net'; }).sort(function (a, b) { return b.items.length - a.items.length; }).slice(0, 8);
     var chips = top.concat(hol, nets);
     if (!chips.length) return '';
-    return '<div class="moods smart-chips" role="group" aria-label="Quick categories">' + chips.map(function (x) {
+    return '<div class="moods smart-chips" role="group" aria-label="' + V.t('Quick categories') + '">' + chips.map(function (x) {
       return '<a class="chip' + (x.name === cur ? ' on' : '') + '" href="#/' + base + '?g=' + encodeURIComponent(x.name) + '"' + (x.name === cur ? ' aria-current="true"' : '') + '>' + (x.kind === 'hol' ? V.icon('sparkle') + ' ' : '') + V.esc(x.label) + '</a>';
     }).join('') + '</div>';
   };
@@ -240,8 +240,8 @@
   };
 
   // ---------------------------------------------------------------- home rows: trending worldwide, the holiday in season
-  V.HOME_ROWS.splice(4, 0, { id: 'trending', name: 'Trending worldwide' });
-  V.HOME_ROWS.splice(5, 0, { id: 'holiday', name: 'Holiday picks (in season)' });
+  V.HOME_ROWS.splice(4, 0, { id: 'trending', name: V.t('Trending worldwide') });
+  V.HOME_ROWS.splice(5, 0, { id: 'holiday', name: V.t('Holiday picks (in season)') });
   var prevRow = V.homeRowBuilder;
   V.homeRowBuilder = function (id, add) {
     if (id === 'trending') {
@@ -249,7 +249,7 @@
       var m = trendItems('tr:week', 'movie'), s = trendItems('tr:week', 'show'), mixed = [];
       for (var i = 0; i < Math.max(m.length, s.length) && mixed.length < 40; i++) { if (m[i]) mixed.push(m[i]); if (s[i]) mixed.push(s[i]); }
       mixed = mixed.filter(function (x) { return !V.inList('hidden', x.k); });
-      if (mixed.length >= 3) add({ id: 'trending', title: 'Trending worldwide this week', items: mixed, numbered: true, more: '#/movies?g=tr%3Aweek' });
+      if (mixed.length >= 3) add({ id: 'trending', title: V.t('Trending worldwide this week'), items: mixed, numbered: true, more: '#/movies?g=tr%3Aweek' });
       return;
     }
     if (id === 'holiday') {
@@ -259,7 +259,7 @@
         if (!def) return;
         var pool = V.groupItems('movie', h).concat(V.groupItems('show', h)).filter(function (x) { return !V.inList('hidden', x.k); });
         pool.sort(function (a, b) { return (b.pp || 0) - (a.pp || 0) || (b.r || 0) - (a.r || 0); });
-        if (pool.length >= 3) add({ id: 'holiday:' + h, title: def.n + ' picks', items: pool.slice(0, 40), more: '#/movies?g=' + encodeURIComponent(h) });
+        if (pool.length >= 3) add({ id: 'holiday:' + h, title: V.t('{n} picks', { n: def.n }), items: pool.slice(0, 40), more: '#/movies?g=' + encodeURIComponent(h) });
       });
       return;
     }
@@ -273,8 +273,8 @@
     prevTab(V.$('.smart-rest', body), A);
     var box = V.$('.smart-adm', body);
     var st = null, open = V.ls.get('smartAdmOpen', '') || '';
-    var load = function () { return V.api('/api/admin/smart').then(function (r) { st = r; draw(); }).catch(function (e) { box.innerHTML = '<p class="err">' + V.esc(e.message) + '</p>'; }); };
-    var TYPES = [['live', 'Live TV'], ['movie', 'Movies'], ['show', 'Series'], ['radio', 'Radio']];
+    var load = function () { return V.api('/api/admin/smart').then(function (r) { st = r; draw(); }).catch(function (e) { box.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; }); };
+    var TYPES = [['live', V.t('Live TV')], ['movie', V.t('Movies')], ['show', V.t('Series')], ['radio', V.t('Radio')]];
     var countOf = function (id) { var c = st.counts[id] || {}; return TYPES.map(function (t) { return c[t[0]] ? c[t[0]] + ' ' + t[1].toLowerCase() : ''; }).filter(Boolean).join(', '); };
     var draw = function () {
       var c = st.config, hidden = new Set(c.hidden || []);
@@ -283,32 +283,32 @@
         var list = st.builtins.filter(function (d) { return d.k === k.k; });
         if (k.k === 'own') list = (c.custom || []).map(function (x) { return { id: x.id, n: x.n, k: 'own' }; });
         var used = list.filter(function (d) { return countOf(d.id); }).length;
-        return '<div class="smart-kind-row"><label class="check"><input type="checkbox" data-kind-on="' + k.k + '"' + (c.kinds[k.k] !== false ? ' checked' : '') + '><span><b>' + V.esc(k.n) + '</b></span></label>' +
-          '<details class="smart-kind" data-kind="' + k.k + '"' + (open === k.k ? ' open' : '') + '><summary class="dim small">' + (k.k === 'own' ? V.plural(list.length, 'category', 'categories') + ' — add or change' : used + ' of ' + list.length + ' have something — choose and rename') + '</summary>' +
-          (k.k === 'own' ? ownEditor(c) : '<table class="rules smart-defs"><thead><tr><th>Show</th><th>Category</th><th>Name it</th><th>Now</th></tr></thead><tbody>' + list.map(function (d) {
-            return '<tr data-id="' + V.esc(d.id) + '"><td><input type="checkbox" data-show' + (hidden.has(d.id) ? '' : ' checked') + ' aria-label="Show ' + V.esc(d.n) + '"></td><td>' + V.esc(d.n) + (st.season.indexOf(d.id.slice(2)) >= 0 && d.k === 'hol' ? ' <span class="chip sm pri">in season</span>' : '') + '</td><td><input class="input" data-name value="' + V.esc((c.names || {})[d.id] || '') + '" placeholder="' + V.esc(d.n) + '"></td><td class="dim small">' + V.esc(countOf(d.id) || '—') + '</td></tr>';
+        return '<div class="smart-kind-row"><label class="check"><input type="checkbox" data-kind-on="' + k.k + '"' + (c.kinds[k.k] !== false ? ' checked' : '') + '><span><b>' + V.esc(V.t(k.n)) + '</b></span></label>' +
+          '<details class="smart-kind" data-kind="' + k.k + '"' + (open === k.k ? ' open' : '') + '><summary class="dim small">' + (k.k === 'own' ? V.plural(list.length, 'category', 'categories') + ' ' + V.t('— add or change') : V.t('{used} of {count} have something — choose and rename', { used: used, count: list.length })) + '</summary>' +
+          (k.k === 'own' ? ownEditor(c) : '<table class="rules smart-defs"><thead><tr><th>' + V.t('Show') + '</th><th>' + V.t('Category') + '</th><th>' + V.t('Name it') + '</th><th>' + V.t('Now') + '</th></tr></thead><tbody>' + list.map(function (d) {
+            return '<tr data-id="' + V.esc(d.id) + '"><td><input type="checkbox" data-show' + (hidden.has(d.id) ? '' : ' checked') + ' aria-label="' + V.t('Show {n}', { n: V.esc(V.t(d.n)) }) + '"></td><td>' + V.esc(V.t(d.n)) + (st.season.indexOf(d.id.slice(2)) >= 0 && d.k === 'hol' ? ' <span class="chip sm pri">' + V.t('in season') + '</span>' : '') + '</td><td><input class="input" data-name value="' + V.esc((c.names || {})[d.id] || '') + '" placeholder="' + V.esc(V.t(d.n)) + '"></td><td class="dim small">' + V.esc(countOf(d.id) || '—') + '</td></tr>';
           }).join('') + '</tbody></table>') + '</details></div>';
       }).join('');
-      box.innerHTML = '<section class="card-sec"><h2>Smarter categories</h2>' +
-        sw('on', 'Use smarter categories', 'Instead of each provider’s own categories (“VOD - NEW ADDED”, “|EN| ✪ COMEDY”), everything is grouped by what it is: networks and streaming services (Netflix, Disney+, Hulu, ABC, ESPN…), genres (Comedy, Horror, Sports…), sports, holidays (Christmas, Halloween…), themes and studios. Movies and Series get Trending, Popular and Top rated from TMDB — worldwide, not what this household watches. Applies to Live TV, the guide, Movies and Series straight away.', c.on) +
+      box.innerHTML = '<section class="card-sec"><h2>' + V.t('Smarter categories') + '</h2>' +
+        sw('on', V.t('Use smarter categories'), V.t('Instead of each provider’s own categories (“VOD - NEW ADDED”, “|EN| ✪ COMEDY”), everything is grouped by what it is: networks and streaming services (Netflix, Disney+, Hulu, ABC, ESPN…), genres (Comedy, Horror, Sports…), sports, holidays (Christmas, Halloween…), themes and studios. Movies and Series get Trending, Popular and Top rated from TMDB — worldwide, not what this household watches. Applies to Live TV, the guide, Movies and Series straight away.'), c.on) +
         '<div class="smart-opts"' + (c.on ? '' : ' hidden') + '>' +
-        sw('keep', 'Keep the providers’ categories too', 'Listed after the smarter ones, under “From your providers”.', c.keep) +
-        sw('extras', 'Fetch streaming services, keywords and studios from TMDB', 'In the background, about 7 titles a second: which services each film and series is on, its keywords (for holidays and themes), its networks and studios, and how popular it is worldwide. ' + (st.tmdb ? st.extras.withExtras.toLocaleString() + ' of ' + st.extras.fetched.toLocaleString() + ' titles with TMDB details have them so far.' : 'Needs a TMDB key (Admin → Recommendations).'), c.extras) +
-        sw('epg', 'Let the guide decide a channel’s genre too', 'A channel whose listings are mostly sport, news, films or children’s programmes goes in that genre.', c.epg) +
-        sw('plot', 'A holiday in the plot counts', 'A film whose description mentions Christmas, Halloween, Thanksgiving… goes under that holiday (as well as by its keywords, title and category).', c.plot) +
-        sw('liked', 'My List includes titles given a thumbs up', '', c.liked) +
-        '<div class="field-row"><label class="field"><span>Streaming services as they are in</span><input class="input" data-sm-v="region" maxlength="2" value="' + V.esc(c.region) + '" style="max-width:5rem" placeholder="US"></label>' +
-        '<label class="field"><span>Holidays</span><select class="input" data-sm-v="holidays"><option value="always"' + (c.holidays !== 'season' ? ' selected' : '') + '>Always listed (in season first)</option><option value="season"' + (c.holidays === 'season' ? ' selected' : '') + '>Only listed around the day</option></select></label>' +
-        '<label class="field"><span>My List order</span><select class="input" data-sm-v="listOrder"><option value="played"' + (c.listOrder !== 'added' ? ' selected' : '') + '>Recently played first, then recently added or liked</option><option value="added"' + (c.listOrder === 'added' ? ' selected' : '') + '>Recently added or liked</option></select></label>' +
-        '<label class="field"><span>Hide categories with fewer than</span><input class="input" type="number" min="1" max="50" data-sm-v="min" value="' + (c.min || 2) + '" style="max-width:5rem"></label></div>' +
-        '<p class="dim small">Holidays can always be searched for (“christmas”, “halloween”), listed or not. ' + (st.trendingAt ? 'TMDB’s charts were last fetched ' + V.fmtAgo(st.trendingAt) + '.' : st.tmdb ? 'TMDB’s charts are fetched a couple of minutes after this is turned on.' : 'Trending and popular need a TMDB key (Admin → Recommendations).') + '</p>' +
-        '<h3>Categories</h3><p class="dim small">Turn a whole kind on or off, untick single categories, or give them your own names. The counts are what’s in each now.</p>' + kinds +
-        '<div class="btn-row"><button class="btn primary" data-sm-save>Save</button><button class="btn" data-sm-refresh>' + V.icon('refresh') + ' Work them out again now</button></div></div></section>';
+        sw('keep', V.t('Keep the providers’ categories too'), V.t('Listed after the smarter ones, under “From your providers”.'), c.keep) +
+        sw('extras', V.t('Fetch streaming services, keywords and studios from TMDB'), V.t('In the background, about 7 titles a second: which services each film and series is on, its keywords (for holidays and themes), its networks and studios, and how popular it is worldwide.') + ' ' + (st.tmdb ? V.t('{withExtras} of {fetched} titles with TMDB details have them so far.', { withExtras: st.extras.withExtras.toLocaleString(), fetched: st.extras.fetched.toLocaleString() }) : V.t('Needs a TMDB key (Admin → Recommendations).')), c.extras) +
+        sw('epg', V.t('Let the guide decide a channel’s genre too'), V.t('A channel whose listings are mostly sport, news, films or children’s programmes goes in that genre.'), c.epg) +
+        sw('plot', V.t('A holiday in the plot counts'), V.t('A film whose description mentions Christmas, Halloween, Thanksgiving… goes under that holiday (as well as by its keywords, title and category).'), c.plot) +
+        sw('liked', V.t('My List includes titles given a thumbs up'), '', c.liked) +
+        '<div class="field-row"><label class="field"><span>' + V.t('Streaming services as they are in') + '</span><input class="input" data-sm-v="region" maxlength="2" value="' + V.esc(c.region) + '" style="max-width:5rem" placeholder="US"></label>' +
+        '<label class="field"><span>' + V.t('Holidays') + '</span><select class="input" data-sm-v="holidays"><option value="always"' + (c.holidays !== 'season' ? ' selected' : '') + '>' + V.t('Always listed (in season first)') + '</option><option value="season"' + (c.holidays === 'season' ? ' selected' : '') + '>' + V.t('Only listed around the day') + '</option></select></label>' +
+        '<label class="field"><span>' + V.t('My List order') + '</span><select class="input" data-sm-v="listOrder"><option value="played"' + (c.listOrder !== 'added' ? ' selected' : '') + '>' + V.t('Recently played first, then recently added or liked') + '</option><option value="added"' + (c.listOrder === 'added' ? ' selected' : '') + '>' + V.t('Recently added or liked') + '</option></select></label>' +
+        '<label class="field"><span>' + V.t('Hide categories with fewer than') + '</span><input class="input" type="number" min="1" max="50" data-sm-v="min" value="' + (c.min || 2) + '" style="max-width:5rem"></label></div>' +
+        '<p class="dim small">' + V.t('Holidays can always be searched for (“christmas”, “halloween”), listed or not.') + ' ' + (st.trendingAt ? V.t('TMDB’s charts were last fetched {trendingAt}.', { trendingAt: V.fmtAgo(st.trendingAt) }) : st.tmdb ? V.t('TMDB’s charts are fetched a couple of minutes after this is turned on.') : V.t('Trending and popular need a TMDB key (Admin → Recommendations).')) + '</p>' +
+        '<h3>' + V.t('Categories') + '</h3><p class="dim small">' + V.t('Turn a whole kind on or off, untick single categories, or give them your own names. The counts are what’s in each now.') + '</p>' + kinds +
+        '<div class="btn-row"><button class="btn primary" data-sm-save>' + V.t('Save') + '</button><button class="btn" data-sm-refresh>' + V.icon('refresh') + ' ' + V.t('Work them out again now') + '</button></div></div></section>';
     };
     var ownEditor = function (c) {
-      return '<p class="dim small">Your own: a name, and words that put a channel or title in it when they’re in its name, its provider’s category or its genres (commas between them).</p><table class="rules smart-own"><thead><tr><th>Name</th><th>Words</th><th>For</th><th><span class="sr-only">Remove</span></th></tr></thead><tbody>' + (c.custom || []).map(function (x, i) {
-        return '<tr data-own="' + i + '" data-oid="' + V.esc(x.id) + '"><td><input class="input" data-o="n" value="' + V.esc(x.n) + '" placeholder="Wrestling"></td><td><input class="input" data-o="words" value="' + V.esc(x.words) + '" placeholder="wwe, aew, wrestling"></td><td><select class="input" data-o="types"><option value="">Everything</option>' + TYPES.map(function (t) { return '<option value="' + t[0] + '"' + ((x.types || [])[0] === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></td><td><button class="icon-btn" data-own-rm aria-label="Remove">' + V.icon('trash') + '</button></td></tr>';
-      }).join('') + '</tbody></table><button class="btn sm" data-own-add>' + V.icon('plus') + ' Add one</button>';
+      return '<p class="dim small">' + V.t('Your own: a name, and words that put a channel or title in it when they’re in its name, its provider’s category or its genres (commas between them).') + '</p><table class="rules smart-own"><thead><tr><th>' + V.t('Name') + '</th><th>' + V.t('Words') + '</th><th>' + V.t('For') + '</th><th><span class="sr-only">' + V.t('Remove') + '</span></th></tr></thead><tbody>' + (c.custom || []).map(function (x, i) {
+        return '<tr data-own="' + i + '" data-oid="' + V.esc(x.id) + '"><td><input class="input" data-o="n" value="' + V.esc(x.n) + '" placeholder="' + V.t('Wrestling') + '"></td><td><input class="input" data-o="words" value="' + V.esc(x.words) + '" placeholder="' + V.t('wwe, aew, wrestling') + '"></td><td><select class="input" data-o="types"><option value="">' + V.t('Everything') + '</option>' + TYPES.map(function (t) { return '<option value="' + t[0] + '"' + ((x.types || [])[0] === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></td><td><button class="icon-btn" data-own-rm aria-label="' + V.t('Remove') + '">' + V.icon('trash') + '</button></td></tr>';
+      }).join('') + '</tbody></table><button class="btn sm" data-own-add>' + V.icon('plus') + ' ' + V.t('Add one') + '</button>';
     };
     var collect = function () {
       var c = st.config, out = { kinds: {}, hidden: [], names: {}, custom: [] };
@@ -324,17 +324,17 @@
     var save = function (msg) {
       var b = collect();
       // (Every device gets the new ones with the settings, and the catalogue with them on, straight after.)
-      return V.adminSave({ smart: b }, msg || 'Saved — the categories are being worked out again').then(function (r) { setTimeout(load, 2500); return r; });
+      return V.adminSave({ smart: b }, msg || V.t('Saved — the categories are being worked out again')).then(function (r) { setTimeout(load, 2500); return r; });
     };
     box.onclick = function (e) {
       if (e.target.closest('[data-sm-save]')) save();
-      else if (e.target.closest('[data-sm-refresh]')) V.api('/api/admin/smart/refresh', { body: {} }).then(function () { V.toast('Working them out again'); setTimeout(load, 2000); }).catch(V.fail);
+      else if (e.target.closest('[data-sm-refresh]')) V.api('/api/admin/smart/refresh', { body: {} }).then(function () { V.toast(V.t('Working them out again')); setTimeout(load, 2000); }).catch(V.fail);
       else if (e.target.closest('[data-own-add]')) { st.config = Object.assign({}, st.config, collect()); st.config.custom.push({ id: '', n: '', words: '', types: [] }); open = 'own'; draw(); }
       else if (e.target.closest('[data-own-rm]')) { var i = +e.target.closest('[data-own]').dataset.own; st.config = Object.assign({}, st.config, collect()); st.config.custom.splice(i, 1); open = 'own'; draw(); }
     };
     box.onchange = function (e) {
       var t = e.target;
-      if (t.dataset.sm === 'on') { V.$('.smart-opts', box).hidden = !t.checked; save(t.checked ? 'Smarter categories on — working them out' : 'Back to the providers’ categories'); }
+      if (t.dataset.sm === 'on') { V.$('.smart-opts', box).hidden = !t.checked; save(t.checked ? V.t('Smarter categories on — working them out') : V.t('Back to the providers’ categories')); }
     };
     box.addEventListener('toggle', function (e) { var d = e.target; if (d.classList && d.classList.contains('smart-kind')) { if (d.open) open = d.dataset.kind; else if (open === d.dataset.kind) open = ''; V.ls.set('smartAdmOpen', open); } }, true);
     load();

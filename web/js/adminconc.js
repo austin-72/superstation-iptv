@@ -5,11 +5,11 @@
 (function () {
   var cache = { days: 0, at: 0, data: null };
   var pick = V.ls.get('concPick', '') || '';
-  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var DAYS = [V.t('Sun'), V.t('Mon'), V.t('Tue'), V.t('Wed'), V.t('Thu'), V.t('Fri'), V.t('Sat')];
   var esc = function (s) { return V.esc(s); };
-  var hm = function (t) { return new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
-  var when = function (t) { return new Date(t).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
-  var hourName = function (h) { return new Date(2020, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' }); };
+  var hm = function (t) { return new Date(t).toLocaleTimeString(V.locale, { hour: 'numeric', minute: '2-digit' }); };
+  var when = function (t) { return new Date(t).toLocaleString(V.locale, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+  var hourName = function (h) { return new Date(2020, 0, 1, h).toLocaleTimeString(V.locale, { hour: 'numeric' }); };
   // (No-break spaces keep "27 min" together when a narrow table wraps it.)
   var dur = function (m) { m = Math.round(m || 0); if (m < 60) return m + ' min'; var h = Math.floor(m / 60), r = m % 60; return h + ' h' + (r ? ' ' + r + ' min' : ''); };
   var avg = function (x) { return x >= 10 ? Math.round(x) : Math.round(x * 10) / 10; };
@@ -18,13 +18,13 @@
     if (!box) return;
     var fresh = cache.data && cache.days === days && Date.now() - cache.at < 60000;
     if (fresh) return draw(box, cache.data);
-    box.innerHTML = '<section class="card-sec"><h2>Watching at once</h2><div class="center pad"><span class="spinner"></span></div></section>';
+    box.innerHTML = '<section class="card-sec"><h2>' + V.t('Watching at once') + '</h2><div class="center pad"><span class="spinner"></span></div></section>';
     V.api('/api/admin/stats/concurrency?days=' + days + '&tz=' + new Date().getTimezoneOffset()).then(function (d) {
       cache = { days: days, at: Date.now(), data: d };
       if (document.documentElement.contains(box)) draw(box, d);
     }).catch(function (e) {
       // (An older server without this: leave the section out.)
-      box.innerHTML = e.status === 404 ? '' : '<section class="card-sec"><h2>Watching at once</h2><p class="err">' + esc(e.message) + '</p></section>';
+      box.innerHTML = e.status === 404 ? '' : '<section class="card-sec"><h2>' + V.t('Watching at once') + '</h2><p class="err">' + esc(e.message) + '</p></section>';
     });
   };
 
@@ -33,39 +33,39 @@
     if (!ps.length) { box.innerHTML = ''; return; }
     var cur = ps.filter(function (p) { return p.id === pick; })[0] || ps[0];
     var anyData = ps.some(function (p) { return p.mins; });
-    var html = '<section class="card-sec cc"><div class="st-head"><h2>Watching at once</h2></div>' +
-      '<p class="dim">Streams each provider served at the same time, counted every minute (each device and multiview tile, a watch party once, recordings too). Compare it with each account’s connection limit to see when you’re running out.</p>';
-    if (!anyData) html += '<p class="dim">Counting started ' + esc(new Date(d.since).toLocaleString()) + ' — check back after people have watched for a while.</p>';
+    var html = '<section class="card-sec cc"><div class="st-head"><h2>' + V.t('Watching at once') + '</h2></div>' +
+      '<p class="dim">' + V.t('Streams each provider served at the same time, counted every minute (each device and multiview tile, a watch party once, recordings too). Compare it with each account’s connection limit to see when you’re running out.') + '</p>';
+    if (!anyData) html += '<p class="dim">' + V.t('Counting started {esc} — check back after people have watched for a while.', { esc: esc(new Date(d.since).toLocaleString()) }) + '</p>';
     // The table: every provider.
-    html += '<div class="tbl-wrap" tabindex="0" role="group" aria-label="Table (scrolls sideways when it doesn’t fit)"><table class="st-table cc-table"><thead><tr><th>Provider</th><th class="r">Now</th><th class="r hide-sm">Limit</th><th class="r">Busiest</th><th class="r hide-sm">On average</th><th class="r">At the limit</th><th class="r">Turned away</th></tr></thead><tbody>' +
+    html += '<div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table cc-table"><thead><tr><th>' + V.t('Provider') + '</th><th class="r">' + V.t('Now') + '</th><th class="r hide-sm">' + V.t('Limit') + '</th><th class="r">' + V.t('Busiest') + '</th><th class="r hide-sm">' + V.t('On average') + '</th><th class="r">' + V.t('At the limit') + '</th><th class="r">' + V.t('Turned away') + '</th></tr></thead><tbody>' +
       ps.map(function (p) {
         var full = p.limit && p.fullMins;
         var pctFull = p.mins ? p.fullMins / p.mins : 0;
         var bar = p.limit ? '<span class="cc-bar" aria-hidden="true"><i style="width:' + Math.min(100, p.peak / p.limit * 100) + '%"' + (p.peak >= p.limit ? ' class="full"' : '') + '></i></span>' : '';
-        return '<tr class="' + (p.id === cur.id ? 'on' : '') + '" data-p="' + esc(p.id) + '"><td class="truncate"><button class="linkish" data-p="' + esc(p.id) + '">' + esc(p.name) + '</button>' + (p.gone ? ' <small class="dim">(removed)</small>' : '') + '</td>' +
+        return '<tr class="' + (p.id === cur.id ? 'on' : '') + '" data-p="' + esc(p.id) + '"><td class="truncate"><button class="linkish" data-p="' + esc(p.id) + '">' + esc(p.name) + '</button>' + (p.gone ? ' <small class="dim">' + V.t('(removed)') + '</small>' : '') + '</td>' +
           '<td class="r num">' + p.now + '</td>' +
-          '<td class="r num hide-sm">' + (p.limit || '<span class="dim" title="Not known: run the connection test on the list (Admin → Lists)">?</span>') + '</td>' +
-          '<td class="r num">' + p.peak + (p.limit ? ' of ' + p.limit : '') + bar + (p.peakAt ? '<br><small class="dim">' + esc(when(p.peakAt).replace(/:\d\d/, '')) + '</small>' : '') + '</td>' +
+          '<td class="r num hide-sm">' + (p.limit || '<span class="dim" title="' + V.t('Not known: run the connection test on the list (Admin → Lists)') + '">?</span>') + '</td>' +
+          '<td class="r num">' + p.peak + (p.limit ? ' ' + V.t('of {limit}', { limit: p.limit }) : '') + bar + (p.peakAt ? '<br><small class="dim">' + esc(when(p.peakAt).replace(/:\d\d/, '')) + '</small>' : '') + '</td>' +
           '<td class="r num hide-sm">' + avg(p.avg) + '</td>' +
-          '<td class="r num' + (full ? ' warn' : '') + '">' + (p.limit ? (full ? dur(p.fullMins) + '<br><small class="dim">' + Math.max(1, Math.round(pctFull * 100)) + '% of the time</small>' : 'Never') : '–') + '</td>' +
+          '<td class="r num' + (full ? ' warn' : '') + '">' + (p.limit ? (full ? dur(p.fullMins) + '<br><small class="dim">' + Math.max(1, Math.round(pctFull * 100)) + V.t('% of the time') + '</small>' : V.t('Never')) : '–') + '</td>' +
           '<td class="r num' + (p.away ? ' warn' : '') + '">' + (p.away || 0) + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="dim small">“At the limit”: every connection the account allows was in use. “Turned away”: someone pressed play and every copy was busy. Pick a provider to see when.</p>';
+      '<p class="dim small">' + V.t('“At the limit”: every connection the account allows was in use. “Turned away”: someone pressed play and every copy was busy. Pick a provider to see when.') + '</p>';
     // The stream relay: the times it couldn't keep up with the films being watched (relay 5).
     if (d.strain && d.strain.length) {
       var mbit = function (b) { return b > 0 ? (Math.round(b * 8 / 1e5) / 10) + ' Mbit/s' : '?'; };
-      html += '<h3>When the stream relay couldn’t keep up</h3><div class="tbl-wrap" tabindex="0" role="group" aria-label="Table (scrolls sideways when it doesn’t fit)"><table class="st-table cc-strain"><thead><tr><th>When</th><th>Provider</th><th class="r">Watching</th><th class="r">Connections</th><th class="r hide-sm">Least ready</th><th class="r hide-sm">Needed / got</th></tr></thead><tbody>' +
+      html += '<h3>' + V.t('When the stream relay couldn’t keep up') + '</h3><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table cc-strain"><thead><tr><th>' + V.t('When') + '</th><th>' + V.t('Provider') + '</th><th class="r">' + V.t('Watching') + '</th><th class="r">' + V.t('Connections') + '</th><th class="r hide-sm">' + V.t('Least ready') + '</th><th class="r hide-sm">' + V.t('Needed / got') + '</th></tr></thead><tbody>' +
         d.strain.map(function (e) {
-          return '<tr><td>' + esc(when(e.t)) + '</td><td class="truncate">' + esc(e.name) + '</td><td class="r num">' + e.viewers + (e.stalled ? '<br><small class="dim">' + e.stalled + ' waiting to start</small>' : '') + '</td>' +
-            '<td class="r num">' + e.runs + (e.budget ? ' of ' + e.budget : '') + '</td><td class="r num hide-sm">' + (e.least >= 0 ? (e.least < 60 ? e.least + ' s' : Math.round(e.least / 60) + ' min') : '–') + '</td>' +
+          return '<tr><td>' + esc(when(e.t)) + '</td><td class="truncate">' + esc(e.name) + '</td><td class="r num">' + e.viewers + (e.stalled ? '<br><small class="dim">' + V.t('{stalled} waiting to start', { stalled: e.stalled }) + '</small>' : '') + '</td>' +
+            '<td class="r num">' + e.runs + (e.budget ? ' ' + V.t('of {budget}', { budget: e.budget }) : '') + '</td><td class="r num hide-sm">' + (e.least >= 0 ? (e.least < 60 ? e.least + ' s' : Math.round(e.least / 60) + ' min') : '–') + '</td>' +
             '<td class="r num hide-sm">' + (e.need > 0 ? mbit(e.need) + ' / ' + mbit(e.rate) : '–') + '</td></tr>';
         }).join('') + '</tbody></table></div>' +
-        '<p class="dim small">The relay shares each provider account’s connections between the films being watched, aiming to have 10 minutes ready for everyone. These are the times it couldn’t: more was being watched at once than the provider sends (“Needed / got”), or someone waited to start because every connection was busy. More connections on the account (or fewer films at once) helps.</p>';
+        '<p class="dim small">' + V.t('The relay shares each provider account’s connections between the films being watched, aiming to have 10 minutes ready for everyone. These are the times it couldn’t: more was being watched at once than the provider sends (“Needed / got”), or someone waited to start because every connection was busy. More connections on the account (or fewer films at once) helps.') + '</p>';
     }
     // The chart and the week grid for one provider.
     html += '<div class="cc-one"><h3>' + esc(cur.name) + '</h3>' +
-      '<div class="st-legend" aria-hidden="true"><span><i class="sw s1"></i>Most at once</span><span><i class="sw cc-full"></i>At the limit</span>' + (cur.limit ? '<span><i class="cc-lim-key"></i>Limit (' + cur.limit + ')</span>' : '') + '<span><i class="cc-avg-key"></i>On average</span></div>' +
-      '<div class="cc-chart" role="img" aria-label="Streams at once from ' + esc(cur.name) + ' over the period: the most at once in each ' + (d.days > 14 ? 'day' : 'hour') + ', the average, and the limit."></div><div class="st-tip cc-tip" hidden></div>' +
+      '<div class="st-legend" aria-hidden="true"><span><i class="sw s1"></i>' + V.t('Most at once') + '</span><span><i class="sw cc-full"></i>' + V.t('At the limit') + '</span>' + (cur.limit ? '<span><i class="cc-lim-key"></i>' + V.t('Limit ({limit})', { limit: cur.limit }) + '</span>' : '') + '<span><i class="cc-avg-key"></i>' + V.t('On average') + '</span></div>' +
+      '<div class="cc-chart" role="img" aria-label="' + V.t('Streams at once from {name} over the period: the most at once in each {x}, the average, and the limit.', { name: esc(cur.name), x: (d.days > 14 ? V.t('day') : V.t('hour')) }) + '"></div><div class="st-tip cc-tip" hidden></div>' +
       grid(cur) + '</div></section>';
     box.innerHTML = html;
     chart(V.$('.cc-chart', box), V.$('.cc-tip', box), cur, d);
@@ -96,13 +96,13 @@
       for (var h = 0; h < 24; h++) {
         var g = p.grid[day][h], peak = g[0], av = g[1], full = g[2];
         var a = peak ? 0.18 + 0.82 * Math.min(1, peak / top) : 0;
-        var tip = DAYS[day] + ' ' + hourName(h) + ': ' + (peak ? 'up to ' + peak + ' at once, ' + avg(av) + ' on average' + (full ? ', at the limit for ' + dur(full) : '') : 'nobody');
+        var tip = DAYS[day] + ' ' + hourName(h) + ': ' + (peak ? V.t('up to {peak} at once, {avg} on average', { peak: peak, avg: avg(av) }) + (full ? V.t(', at the limit for') + ' ' + dur(full) : '') : 'nobody');
         cells += '<div class="cc-c' + (full ? ' full' : '') + '" style="' + (peak ? '--a:' + a.toFixed(2) : '') + '" title="' + esc(tip) + '" role="img" aria-label="' + esc(tip) + '"></div>';
       }
     }
     var hours = '<div></div>';
     for (var hh = 0; hh < 24; hh++) hours += '<div class="cc-gh">' + (hh % 6 === 0 ? esc(hourName(hh)) : '') + '</div>';
-    return '<h4 class="cc-sub">When it’s busiest <span class="dim">(your time; outlined: at the limit)</span></h4><div class="tbl-wrap" tabindex="0" role="group" aria-label="Table (scrolls sideways when it doesn’t fit)"><div class="cc-grid">' + hours + cells + '</div></div>';
+    return '<h4 class="cc-sub">' + V.t('When it’s busiest') + ' <span class="dim">' + V.t('(your time; outlined: at the limit)') + '</span></h4><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><div class="cc-grid">' + hours + cells + '</div></div>';
   }
 
   /** Bars: the most at once per hour (or per day for long periods); a line for the average; the limit dashed. */
@@ -145,9 +145,9 @@
     // Average line.
     var pts = slots.map(function (s, i) { return (padL + i * slot + slot / 2).toFixed(1) + ',' + y(s.avg).toFixed(1); });
     svg += '<polyline class="cc-avg" points="' + pts.join(' ') + '"/>';
-    if (p.limit) svg += '<line class="cc-lim" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(p.limit) + '" y2="' + y(p.limit) + '"/><text class="cc-lim-t" x="' + (W - padR - 2) + '" y="' + (y(p.limit) - 4) + '" text-anchor="end">limit ' + p.limit + '</text>';
+    if (p.limit) svg += '<line class="cc-lim" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(p.limit) + '" y2="' + y(p.limit) + '"/><text class="cc-lim-t" x="' + (W - padR - 2) + '" y="' + (y(p.limit) - 4) + '" text-anchor="end">' + V.t('limit {limit}', { limit: p.limit }) + '</text>';
     // Labels: days.
-    var lab = function (t) { return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+    var lab = function (t) { return new Date(t).toLocaleDateString(V.locale, { month: 'short', day: 'numeric' }); };
     var every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 70))));
     if (!byDay) every = Math.max(24, Math.ceil(every / 24) * 24);
     var mid = -1;
@@ -164,9 +164,9 @@
     var show = function (i) {
       var s = slots[i];
       if (!s) return;
-      var label = byDay ? new Date(s.t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : when(s.t).replace(/:\d\d/, '') + '–' + hm(s.t + HOUR).replace(/:\d\d/, '');
-      tip.innerHTML = '<b>' + esc(label) + '</b><div><span>Most at once</span><b class="num">' + s.peak + (p.limit ? ' of ' + p.limit : '') + '</b></div><div><span>On average</span><b class="num">' + avg(s.avg) + '</b></div>' +
-        (s.full ? '<div><span>At the limit</span><b class="num">' + dur(s.full) + '</b></div>' : '') + (s.away ? '<div><span>Turned away</span><b class="num">' + s.away + '</b></div>' : '');
+      var label = byDay ? new Date(s.t).toLocaleDateString(V.locale, { weekday: 'short', month: 'short', day: 'numeric' }) : when(s.t).replace(/:\d\d/, '') + '–' + hm(s.t + HOUR).replace(/:\d\d/, '');
+      tip.innerHTML = '<b>' + esc(label) + '</b><div><span>' + V.t('Most at once') + '</span><b class="num">' + s.peak + (p.limit ? ' ' + V.t('of {limit}', { limit: p.limit }) : '') + '</b></div><div><span>' + V.t('On average') + '</span><b class="num">' + avg(s.avg) + '</b></div>' +
+        (s.full ? '<div><span>' + V.t('At the limit') + '</span><b class="num">' + dur(s.full) + '</b></div>' : '') + (s.away ? '<div><span>' + V.t('Turned away') + '</span><b class="num">' + s.away + '</b></div>' : '');
       tip.hidden = false;
       var cx = padL + i * slot + slot / 2;
       cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');

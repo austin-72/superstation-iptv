@@ -26,9 +26,9 @@
       var s = document.createElement('script');
       s.type = 'module';
       s.src = '/vendor/mediabunny-loader.module.js';
-      s.onerror = function () { loading = null; reject(new Error('Couldn’t load the in-browser converter.')); };
+      s.onerror = function () { loading = null; reject(new Error(V.en('Couldn’t load the in-browser converter.'))); };
       document.head.appendChild(s);
-      setTimeout(function () { if (!MB) { loading = null; reject(new Error('The in-browser converter didn’t load in time.')); } }, 30000);
+      setTimeout(function () { if (!MB) { loading = null; reject(new Error(V.en('The in-browser converter didn’t load in time.'))); } }, 30000);
     });
     return loading;
   }
@@ -86,12 +86,12 @@
           if (vt) {
             if (vp && mse('video/mp4; codecs="' + vp + '"')) info.videoWay = 'copy';
             else if (vDec && avcEnc) { videoOpt = { codec: 'avc' }; info.videoWay = 'convert'; }
-            else throw new Error('This browser can’t play this video format (' + vt.codec + ').');
+            else throw new Error(V.en('This browser can’t play this video format ({codec}).', { codec: vt.codec }));
           }
           if (at) {
             if (ap && mse('audio/mp4; codecs="' + ap + '"')) info.audioWay = 'copy';
             else if (aDec && aEnc) { audioOpt = { codec: aEnc, numberOfChannels: 2 }; info.audioWay = 'convert'; }
-            else throw new Error('This file’s sound (' + at.codec + ') can’t be decoded in a browser.');
+            else throw new Error(V.en('This file’s sound ({codec}) can’t be decoded in a browser.', { codec: at.codec }));
           }
           if (dead()) { ctl.stop(); throw new Error('stopped'); }
           var v = video;
@@ -152,7 +152,7 @@
             return M.Conversion.init(copt).then(function (cv) {
               conv = cv;
               var lostSound = (cv.discardedTracks || []).some(function (d) { return d.track === at && d.reason !== 'discarded_by_user'; });
-              if (!cv.isValid || lostSound) throw new Error('This file can’t be converted in the browser.');
+              if (!cv.isValid || lostSound) throw new Error(V.en('This file can’t be converted in the browser.'));
               ctl.done = cv.execute().then(function () {
                 if (stopped) return;
                 return idle().then(function () { if (ms.readyState === 'open') ms.endOfStream(); });

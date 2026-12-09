@@ -54,7 +54,7 @@
     var pl = playingOn();
     b.hidden = false;
     b.href = target();
-    var label = pl.length ? 'Remote — ' + (pl[0].playing.n || 'playing') + ' on ' + pl[0].name : 'Use this as a remote for ' + (screens.length === 1 ? screens[0].name : 'another screen');
+    var label = pl.length ? V.t('Remote — {x} on {name}', { x: (pl[0].playing.n || 'playing'), name: pl[0].name }) : V.t('Use this as a remote for') + ' ' + (screens.length === 1 ? screens[0].name : V.t('another screen'));
     b.setAttribute('aria-label', label);
     b.title = label;
     V.$('.rb-dot', b).hidden = !pl.length;
@@ -68,7 +68,7 @@
       var fresh = Date.now() - (d.playing.at || 0) < 60000;
       told[key] = true;
       if (!fresh) return;
-      V.toast('“' + (d.playing.n || 'Something') + '” is playing on ' + d.name, { ms: 7000, action: { label: 'Remote', fn: function () { V.router.go('#/remote/' + encodeURIComponent(d.conn)); } } });
+      V.toast(V.t('“{x}” is playing on {name}', { x: (d.playing.n || V.t('Something')), name: d.name }), { ms: 7000, action: { label: V.t('Remote'), fn: function () { V.router.go('#/remote/' + encodeURIComponent(d.conn)); } } });
     });
   };
   // (The first look marks what's already playing as seen, so opening the app doesn't greet you with a toast.)
@@ -82,13 +82,13 @@
   V.phoneRemoteDialog = function () {
     var link = remoteLink();
     return V.dialog({
-      title: 'Use your phone as a remote',
+      title: V.t('Use your phone as a remote'),
       body: '<div class="pr-dlg"><img class="pr-qr" alt="" src="/api/qr?text=' + encodeURIComponent(link) + '" data-rm>' +
-        '<div class="pr-txt"><ol class="pr-steps"><li>Point your phone’s camera at the code' + ' <span class="dim">(or open <b>' + V.esc(location.host) + '</b> on it)</span>.</li>' +
-        '<li>Sign in and pick <b>' + V.esc(S.profile.name) + '</b>.</li>' +
-        '<li>Your phone shows the remote for <b>' + V.esc(V.device.name || 'this TV') + '</b>: play, pause, skip, channels, subtitles and volume. Anything you pick on the phone can play here too.</li></ol>' +
-        '<p class="dim small">Later, the <span class="pr-ic">' + V.icon('remote') + '</span> button at the top of the app on your phone opens it straight away while this TV is on.</p></div></div>',
-      actions: [{ label: 'Done', primary: true }],
+        '<div class="pr-txt"><ol class="pr-steps"><li>' + V.t('Point your phone’s camera at the code') + ' <span class="dim">' + V.t('(or open <b>{host}</b> on it)', { host: V.esc(location.host) }) + '</span>.</li>' +
+        '<li>' + V.t('Sign in and pick <b>{name}</b>.', { name: V.esc(S.profile.name) }) + '</li>' +
+        '<li>' + V.t('Your phone shows the remote for <b>{esc}</b>: play, pause, skip, channels, subtitles and volume. Anything you pick on the phone can play here too.', { esc: V.esc(V.device.name || V.t('this TV')) }) + '</li></ol>' +
+        '<p class="dim small">' + V.t('Later, the') + ' <span class="pr-ic">' + V.icon('remote') + '</span> ' + V.t('button at the top of the app on your phone opens it straight away while this TV is on.') + '</p></div></div>',
+      actions: [{ label: V.t('Done'), primary: true }],
     });
   };
   // A one-time tip on a TV, a little while after it opens.
@@ -102,7 +102,7 @@
       var tip = document.createElement('div');
       tip.className = 'tv-tip';
       tip.setAttribute('role', 'status');
-      tip.innerHTML = V.icon('remote') + '<span>Tip: you can use your phone as the remote — <b>Settings → Phone and TV</b></span>';
+      tip.innerHTML = V.icon('remote') + '<span>' + V.t('Tip: you can use your phone as the remote — <b>Settings → Phone and TV</b>') + '</span>';
       document.body.appendChild(tip);
       var gone = function () { document.removeEventListener('keydown', gone, true); tip.classList.add('out'); setTimeout(function () { tip.remove(); }, 400); };
       setTimeout(gone, 8000);
@@ -115,7 +115,7 @@
   V.playerMenuExtras = (function (prev) {
     return function (p, main, pages) {
       if (prev) prev(p, main, pages);
-      if (isTV()) main.push({ label: 'Control from your phone', value: '', fn: function () { V.phoneRemoteDialog(); } });
+      if (isTV()) main.push({ label: V.t('Control from your phone'), value: '', fn: function () { V.phoneRemoteDialog(); } });
     };
   })(V.playerMenuExtras);
 
@@ -126,10 +126,10 @@
     V.menu = function (b, items) {
       V.menu = realMenu;
       var add = isTV()
-        ? { label: 'Control from your phone', icon: 'remote', fn: function () { V.phoneRemoteDialog(); } }
-        : { label: 'Use as a remote', icon: 'remote', hint: screens.length ? (playingOn()[0] || screens[0]).name : '', fn: function () { V.router.go(target()); } };
+        ? { label: V.t('Control from your phone'), icon: 'remote', fn: function () { V.phoneRemoteDialog(); } }
+        : { label: V.t('Use as a remote'), icon: 'remote', hint: screens.length ? (playingOn()[0] || screens[0]).name : '', fn: function () { V.router.go(target()); } };
       var at = 0;
-      for (var i = 0; i < items.length; i++) if (items[i] && items[i].label === 'Downloads') at = i + 1;
+      for (var i = 0; i < items.length; i++) if (items[i] && items[i].label === V.t('Downloads')) at = i + 1;
       items.splice(at || 3, 0, add);
       return realMenu(b, items);
     };
@@ -144,14 +144,14 @@
       if (!box || V.$('.st-jump', view) || V.settingsGroups) return; // (2.9: settingsnav.js has the sections instead)
       var secs = V.$$('.settings > .card-sec', view).filter(function (s) { var h = V.$('h2', s); return h && h.textContent.trim(); });
       if (secs.length < 4) return;
-      var short = { 'Remote and keyboard': 'Remote buttons', 'Phone and TV': 'Phone remote', 'Remove this profile': '' };
+      var short = { 'Remote and keyboard': V.t('Remote buttons'), 'Phone and TV': V.t('Phone remote'), 'Remove this profile': '' };
       var nav = document.createElement('nav');
       nav.className = 'st-jump chips';
-      nav.setAttribute('aria-label', 'Settings sections');
+      nav.setAttribute('aria-label', V.t('Settings sections'));
       var seen = {};
       nav.innerHTML = secs.map(function (s, i) {
-        var t = V.$('h2', s).textContent.trim();
-        var label = short[t] !== undefined ? short[t] : t;
+        var h = V.$('h2', s), t = h.getAttribute('data-h') || h.textContent.trim(); // (data-h: the heading's English, V.secHead)
+        var label = V.t(short[t] !== undefined ? short[t] : t);
         if (!label || seen[label]) return '';
         seen[label] = true;
         if (!s.id) s.id = 'st-' + i;

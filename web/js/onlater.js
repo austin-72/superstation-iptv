@@ -2,12 +2,12 @@
 'use strict';
 (function () {
   var KINDS = [
-    { id: 'sport', label: 'Sport', re: /sport|football|soccer|basketball|baseball|hockey|tennis|golf|racing|motor|boxing|mma|ufc|wrestling|cricket|rugby|athletic|nfl|nba|nhl|mlb|ncaa|f1\b|formula|cycling|darts|snooker|olympic/i },
-    { id: 'film', label: 'Film', re: /^(movie|movies|film|films|feature film|cinema)$|\bmovie\b|\bfilm\b/i },
-    { id: 'kids', label: 'Kids', re: /kids|children|animation|cartoon|preschool/i },
-    { id: 'news', label: 'News', re: /news|current affairs|business|weather/i },
-    { id: 'doc', label: 'Documentary', re: /documentar|nature|history|science|wildlife|educat/i },
-    { id: 'music', label: 'Music', re: /music|concert/i },
+    { id: 'sport', label: V.t('Sport'), re: /sport|football|soccer|basketball|baseball|hockey|tennis|golf|racing|motor|boxing|mma|ufc|wrestling|cricket|rugby|athletic|nfl|nba|nhl|mlb|ncaa|f1\b|formula|cycling|darts|snooker|olympic/i },
+    { id: 'film', label: V.t('Film'), re: /^(movie|movies|film|films|feature film|cinema)$|\bmovie\b|\bfilm\b/i },
+    { id: 'kids', label: V.t('Kids'), re: /kids|children|animation|cartoon|preschool/i },
+    { id: 'news', label: V.t('News'), re: /news|current affairs|business|weather/i },
+    { id: 'doc', label: V.t('Documentary'), re: /documentar|nature|history|science|wildlife|educat/i },
+    { id: 'music', label: V.t('Music'), re: /music|concert/i },
   ];
   /** A programme's kind, from its guide categories: sport, film, kids, news, doc, music, other (or '' with none). */
   V.progKind = function (p) {
@@ -17,11 +17,11 @@
     return 'other';
   };
   V.guideLegend = function (on) {
-    return '<div class="g-legend" aria-label="Colours in the guide">' + (on ? KINDS.map(function (k) { return '<span class="lg-i k-' + k.id + '"><i></i>' + k.label + '</span>'; }).join('') + '<span class="lg-i k-other"><i></i>Other</span>' : '') +
-      '<label class="check small"><input type="checkbox" data-colours' + (on ? ' checked' : '') + '><span>Colours</span></label></div>';
+    return '<div class="g-legend" aria-label="' + V.t('Colours in the guide') + '">' + (on ? KINDS.map(function (k) { return '<span class="lg-i k-' + k.id + '"><i></i>' + k.label + '</span>'; }).join('') + '<span class="lg-i k-other"><i></i>' + V.t('Other') + '</span>' : '') +
+      '<label class="check small"><input type="checkbox" data-colours' + (on ? ' checked' : '') + '><span>' + V.t('Colours') + '</span></label></div>';
   };
 
-  var LABELS = { sport: 'Sport', film: 'Films', news: 'News', kids: 'Kids' };
+  var LABELS = { sport: V.t('Sport'), film: V.t('Films'), news: V.t('News'), kids: V.t('Kids') };
   var cache = null;
   var chipFocus = ''; // (the chip just pressed: it keeps the focus when the page is drawn again)
   var load = function (kinds) {
@@ -40,27 +40,27 @@
   // (By calendar date, not 24-hour steps: a day with a clock change is 23 or 25 hours long.)
   var dayName = function (t) {
     var d = new Date(t).toDateString(), n = new Date();
-    if (d === n.toDateString()) return 'Today';
+    if (d === n.toDateString()) return V.t('Today');
     n.setDate(n.getDate() + 1);
-    return d === n.toDateString() ? 'Tomorrow' : V.fmtDay(t);
+    return d === n.toDateString() ? V.t('Tomorrow') : V.fmtDay(t);
   };
   var row = function (x) {
     var c = pick(x);
     if (!c) return '';
     var rem = V.hasReminder(c, x);
     return '<li class="ol-i"><button class="ol-b" data-k="' + V.esc(c.k) + '" data-s="' + x.s + '"><span class="ol-time num">' + V.fmtClock(x.s) + '</span>' + V.art(c.i, c.n, 'art sm') +
-      '<span class="ol-main"><b class="truncate">' + V.esc(x.t) + '</b><small class="dim truncate">' + V.esc(c.n) + (x.st ? ' · ' + V.esc(x.st) : '') + (x.also ? ' · also on ' + V.plural(x.also, 'channel') : '') + '</small></span></button>' +
-      (x.kind === 'sport' && V.followDialog && !V.areaOff('follow') ? '<button class="icon-btn" data-fol="' + V.esc(c.k) + '" data-s="' + x.s + '" aria-label="Follow the teams in ' + V.esc(x.t) + '">' + V.icon('star') + '</button>' : '') +
-      '<button class="icon-btn" data-rem="' + V.esc(c.k) + '" data-s="' + x.s + '" aria-pressed="' + rem + '" aria-label="Remind me about ' + V.esc(x.t) + '">' + V.icon(rem ? 'bellf' : 'bell') + '</button></li>';
+      '<span class="ol-main"><b class="truncate">' + V.esc(x.t) + '</b><small class="dim truncate">' + V.esc(c.n) + (x.st ? ' · ' + V.esc(x.st) : '') + (x.also ? ' ' + V.t('· also on {count}', { count: V.plural(x.also, 'channel') }) : '') + '</small></span></button>' +
+      (x.kind === 'sport' && V.followDialog && !V.areaOff('follow') ? '<button class="icon-btn" data-fol="' + V.esc(c.k) + '" data-s="' + x.s + '" aria-label="' + V.t('Follow the teams in {t}', { t: V.esc(x.t) }) + '">' + V.icon('star') + '</button>' : '') +
+      '<button class="icon-btn" data-rem="' + V.esc(c.k) + '" data-s="' + x.s + '" aria-pressed="' + rem + '" aria-label="' + V.t('Remind me about {t}', { t: V.esc(x.t) }) + '">' + V.icon(rem ? 'bellf' : 'bell') + '</button></li>';
   };
   var findItem = function (v, k, s) { return v.items.filter(function (x) { return String(x.s) === String(s) && (x.k === k || (x.ks || []).indexOf(k) >= 0); })[0]; };
 
   V.route('onlater', function (view, r) {
     var kinds = (r.q.get('k') || V.ls.get('onlater.k', 'sport,film')).split(',').filter(function (k) { return LABELS[k]; });
     if (!kinds.length) kinds = ['sport', 'film'];
-    view.innerHTML = V.pageHead('On later', '<div class="page-tools"><a class="btn" href="#/guide">' + V.icon('clock') + ' TV guide</a><a class="btn" href="#/live">' + V.icon('tv') + ' Live TV</a></div>') +
-      '<div class="chips" role="group" aria-label="What to show">' + Object.keys(LABELS).map(function (k) { return '<button class="chip' + (kinds.indexOf(k) >= 0 ? ' on' : '') + '" data-kind="' + k + '" aria-pressed="' + (kinds.indexOf(k) >= 0) + '">' + LABELS[k] + '</button>'; }).join('') + '</div>' +
-      '<section class="ol-events" aria-label="Events"></section><div class="ol-body"><div class="spinner"></div></div>';
+    view.innerHTML = V.pageHead(V.t('On later'), '<div class="page-tools"><a class="btn" href="#/guide">' + V.icon('clock') + ' ' + V.t('TV guide') + '</a><a class="btn" href="#/live">' + V.icon('tv') + ' ' + V.t('Live TV') + '</a></div>') +
+      '<div class="chips" role="group" aria-label="' + V.t('What to show') + '">' + Object.keys(LABELS).map(function (k) { return '<button class="chip' + (kinds.indexOf(k) >= 0 ? ' on' : '') + '" data-kind="' + k + '" aria-pressed="' + (kinds.indexOf(k) >= 0) + '">' + LABELS[k] + '</button>'; }).join('') + '</div>' +
+      '<section class="ol-events" aria-label="' + V.t('Events') + '"></section><div class="ol-body"><div class="spinner"></div></div>';
     var body = V.$('.ol-body', view);
     if (chipFocus) { var cf = V.$('[data-kind="' + chipFocus + '"]', view); chipFocus = ''; if (cf) setTimeout(function () { cf.focus({ preventScroll: true }); }, 0); }
     if (V.eventsSection && !V.areaOff('follow')) V.eventsSection(V.$('.ol-events', view));
@@ -68,7 +68,7 @@
     var draw = function (v) {
       data = v;
       var items = v.items.filter(function (x) { return pick(x); });
-      if (!items.length) { body.innerHTML = V.empty('Nothing found in the next two days', S.live.length ? 'The guide doesn’t list any ' + kinds.map(function (k) { return LABELS[k].toLowerCase(); }).join(' or ') + ' for your channels yet.' : 'There are no live channels.'); return; }
+      if (!items.length) { body.innerHTML = V.empty(V.t('Nothing found in the next two days'), S.live.length ? V.t('The guide doesn’t list any {map} for your channels yet.', { map: kinds.map(function (k) { return LABELS[k].toLowerCase(); }).join(' or ') }) : V.t('There are no live channels.')); return; }
       var days = [];
       items.forEach(function (x) { var d = dayName(x.s); var day = days[days.length - 1]; if (!day || day.name !== d) days.push((day = { name: d, items: [] })); day.items.push(x); });
       body.innerHTML = days.map(function (day) {
@@ -79,15 +79,15 @@
           if (k === 'sport') {
             // Sport by league or competition, biggest first.
             var leagues = {};
-            list.forEach(function (x) { var l = x.lg || 'More sports'; (leagues[l] = leagues[l] || []).push(x); });
-            var names = Object.keys(leagues).sort(function (a, b) { return a === 'More sports' ? 1 : b === 'More sports' ? -1 : leagues[b].length - leagues[a].length || a.localeCompare(b); });
+            list.forEach(function (x) { var l = !x.lg || x.lg === 'More sports' ? V.t('More sports') : V.tm(x.lg); (leagues[l] = leagues[l] || []).push(x); });
+            var names = Object.keys(leagues).sort(function (a, b) { return a === V.t('More sports') ? 1 : b === V.t('More sports') ? -1 : leagues[b].length - leagues[a].length || a.localeCompare(b); });
             parts.push('<h3>' + LABELS[k] + '</h3>' + names.map(function (n) { return '<h4>' + V.esc(n) + '</h4><ul class="ol-list">' + leagues[n].slice(0, 60).map(row).join('') + '</ul>'; }).join(''));
           } else parts.push('<h3>' + LABELS[k] + '</h3><ul class="ol-list">' + list.slice(0, 120).map(row).join('') + '</ul>');
         });
         return parts.length ? '<section class="ol-day"><h2>' + V.esc(day.name) + '</h2>' + parts.join('') + '</section>' : '';
       }).join('');
     };
-    load(kinds).then(draw, function (e) { body.innerHTML = '<p class="err">' + V.esc(e.message) + '</p>'; });
+    load(kinds).then(draw, function (e) { body.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
     view.addEventListener('click', function (e) {
       var ch = e.target.closest('[data-kind]');
       if (ch) {
@@ -113,17 +113,17 @@
     var sec = document.createElement('section');
     sec.className = 'row ol-row';
     sec.dataset.row = 'onlater';
-    sec.setAttribute('aria-label', 'On later today');
+    sec.setAttribute('aria-label', V.t('On later today'));
     sec.hidden = true;
     load(['sport', 'film']).then(function (v) {
       var end = new Date(); end.setHours(23, 59, 59, 999);
       var until = Math.max(end.getTime(), Date.now() + 6 * 3600e3);
       var items = v.items.filter(function (x) { return x.s > Date.now() && x.s < until && pick(x); }).slice(0, 30);
       if (items.length < 2) { sec.remove(); return; }
-      sec.innerHTML = '<div class="row-h"><h2><a href="#/onlater">On later today ' + V.icon('next') + '</a></h2></div><div class="row-wrap"><div class="row-scroll ol-cards">' + items.map(function (x) {
+      sec.innerHTML = '<div class="row-h"><h2><a href="#/onlater">' + V.t('On later today') + ' ' + V.icon('next') + '</a></h2></div><div class="row-wrap"><div class="row-scroll ol-cards">' + items.map(function (x) {
         var c = pick(x);
-        var lab = x.kind === 'film' ? 'Film' : x.lg && x.lg !== 'More sports' ? x.lg : '';
-        return '<button class="ol-card k-' + x.kind + '" data-k="' + V.esc(c.k) + '" data-s="' + x.s + '"><span class="ol-when">' + V.esc(dayName(x.s) === 'Today' ? '' : dayName(x.s) + ' ') + V.fmtClock(x.s) + '</span><b class="clamp2">' + V.esc(x.t) + '</b><span class="ol-ch">' + V.art(c.i, c.n, 'art sm') + '<small class="truncate">' + V.esc(lab) + (lab ? ' · ' : '') + V.esc(c.n) + '</small></span></button>';
+        var lab = x.kind === 'film' ? V.t('Film') : x.lg && x.lg !== 'More sports' ? V.tm(x.lg) : '';
+        return '<button class="ol-card k-' + x.kind + '" data-k="' + V.esc(c.k) + '" data-s="' + x.s + '"><span class="ol-when">' + V.esc(dayName(x.s) === V.t('Today') ? '' : dayName(x.s) + ' ') + V.fmtClock(x.s) + '</span><b class="clamp2">' + V.esc(x.t) + '</b><span class="ol-ch">' + V.art(c.i, c.n, 'art sm') + '<small class="truncate">' + V.esc(lab) + (lab ? ' · ' : '') + V.esc(c.n) + '</small></span></button>';
       }).join('') + '</div></div>';
       sec.hidden = false;
       sec.addEventListener('click', function (e) { var b = e.target.closest('.ol-card'); if (!b) return; var c = V.entry(b.dataset.k), x = findItem(v, b.dataset.k, b.dataset.s); if (c && x) V.programmeDialog(c, x); });

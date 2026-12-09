@@ -51,7 +51,7 @@
 
   // ------------------------------------------------------------ what can be found
   var setting = function (label, sel, kw) {
-    return { id: 'set:' + label, label: label, hint: 'Setting', icon: 'gear', kw: kw || '', run: function () { gotoSetting(sel); } };
+    return { id: 'set:' + label, label: label, hint: V.t('Setting'), icon: 'gear', kw: kw || '', run: function () { gotoSetting(sel); } };
   };
   function gotoSetting(sel) {
     if (typeof sel === 'function') return sel();
@@ -72,91 +72,91 @@
     var n = 0;
     (function again() { if (!find() && ++n < 20) setTimeout(again, 60); })();
   }
-  var ADMIN_TABS = [['overview', 'Overview'], ['stats', 'Statistics'], ['lists', 'Lists'], ['guides', 'TV guides'], ['profiles', 'Profiles', 'screen time bedtime kids age limit pin'], ['content', 'Languages & content'], ['categories', 'Categories'], ['playback', 'Playback'], ['network', 'Network & proxies'], ['recs', 'Recommendations'], ['brand', 'Brand'], ['security', 'Security', 'password devices'], ['mychannels', 'My channels'], ['outputs', 'Other apps'], ['integrations', 'Integrations', 'subtitles'], ['api', 'API & automations', 'webhooks keys'], ['apps', 'Backups, updates & apps']];
+  var ADMIN_TABS = [['overview', V.t('Overview')], ['stats', V.t('Statistics')], ['lists', V.t('Lists')], ['guides', V.t('TV guides')], ['profiles', V.t('Profiles'), 'screen time bedtime kids age limit pin'], ['content', V.t('Languages & content')], ['categories', V.t('Categories')], ['playback', V.t('Playback')], ['network', V.t('Network & proxies')], ['recs', V.t('Recommendations')], ['brand', V.t('Brand')], ['security', V.t('Security'), 'password devices'], ['mychannels', V.t('My channels')], ['outputs', V.t('Other apps')], ['integrations', V.t('Integrations'), 'subtitles'], ['api', V.t('API & automations'), 'webhooks keys'], ['apps', V.t('Backups, updates & apps')]];
   function staticEntries() {
     var out = [];
-    var page = function (id, label, href, icon, kw) { if (V.pageOff(id) || (id === 'queue' && V.areaOff('queue'))) return; out.push({ id: 'page:' + id, label: label, hint: 'Page', icon: icon || 'next', kw: kw || '', run: function () { V.router.go(href); } }); };
+    var page = function (id, label, href, icon, kw) { if (V.pageOff(id) || (id === 'queue' && V.areaOff('queue'))) return; out.push({ id: 'page:' + id, label: label, hint: V.t('Page'), icon: icon || 'next', kw: kw || '', run: function () { V.router.go(href); } }); };
     var types = new Set((S.items || []).map(function (i) { return i.t; }));
-    page('home', 'Home', '#/home', 'home');
-    if (types.has('live')) { page('live', 'Live TV', '#/live', 'tv', 'channels'); page('guide', 'TV guide', '#/guide', 'clock', 'epg listings schedule'); page('favs', 'Favourite channels', '#/live?g=__fav', 'heart'); page('multiview', 'Multiview', '#/multiview', 'multi', 'several channels at once'); page('onlater', 'On later', '#/onlater', 'clock'); }
-    if (types.has('movie')) page('movies', 'Movies', '#/movies', 'film', 'films');
-    if (types.has('show')) page('series', 'Series', '#/series', 'stack', 'tv shows');
-    if (types.has('radio')) page('radio', 'Radio', '#/radio', 'radio');
-    page('mine', 'My List', '#/mine', 'bookmark', 'watchlist');
-    page('history', 'Watch history', '#/mine/history', 'clock');
-    page('queue', 'Your queue', '#/mine/queue', 'list', 'play next up');
-    page('wishlist', 'Wishlist', '#/wishlist', 'star', 'wanted alerts not here yet');
-    page('viewing', 'Your viewing', '#/viewing', 'chart', 'stats statistics time watched');
-    if (V.routes.review) page('review', 'Year in review', '#/review', 'sparkle', 'yearly wrapped looking back');
-    if (types.has('live')) page('follow', 'Teams you follow', '#/follow', 'star', 'sport sports events football team competition');
-    page('search', 'Search', '#/search', 'search');
-    if (V.areaOff('messages')) page('messages', 'New for you', '#/messages/alerts', 'bell', 'alerts new episodes'); else page('messages', 'Messages', '#/messages', 'chat', 'chat');
-    page('downloads', 'Downloads', '#/downloads', 'download', 'offline');
-    if (V.dvr && V.dvr.visible()) page('recordings', 'Recordings', '#/recordings', 'rec', 'dvr recorded record tv');
-    page('remote', 'Use this as a remote', '#/remote', 'remote', 'phone control tv');
-    page('settings', 'Settings', '#/settings', 'gear', 'preferences options');
-    if (S.profile && S.profile.manager && !S.profile.admin && V.canManage()) page('manage', 'Manage', '#/admin', 'shield', 'channels requests errors refresh lists');
+    page('home', V.t('Home'), '#/home', 'home');
+    if (types.has('live')) { page('live', V.t('Live TV'), '#/live', 'tv', 'channels'); page('guide', V.t('TV guide'), '#/guide', 'clock', 'epg listings schedule'); page('favs', V.t('Favourite channels'), '#/live?g=__fav', 'heart'); page('multiview', V.t('Multiview'), '#/multiview', 'multi', 'several channels at once'); page('onlater', V.t('On later'), '#/onlater', 'clock'); }
+    if (types.has('movie')) page('movies', V.t('Movies'), '#/movies', 'film', 'films');
+    if (types.has('show')) page('series', V.t('Series'), '#/series', 'stack', 'tv shows');
+    if (types.has('radio')) page('radio', V.t('Radio'), '#/radio', 'radio');
+    page('mine', V.t('My List'), '#/mine', 'bookmark', 'watchlist');
+    page('history', V.t('Watch history'), '#/mine/history', 'clock');
+    page('queue', V.t('Your queue'), '#/mine/queue', 'list', 'play next up');
+    page('wishlist', V.t('Wishlist'), '#/wishlist', 'star', 'wanted alerts not here yet');
+    page('viewing', V.t('Your viewing'), '#/viewing', 'chart', 'stats statistics time watched');
+    if (V.routes.review) page('review', V.t('Year in review'), '#/review', 'sparkle', 'yearly wrapped looking back');
+    if (types.has('live')) page('follow', V.t('Teams you follow'), '#/follow', 'star', 'sport sports events football team competition');
+    page('search', V.t('Search'), '#/search', 'search');
+    if (V.areaOff('messages')) page('messages', V.t('New for you'), '#/messages/alerts', 'bell', 'alerts new episodes'); else page('messages', V.t('Messages'), '#/messages', 'chat', 'chat');
+    page('downloads', V.t('Downloads'), '#/downloads', 'download', 'offline');
+    if (V.dvr && V.dvr.visible()) page('recordings', V.t('Recordings'), '#/recordings', 'rec', 'dvr recorded record tv');
+    page('remote', V.t('Use this as a remote'), '#/remote', 'remote', 'phone control tv');
+    page('settings', V.t('Settings'), '#/settings', 'gear', 'preferences options');
+    if (S.profile && S.profile.manager && !S.profile.admin && V.canManage()) page('manage', V.t('Manage'), '#/admin', 'shield', 'channels requests errors refresh lists');
     if (S.profile && S.profile.admin) {
-      page('admin', 'Admin', '#/admin', 'shield');
+      page('admin', V.t('Admin'), '#/admin', 'shield');
       var tabs = ADMIN_TABS.slice();
       (V.adminExtraTabs || []).forEach(function (t) { if (!tabs.some(function (x) { return x[0] === t[0]; })) tabs.push([t[0], t[1]]); });
-      if (!tabs.some(function (x) { return x[0] === 'findguides'; })) tabs.push(['findguides', 'Find guides and logos', 'epg missing logos iptv-org']);
-      tabs.forEach(function (t) { out.push({ id: 'admin:' + t[0], label: 'Admin: ' + t[1], hint: 'Admin', icon: 'shield', kw: t[2] || '', run: function () { V.router.go('#/admin/' + t[0]); } }); });
+      if (!tabs.some(function (x) { return x[0] === 'findguides'; })) tabs.push(['findguides', V.t('Find guides and logos'), 'epg missing logos iptv-org']);
+      tabs.forEach(function (t) { out.push({ id: 'admin:' + t[0], label: V.t('Admin: {t}', { t: t[1] }), hint: V.t('Admin'), icon: 'shield', kw: t[2] || '', run: function () { V.router.go('#/admin/' + t[0]); } }); });
     }
     // Settings, one by one.
-    out.push(setting('Subtitle style', function () { V.subtitleStyleDialog(); }, 'captions size colour font'));
-    out.push(setting('Theme', '.themes .theme.on', 'colours look dark light'));
-    out.push(setting('Text size', '[data-pref-sel=uiScale]', 'font bigger zoom'));
-    out.push(setting('TV mode', '[data-pref-sel=tvMode]', 'remote big'));
-    out.push(setting('Reduce motion', '[data-pref=reduceMotion]', 'animations'));
-    out.push(setting('Languages', '[name=lmode]', 'language'));
-    out.push(setting('Quality', '[data-pref-sel=quality]', 'resolution 1080p 720p'));
-    out.push(setting('Preferred audio language', '[data-pref-sel=audioLang]', 'dub'));
-    out.push(setting('Subtitle language', '[data-pref-sel=subLang]', 'captions'));
-    out.push(setting('Subtitles on automatically', '[data-pref-sel=subsMode]', 'captions'));
-    out.push(setting('Play the next episode automatically', '[data-pref=autoplayNext]', 'autoplay'));
-    out.push(setting('Skip intros automatically', '[data-pref=autoSkipIntro]', 'credits'));
-    out.push(setting('Are you still watching?', '[data-pref=stillWatching]'));
-    out.push(setting('Data saver', '[data-pref-sel=dataSaver]', 'mobile data away from home'));
-    out.push(setting('New episode notifications', '[data-pref=newEpisodeAlerts]', 'alerts'));
-    out.push(setting('Show others what I’m watching', '[data-pref=presence]', 'privacy'));
-    out.push(setting('Profile name', '[data-name]', 'rename'));
-    out.push(setting('Profile picture', '[data-a=avatar]', 'avatar photo'));
-    out.push(setting('Change PIN', function () { V.changePin(); }, 'password lock'));
-    out.push(setting('Device name', '[data-devname]'));
-    out.push(setting('Remote and keyboard buttons', function () { V.router.go('#/settings?s=remote'); }, 'coloured red green yellow blue keys mapping'));
-    out.push(setting('Sign in a TV', function () { V.pairDialog(); }, 'pair code'));
-    out.push(setting('Keyboard shortcuts', function () { V.keyHelp('all'); }, 'keys help'));
-    (V.themeList ? V.themeList() : []).forEach(function (t) { out.push({ id: 'theme:' + t.id, label: 'Theme: ' + t.name, hint: 'Look', icon: 'sparkle', run: function () { V.setPref('theme', t.id); V.ls.set('theme', t.id); V.applyTheme(t.id); V.toast('Theme: ' + t.name); if (document.body.dataset.page === 'settings') V.router.refresh(); } }); });
+    out.push(setting(V.t('Subtitle style'), function () { V.subtitleStyleDialog(); }, 'captions size colour font'));
+    out.push(setting(V.t('Theme'), '.themes .theme.on', 'colours look dark light'));
+    out.push(setting(V.t('Text size'), '[data-pref-sel=uiScale]', 'font bigger zoom'));
+    out.push(setting(V.t('TV mode'), '[data-pref-sel=tvMode]', 'remote big'));
+    out.push(setting(V.t('Reduce motion'), '[data-pref=reduceMotion]', 'animations'));
+    out.push(setting(V.t('Languages'), '[name=lmode]', 'language'));
+    out.push(setting(V.t('Quality'), '[data-pref-sel=quality]', 'resolution 1080p 720p'));
+    out.push(setting(V.t('Preferred audio language'), '[data-pref-sel=audioLang]', 'dub'));
+    out.push(setting(V.t('Subtitle language'), '[data-pref-sel=subLang]', 'captions'));
+    out.push(setting(V.t('Subtitles on automatically'), '[data-pref-sel=subsMode]', 'captions'));
+    out.push(setting(V.t('Play the next episode automatically'), '[data-pref=autoplayNext]', 'autoplay'));
+    out.push(setting(V.t('Skip intros automatically'), '[data-pref=autoSkipIntro]', 'credits'));
+    out.push(setting(V.t('Are you still watching?'), '[data-pref=stillWatching]'));
+    out.push(setting(V.t('Data saver'), '[data-pref-sel=dataSaver]', 'mobile data away from home'));
+    out.push(setting(V.t('New episode notifications'), '[data-pref=newEpisodeAlerts]', 'alerts'));
+    out.push(setting(V.t('Show others what I’m watching'), '[data-pref=presence]', 'privacy'));
+    out.push(setting(V.t('Profile name'), '[data-name]', 'rename'));
+    out.push(setting(V.t('Profile picture'), '[data-a=avatar]', 'avatar photo'));
+    out.push(setting(V.t('Change PIN'), function () { V.changePin(); }, 'password lock'));
+    out.push(setting(V.t('Device name'), '[data-devname]'));
+    out.push(setting(V.t('Remote and keyboard buttons'), function () { V.router.go('#/settings?s=remote'); }, 'coloured red green yellow blue keys mapping'));
+    out.push(setting(V.t('Sign in a TV'), function () { V.pairDialog(); }, 'pair code'));
+    out.push(setting(V.t('Keyboard shortcuts'), function () { V.keyHelp('all'); }, 'keys help'));
+    (V.themeList ? V.themeList() : []).forEach(function (t) { out.push({ id: 'theme:' + t.id, label: V.t('Theme: {name}', { name: V.t(t.name) }), hint: V.t('Look'), icon: 'sparkle', run: function () { V.setPref('theme', t.id); V.ls.set('theme', t.id); V.applyTheme(t.id); V.toast(V.t('Theme: {name}', { name: V.t(t.name) })); if (document.body.dataset.page === 'settings') V.router.refresh(); } }); });
     // Profiles.
     ((S.boot && S.boot.profiles) || []).forEach(function (p) {
       if (S.profile && p.id === S.profile.id) return;
-      out.push({ id: 'prof:' + p.id, label: 'Switch to ' + p.name, hint: 'Profile', icon: 'user', kw: 'profile', run: function () { switchTo(p.id); } });
+      out.push({ id: 'prof:' + p.id, label: V.t('Switch to {name}', { name: p.name }), hint: V.t('Profile'), icon: 'user', kw: 'profile', run: function () { switchTo(p.id); } });
     });
-    out.push({ id: 'act:switch', label: 'Switch profile', hint: 'Profile', icon: 'users', kw: 'who is watching', run: function () { V.leaveProfile(); } });
-    if (S.profile && S.profile.hasPin) out.push({ id: 'act:lock', label: 'Lock profile', hint: 'Profile', icon: 'lock', run: function () { V.leaveProfile(true); } });
+    out.push({ id: 'act:switch', label: V.t('Switch profile'), hint: V.t('Profile'), icon: 'users', kw: 'who is watching', run: function () { V.leaveProfile(); } });
+    if (S.profile && S.profile.hasPin) out.push({ id: 'act:lock', label: V.t('Lock profile'), hint: V.t('Profile'), icon: 'lock', run: function () { V.leaveProfile(true); } });
     // Actions.
-    var act = function (id, label, fn, icon, kw) { out.push({ id: 'act:' + id, label: label, hint: 'Action', icon: icon || 'play', kw: kw || '', run: fn }); };
-    [15, 30, 45, 60, 90].forEach(function (m) { act('sleep' + m, 'Sleep timer ' + m + ' min', function () { V.setSleep(m); }, 'moon', 'stop after'); });
-    if (V.sleepLeft && V.sleepLeft()) act('sleepoff', 'Turn off the sleep timer', function () { V.setSleep(0); }, 'moon');
+    var act = function (id, label, fn, icon, kw) { out.push({ id: 'act:' + id, label: label, hint: V.t('Action'), icon: icon || 'play', kw: kw || '', run: fn }); };
+    [15, 30, 45, 60, 90].forEach(function (m) { act('sleep' + m, V.t('Sleep timer {m} min', { m: m }), function () { V.setSleep(m); }, 'moon', 'stop after'); });
+    if (V.sleepLeft && V.sleepLeft()) act('sleepoff', V.t('Turn off the sleep timer'), function () { V.setSleep(0); }, 'moon');
     var p = V.watch && V.watch.it && V.player && V.player.started ? V.player : null;
-    if (p && p.it && p.it.t === 'live' && V.audioOnly) act('soundonly', p._aoActive ? 'Turn off sound only' : 'Turn on sound only', function () { V.audioOnly.toggle(p); }, 'headphones', 'audio only listen picture off');
+    if (p && p.it && p.it.t === 'live' && V.audioOnly) act('soundonly', p._aoActive ? V.t('Turn off sound only') : V.t('Turn on sound only'), function () { V.audioOnly.toggle(p); }, 'headphones', 'audio only listen picture off');
     ['subs', 'subsnext', 'audio', 'pip', 'info', 'last', 'playpause', 'whatson'].forEach(function (k) { if (V.actions && V.actions[k]) act(k, V.actions[k].label, V.actions[k].run, { subs: 'cc', subsnext: 'cc', audio: 'vol', pip: 'pip', info: 'info', last: 'back', playpause: 'play', whatson: 'tv' }[k], { info: 'stats details bitrate', last: 'previous channel', subs: 'captions' }[k]); });
     // Sound and subtitle timing (soundfx.js, subtiming.js), while something plays.
     if (p && p.setSoundFx && V.soundFx && V.soundFx.supported) {
-      act('dialogue', V.pref('clearDialogue') ? 'Turn off clear dialogue' : 'Turn on clear dialogue', function () { p.setSoundFx('clearDialogue', !V.pref('clearDialogue')); }, 'vol', 'voices speech louder');
-      act('night', V.pref('nightMode') ? 'Turn off night mode' : 'Turn on night mode', function () { p.setSoundFx('nightMode', !V.pref('nightMode')); }, 'moon', 'quiet loud explosions compress');
+      act('dialogue', V.pref('clearDialogue') ? V.t('Turn off clear dialogue') : V.t('Turn on clear dialogue'), function () { p.setSoundFx('clearDialogue', !V.pref('clearDialogue')); }, 'vol', 'voices speech louder');
+      act('night', V.pref('nightMode') ? V.t('Turn off night mode') : V.t('Turn on night mode'), function () { p.setSoundFx('nightMode', !V.pref('nightMode')); }, 'moon', 'quiet loud explosions compress');
     }
     if (p && p.nudgeSubs && p.it && p.it.t !== 'radio') {
-      act('subearlier', 'Subtitles earlier (0.1 s)', function () { p.nudgeSubs(-0.1); }, 'cc', 'subtitle timing sync delay');
-      act('sublater', 'Subtitles later (0.1 s)', function () { p.nudgeSubs(0.1); }, 'cc', 'subtitle timing sync delay');
-      act('subreset', 'Subtitle timing: reset', function () { p.setSubDelay(0); }, 'cc', 'subtitles sync delay in sync');
+      act('subearlier', V.t('Subtitles earlier (0.1 s)'), function () { p.nudgeSubs(-0.1); }, 'cc', 'subtitle timing sync delay');
+      act('sublater', V.t('Subtitles later (0.1 s)'), function () { p.nudgeSubs(0.1); }, 'cc', 'subtitle timing sync delay');
+      act('subreset', V.t('Subtitle timing: reset'), function () { p.setSubDelay(0); }, 'cc', 'subtitles sync delay in sync');
     }
-    act('fullscreen', 'Full screen', function () { if (p) p.toggleFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); }, 'fs');
-    act('report', 'Report a problem', reportProblem, 'help', 'bug broken not working error');
-    act('customize', 'Customise the home page', function () { V.router.go('#/home'); setTimeout(V.customizeHome, 200); }, 'sliders', 'rows');
-    if (V.surprise) act('surprise', 'Surprise me', function () { V.surprise(); }, 'sparkle', 'random');
-    if (V.screenTime && V.screenTime.limited()) act('askmore', 'Ask for more time', function () { V.screenTime.ask(); }, 'clock', 'screen time');
+    act('fullscreen', V.t('Full screen'), function () { if (p) p.toggleFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); }, 'fs');
+    act('report', V.t('Report a problem'), reportProblem, 'help', 'bug broken not working error');
+    act('customize', V.t('Customise the home page'), function () { V.router.go('#/home'); setTimeout(V.customizeHome, 200); }, 'sliders', 'rows');
+    if (V.surprise) act('surprise', V.t('Surprise me'), function () { V.surprise(); }, 'sparkle', 'random');
+    if (V.screenTime && V.screenTime.limited()) act('askmore', V.t('Ask for more time'), function () { V.screenTime.ask(); }, 'clock', 'screen time');
     return out;
   }
   function switchTo(id) {
@@ -177,15 +177,15 @@
     // Something is playing: the player's own form (with what's wrong and how it played — problem.js).
     if (V.reportProblem && V.player && V.player.it) return V.reportProblem(V.player);
     V.dialog({
-      title: 'Report a problem',
-      body: '<p class="dim">Tell the admin what went wrong. Details about this device and what’s playing are added.</p><label class="field"><span>What happened?</span><textarea class="input" rows="3" data-what maxlength="800" autofocus></textarea></label>',
-      actions: [{ label: 'Cancel' }, { label: 'Send', primary: true, fn: function (d) {
+      title: V.t('Report a problem'),
+      body: '<p class="dim">' + V.t('Tell the admin what went wrong. Details about this device and what’s playing are added.') + '</p><label class="field"><span>' + V.t('What happened?') + '</span><textarea class="input" rows="3" data-what maxlength="800" autofocus></textarea></label>',
+      actions: [{ label: V.t('Cancel') }, { label: V.t('Send'), primary: true, fn: function (d) {
         var what = V.$('[data-what]', d).value.trim();
-        if (!what) { V.toast('Write what happened first.', { error: true }); return false; }
+        if (!what) { V.toast(V.t('Write what happened first.'), { error: true }); return false; }
         var it = V.watch && V.watch.it;
-        var sent = V.reportError && V.reportError('user', { message: 'Other — ' + what.slice(0, 120) }, { choice: 'other', choiceLabel: 'Other', note: what.slice(0, 500), item: it ? { k: it.k, n: it.n, t: it.t } : undefined });
-        if (sent === false) { V.toast('You’ve sent several reports just now. Please try again in a few minutes.', { error: true }); return false; }
-        V.toast('Thanks for letting us know — your report has been sent.');
+        var sent = V.reportError && V.reportError('user', { message: V.t('Other —') + ' ' + what.slice(0, 120) }, { choice: 'other', choiceLabel: V.t('Other'), note: what.slice(0, 500), item: it ? { k: it.k, n: it.n, t: it.t } : undefined });
+        if (sent === false) { V.toast(V.t('You’ve sent several reports just now. Please try again in a few minutes.'), { error: true }); return false; }
+        V.toast(V.t('Thanks for letting us know — your report has been sent.'));
       } }],
     });
   }
@@ -205,8 +205,8 @@
     });
     return out;
   }
-  var chEntry = function (c, s) { return { id: 'ch:' + c.k, label: c.n, hint: (c.t === 'radio' ? 'Radio' : 'Channel') + (c.no ? ' ' + c.no : ''), icon: c.t === 'radio' ? 'radio' : 'tv', art: c.i, s: s, run: function () { V.play(c); } }; };
-  var itemEntry = function (it, s) { return { id: 'item:' + it.k, label: it.n, hint: (it.t === 'show' ? 'Series' : 'Film') + (it.y ? ' · ' + it.y : ''), icon: it.t === 'show' ? 'stack' : 'film', art: it.i, s: s, run: function () { V.router.go(V.hrefOf(it)); } }; };
+  var chEntry = function (c, s) { return { id: 'ch:' + c.k, label: c.n, hint: (c.t === 'radio' ? V.t('Radio') : V.t('Channel')) + (c.no ? ' ' + c.no : ''), icon: c.t === 'radio' ? 'radio' : 'tv', art: c.i, s: s, run: function () { V.play(c); } }; };
+  var itemEntry = function (it, s) { return { id: 'item:' + it.k, label: it.n, hint: (it.t === 'show' ? V.t('Series') : V.t('Film')) + (it.y ? ' · ' + it.y : ''), icon: it.t === 'show' ? 'stack' : 'film', art: it.i, s: s, run: function () { V.router.go(V.hrefOf(it)); } }; };
   /** An entry from its id (for recent picks). */
   function resolve(id, stat) {
     if (/^ch:/.test(id)) { var c = V.entry(id.slice(3)); return c ? chEntry(c, 0) : null; }
@@ -246,10 +246,10 @@
     var list = [], active = 0, chosen = null, offMore = null;
     openDlg = V.dialog({
       cls: 'palette-dlg',
-      body: '<div class="pal-box"><span class="pal-i">' + V.icon('search') + '</span><input class="input pal-in" type="search" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" aria-label="Go to a page, setting, channel or title, or do something" placeholder="Go to, play or do…" autocomplete="off" spellcheck="false" enterkeyhint="go"></div>' +
-        '<div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div><p class="pal-foot dim small">' + (V.tvMode ? 'OK opens · Back closes' : '↑ ↓ to choose · Enter opens · Esc closes') + '</p>',
+      body: '<div class="pal-box"><span class="pal-i">' + V.icon('search') + '</span><input class="input pal-in" type="search" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" aria-label="' + V.t('Go to a page, setting, channel or title, or do something') + '" placeholder="' + V.t('Go to, play or do…') + '" autocomplete="off" spellcheck="false" enterkeyhint="go"></div>' +
+        '<div class="pal-list" id="pal-list" role="listbox" aria-label="' + V.t('Results') + '"></div><p class="pal-foot dim small">' + (V.tvMode ? V.t('OK opens · Back closes') : V.t('↑ ↓ to choose · Enter opens · Esc closes')) + '</p>',
       onOpen: function (d, finish) {
-        d.setAttribute('aria-label', 'Quick launcher');
+        d.setAttribute('aria-label', V.t('Quick launcher'));
         var input = V.$('.pal-in', d), box = V.$('.pal-list', d);
         if (initial) input.value = initial;
         var draw = function () {
@@ -259,7 +259,7 @@
             return '<button type="button" class="pal-o' + (i === active ? ' on' : '') + '" role="option" id="pal-o' + i + '" aria-selected="' + (i === active) + '" data-i="' + i + '">' +
               (e.art ? '<span class="pal-art">' + V.art(e.art, e.label, 'art sm') + '</span>' : '<span class="pal-ic">' + V.icon(e.icon || 'next') + '</span>') +
               '<span class="pal-t truncate">' + V.esc(e.label) + '</span><span class="pal-h">' + (e.recent ? V.icon('clock', 'tiny') + ' ' : '') + V.esc(e.hint || '') + '</span></button>';
-          }).join('') : '<p class="pal-none dim">Nothing matches “' + V.esc(input.value.trim()) + '”. Try fewer letters.</p>';
+          }).join('') : '<p class="pal-none dim">' + V.t('Nothing matches “{value}”. Try fewer letters.', { value: V.esc(input.value.trim()) }) + '</p>';
           if (list.length) input.setAttribute('aria-activedescendant', 'pal-o' + active); else input.removeAttribute('aria-activedescendant');
         };
         var mark = function () {
@@ -349,8 +349,8 @@
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn sm pal-launch';
-    b.innerHTML = V.icon('sparkle') + '<span>Quick launcher</span>';
-    b.setAttribute('aria-label', 'Quick launcher: pages, settings, channels and actions');
+    b.innerHTML = V.icon('sparkle') + '<span>' + V.t('Quick launcher') + '</span>';
+    b.setAttribute('aria-label', V.t('Quick launcher: pages, settings, channels and actions'));
     b.onclick = function () { open(V.$('[data-q]', view) ? V.$('[data-q]', view).value : ''); };
     form.parentNode.insertBefore(b, form.nextSibling);
   };

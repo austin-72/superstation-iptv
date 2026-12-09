@@ -25,9 +25,9 @@
     list.forEach(function (x) {
       var tr;
       if (x.kind === 'ttx') {
-        tr = { kind: 'ttx', dec: new D.Ttx(x.page), ents: [], label: lname(x.lang) + ' · teletext ' + (x.page >> 8) + ('0' + (x.page & 255).toString(16)).slice(-2) + (x.hi ? ' (hard of hearing)' : ''), lang: x.lang };
+        tr = { kind: 'ttx', dec: new D.Ttx(x.page), ents: [], label: lname(x.lang) + ' ' + V.t('· teletext') + ' ' + (x.page >> 8) + ('0' + (x.page & 255).toString(16)).slice(-2) + (x.hi ? ' ' + V.t('(hard of hearing)') : ''), lang: x.lang };
       } else {
-        tr = new V.PicTrack({ kind: x.kind, label: (lname(x.lang) || 'Subtitles') + (x.hi ?' (hard of hearing)' : ''), lang: x.lang });
+        tr = new V.PicTrack({ kind: x.kind, label: (lname(x.lang) || V.t('Subtitles')) + (x.hi ?' ' + V.t('(hard of hearing)') : ''), lang: x.lang });
         if (x.kind === 'dvb' && (x.comp || x.anc)) tr.pages = { comp: x.comp, anc: x.anc };
       }
       tr.pid = pid; tr.clock = clock; tr.live = true;
@@ -136,9 +136,9 @@
     var tracks = p._live ? p._live.tracks : [];
     if (!caps.length && !tracks.length) return;
     var generic = !(p.hls && p.hls.subtitleTracks && p.hls.subtitleTracks.length) && !(p._fileTracks && p._fileTracks.subs.length) && !p.shaka;
-    var capLabel = function (t) { return (t.label || lname(t.language) || 'Captions') + ' (captions)'; };
+    var capLabel = function (t) { return (t.label || lname(t.language) || V.t('Captions')) + ' ' + V.t('(captions)'); };
     var capsOff = function () { caps.forEach(function (t) { t.mode = 'disabled'; }); };
-    var items = out.subs ? out.subs.items.filter(function (x) { return !(generic && caps.some(function (t) { return (t.label || lname(t.language)) === x.label; })); }) : [{ label: 'Off', on: true, fn: function () {} }];
+    var items = out.subs ? out.subs.items.filter(function (x) { return !(generic && caps.some(function (t) { return (t.label || lname(t.language)) === x.label; })); }) : [{ label: V.t('Off'), on: true, fn: function () {} }];
     var capOn = caps.filter(function (t) { return t.mode === 'showing'; })[0];
     items = items.map(function (x, n) {
       var fn = x.fn;
@@ -162,9 +162,9 @@
         self.picSub(tr.kind === 'ttx' ? ttxTrack(tr) : tr);
       } });
     });
-    if (items[0] && items[0].label === 'Off') items[0].on = !items.slice(1).some(function (x) { return x.on; });
-    var cur = items.filter(function (x) { return x.on && x.label !== 'Off'; })[0];
-    out.subs = { value: cur ? cur.label : 'Off', items: items };
+    if (items[0] && items[0].label === V.t('Off')) items[0].on = !items.slice(1).some(function (x) { return x.on; });
+    var cur = items.filter(function (x) { return x.on && x.label !== V.t('Off'); })[0];
+    out.subs = { value: cur ? cur.label : V.t('Off'), items: items };
   };
 
   /** Subtitles wanted (Settings → subtitles always / in other languages): turn on captions or a live track in the language. */
@@ -177,7 +177,7 @@
     if (p._pic || (p.hls && p.hls.subtitleTrack >= 0)) return;
     var sl = String(V.pref('subLang') || ((S.profile && S.profile.langs) || S.settings.defaultLangs || ['en'])[0] || '').slice(0, 2).toLowerCase();
     var same = function (l) { l = String(l || '').toLowerCase(); return !!sl && (l.indexOf(sl) === 0 || (V.langName(l) || '').toLowerCase() === (V.langName(sl) || '').toLowerCase()); };
-    var tr = (p._live ? p._live.tracks : []).filter(function (x) { return same(x.lang) && !/hearing/.test(x.label); })[0];
+    var tr = (p._live ? p._live.tracks : []).filter(function (x) { return same(x.lang) && x.label.indexOf(V.t('(hard of hearing)')) < 0; })[0];
     if (tr) { p._liveAuto = true; p._liveWant = tr.label; p.picSub(tr.kind === 'ttx' ? ttxTrack(tr) : tr); p._menuRefresh(); return; }
     for (j = 0; j < v.textTracks.length; j++) {
       var t = v.textTracks[j];

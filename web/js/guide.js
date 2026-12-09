@@ -24,17 +24,17 @@ V.route('guide', function (view, r) {
   if (kindDef && V.onTvNow) chans = V.onTvNow(kind).filter(function (c) { return !onlyEpg || c.E; });
   var dayOpts = [];
   for (var d = -maxPast; d <= 7; d++) dayOpts.push('<option value="' + d + '"' + (d === dayOff ? ' selected' : '') + '>' + V.fmtDay(new Date(day0.getFullYear(), day0.getMonth(), day0.getDate() + d, 12).getTime()) + '</option>');
-  view.innerHTML = V.pageHead('TV guide', '<div class="page-tools">' +
-    '<select class="input" data-day aria-label="Day">' + dayOpts.join('') + '</select>' +
-    '<select class="input" data-grp aria-label="Group">' + V.groupOptions(V.channelGroups('live', { recent: false, empty: true }).map(function (x) { return x.head ? x : { v: x.v, l: x.l, kind: x.kind }; }), g) + '</select>' +
+  view.innerHTML = V.pageHead(V.t('TV guide'), '<div class="page-tools">' +
+    '<select class="input" data-day aria-label="' + V.t('Day') + '">' + dayOpts.join('') + '</select>' +
+    '<select class="input" data-grp aria-label="' + V.t('Group') + '">' + V.groupOptions(V.channelGroups('live', { recent: false, empty: true }).map(function (x) { return x.head ? x : { v: x.v, l: x.l, kind: x.kind }; }), g) + '</select>' +
     // (2.9: one line — day, group, Now, search, and Options for the rest: only channels with listings, the genre
     // colours, On later.)
-    '<button class="btn" data-now>' + V.icon('clock') + ' Now</button>' +
-    '<form class="inline g-sf" data-sf><input class="input" type="search" placeholder="Search listings" aria-label="Search listings" data-sq><button class="btn" aria-label="Search">' + V.icon('search') + '</button></form>' +
-    '<button class="btn" data-gopts aria-haspopup="menu">' + V.icon('sliders') + '<span class="g-opt-l"> Options</span></button></div>') + (colours ? V.guideLegend(colours) : '') +
-    (kindDef ? '<p class="g-kind dim">' + V.esc(kindDef.label) + ' · <a href="#/guide">Every channel</a></p>' : '') +
+    '<button class="btn" data-now>' + V.icon('clock') + ' ' + V.t('Now') + '</button>' +
+    '<form class="inline g-sf" data-sf><input class="input" type="search" placeholder="' + V.t('Search listings') + '" aria-label="' + V.t('Search listings') + '" data-sq><button class="btn" aria-label="' + V.t('Search') + '">' + V.icon('search') + '</button></form>' +
+    '<button class="btn" data-gopts aria-haspopup="menu">' + V.icon('sliders') + '<span class="g-opt-l"> ' + V.t('Options') + '</span></button></div>') + (colours ? V.guideLegend(colours) : '') +
+    (kindDef ? '<p class="g-kind dim">' + V.esc(kindDef.label) + ' ' + V.t('· <a href="#/guide">Every channel</a>') + '</p>' : '') +
     '<div class="guide" tabindex="-1"><div class="g-corner">' + V.esc(V.fmtDay(start + 3600e3)) + '</div><div class="g-times"></div><div class="g-chans"></div><div class="g-body"><div class="g-canvas"></div><div class="g-nowline"></div></div></div>';
-  if (!chans.length) { V.$('.guide', view).outerHTML = V.empty('No guide listings', S.live.length ? 'None of these channels have TV listings. Turn off “Only channels with listings” in Options to see them anyway.' : 'There are no live channels.'); bindTools(); return; }
+  if (!chans.length) { V.$('.guide', view).outerHTML = V.empty(V.t('No guide listings'), S.live.length ? V.t('None of these channels have TV listings. Turn off “Only channels with listings” in Options to see them anyway.') : V.t('There are no live channels.')); bindTools(); return; }
   var body = V.$('.g-body', view), canvas = V.$('.g-canvas', view), times = V.$('.g-times', view), side = V.$('.g-chans', view), nowline = V.$('.g-nowline', view);
   var width = (end - start) / 60000 * PX;
   canvas.style.width = width + 'px';
@@ -55,7 +55,7 @@ V.route('guide', function (view, r) {
     var mine = ++tok;
     need.forEach(function (i) { drawn.set(i, mine); });
     var keys = need.map(function (i) { return chans[i].k; });
-    side.insertAdjacentHTML('beforeend', need.map(function (i) { var c = chans[i]; return '<button class="g-ch" data-r="' + i + '" style="top:' + i * ROW + 'px" data-k="' + V.esc(c.k) + '" aria-label="' + V.esc(c.n + (V.isDown && V.isDown(c.k) ? ' (may be down)' : '')) + '"><span class="num">' + (c.no || '') + '</span>' + V.art(c.i, c.n, 'art sm') + '<span class="dn-row g-ch-t"><span class="truncate">' + V.esc(c.n) + '</span>' + (V.downMark ? V.downMark(c) : '') + '</span></button>'; }).join(''));
+    side.insertAdjacentHTML('beforeend', need.map(function (i) { var c = chans[i]; return '<button class="g-ch" data-r="' + i + '" style="top:' + i * ROW + 'px" data-k="' + V.esc(c.k) + '" aria-label="' + V.esc(c.n + (V.isDown && V.isDown(c.k) ? ' ' + V.t('(may be down)') : '')) + '"><span class="num">' + (c.no || '') + '</span>' + V.art(c.i, c.n, 'art sm') + '<span class="dn-row g-ch-t"><span class="truncate">' + V.esc(c.n) + '</span>' + (V.downMark ? V.downMark(c) : '') + '</span></button>'; }).join(''));
     side.scrollTop = body.scrollTop; // (rows drawn just now: the column can scroll that far now)
     V.epg.range(keys, start, end).then(function (res) {
       var now = Date.now();
@@ -64,7 +64,7 @@ V.route('guide', function (view, r) {
         if (drawn.get(i) !== mine) return;
         var c = chans[i];
         var list = res[c.k] || [];
-        if (!list.length) html += (V.parental && !V.parental.open(c) ? '<div class="gp none" data-r="' + i + '" style="top:' + i * ROW + 'px;left:0;width:' + width + 'px"><span class="gp-stick">' + V.icon('lock') + ' Locked</span></div>' : '<div class="gp none why" role="button" tabindex="0" data-r="' + i + '" data-k="' + V.esc(c.k) + '" style="top:' + i * ROW + 'px;left:0;width:' + width + 'px"><span class="gp-stick">No listings · why?</span></div>');
+        if (!list.length) html += (V.parental && !V.parental.open(c) ? '<div class="gp none" data-r="' + i + '" style="top:' + i * ROW + 'px;left:0;width:' + width + 'px"><span class="gp-stick">' + V.icon('lock') + ' ' + V.t('Locked') + '</span></div>' : '<div class="gp none why" role="button" tabindex="0" data-r="' + i + '" data-k="' + V.esc(c.k) + '" style="top:' + i * ROW + 'px;left:0;width:' + width + 'px"><span class="gp-stick">' + V.t('No listings · why?') + '</span></div>');
         list.forEach(function (p) {
           var l = Math.max(0, px(p.s)), rr = Math.min(width, px(p.e));
           if (rr - l < 2) return;
@@ -74,7 +74,7 @@ V.route('guide', function (view, r) {
         });
         // The listings stop part-way through the day: say so in the empty space rather than leave it blank.
         var last = list.length ? list[list.length - 1].e : 0;
-        if (last && last < end - 30 * 60e3) { var ll = Math.max(0, px(last)); html += '<div class="gp none" data-r="' + i + '" style="top:' + i * ROW + 'px;left:' + ll + 'px;width:' + (width - ll) + 'px"><span class="gp-stick">' + (last > start ? 'No listings after ' + V.fmtClock(last) : 'No listings') + '</span></div>'; }
+        if (last && last < end - 30 * 60e3) { var ll = Math.max(0, px(last)); html += '<div class="gp none" data-r="' + i + '" style="top:' + i * ROW + 'px;left:' + ll + 'px;width:' + (width - ll) + 'px"><span class="gp-stick">' + (last > start ? V.t('No listings after {last}', { last: V.fmtClock(last) }) : V.t('No listings')) + '</span></div>'; }
       });
       canvas.insertAdjacentHTML('beforeend', html);
       prune();
@@ -194,10 +194,10 @@ V.route('guide', function (view, r) {
     V.$('[data-grp]', view).onchange = function (e) { V.ls.set('guidegroup', e.target.value); go('g', e.target.value); };
     V.$('[data-gopts]', view).onclick = function (e) {
       V.menu(e.currentTarget, [
-        { label: 'Only channels with listings', checked: onlyEpg, fn: function () { V.ls.set('guideOnlyEpg', !onlyEpg); V.router.refresh(); } },
-        { label: 'Colours for sport, films, news…', checked: colours, fn: function () { V.setPref('guideColours', !colours); V.router.refresh(); } },
+        { label: V.t('Only channels with listings'), checked: onlyEpg, fn: function () { V.ls.set('guideOnlyEpg', !onlyEpg); V.router.refresh(); } },
+        { label: V.t('Colours for sport, films, news…'), checked: colours, fn: function () { V.setPref('guideColours', !colours); V.router.refresh(); } },
         { sep: true },
-        { label: 'On later: films and sport', icon: 'bell', fn: function () { V.router.go('#/onlater'); } },
+        { label: V.t('On later: films and sport'), icon: 'bell', fn: function () { V.router.go('#/onlater'); } },
       ]);
     };
     V.$('[data-now]', view).onclick = function () { if (dayOff) go('d', ''); else if (typeof scrollNow === 'function') scrollNow(); }; // (the empty guide has none)
@@ -213,9 +213,9 @@ V.guideWhy = function (c) {
   if (!c) return;
   V.api('/api/epg/why/' + encodeURIComponent(c.k)).then(function (w) {
     V.dialog({
-      title: 'No listings for ' + c.n,
-      body: '<p>' + V.esc(w.text) + (w.until ? ' They run until ' + V.esc(V.fmtDay(w.until) + ', ' + V.fmtClock(w.until)) + '.' : '') + '</p><p class="dim">' + V.esc(w.fix || '') + '</p>',
-      actions: [{ label: 'Watch the channel', primary: true, fn: function () { V.play(c); } }, { label: 'Close' }]
+      title: V.t('No listings for {n}', { n: c.n }),
+      body: '<p>' + V.esc(V.tm(w.text)) + (w.until ? ' ' + V.t('They run until {esc}.', { esc: V.esc(V.fmtDay(w.until) + ', ' + V.fmtClock(w.until)) }) : '') + '</p><p class="dim">' + V.esc(V.tm(w.fix) || '') + '</p>',
+      actions: [{ label: V.t('Watch the channel'), primary: true, fn: function () { V.play(c); } }, { label: V.t('Close') }]
     });
   }).catch(V.fail);
 };
@@ -225,11 +225,11 @@ V.programmeDialog = function (c, p, list) {
   var live = p.s <= now && p.e > now, past = p.e <= now;
   var cu = past && V.catchup.canPlay(c, p);
   var acts = [];
-  if (live) { acts.push({ label: 'Watch live', primary: true, fn: function () { V.play(c, { list: list }); } }); if (V.catchup.available(c)) acts.push({ label: 'From the start', fn: function () { V.playCatchup(c, p, 0); } }); }
-  else if (cu) acts.push({ label: 'Play', primary: true, fn: function () { V.playCatchup(c, p, 0); } });
-  else if (!past) acts.push({ label: V.hasReminder(c, p) ? 'Cancel reminder' : 'Remind me', primary: true, fn: function () { V.toggleReminder(c, p); } });
-  acts.push({ label: 'Channel page', fn: function () { V.router.go('#/channel/' + encodeURIComponent(c.k)); } });
-  if (V.isSportProg && !V.areaOff('follow') && V.isSportProg(c, p)) acts.splice(acts.length - 1, 0, { label: 'Follow…', fn: function () { setTimeout(function () { V.followDialog(p); }, 0); } });
+  if (live) { acts.push({ label: V.t('Watch live'), primary: true, fn: function () { V.play(c, { list: list }); } }); if (V.catchup.available(c)) acts.push({ label: V.t('From the start'), fn: function () { V.playCatchup(c, p, 0); } }); }
+  else if (cu) acts.push({ label: V.t('Play'), primary: true, fn: function () { V.playCatchup(c, p, 0); } });
+  else if (!past) acts.push({ label: V.hasReminder(c, p) ? V.t('Cancel reminder') : V.t('Remind me'), primary: true, fn: function () { V.toggleReminder(c, p); } });
+  acts.push({ label: V.t('Channel page'), fn: function () { V.router.go('#/channel/' + encodeURIComponent(c.k)); } });
+  if (V.isSportProg && !V.areaOff('follow') && V.isSportProg(c, p)) acts.splice(acts.length - 1, 0, { label: V.t('Follow…'), fn: function () { setTimeout(function () { V.followDialog(p); }, 0); } });
   if (V.dvr) V.dvr.progActions(c, p, acts); // Record, Record every episode (dvr.js)
   V.dialog({
     title: p.t,
@@ -242,8 +242,8 @@ V.programmeSearch = function (q) {
   V.epg.search(q).then(function (hits) {
     var now = Date.now();
     V.dialog({
-      title: 'Listings matching “' + q + '”', wide: true,
-      body: hits.length ? '<ul class="hits">' + hits.map(function (h, i) { var c = V.entry(h.k); if (!c) return ''; var past = h.e <= now; return '<li><button class="hit" data-i="' + i + '"><span class="dim num">' + V.fmtDay(h.s) + ' ' + V.fmtClock(h.s) + '</span><b>' + V.esc(h.t) + '</b><span class="dim truncate">' + V.esc(c.n) + (past ? (V.catchup.canPlay(c, h) ? ' · catch-up' : ' · ended') : h.s <= now ? ' · on now' : '') + '</span></button></li>'; }).join('') + '</ul>' : '<p>Nothing found in the guide.</p>',
+      title: V.t('Listings matching “{q}”', { q: q }), wide: true,
+      body: hits.length ? '<ul class="hits">' + hits.map(function (h, i) { var c = V.entry(h.k); if (!c) return ''; var past = h.e <= now; return '<li><button class="hit" data-i="' + i + '"><span class="dim num">' + V.fmtDay(h.s) + ' ' + V.fmtClock(h.s) + '</span><b>' + V.esc(h.t) + '</b><span class="dim truncate">' + V.esc(c.n) + (past ? (V.catchup.canPlay(c, h) ? ' ' + V.t('· catch-up') : ' ' + V.t('· ended')) : h.s <= now ? ' ' + V.t('· on now') : '') + '</span></button></li>'; }).join('') + '</ul>' : '<p>' + V.t('Nothing found in the guide.') + '</p>',
       onOpen: function (d, finish) { d.addEventListener('click', function (e) { var b = e.target.closest('[data-i]'); if (!b) return; var h = hits[+b.dataset.i]; finish(); V.programmeDialog(V.entry(h.k), h); }); },
     });
   }).catch(V.fail);

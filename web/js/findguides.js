@@ -6,7 +6,7 @@
   var esc = V.esc;
   var SURE = 0.85, LIKELY = 0.6;
   var confOf = function (s) { return Math.max(s.logo ? s.logo.conf : 0, s.guide ? s.guide.conf : 0); };
-  var confChip = function (c) { return c >= SURE ? '<span class="chip sm ok">Sure</span>' : c >= LIKELY ? '<span class="chip sm">Likely</span>' : '<span class="chip sm warn">Maybe</span>'; };
+  var confChip = function (c) { return c >= SURE ? '<span class="chip sm ok">' + V.t('Sure') + '</span>' : c >= LIKELY ? '<span class="chip sm">' + V.t('Likely') + '</span>' : '<span class="chip sm warn">' + V.t('Maybe') + '</span>'; };
   var mem = { show: 'all', picked: {}, n: 100 };
 
   // A button on Admin → TV guides.
@@ -16,7 +16,7 @@
     var tools = V.$('.page-tools', body);
     if (!tools) return;
     // Next to the other buttons, before the hint text, not after it.
-    var btn = '<a class="btn" href="#/admin/findguides">' + V.icon('search') + ' Find guides and logos</a>';
+    var btn = '<a class="btn" href="#/admin/findguides">' + V.icon('search') + ' ' + V.t('Find guides and logos') + '</a>';
     var hint = V.$('.page-tools > .dim', body);
     if (hint) hint.insertAdjacentHTML('beforebegin', btn); else tools.insertAdjacentHTML('beforeend', btn);
   };
@@ -44,10 +44,10 @@
       return '<li class="gf-row' + (done.logo || done.guide ? ' done' : '') + '" data-k="' + esc(s.k) + '">' +
         '<div class="gf-ch">' + V.art(s.logo0, s.n, 'art sm') + '<span class="gf-main"><b class="truncate">' + esc(s.n) + '</b><small class="dim truncate">' + (s.num ? s.num + ' · ' : '') + esc(s.g) + (s.country ? ' · ' + esc(s.country) : '') + '</small></span>' + confChip(confOf(s)) + '</div>' +
         '<div class="gf-sug">' +
-        (s.logo ? '<label class="check gf-opt"><input type="checkbox" data-pick="logo"' + (pk.logo || done.logo ? ' checked' : '') + (done.logo ? ' disabled' : '') + '>' + V.art(s.logo.url, s.n, 'art sm gf-logo') + '<span>' + (done.logo ? '<b>Logo added</b>' : 'Logo') + ' <small class="dim">from ' + esc(s.logo.from) + '</small></span></label>' : '') +
-        (s.guide ? '<label class="check gf-opt"><input type="checkbox" data-pick="guide"' + (pk.guide || done.guide ? ' checked' : '') + (done.guide ? ' disabled' : '') + '><span>' + (done.guide ? '<b>Guide linked:</b> ' : 'Guide: ') + esc(s.guide.label) + (s.guide.kind === 'epgpw' && !done.guide ? ' <small class="dim">(adds this guide)</small>' : '') + '</span></label>' : '') +
-        (m ? '<small class="dim gf-why">Matched to “' + esc(m.name) + '” (' + esc(m.id) + ') · ' + esc(m.why) + '</small>' : '<small class="dim gf-why">Matched by name in the guide’s channel list</small>') +
-        '</div>' + (done.logo || done.guide ? '' : '<button class="btn sm" data-accept>Accept</button>') + '</li>';
+        (s.logo ? '<label class="check gf-opt"><input type="checkbox" data-pick="logo"' + (pk.logo || done.logo ? ' checked' : '') + (done.logo ? ' disabled' : '') + '>' + V.art(s.logo.url, s.n, 'art sm gf-logo') + '<span>' + (done.logo ? '<b>' + V.t('Logo added') + '</b>' : V.t('Logo')) + ' <small class="dim">' + V.t('from {from}', { from: esc(s.logo.from) }) + '</small></span></label>' : '') +
+        (s.guide ? '<label class="check gf-opt"><input type="checkbox" data-pick="guide"' + (pk.guide || done.guide ? ' checked' : '') + (done.guide ? ' disabled' : '') + '><span>' + (done.guide ? '<b>' + V.t('Guide linked:') + '</b> ' : V.t('Guide:') + ' ') + esc(V.tm(s.guide.label)) + (s.guide.kind === 'epgpw' && !done.guide ? ' <small class="dim">' + V.t('(adds this guide)') + '</small>' : '') + '</span></label>' : '') +
+        (m ? '<small class="dim gf-why">' + V.t('Matched to “{name}” ({id}) ·', { name: esc(m.name), id: esc(m.id) }) + ' ' + esc(V.tm(m.why)) + '</small>' : '<small class="dim gf-why">' + V.t('Matched by name in the guide’s channel list') + '</small>') +
+        '</div>' + (done.logo || done.guide ? '' : '<button class="btn sm" data-accept>' + V.t('Accept') + '</button>') + '</li>';
     };
     var draw = function () {
       var j = R.job, res = R.result, need = R.need;
@@ -57,22 +57,22 @@
       var list = res ? shown() : [];
       var ticked = items.filter(function (s) { var p = mem.picked[s.k]; var d = s.done || {}; return p && ((p.logo && !d.logo) || (p.guide && !d.guide)); }).length;
       var keep = remember();
-      var cache = R.cache.iptvorg ? 'The public lists were downloaded ' + V.fmtAgo(R.cache.iptvorg) + ' and are kept for a week.' : 'The first search downloads the public channel, logo and guide lists (several tens of MB); they’re kept for a week.';
+      var cache = R.cache.iptvorg ? V.t('The public lists were downloaded {iptvorg} and are kept for a week.', { iptvorg: V.fmtAgo(R.cache.iptvorg) }) : 'The first search downloads the public channel, logo and guide lists (several tens of MB); they’re kept for a week.';
       body.innerHTML =
-        '<div class="page-tools gf-tools"><a class="btn" href="#/admin/guides">' + V.icon('back') + ' TV guides</a></div>' +
-        '<section class="card-sec"><h2>Find guides and logos</h2>' +
-        '<p class="dim">For channels with no TV guide or no logo, this looks in two free public databases and suggests matches: <b>iptv-org</b> (channel names, logos, and the channel ids many guides use) and <b>epg.pw</b> (ready-made guides per country). Nothing changes until you accept a match. Accepted logos are saved like ones you set in Admin → Channels; accepted guides add only the guides needed and link the channel to them.</p>' +
-        '<p>' + (need.guide || need.logo ? V.plural(need.guide, 'channel has', 'channels have') + ' no guide, and ' + V.plural(need.logo, 'channel has', 'channels have') + ' no logo.' : 'Every channel already has a guide and a logo — there’s nothing to look for right now.') + '</p>' +
+        '<div class="page-tools gf-tools"><a class="btn" href="#/admin/guides">' + V.icon('back') + ' ' + V.t('TV guides') + '</a></div>' +
+        '<section class="card-sec"><h2>' + V.t('Find guides and logos') + '</h2>' +
+        '<p class="dim">' + V.t('For channels with no TV guide or no logo, this looks in two free public databases and suggests matches: <b>iptv-org</b> (channel names, logos, and the channel ids many guides use) and <b>epg.pw</b> (ready-made guides per country). Nothing changes until you accept a match. Accepted logos are saved like ones you set in Admin → Channels; accepted guides add only the guides needed and link the channel to them.') + '</p>' +
+        '<p>' + (need.guide || need.logo ? V.t('{count} no guide, and {count2} no logo.', { count: V.plural(need.guide, 'channel has', 'channels have'), count2: V.plural(need.logo, 'channel has', 'channels have') }) : V.t('Every channel already has a guide and a logo — there’s nothing to look for right now.')) + '</p>' +
         '<p class="small dim">' + cache + '</p>' +
-        '<div class="btn-row">' + (running ? '<button class="btn" data-stopscan>' + V.icon('x') + ' Stop</button>' : '<button class="btn primary" data-scan>' + V.icon('search') + ' ' + (res ? 'Look again' : 'Look for matches') + '</button>' + (R.cache.iptvorg ? '<button class="btn" data-refresh>' + V.icon('refresh') + ' Download fresh lists and look</button>' : '')) + '</div>' +
-        (running ? '<p class="gf-step"><span class="spinner sm"></span> ' + esc(j.step || 'Working…') + '</p>' : j && j.error ? '<div class="note warn">' + V.icon('info') + ' <span>' + esc(j.error) + '</span></div>' : '') +
-        '<details class="gf-own"><summary>Your own iptv-org guide (optional)</summary><p class="small dim">If you run the iptv-org EPG grabber yourself, give its guide address: channels iptv-org has listings for can then use it.</p><div class="gf-own-r"><input class="input" type="url" data-own value="' + esc(R.iptvGuide) + '" placeholder="http://…/guide.xml" aria-label="Your iptv-org guide address"><button class="btn sm" data-saveown>Save</button></div></details></section>' +
-        (res ? '<section class="card-sec"><h2>Suggestions</h2>' + (res.warnings || []).map(function (w) { return '<div class="note warn">' + V.icon('info') + ' <span>' + esc(w) + '</span></div>'; }).join('') +
-          (items.length ? '<p class="dim">' + V.plural(items.length, 'channel') + ' with a suggestion, of ' + res.checked + ' looked at' + (res.countries && res.countries.length ? ' · epg.pw countries read: ' + esc(res.countries.join(', ')) : '') + '.</p>' +
-            '<div class="btn-row">' + (sure.length ? '<button class="btn primary" data-sure>' + V.icon('check') + ' Accept all sure matches (' + sure.length + ')</button>' : '') + (ticked ? '<button class="btn" data-ticked>Accept ticked (' + ticked + ')</button>' : '') + '</div>' +
-            '<div class="chips" role="group" aria-label="Show">' + [['all', 'All'], ['sure', 'Sure'], ['maybe', 'Not sure'], ['guide', 'Guides'], ['logo', 'Logos']].map(function (c) { return '<button class="chip' + (mem.show === c[0] ? ' on' : '') + '" data-show="' + c[0] + '" aria-pressed="' + (mem.show === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
-            (list.length ? '<ul class="gf-list">' + list.slice(0, mem.n).map(rowHtml).join('') + '</ul>' + (list.length > mem.n ? '<div class="btn-row"><button class="btn" data-more>Show more</button></div>' : '') : '<p class="dim">Nothing here.</p>')
-            : '<p class="dim">No matches found' + (res.checked ? ' for the ' + V.plural(res.checked, 'channel') + ' without a guide or logo' : ': every channel has a guide and a logo') + '.</p>') + '</section>' : '');
+        '<div class="btn-row">' + (running ? '<button class="btn" data-stopscan>' + V.icon('x') + ' ' + V.t('Stop') + '</button>' : '<button class="btn primary" data-scan>' + V.icon('search') + ' ' + (res ? V.t('Look again') : V.t('Look for matches')) + '</button>' + (R.cache.iptvorg ? '<button class="btn" data-refresh>' + V.icon('refresh') + ' ' + V.t('Download fresh lists and look') + '</button>' : '')) + '</div>' +
+        (running ? '<p class="gf-step"><span class="spinner sm"></span> ' + esc(V.tm(j.step) || V.t('Working…')) + '</p>' : j && j.error ? '<div class="note warn">' + V.icon('info') + ' <span>' + esc(V.tm(j.error)) + '</span></div>' : '') +
+        '<details class="gf-own"><summary>' + V.t('Your own iptv-org guide (optional)') + '</summary><p class="small dim">' + V.t('If you run the iptv-org EPG grabber yourself, give its guide address: channels iptv-org has listings for can then use it.') + '</p><div class="gf-own-r"><input class="input" type="url" data-own value="' + esc(R.iptvGuide) + '" placeholder="http://…/guide.xml" aria-label="' + V.t('Your iptv-org guide address') + '"><button class="btn sm" data-saveown>' + V.t('Save') + '</button></div></details></section>' +
+        (res ? '<section class="card-sec"><h2>' + V.t('Suggestions') + '</h2>' + (res.warnings || []).map(function (w) { return '<div class="note warn">' + V.icon('info') + ' <span>' + esc(w) + '</span></div>'; }).join('') +
+          (items.length ? '<p class="dim">' + V.t('{count} with a suggestion, of {checked} looked at{x}.', { count: V.plural(items.length, 'channel'), checked: res.checked, x: (res.countries && res.countries.length ? ' ' + V.t('· epg.pw countries read: {countries}', { countries: esc(res.countries.join(', ')) }) : '') }) + '</p>' +
+            '<div class="btn-row">' + (sure.length ? '<button class="btn primary" data-sure>' + V.icon('check') + ' ' + V.t('Accept all sure matches ({count})', { count: sure.length }) + '</button>' : '') + (ticked ? '<button class="btn" data-ticked>' + V.t('Accept ticked ({ticked})', { ticked: ticked }) + '</button>' : '') + '</div>' +
+            '<div class="chips" role="group" aria-label="' + V.t('Show') + '">' + [['all', V.t('All')], ['sure', V.t('Sure')], ['maybe', V.t('Not sure')], ['guide', V.t('Guides')], ['logo', V.t('Logos')]].map(function (c) { return '<button class="chip' + (mem.show === c[0] ? ' on' : '') + '" data-show="' + c[0] + '" aria-pressed="' + (mem.show === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+            (list.length ? '<ul class="gf-list">' + list.slice(0, mem.n).map(rowHtml).join('') + '</ul>' + (list.length > mem.n ? '<div class="btn-row"><button class="btn" data-more>' + V.t('Show more') + '</button></div>' : '') : '<p class="dim">' + V.t('Nothing here.') + '</p>')
+            : '<p class="dim">' + V.t('No matches found{x}.', { x: (res.checked ? ' ' + V.t('for the {count} without a guide or logo', { count: V.plural(res.checked, 'channel') }) : V.t(': every channel has a guide and a logo')) }) + '</p>') + '</section>' : '');
       restore(keep);
     };
     // A redraw (every 1.5 s while looking) mustn't close "Your own guide", lose what's typed there, or lose focus.
@@ -114,7 +114,7 @@
       if (!items.length) return;
       once(b, function () {
         return V.api('/api/admin/findguides/apply', { body: { items: items } }).then(function (r) {
-          V.toast('Added ' + V.plural(r.logos, 'logo') + ' and linked ' + V.plural(r.guides, 'guide') + (r.added.length ? '. Adding the guide' + (r.added.length > 1 ? 's ' : ' ') + r.added.join(' and ') + ' — listings appear once ' + (r.added.length > 1 ? 'they’ve' : 'it’s') + ' downloaded.' : '.'), { ms: 7000 });
+          V.toast(V.t('Added {count} and linked', { count: V.plural(r.logos, 'logo') }) + ' ' + V.plural(r.guides, 'guide') + (r.added.length ? V.tn(r.added.length, '. Adding the guide {added} — listings appear once it’s downloaded.', '. Adding the guides {added} — listings appear once they’ve downloaded.', { added: r.added.join(' ' + V.t('and') + ' ') }) : '.'), { ms: 7000 });
           return load();
         });
       });
@@ -124,7 +124,7 @@
       if (!b) return;
       if (b.hasAttribute('data-scan') || b.hasAttribute('data-refresh')) once(b, function () { return V.api('/api/admin/findguides/scan', { body: { refresh: b.hasAttribute('data-refresh') } }).then(load); });
       else if (b.hasAttribute('data-stopscan')) once(b, function () { return V.del('/api/admin/findguides/scan').then(load); });
-      else if (b.hasAttribute('data-saveown')) once(b, function () { return V.put('/api/admin/findguides/settings', { iptvGuide: V.$('[data-own]', body).value.trim() }).then(function () { V.toast('Saved — look again to use it'); return load(); }); });
+      else if (b.hasAttribute('data-saveown')) once(b, function () { return V.put('/api/admin/findguides/settings', { iptvGuide: V.$('[data-own]', body).value.trim() }).then(function () { V.toast(V.t('Saved — look again to use it')); return load(); }); });
       else if (b.hasAttribute('data-show')) { mem.show = b.dataset.show; mem.n = 100; draw(); }
       else if (b.hasAttribute('data-more')) { mem.n += 100; draw(); }
       // (Rows already done are left out, so the count on the button is what gets sent.)

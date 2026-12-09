@@ -15,10 +15,10 @@
   var limited = function () { return !!(st && st.limited && S.profile && !S.profile.admin); };
   /** "45 min of TV left today", "Bedtime at 19:30 · 20 min left". */
   var leftText = function (s) {
-    if (s.blocked) return s.reason === 'limit' ? 'No more TV today' : s.reason === 'early' ? 'TV from ' + (s.nextAtText || s.from) : 'It’s past bedtime';
-    if (s.left === null) return s.bedtime ? 'Bedtime at ' + s.bedtime : 'No limit today';
-    if (s.reason === 'bedtime' && s.bedtime) return fmtMin(s.left) + ' until bedtime (' + s.bedtime + ')';
-    return fmtMin(s.left) + ' of TV left today';
+    if (s.blocked) return s.reason === 'limit' ? V.t('No more TV today') : s.reason === 'early' ? V.t('TV from') + ' ' + (s.nextAtText || s.from) : V.t('It’s past bedtime');
+    if (s.left === null) return s.bedtime ? V.t('Bedtime at {bedtime}', { bedtime: s.bedtime }) : V.t('No limit today');
+    if (s.reason === 'bedtime' && s.bedtime) return fmtMin(s.left) + ' ' + V.t('until bedtime ({bedtime})', { bedtime: s.bedtime });
+    return fmtMin(s.left) + ' ' + V.t('of TV left today');
   };
 
   function load() {
@@ -36,13 +36,13 @@
       [5, 1].forEach(function (n) {
         if (s.left <= n && !warned[n] && (V.watch && V.watch.it || n === 5)) {
           warned[n] = true;
-          V.toast((n === 1 ? '1 minute' : '5 minutes') + (s.reason === 'bedtime' ? ' until bedtime.' : ' of TV left today.') + (n === 1 ? ' Time to say goodbye!' : ''), { ms: 9000, action: !s.asked ? { label: 'Ask for more time', fn: V.screenTime.ask } : null });
+          V.toast((n === 1 ? V.t('1 minute') : V.t('5 minutes')) + (s.reason === 'bedtime' ? ' ' + V.t('until bedtime.') : ' ' + V.t('of TV left today.')) + (n === 1 ? ' ' + V.t('Time to say goodbye!') : ''), { ms: 9000, action: !s.asked ? { label: V.t('Ask for more time'), fn: V.screenTime.ask } : null });
         }
         if (s.left <= n) warned[n] = true;
       });
     }
-    if (s.granted) { V.toast('You’ve got ' + fmtMin(s.granted) + ' more today.', { ms: 8000 }); closeEnd(); }
-    if (s.declined) V.toast('Not today, sorry — no more time.', { ms: 8000 });
+    if (s.granted) { V.toast(V.t('You’ve got {fmtMin} more today.', { fmtMin: fmtMin(s.granted) }), { ms: 8000 }); closeEnd(); }
+    if (s.declined) V.toast(V.t('Not today, sorry — no more time.'), { ms: 8000 });
     if (s.blocked) {
       var watching = V.watch && V.watch.it || V.multiview && V.multiview.active;
       if (s.stop || watching || !was || !was.blocked) {
@@ -75,14 +75,14 @@
     var show = limited() && !st.blocked && st.left !== null && st.left < 15;
     if (!show) { if (pn) pn.remove(); return; }
     if (!pn) { pn = document.createElement('div'); pn.id = 'st-player'; pn.setAttribute('role', 'status'); layer.appendChild(pn); }
-    pn.innerHTML = V.icon('clock') + '<span>' + V.esc(st.reason === 'bedtime' ? fmtMin(st.left) + ' until bedtime' : fmtMin(st.left) + ' left today') + '</span>';
+    pn.innerHTML = V.icon('clock') + '<span>' + V.esc(st.reason === 'bedtime' ? fmtMin(st.left) + ' ' + V.t('until bedtime') : fmtMin(st.left) + ' ' + V.t('left today')) + '</span>';
   }
   var homeNote = function () {
     if (!limited()) return null;
     var d = document.createElement('div');
     d.id = 'st-home';
     d.setAttribute('role', 'status');
-    d.innerHTML = V.icon('clock') + '<span class="st-t"></span><span class="st-asked dim small" hidden>· asked for more time</span><button class="btn sm" data-st-ask hidden>Ask for more time</button>';
+    d.innerHTML = V.icon('clock') + '<span class="st-t"></span><span class="st-asked dim small" hidden>' + V.t('· asked for more time') + '</span><button class="btn sm" data-st-ask hidden>' + V.t('Ask for more time') + '</button>';
     V.$('[data-st-ask]', d).onclick = function () { V.screenTime.ask(); };
     return d;
   };
@@ -107,13 +107,13 @@
   function showEnd() {
     if (endShown || !limited()) return;
     var s = st;
-    var title = s.reason === 'limit' ? 'That’s all for today' : s.reason === 'early' ? 'It’s a bit early for TV' : 'Time for bed';
-    var sub = s.reason === 'limit' ? (s.allowance ? 'You’ve watched your ' + fmtMin(s.allowance) + ' for today.' : 'There’s no TV time today.') + ' See you tomorrow!' : s.reason === 'early' ? 'TV starts at ' + (s.nextAtText || s.from) + '.' : 'Sleep well! TV is back at ' + (s.nextAtText || s.from) + '.';
+    var title = s.reason === 'limit' ? V.t('That’s all for today') : s.reason === 'early' ? V.t('It’s a bit early for TV') : V.t('Time for bed');
+    var sub = s.reason === 'limit' ? (s.allowance ? V.t('You’ve watched your {fmtMin} for today.', { fmtMin: fmtMin(s.allowance) }) : V.t('There’s no TV time today.')) + ' ' + V.t('See you tomorrow!') : s.reason === 'early' ? V.t('TV starts at {x}.', { x: (s.nextAtText || s.from) }) : V.t('Sleep well! TV is back at {x}.', { x: (s.nextAtText || s.from) });
     endShown = V.dialog({
       cls: 'st-end',
       body: '<div class="st-end-b"><div class="st-moon">' + V.icon(s.reason === 'limit' ? 'smile' : 'moon') + '</div><h2>' + V.esc(title) + '</h2><p>' + V.esc(sub) + '</p>' +
-        '<p class="dim small st-end-asked"' + (s.asked ? '' : ' hidden') + '>You’ve asked for more time. If it’s a yes, you’ll see it here.</p>' +
-        '<div class="btn-row center">' + '<button class="btn primary" data-end="ok">OK</button>' + (s.asked ? '' : '<button class="btn" data-end="ask">Ask for more time</button>') + '<button class="btn" data-end="switch">Switch profile</button></div></div>',
+        '<p class="dim small st-end-asked"' + (s.asked ? '' : ' hidden') + '>' + V.t('You’ve asked for more time. If it’s a yes, you’ll see it here.') + '</p>' +
+        '<div class="btn-row center">' + '<button class="btn primary" data-end="ok">OK</button>' + (s.asked ? '' : '<button class="btn" data-end="ask">' + V.t('Ask for more time') + '</button>') + '<button class="btn" data-end="switch">' + V.t('Switch profile') + '</button></div></div>',
       onOpen: function (d, finish) {
         d.setAttribute('aria-label', title);
         d.addEventListener('click', function (e) {
@@ -138,13 +138,13 @@
   function ask() {
     if (!limited()) return Promise.resolve(false);
     return V.dialog({
-      title: 'Ask for more time',
-      body: '<p class="dim">The admin sees it straight away and can say yes from any device.</p>' +
-        '<div class="chips st-ask-m" role="group" aria-label="How much more">' + [15, 30, 60].map(function (m, i) { return '<label class="chip-check"><input type="radio" name="stm" value="' + m + '"' + (i === 1 ? ' checked' : '') + '><span>' + fmtMin(m) + '</span></label>'; }).join('') + '</div>' +
-        '<label class="field"><span>Why? (optional)</span><input class="input" data-note maxlength="200" placeholder="Just the end of this episode"></label>',
-      actions: [{ label: 'Cancel', value: false }, { label: 'Ask', primary: true, fn: function (d) {
+      title: V.t('Ask for more time'),
+      body: '<p class="dim">' + V.t('The admin sees it straight away and can say yes from any device.') + '</p>' +
+        '<div class="chips st-ask-m" role="group" aria-label="' + V.t('How much more') + '">' + [15, 30, 60].map(function (m, i) { return '<label class="chip-check"><input type="radio" name="stm" value="' + m + '"' + (i === 1 ? ' checked' : '') + '><span>' + fmtMin(m) + '</span></label>'; }).join('') + '</div>' +
+        '<label class="field"><span>' + V.t('Why? (optional)') + '</span><input class="input" data-note maxlength="200" placeholder="' + V.t('Just the end of this episode') + '"></label>',
+      actions: [{ label: V.t('Cancel'), value: false }, { label: V.t('Ask'), primary: true, fn: function (d) {
         var m = V.$('[name=stm]:checked', d);
-        return V.api('/api/screentime/ask', { body: { minutes: m ? +m.value : 30, note: V.$('[data-note]', d).value } }).then(function (s) { apply(s); V.toast('Asked. You’ll see the answer here.'); return true; });
+        return V.api('/api/screentime/ask', { body: { minutes: m ? +m.value : 30, note: V.$('[data-note]', d).value } }).then(function (s) { apply(s); V.toast(V.t('Asked. You’ll see the answer here.')); return true; });
       } }],
     }).then(function (v) { return !!v; });
   }
@@ -183,8 +183,8 @@
     var t = document.createElement('div');
     t.className = 'toast st-ask-toast';
     t.setAttribute('role', 'alert');
-    t.innerHTML = '<span>' + V.icon('clock') + ' <b>' + V.esc(a.name) + '</b> asks for ' + V.esc(fmtMin(a.minutes)) + ' more' + (a.note ? ': “' + V.esc(a.note) + '”' : '') + '</span>' +
-      '<button class="toast-act" data-give>Give ' + V.esc(fmtMin(a.minutes)) + '</button><button class="toast-act" data-no>Not today</button><button class="toast-x" aria-label="Answer later">' + V.icon('x') + '</button>';
+    t.innerHTML = '<span>' + V.icon('clock') + ' <b>' + V.esc(a.name) + '</b> ' + V.t('asks for {fmtMin} more', { fmtMin: V.esc(fmtMin(a.minutes)) }) + (a.note ? ': “' + V.esc(a.note) + '”' : '') + '</span>' +
+      '<button class="toast-act" data-give>' + V.t('Give {fmtMin}', { fmtMin: V.esc(fmtMin(a.minutes)) }) + '</button><button class="toast-act" data-no>' + V.t('Not today') + '</button><button class="toast-x" aria-label="' + V.t('Answer later') + '">' + V.icon('x') + '</button>';
     asks[a.id] = t;
     var busy = false;
     var go = function (ok) {
@@ -206,65 +206,65 @@
   }
   function answer(id, ok, minutes) {
     return V.api('/api/admin/screentime/requests/' + encodeURIComponent(id), { body: { ok: ok, minutes: minutes } }).then(function () {
-      V.toast(ok ? 'Done — ' + fmtMin(minutes) + ' more today.' : 'Answered: not today.');
+      V.toast(ok ? V.t('Done — {fmtMin} more today.', { fmtMin: fmtMin(minutes) }) : V.t('Answered: not today.'));
       if (/^#\/admin\/(profiles|manage)/.test(location.hash) || (location.hash === '#/admin' && !S.profile.admin)) V.router.refresh();
     });
   }
   V.stAnswer = answer; // (Admin → Manage, for a manager: web/js/admin.js)
 
   // ------------------------------------------------------------ Admin → Profiles: screen time for each profile
-  var LIMITS = [['', 'No daily limit'], ['0', 'None at all'], ['15', '15 min'], ['30', '30 min'], ['45', '45 min'], ['60', '1 hour'], ['90', '1 h 30 min'], ['120', '2 hours'], ['150', '2 h 30 min'], ['180', '3 hours'], ['240', '4 hours'], ['300', '5 hours'], ['360', '6 hours']];
-  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var LIMITS = [['', V.t('No daily limit')], ['0', V.t('None at all')], ['15', '15 min'], ['30', '30 min'], ['45', '45 min'], ['60', '1 hour'], ['90', '1 h 30 min'], ['120', '2 hours'], ['150', '2 h 30 min'], ['180', '3 hours'], ['240', '4 hours'], ['300', '5 hours'], ['360', '6 hours']];
+  var DAYS = [V.t('Sunday'), V.t('Monday'), V.t('Tuesday'), V.t('Wednesday'), V.t('Thursday'), V.t('Friday'), V.t('Saturday')];
   var dayRow = function (key, label, d) {
     d = d || {};
     var lim = d.limit === null || d.limit === undefined ? '' : String(d.limit);
     var opts = LIMITS.slice();
     if (lim && !opts.some(function (o) { return o[0] === lim; })) opts.push([lim, fmtMin(+lim)]);
     return '<div class="st-day" data-day="' + key + '"><b class="st-dl">' + V.esc(label) + '</b>' +
-      '<label class="field"><span>Daily limit</span><select class="input" data-f="limit">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === lim ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
-      '<label class="field"><span>Allowed from</span><input class="input" type="time" data-f="from" value="' + V.esc(d.from || '') + '" placeholder="07:00"></label>' +
-      '<label class="field"><span>Bedtime</span><input class="input" type="time" data-f="to" value="' + V.esc(d.to || '') + '" placeholder="19:30"></label></div>';
+      '<label class="field"><span>' + V.t('Daily limit') + '</span><select class="input" data-f="limit">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === lim ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>' + V.t('Allowed from') + '</span><input class="input" type="time" data-f="from" value="' + V.esc(d.from || '') + '" placeholder="07:00"></label>' +
+      '<label class="field"><span>' + V.t('Bedtime') + '</span><input class="input" type="time" data-f="to" value="' + V.esc(d.to || '') + '" placeholder="19:30"></label></div>';
   };
   var groupsHtml = function (mode, days) {
     days = days || [];
-    if (mode === 'same') return dayRow('same', 'Every day', days[1]);
+    if (mode === 'same') return dayRow('same', V.t('Every day'), days[1]);
     if (mode === 'each') return DAYS.map(function (n, i) { return dayRow(String(i), n, days[i]); }).join('');
-    return dayRow('school', 'School days (Mon–Fri)', days[1]) + dayRow('weekend', 'Weekends (Sat, Sun)', days[6] || days[0]);
+    return dayRow('school', V.t('School days (Mon–Fri)'), days[1]) + dayRow('weekend', V.t('Weekends (Sat, Sun)'), days[6] || days[0]);
   };
   var summary = function (x) {
     var r = x.rule;
-    if (!r || !r.on) return 'Off';
+    if (!r || !r.on) return V.t('Off');
     var s = x.state || {};
-    var one = function (d) { d = d || {}; return [d.limit === null || d.limit === undefined ? 'no daily limit' : fmtMin(d.limit), d.to ? 'bedtime ' + d.to : ''].filter(Boolean).join(', '); };
-    var bits = [r.mode === 'same' ? 'Every day: ' + one(r.days[1]) : r.mode === 'week' ? 'School days: ' + one(r.days[1]) + ' · weekends: ' + one(r.days[6]) : 'Different each day'];
-    if (s.limited) bits.push('today ' + fmtMin(s.used) + (s.blocked ? ' (time’s up)' : s.left !== null ? ', ' + fmtMin(s.left) + ' left' : ''));
+    var one = function (d) { d = d || {}; return [d.limit === null || d.limit === undefined ? V.t('no daily limit') : fmtMin(d.limit), d.to ? V.t('bedtime {to}', { to: d.to }) : ''].filter(Boolean).join(', '); };
+    var bits = [r.mode === 'same' ? V.t('Every day:') + ' ' + one(r.days[1]) : r.mode === 'week' ? V.t('School days: {one} · weekends:', { one: one(r.days[1]) }) + ' ' + one(r.days[6]) : V.t('Different each day')];
+    if (s.limited) bits.push(V.t('today') + ' ' + fmtMin(s.used) + (s.blocked ? ' ' + V.t('(time’s up)') : s.left !== null ? ', ' + V.t('{len} left', { len: fmtMin(s.left) }) : ''));
     return bits.join(' · ');
   };
   var ZONES = null;
   /** The time zone: a dropdown like the others (a text box on browsers that can't list zones). */
   var tzField = function (cur, server) {
     if (ZONES === null) { ZONES = []; try { if (Intl.supportedValuesOf) ZONES = Intl.supportedValuesOf('timeZone'); } catch (e) {} }
-    if (!ZONES.length) return '<input class="input" data-st-tz value="' + V.esc(cur) + '" placeholder="The server’s: ' + V.esc(server) + '" autocomplete="off" spellcheck="false">';
+    if (!ZONES.length) return '<input class="input" data-st-tz value="' + V.esc(cur) + '" placeholder="' + V.t('The server’s: {server}', { server: V.esc(server) }) + '" autocomplete="off" spellcheck="false">';
     var list = ZONES.indexOf(cur) < 0 && cur ? [cur].concat(ZONES) : ZONES;
-    return '<select class="input" data-st-tz><option value="">The server’s (' + V.esc(server) + ')</option>' + list.map(function (z) { return '<option value="' + V.esc(z) + '"' + (z === cur ? ' selected' : '') + '>' + V.esc(z.replace(/_/g, ' ')) + '</option>'; }).join('') + '</select>';
+    return '<select class="input" data-st-tz><option value="">' + V.t('The server’s ({server})', { server: V.esc(server) }) + '</option>' + list.map(function (z) { return '<option value="' + V.esc(z) + '"' + (z === cur ? ' selected' : '') + '>' + V.esc(z.replace(/_/g, ' ')) + '</option>'; }).join('') + '</select>';
   };
   function stBox(p, x, tz) {
     var r = x.rule || { on: false, mode: 'week', days: [], tz: '' };
     var s = x.state || {};
     var week = (x.week || []).map(function (w) { var d = new Date(w.day + 'T12:00:00'); return '<span class="st-wk"><b>' + V.esc(DAYS[d.getDay()].slice(0, 3)) + '</b> ' + fmtMin(w.min) + '</span>'; }).join('');
-    var reqs = (x.requests || []).map(function (q) { return '<div class="st-req" data-req="' + V.esc(q.id) + '">' + V.icon('bell') + '<span>Asked for <b>' + fmtMin(q.minutes) + '</b> more' + (q.note ? ' — “' + V.esc(q.note) + '”' : '') + '</span><button class="btn sm primary" data-st-yes="' + q.minutes + '">Give ' + fmtMin(q.minutes) + '</button><button class="btn sm" data-st-no>Not today</button></div>'; }).join('');
-    return '<details class="st-box"' + (reqs ? ' open' : '') + '><summary><span>' + V.icon('clock') + ' Screen time</span><small class="dim st-sum">' + V.esc(summary(x)) + '</small>' + (reqs ? ' <span class="chip sm warn">Asked for more time</span>' : '') + '</summary>' +
+    var reqs = (x.requests || []).map(function (q) { return '<div class="st-req" data-req="' + V.esc(q.id) + '">' + V.icon('bell') + '<span>' + V.t('Asked for <b>{fmtMin}</b> more', { fmtMin: fmtMin(q.minutes) }) + (q.note ? ' — “' + V.esc(q.note) + '”' : '') + '</span><button class="btn sm primary" data-st-yes="' + q.minutes + '">' + V.t('Give') + ' ' + fmtMin(q.minutes) + '</button><button class="btn sm" data-st-no>' + V.t('Not today') + '</button></div>'; }).join('');
+    return '<details class="st-box"' + (reqs ? ' open' : '') + '><summary><span>' + V.icon('clock') + ' ' + V.t('Screen time') + '</span><small class="dim st-sum">' + V.esc(summary(x)) + '</small>' + (reqs ? ' <span class="chip sm warn">' + V.t('Asked for more time') + '</span>' : '') + '</summary>' +
       reqs +
-      '<label class="switch"><input type="checkbox" data-st-on' + (r.on ? ' checked' : '') + '><span class="sw"></span><span><b>Limit screen time</b><small>Counted on the server: every device, watch party and multiview together, once a minute.</small></span></label>' +
+      '<label class="switch"><input type="checkbox" data-st-on' + (r.on ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Limit screen time') + '</b><small>' + V.t('Counted on the server: every device, watch party and multiview together, once a minute.') + '</small></span></label>' +
       '<div class="st-rules"' + (r.on ? '' : ' hidden') + '>' +
-      '<label class="field"><span>Rules for</span><select class="input" data-st-mode><option value="same"' + (r.mode === 'same' ? ' selected' : '') + '>Every day the same</option><option value="week"' + (r.mode === 'week' ? ' selected' : '') + '>School days and weekends</option><option value="each"' + (r.mode === 'each' ? ' selected' : '') + '>Each day of the week</option></select></label>' +
+      '<label class="field"><span>' + V.t('Rules for') + '</span><select class="input" data-st-mode><option value="same"' + (r.mode === 'same' ? ' selected' : '') + '>' + V.t('Every day the same') + '</option><option value="week"' + (r.mode === 'week' ? ' selected' : '') + '>' + V.t('School days and weekends') + '</option><option value="each"' + (r.mode === 'each' ? ' selected' : '') + '>' + V.t('Each day of the week') + '</option></select></label>' +
       '<div class="st-days">' + groupsHtml(r.mode, r.days) + '</div>' +
-      '<p class="dim small">Leave the times empty for no bedtime. Bedtime lasts until the “allowed from” time (06:00 if empty).</p>' +
-      '<label class="field"><span>Time zone</span>' + tzField(r.tz || '', tz) + '</label>' +
-      '<p class="dim small">Saved with the profile’s other limits (<b>Save changes</b> below).</p>' +
-      (s.limited ? '<div class="st-today"><h4>Today</h4><p>' + V.esc(fmtMin(s.used) + ' watched' + (s.extra ? ' (with ' + fmtMin(s.extra) + ' extra)' : '') + ' · ' + leftText(Object.assign({}, s, { nextAtText: s.nextAtText }))) + '</p>' +
-        '<div class="btn-row"><span class="dim small">Extra time today:</span><button class="btn sm" data-st-grant="15">+15 min</button><button class="btn sm" data-st-grant="30">+30 min</button><button class="btn sm" data-st-grant="60">+1 hour</button><button class="btn sm ghost" data-st-reset>Back to normal</button></div>' +
-        (week ? '<div class="st-week"><span class="dim small">Last days:</span> ' + week + '</div>' : '') + '</div>' : '') +
+      '<p class="dim small">' + V.t('Leave the times empty for no bedtime. Bedtime lasts until the “allowed from” time (06:00 if empty).') + '</p>' +
+      '<label class="field"><span>' + V.t('Time zone') + '</span>' + tzField(r.tz || '', tz) + '</label>' +
+      '<p class="dim small">' + V.t('Saved with the profile’s other limits (<b>Save changes</b> below).') + '</p>' +
+      (s.limited ? '<div class="st-today"><h4>' + V.t('Today') + '</h4><p>' + V.esc(V.t('{len} watched', { len: fmtMin(s.used) }) + (s.extra ? ' ' + V.t('(with {fmtMin} extra)', { fmtMin: fmtMin(s.extra) }) : '') + ' · ' + leftText(Object.assign({}, s, { nextAtText: s.nextAtText }))) + '</p>' +
+        '<div class="btn-row"><span class="dim small">' + V.t('Extra time today:') + '</span><button class="btn sm" data-st-grant="15">+15 min</button><button class="btn sm" data-st-grant="30">+30 min</button><button class="btn sm" data-st-grant="60">' + V.t('+1 hour') + '</button><button class="btn sm ghost" data-st-reset>' + V.t('Back to normal') + '</button></div>' +
+        (week ? '<div class="st-week"><span class="dim small">' + V.t('Last days:') + '</span> ' + week + '</div>' : '') + '</div>' : '') +
       '</div></details>';
   }
   var readRule = function (box) {
@@ -279,7 +279,7 @@
   // The profile's row says its screen time too, and opens by itself when more time was asked for.
   var head = function (li, x) {
     var sum = V.$('[data-st-sum]', li), on = x.rule && x.rule.on, asked = (x.requests || []).length;
-    if (sum) sum.innerHTML = (on ? ' · Screen time: ' + V.esc(summary(x)) : '') + (asked ? ' <span class="chip sm warn">Asked for more time</span>' : '');
+    if (sum) sum.innerHTML = (on ? ' ' + V.t('· Screen time: {summary}', { summary: V.esc(summary(x)) }) : '') + (asked ? ' <span class="chip sm warn">' + V.t('Asked for more time') + '</span>' : '');
     var d = V.$('details.ap', li);
     if (asked && d && !d.open) d.open = true;
   };
@@ -337,9 +337,9 @@
         var done = function (x) { var h = box.parentNode, sel = btn.hasAttribute('data-st-grant') ? '[data-st-grant="' + btn.dataset.stGrant + '"]' : '[data-st-reset]'; h.innerHTML = stBox(null, x, X.tz); var nb = V.$('.st-box', h); nb.open = true; X.profiles[id] = x; head(li, x); var f = V.$(sel, nb); if (f) f.focus(); return x; };
         if (btn.hasAttribute('data-st-grant')) {
           var m = +btn.dataset.stGrant;
-          V.api('/api/admin/screentime/' + id + '/grant', { body: { minutes: m } }).then(function (x) { done(x); V.toast('Gave ' + fmtMin(m) + ' more today'); }, free);
+          V.api('/api/admin/screentime/' + id + '/grant', { body: { minutes: m } }).then(function (x) { done(x); V.toast(V.t('Gave {fmtMin} more today', { fmtMin: fmtMin(m) })); }, free);
         } else if (btn.hasAttribute('data-st-reset')) {
-          V.api('/api/admin/screentime/' + id + '/reset', { body: {} }).then(function (x) { done(x); V.toast('Back to the normal limits for today'); }, free);
+          V.api('/api/admin/screentime/' + id + '/reset', { body: {} }).then(function (x) { done(x); V.toast(V.t('Back to the normal limits for today')); }, free);
         } else {
           // (answer() draws the page again itself.)
           var q = btn.closest('[data-req]'), yes = btn.hasAttribute('data-st-yes');

@@ -20,7 +20,7 @@
   var toggle = function (kind, n, on) {
     return V.api('/api/follow/toggle', { body: { kind: kind, n: n, on: on } }).then(function (c) {
       setConf(c);
-      V.toast(c.on ? 'Following ' + n + (kind === 'team' && c.auto ? '. You’ll get a reminder before their games.' : '') : 'Stopped following ' + n);
+      V.toast(c.on ? V.t('Following') + ' ' + n + (kind === 'team' && c.auto ? V.t('. You’ll get a reminder before their games.') : '') : V.t('Stopped following {n}', { n: n }));
       return c.on;
     });
   };
@@ -48,12 +48,12 @@
       if (a.comp) opts.push({ kind: 'comp', n: a.comp });
       var chip = function (o, i) {
         var on = follows(o.kind, o.n);
-        return '<button class="chip fol-chip" data-i="' + i + '" aria-pressed="' + on + '">' + V.icon(on ? 'starf' : 'star') + '<span>' + V.esc(o.n) + '</span>' + (o.kind === 'comp' ? '<small>competition</small>' : '') + '</button>';
+        return '<button class="chip fol-chip" data-i="' + i + '" aria-pressed="' + on + '">' + V.icon(on ? 'starf' : 'star') + '<span>' + V.esc(o.n) + '</span>' + (o.kind === 'comp' ? '<small>' + V.t('competition') + '</small>' : '') + '</button>';
       };
       return V.dialog({
-        title: 'Follow',
-        body: '<p class="dim">' + V.esc(p.t) + '</p>' + (opts.length ? '<p>Get this on Home and in On later, with reminders for your teams’ games:</p><div class="chips fol-opts" role="group" aria-label="Follow">' + opts.map(chip).join('') + '</div>' : '<p>I couldn’t tell which teams play in this one. You can look for them on the next page.</p>'),
-        actions: [{ label: 'Teams you follow…', fn: function () { V.router.go('#/follow'); } }, { label: 'Done', primary: true, value: true }],
+        title: V.t('Follow'),
+        body: '<p class="dim">' + V.esc(p.t) + '</p>' + (opts.length ? '<p>' + V.t('Get this on Home and in On later, with reminders for your teams’ games:') + '</p><div class="chips fol-opts" role="group" aria-label="' + V.t('Follow') + '">' + opts.map(chip).join('') + '</div>' : '<p>' + V.t('I couldn’t tell which teams play in this one. You can look for them on the next page.') + '</p>'),
+        actions: [{ label: V.t('Teams you follow…'), fn: function () { V.router.go('#/follow'); } }, { label: V.t('Done'), primary: true, value: true }],
         onOpen: function (d) {
           d.addEventListener('click', function (e) {
             var b = e.target.closest('.fol-chip');
@@ -73,7 +73,7 @@
   var chanOf = function (x) { return V.entry(x.k); };
   var when = function (x) {
     var d = new Date(x.s).toDateString(), n = new Date();
-    var day = d === n.toDateString() ? '' : (n.setDate(n.getDate() + 1), d === n.toDateString() ? 'Tomorrow ' : V.fmtDay(x.s) + ' ');
+    var day = d === n.toDateString() ? '' : (n.setDate(n.getDate() + 1), d === n.toDateString() ? V.t('Tomorrow') + ' ' : V.fmtDay(x.s) + ' ');
     return day + V.fmtClock(x.s);
   };
   // (In lists: the day on its own line, so "Tomorrow" doesn't push everything over on a phone.)
@@ -90,18 +90,18 @@
   var card = function (x, i) {
     var c = chanOf(x);
     if (!c) return '';
-    var sub = (x.lg ? x.lg + ' · ' : '') + c.n + (x.also ? ' · also on ' + x.also : '');
-    var label = (x.live ? 'Watch ' : '') + x.t + ', ' + (x.live ? 'live now' : when(x)) + ' on ' + c.n;
+    var sub = (x.lg ? V.tm(x.lg) + ' · ' : '') + c.n + (x.also ? ' ' + V.t('· also on {also}', { also: x.also }) : '');
+    var label = (x.live ? V.t('Watch') + ' ' : '') + x.t + ', ' + (x.live ? V.t('live now') : when(x)) + ' on ' + c.n;
     return '<button class="ol-card k-sport ev-card' + (x.live ? ' live' : '') + '" data-ev="' + i + '" aria-label="' + V.esc(label) + '">' +
-      '<span class="ol-when">' + (x.live ? '<b class="ev-live">Live</b>' : V.esc(when(x))) + '</span><b class="clamp2">' + V.esc(short(x)) + '</b>' +
+      '<span class="ol-when">' + (x.live ? '<b class="ev-live">' + V.t('Live') + '</b>' : V.esc(when(x))) + '</span><b class="clamp2">' + V.esc(short(x)) + '</b>' +
       '<span class="ol-ch">' + V.art(c.i, c.n, 'art sm') + '<small class="truncate">' + V.esc(sub) + '</small></span>' +
-      (x.live ? '<span class="ev-go">' + V.icon('play') + ' Watch</span>' : '') + '</button>';
+      (x.live ? '<span class="ev-go">' + V.icon('play') + ' ' + V.t('Watch') + '</span>' : '') + '</button>';
   };
   var open = function (x, list) {
     var c = chanOf(x);
     if (!c) return;
     if (x.live) return V.play(c);
-    V.programmeDialog(c, { s: x.s, e: x.e, t: x.t, st: x.st, c: x.lg ? ['Sports', x.lg] : ['Sports'] }, list);
+    V.programmeDialog(c, { s: x.s, e: x.e, t: x.t, st: x.st, c: x.lg ? [V.t('Sports'), V.tm(x.lg)] : [V.t('Sports')] }, list);
   };
 
   /** Home: the Events row (games of what you follow: on now, then next). */
@@ -110,12 +110,12 @@
     var sec = document.createElement('section');
     sec.className = 'row ev-row';
     sec.dataset.row = 'events';
-    sec.setAttribute('aria-label', 'Events: your teams and competitions');
+    sec.setAttribute('aria-label', V.t('Events: your teams and competitions'));
     sec.hidden = true;
     loadEvents().then(function (v) {
       var items = v.items.filter(chanOf).slice(0, 30);
       if (!items.length) { sec.remove(); return; }
-      sec.innerHTML = '<div class="row-h"><h2><a href="#/onlater">Events: your teams ' + V.icon('next') + '</a></h2></div><div class="row-wrap"><div class="row-scroll ol-cards ev-cards">' + items.map(card).join('') + '</div></div>';
+      sec.innerHTML = '<div class="row-h"><h2><a href="#/onlater">' + V.t('Events: your teams') + ' ' + V.icon('next') + '</a></h2></div><div class="row-wrap"><div class="row-scroll ol-cards ev-cards">' + items.map(card).join('') + '</div></div>';
       sec.hidden = false;
       sec.addEventListener('click', function (e) { var b = e.target.closest('[data-ev]'); if (b) open(items[+b.dataset.ev]); });
       // (These cards have nothing under them, so "nearest" left a focused one on the screen's edge: show the whole row.)
@@ -130,21 +130,21 @@
     loadEvents().then(function (v) {
       var items = v.items.filter(chanOf);
       if (!v.following) {
-        box.innerHTML = '<div class="ev-empty"><p>' + V.icon('star') + ' Follow your teams and competitions to see their games here first, with reminders.</p><a class="btn" href="#/follow">Choose teams</a></div>';
+        box.innerHTML = '<div class="ev-empty"><p>' + V.icon('star') + ' ' + V.t('Follow your teams and competitions to see their games here first, with reminders.') + '</p><a class="btn" href="#/follow">' + V.t('Choose teams') + '</a></div>';
         return;
       }
       var live = items.filter(function (x) { return x.live; }), next = items.filter(function (x) { return !x.live; }).slice(0, 40);
       var row = function (x) {
         var i = items.indexOf(x), c = chanOf(x);
         var rem = V.hasReminder(c, x);
-        return '<li class="ol-i' + (x.live ? ' ev-on' : '') + '"><button class="ol-b" data-ev="' + i + '"><span class="ol-time num">' + (x.live ? '<b class="ev-live">Live</b>' : whenHtml(x)) + '</span>' + V.art(c.i, c.n, 'art sm') +
-          '<span class="ol-main"><b class="clamp2">' + V.esc(short(x)) + '</b><small class="dim truncate">' + V.esc(c.n) + (x.lg ? ' · ' + V.esc(x.lg) : '') + (x.also ? ' · also on ' + V.plural(x.also, 'channel') : '') + (x.why && nk(x.why) !== nk(x.lg) ? ' · ' + V.icon('starf', 'tiny') + ' ' + V.esc(x.why) : '') + '</small></span></button>' +
-          (x.live ? '<button class="btn sm primary" data-watch="' + i + '">' + V.icon('play') + ' Watch</button>' : '<button class="icon-btn" data-evrem="' + i + '" aria-pressed="' + rem + '" aria-label="Remind me about ' + V.esc(x.t) + '">' + V.icon(rem ? 'bellf' : 'bell') + '</button>') + '</li>';
+        return '<li class="ol-i' + (x.live ? ' ev-on' : '') + '"><button class="ol-b" data-ev="' + i + '"><span class="ol-time num">' + (x.live ? '<b class="ev-live">' + V.t('Live') + '</b>' : whenHtml(x)) + '</span>' + V.art(c.i, c.n, 'art sm') +
+          '<span class="ol-main"><b class="clamp2">' + V.esc(short(x)) + '</b><small class="dim truncate">' + V.esc(c.n) + (x.lg ? ' · ' + V.esc(V.tm(x.lg)) : '') + (x.also ? ' ' + V.t('· also on {count}', { count: V.plural(x.also, 'channel') }) : '') + (x.why && nk(x.why) !== nk(x.lg) ? ' · ' + V.icon('starf', 'tiny') + ' ' + V.esc(x.why) : '') + '</small></span></button>' +
+          (x.live ? '<button class="btn sm primary" data-watch="' + i + '">' + V.icon('play') + ' ' + V.t('Watch') + '</button>' : '<button class="icon-btn" data-evrem="' + i + '" aria-pressed="' + rem + '" aria-label="' + V.t('Remind me about {t}', { t: V.esc(x.t) }) + '">' + V.icon(rem ? 'bellf' : 'bell') + '</button>') + '</li>';
       };
-      box.innerHTML = '<h2 class="ev-h">Events <a class="btn ghost sm" href="#/follow">' + V.icon('star') + ' Teams you follow</a></h2>' +
-        (live.length ? '<h3>On now</h3><ul class="ol-list">' + live.map(row).join('') + '</ul>' : '') +
-        (next.length ? '<h3>Coming up</h3><ul class="ol-list">' + next.map(row).join('') + '</ul>' : '') +
-        (!items.length ? '<p class="dim">Nothing coming up in the next three days for the teams and competitions you follow.</p>' : '');
+      box.innerHTML = '<h2 class="ev-h">' + V.t('Events') + ' <a class="btn ghost sm" href="#/follow">' + V.icon('star') + ' ' + V.t('Teams you follow') + '</a></h2>' +
+        (live.length ? '<h3>' + V.t('On now') + '</h3><ul class="ol-list">' + live.map(row).join('') + '</ul>' : '') +
+        (next.length ? '<h3>' + V.t('Coming up') + '</h3><ul class="ol-list">' + next.map(row).join('') + '</ul>' : '') +
+        (!items.length ? '<p class="dim">' + V.t('Nothing coming up in the next three days for the teams and competitions you follow.') + '</p>' : '');
       box.onclick = function (e) {
         var w = e.target.closest('[data-watch]');
         if (w) { var c0 = chanOf(items[+w.dataset.watch]); if (c0) V.play(c0); return; }
@@ -153,7 +153,7 @@
         var b = e.target.closest('[data-ev]');
         if (b) open(items[+b.dataset.ev]);
       };
-    }).catch(function (e) { box.innerHTML = '<p class="err">' + V.esc(e.message) + '</p>'; });
+    }).catch(function (e) { box.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
   };
 
   // ---------------------------------------------------------------- the quick launcher: "Follow Arsenal", "Arsenal: their games"
@@ -174,34 +174,34 @@
     if (!hits) { palFetch(q, raw); return []; }
     return hits.map(function (o, i) {
       var on = conf && follows(o.kind, o.n);
-      return on ? { id: 'fol:' + o.n, label: o.n + ': their games', hint: 'Following', icon: 'starf', s: 52 - i * 2, run: function () { V.router.go('#/onlater'); } }
-        : { id: 'fol:' + o.n, label: 'Follow ' + o.n, hint: [o.kind === 'comp' ? 'Competition' : '', o.c ? V.plural(o.c, 'game') + ' in the guide' : ''].filter(Boolean).join(' · '), icon: 'star', s: 48 - i * 2, run: function () { toggle(o.kind, o.n, true).catch(V.fail); } };
+      return on ? { id: 'fol:' + o.n, label: o.n + V.t(': their games'), hint: V.t('Following'), icon: 'starf', s: 52 - i * 2, run: function () { V.router.go('#/onlater'); } }
+        : { id: 'fol:' + o.n, label: V.t('Follow {n}', { n: o.n }), hint: [o.kind === 'comp' ? V.t('Competition') : '', o.c ? V.t('{count} in the guide', { count: V.plural(o.c, 'game') }) : ''].filter(Boolean).join(' · '), icon: 'star', s: 48 - i * 2, run: function () { toggle(o.kind, o.n, true).catch(V.fail); } };
     });
   });
 
   // ---------------------------------------------------------------- Teams you follow (#/follow)
   V.route('follow', function (view) {
-    view.innerHTML = V.pageHead('Teams you follow', '<div class="page-tools"><a class="btn" href="#/onlater">' + V.icon('bell') + ' On later</a></div>') +
-      '<div class="fol-page"><section class="card-sec"><h2>Find a team or competition</h2><p class="dim">Names come from what’s in the TV guide and on event channels. Short forms and small typos are fine (“Man Utd”, “Arsnal”).</p>' +
-      '<input class="input" type="search" data-fq placeholder="Arsenal, Chiefs, Premier League, Formula 1…" aria-label="Find a team or competition" autocomplete="off">' +
-      '<div class="chips fol-sug" data-sug role="group" aria-label="Suggestions"></div></section>' +
-      '<section class="card-sec"><h2>You follow</h2><div data-mine><div class="spinner"></div></div></section>' +
-      '<section class="card-sec"><h2>Reminders</h2><div data-sw></div></section></div>';
+    view.innerHTML = V.pageHead(V.t('Teams you follow'), '<div class="page-tools"><a class="btn" href="#/onlater">' + V.icon('bell') + ' ' + V.t('On later') + '</a></div>') +
+      '<div class="fol-page"><section class="card-sec"><h2>' + V.t('Find a team or competition') + '</h2><p class="dim">' + V.t('Names come from what’s in the TV guide and on event channels. Short forms and small typos are fine (“Man Utd”, “Arsnal”).') + '</p>' +
+      '<input class="input" type="search" data-fq placeholder="' + V.t('Arsenal, Chiefs, Premier League, Formula 1…') + '" aria-label="' + V.t('Find a team or competition') + '" autocomplete="off">' +
+      '<div class="chips fol-sug" data-sug role="group" aria-label="' + V.t('Suggestions') + '"></div></section>' +
+      '<section class="card-sec"><h2>' + V.t('You follow') + '</h2><div data-mine><div class="spinner"></div></div></section>' +
+      '<section class="card-sec"><h2>' + V.t('Reminders') + '</h2><div data-sw></div></section></div>';
     var sug = [], mine = V.$('[data-mine]', view), sugBox = V.$('[data-sug]', view), swBox = V.$('[data-sw]', view), input = V.$('[data-fq]', view);
     var drawMine = function () {
       var all = conf.teams.map(function (n) { return { kind: 'team', n: n }; }).concat(conf.comps.map(function (n) { return { kind: 'comp', n: n }; }));
-      mine.innerHTML = all.length ? '<div class="chips">' + all.map(function (o) { return '<span class="chip on fol-mine">' + V.icon('starf') + V.esc(o.n) + (o.kind === 'comp' ? ' <small>competition</small>' : '') + '<button class="x" data-unf="' + o.kind + '" data-n="' + V.esc(o.n) + '" aria-label="Stop following ' + V.esc(o.n) + '">' + V.icon('x') + '</button></span>'; }).join('') + '</div>' : '<p class="dim">Nothing yet. Pick some above, or use <b>Follow</b> on a match in the guide or On later.</p>';
-      swBox.innerHTML = '<label class="switch"><input type="checkbox" data-auto' + (conf.auto ? ' checked' : '') + '><span class="sw"></span><span><b>Remind me about my teams’ games</b><small>Reminders are set by themselves for games in the next two days, on the best channel you can watch.</small></span></label>' +
-        '<label class="switch"><input type="checkbox" data-swc' + (conf.sw ? ' checked' : '') + (conf.auto ? '' : ' disabled') + '><span class="sw"></span><span><b>Switch channel automatically</b><small>When one of those games starts, change to it after a 10-second countdown (you can cancel).</small></span></label>';
+      mine.innerHTML = all.length ? '<div class="chips">' + all.map(function (o) { return '<span class="chip on fol-mine">' + V.icon('starf') + V.esc(o.n) + (o.kind === 'comp' ? ' <small>' + V.t('competition') + '</small>' : '') + '<button class="x" data-unf="' + o.kind + '" data-n="' + V.esc(o.n) + '" aria-label="' + V.t('Stop following {n}', { n: V.esc(o.n) }) + '">' + V.icon('x') + '</button></span>'; }).join('') + '</div>' : '<p class="dim">' + V.t('Nothing yet. Pick some above, or use <b>Follow</b> on a match in the guide or On later.') + '</p>';
+      swBox.innerHTML = '<label class="switch"><input type="checkbox" data-auto' + (conf.auto ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Remind me about my teams’ games') + '</b><small>' + V.t('Reminders are set by themselves for games in the next two days, on the best channel you can watch.') + '</small></span></label>' +
+        '<label class="switch"><input type="checkbox" data-swc' + (conf.sw ? ' checked' : '') + (conf.auto ? '' : ' disabled') + '><span class="sw"></span><span><b>' + V.t('Switch channel automatically') + '</b><small>' + V.t('When one of those games starts, change to it after a 10-second countdown (you can cancel).') + '</small></span></label>';
     };
     var drawSug = function () {
-      sugBox.innerHTML = sug.length ? sug.map(function (o, i) { var on = follows(o.kind, o.n); return '<button class="chip fol-chip" data-s="' + i + '" aria-pressed="' + on + '">' + V.icon(on ? 'starf' : 'star') + '<span>' + V.esc(o.n) + '</span><small>' + [o.kind === 'comp' ? 'competition' : '', o.c ? V.plural(o.c, 'game') : ''].filter(Boolean).join(' · ') + '</small></button>'; }).join('') : '<p class="dim">' + (input.value.trim() ? 'Nothing like that in the guide right now.' + (input.value.trim().length > 1 ? ' <button class="btn sm" data-add>Follow “' + V.esc(input.value.trim()) + '” anyway</button>' : '') : 'No sport in the guide right now.') + '</p>';
+      sugBox.innerHTML = sug.length ? sug.map(function (o, i) { var on = follows(o.kind, o.n); return '<button class="chip fol-chip" data-s="' + i + '" aria-pressed="' + on + '">' + V.icon(on ? 'starf' : 'star') + '<span>' + V.esc(o.n) + '</span><small>' + [o.kind === 'comp' ? 'competition' : '', o.c ? V.plural(o.c, 'game') : ''].filter(Boolean).join(' · ') + '</small></button>'; }).join('') : '<p class="dim">' + (input.value.trim() ? V.t('Nothing like that in the guide right now.') + (input.value.trim().length > 1 ? ' <button class="btn sm" data-add>' + V.t('Follow “{value}” anyway', { value: V.esc(input.value.trim()) }) + '</button>' : '') : V.t('No sport in the guide right now.')) + '</p>';
     };
     var ask = function () {
       var q = input.value.trim();
       V.api('/api/follow/suggest?q=' + encodeURIComponent(q) + '&n=' + (q ? 12 : 20)).then(function (r) { if (input.value.trim() !== q) return; sug = r; drawSug(); }).catch(function () {});
     };
-    getConf(true).then(function () { drawMine(); ask(); }).catch(function (e) { mine.innerHTML = '<p class="err">' + V.esc(e.message) + '</p>'; });
+    getConf(true).then(function () { drawMine(); ask(); }).catch(function (e) { mine.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
     input.addEventListener('input', V.debounce(ask, 200));
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var f = V.$('.fol-chip', sugBox); if (f) f.focus(); } });
     var busy = false; // (one change at a time: a double click doesn't follow and unfollow again)
@@ -221,26 +221,26 @@
       var body = auto ? { auto: was } : { sw: was };
       // (Drawn again with the answer: the focus stays on the switch, for a remote.)
       var refocus = function () { var f = V.$(auto ? '[data-auto]' : '[data-swc]', swBox); if (f) f.focus(); };
-      V.put('/api/follow', body).then(function (c) { setConf(c); drawMine(); refocus(); V.toast('Saved'); }, function (err) { e.target.checked = !was; V.fail(err); });
+      V.put('/api/follow', body).then(function (c) { setConf(c); drawMine(); refocus(); V.toast(V.t('Saved')); }, function (err) { e.target.checked = !was; V.fail(err); });
     });
   });
 
   /** Settings → Teams and competitions. */
   V.followSettingsHtml = function () {
-    return '<section class="card-sec"><h2>Teams and competitions</h2><p class="dim" data-folsum>Follow teams and competitions to get their games on Home (Events) and in On later, with reminders.</p><a class="btn" href="#/follow">' + V.icon('star') + ' Teams you follow…</a></section>';
+    return '<section class="card-sec">' + V.secHead('Teams and competitions') + '<p class="dim" data-folsum>' + V.t('Follow teams and competitions to get their games on Home (Events) and in On later, with reminders.') + '</p><a class="btn" href="#/follow">' + V.icon('star') + ' ' + V.t('Teams you follow…') + '</a></section>';
   };
   V.bindFollowSettings = function (view) {
     var el = V.$('[data-folsum]', view);
-    if (el) getConf().then(function (c) { var n = c.teams.length + c.comps.length; if (n) el.textContent = 'You follow ' + c.teams.concat(c.comps).slice(0, 6).join(', ') + (n > 6 ? ' and ' + (n - 6) + ' more' : '') + '.' + (c.auto && c.teams.length ? ' Reminders for your teams’ games are on' + (c.sw ? ', and switch channel automatically.' : '.') : ''); }).catch(function () {});
+    if (el) getConf().then(function (c) { var n = c.teams.length + c.comps.length; if (n) el.textContent = V.t('You follow {concat}{x}.', { concat: c.teams.concat(c.comps).slice(0, 6).join(', '), x: (n > 6 ? ' ' + V.t('and {n} more', { n: (n - 6) }) : '') }) + (c.auto && c.teams.length ? ' ' + V.t('Reminders for your teams’ games are on') + (c.sw ? V.t(', and switch channel automatically.') : '.') : ''); }).catch(function () {});
   };
 
   // ---------------------------------------------------------------- admin: event channels
-  var ZONES = [['', 'Automatic (what the names show, else the provider’s or the server’s)'], ['America/New_York', 'US Eastern'], ['America/Chicago', 'US Central'], ['America/Denver', 'US Mountain'], ['America/Los_Angeles', 'US Pacific'], ['Europe/London', 'UK'], ['Europe/Paris', 'Central Europe'], ['UTC', 'UTC'], ['Australia/Sydney', 'Sydney']];
+  var ZONES = [['', V.t('Automatic (what the names show, else the provider’s or the server’s)')], ['America/New_York', V.t('US Eastern')], ['America/Chicago', V.t('US Central')], ['America/Denver', V.t('US Mountain')], ['America/Los_Angeles', V.t('US Pacific')], ['Europe/London', 'UK'], ['Europe/Paris', V.t('Central Europe')], ['UTC', 'UTC'], ['Australia/Sydney', 'Sydney']];
   V.evTzField = function (l) {
     var cur = l.evTz || '';
     var opts = ZONES.slice();
     if (cur && !opts.some(function (z) { return z[0] === cur; })) opts.push([cur, cur]);
-    return '<label class="field"><span>Time zone of event channels’ times</span><select class="input" name="evTz">' + opts.map(function (z) { return '<option value="' + V.esc(z[0]) + '"' + (z[0] === cur ? ' selected' : '') + '>' + V.esc(z[1]) + '</option>'; }).join('') + '</select><small class="dim">Used when a channel name like “EVENT 12 - 19:45 Arsenal v Chelsea” doesn’t say.</small></label>';
+    return '<label class="field"><span>' + V.t('Time zone of event channels’ times') + '</span><select class="input" name="evTz">' + opts.map(function (z) { return '<option value="' + V.esc(z[0]) + '"' + (z[0] === cur ? ' selected' : '') + '>' + V.esc(z[1]) + '</option>'; }).join('') + '</select><small class="dim">' + V.t('Used when a channel name like “EVENT 12 - 19:45 Arsenal v Chelsea” doesn’t say.') + '</small></label>';
   };
   var guidesTab = V.adminTabs && V.adminTabs.guides;
   if (guidesTab) {
@@ -249,12 +249,12 @@
       V.api('/api/admin/events').then(function (r) {
         var sec = document.createElement('section');
         sec.className = 'card-sec ev-admin';
-        sec.innerHTML = '<h2>Event channels</h2><p class="dim">' + (r.total ? V.plural(r.total, 'event channel') + ' found (pay-per-view and event feeds); ' + r.timed + ' say when their event starts and get listings from their names; ' + r.empty + ' have nothing on.' : 'No event channels found. Channels like “PPV 03: UFC 310 (Sat 22:00 ET)” get listings from their names.') + '</p>' +
+        sec.innerHTML = '<h2>' + V.t('Event channels') + '</h2><p class="dim">' + (r.total ? V.t('{count} found (pay-per-view and event feeds); {timed} say when their event starts and get listings from their names; {empty} have nothing on.', { count: V.plural(r.total, 'event channel'), timed: r.timed, empty: r.empty }) : V.t('No event channels found. Channels like “PPV 03: UFC 310 (Sat 22:00 ET)” get listings from their names.')) + '</p>' +
           (r.sample.length ? '<ul class="ev-sample">' + r.sample.map(function (x) { return '<li><span class="num">' + V.esc(V.fmtDay(x.s) + ' ' + V.fmtClock(x.s)) + '</span> <b>' + V.esc(x.t) + '</b> <span class="dim">' + V.esc(x.n) + '</span></li>'; }).join('') + '</ul>' : '') +
-          '<label class="switch"><input type="checkbox" data-hide-ev' + (r.hideEmpty ? ' checked' : '') + '><span class="sw"></span><span>Hide event channels with nothing on from Live TV <small class="dim">(each viewer can still show them with “Show event channels with nothing on”)</small></span></label>';
+          '<label class="switch"><input type="checkbox" data-hide-ev' + (r.hideEmpty ? ' checked' : '') + '><span class="sw"></span><span>' + V.t('Hide event channels with nothing on from Live TV') + ' <small class="dim">' + V.t('(each viewer can still show them with “Show event channels with nothing on”)') + '</small></span></label>';
         var anchor = V.$('.ce-gset', body);
         if (anchor && anchor.nextSibling) body.insertBefore(sec, anchor.nextSibling); else body.appendChild(sec);
-        sec.querySelector('[data-hide-ev]').onchange = function (e) { V.put('/api/admin/events', { hideEmpty: e.target.checked }).then(function (x) { S.settings.hideEmptyEvents = x.hideEmpty; V.toast('Saved'); }).catch(V.fail); };
+        sec.querySelector('[data-hide-ev]').onchange = function (e) { V.put('/api/admin/events', { hideEmpty: e.target.checked }).then(function (x) { S.settings.hideEmptyEvents = x.hideEmpty; V.toast(V.t('Saved')); }).catch(V.fail); };
       }).catch(function () {});
     };
   }

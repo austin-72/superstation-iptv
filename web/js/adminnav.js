@@ -13,10 +13,10 @@
     b.type = 'button';
     b.className = 'adm-pick';
     b.setAttribute('aria-haspopup', 'dialog');
-    b.innerHTML = '<span><small>' + V.esc(gh ? gh.textContent : 'Admin') + '</small><b>' + V.esc(on ? on.textContent : 'Overview') + '</b></span>' + V.icon('next', 'adm-chev');
+    b.innerHTML = '<span><small>' + V.esc(gh ? gh.textContent : V.t('Admin')) + '</small><b>' + V.esc(on ? on.textContent : V.t('Overview')) + '</b></span>' + V.icon('next', 'adm-chev');
     main.insertBefore(b, main.firstChild);
     b.onclick = function () {
-      V.dialog({ title: 'Admin sections', cls: 'lib-sheet adm-sheet', body: '<nav class="adm-nav adm-nav-sheet">' + nav.innerHTML + '</nav>',
+      V.dialog({ title: V.t('Admin sections'), cls: 'lib-sheet adm-sheet', body: '<nav class="adm-nav adm-nav-sheet">' + nav.innerHTML + '</nav>',
         onOpen: function (d) {
           d.addEventListener('click', function (e) { if (e.target.closest('a')) d.close(); });
           var cur = V.$('.adm-l.on', d); if (cur) { cur.setAttribute('autofocus', ''); if (cur.scrollIntoView) cur.scrollIntoView({ block: 'center' }); }
@@ -37,7 +37,7 @@
       notes.sort(function (a, b) { return rank(a) - rank(b); });
       var sec = document.createElement('section');
       sec.className = 'card-sec adm-attn';
-      sec.innerHTML = '<h2>Needs attention <span class="badge-n">' + notes.length + '</span></h2>';
+      sec.innerHTML = '<h2>' + V.t('Needs attention') + ' <span class="badge-n">' + notes.length + '</span></h2>';
       var ul = document.createElement('div');
       ul.className = 'attn-list';
       notes.forEach(function (x) {
@@ -57,13 +57,14 @@
     } else {
       var ok = document.createElement('p');
       ok.className = 'attn-ok';
-      ok.innerHTML = V.icon('check', 'ok') + ' All clear: nothing needs attention.';
+      ok.innerHTML = V.icon('check', 'ok') + ' ' + V.t('All clear: nothing needs attention.');
       body.insertBefore(ok, body.firstChild);
     }
     // The figures: one strip, each a link to where it's managed.
     var LINK = { Channels: '#/admin/channels', Movies: '#/movies?all=1', Series: '#/series?all=1', Episodes: '#/series?all=1', Radio: '#/radio', 'Guide programmes': '#/admin/guides', Profiles: '#/admin/profiles', 'Signed-in devices': '#/admin/security' };
     V.$$('.stats .stat', body).forEach(function (s) {
       var lab = V.$('span', s), href = lab && LINK[lab.textContent];
+      if (lab && !href) for (var en in LINK) if (V.t(en) === lab.textContent) href = LINK[en]; // (the tile's text is in the app's language)
       if (!href) return;
       var a = document.createElement('a');
       a.className = s.className + (/^0$/.test((V.$('b', s) || {}).textContent || '') ? ' zero' : '');
@@ -92,7 +93,7 @@
     if (ual) {
       var det = document.createElement('details');
       det.className = 'adm-adv';
-      det.innerHTML = '<summary>Advanced</summary>';
+      det.innerHTML = '<summary>' + V.t('Advanced') + '</summary>';
       ual.parentNode.insertBefore(det, ual);
       det.appendChild(ual);
     }

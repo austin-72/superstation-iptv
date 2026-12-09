@@ -49,6 +49,7 @@ Three tables in `server.js` decide, at the one place requests are matched to rou
 | **Provider connections** | who's using which now: `usage.js` · over time: `concurrency.js` · measuring a list's real limit: `conntest.js` · which channels are dead: `health.js` |
 | **Household** | messages and watch parties: `social.js` · play queue: `playqueue.js` · "Your viewing": `viewing.js` |
 | **For the admin** | playback statistics: `stats.js` · error reports from devices: `errors.js` · API keys: `apikeys.js` · webhooks: `webhooks.js` |
+| **The app in other languages** | which language a device gets, the pages and `/lang/<code>.js`: `i18n.js` · the texts: `web/lang/<code>.json` · in the browser: `web/js/i18n.js` (`V.t`; first in `web/order.json`, since the rest uses it as it loads) · how far along each is: `tools/i18n-check.js` · see `docs/translating.md` |
 | **Plumbing** | JSON files written safely: `store.js` · start-up options: `config.js` · small helpers: `util.js` · zip, QR codes: `zip.js`, `qr.js`, `qrcode.js` · CSS for old TV browsers: `cssfallbacks.js` |
 
 `lib/routes-p1.js` … `routes-p13.js` hold the routes of features added later; each begins with a comment saying which
@@ -92,3 +93,4 @@ npm test                 # every test/*.test.js with Node's own test runner (ffm
 - New settings: a default in `DEFAULT_SETTINGS` (`server.js`), accepted in `PUT /api/admin/settings`, shown in
   `web/js/admin.js`.
 - Nothing provider-supplied goes into HTML without `V.esc()`.
+- A text people read goes through `V.t('…')` (`{{…}}` in the three pages), so it can be said in other languages: `docs/translating.md`. What the code compares, stores or sends stays English — an error's message too: `V.en('…')` where it is made, `V.tm(message)` where it is shown.

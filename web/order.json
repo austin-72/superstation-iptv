@@ -2,6 +2,7 @@
   "js": [
     "compat.js",
     "errors.js",
+    "i18n.js",
     "core.js",
     "avatars.js",
     "themes.js",

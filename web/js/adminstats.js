@@ -3,32 +3,32 @@
 (function () {
   // Three groups for the chart (fixed order = fixed colour), seven routes for the table.
   var GROUPS = [
-    { id: 'direct', name: 'Straight from the provider', routes: ['direct', 'native', 'helper'] },
-    { id: 'split', name: 'Video direct, playlist via server', routes: ['split'] },
-    { id: 'server', name: 'Through this server', routes: ['relay', 'convert', 'local'] },
+    { id: 'direct', name: V.t('Straight from the provider'), routes: ['direct', 'native', 'helper'] },
+    { id: 'split', name: V.t('Video direct, playlist via server'), routes: ['split'] },
+    { id: 'server', name: V.t('Through this server'), routes: ['relay', 'convert', 'local'] },
   ];
   var ROUTES = [
-    ['direct', 'Direct', 'The browser played it straight from the provider', 'direct'],
-    ['native', 'Direct · built-in player', 'The browser’s own player, straight from the provider (no permission needed)', 'direct'],
-    ['helper', 'Direct · browser helper', 'Straight from the provider thanks to the direct-streams helper', 'direct'],
-    ['split', 'Video direct · playlist via server', 'Only the small playlist text came through this server', 'split'],
-    ['relay', 'Relayed through the server', 'The whole stream passed through this server', 'server'],
-    ['convert', 'Converted on the server', 'ffmpeg repackaged or transcoded it', 'server'],
-    ['local', 'Your own files', 'Videos from the server’s media folders', 'server'],
+    ['direct', V.t('Direct'), V.t('The browser played it straight from the provider'), 'direct'],
+    ['native', V.t('Direct · built-in player'), V.t('The browser’s own player, straight from the provider (no permission needed)'), 'direct'],
+    ['helper', V.t('Direct · browser helper'), V.t('Straight from the provider thanks to the direct-streams helper'), 'direct'],
+    ['split', V.t('Video direct · playlist via server'), V.t('Only the small playlist text came through this server'), 'split'],
+    ['relay', V.t('Relayed through the server'), V.t('The whole stream passed through this server'), 'server'],
+    ['convert', V.t('Converted on the server'), V.t('ffmpeg repackaged or transcoded it'), 'server'],
+    ['local', V.t('Your own files'), V.t('Videos from the server’s media folders'), 'server'],
   ];
   var REASONS = {
-    headers: 'The channel needs special headers (User-Agent, Referer, cookies) that browsers can’t send',
-    https: 'A plain-http stream opened from an https address (browsers block that)',
-    blocked: 'The provider blocks web players completely',
-    'direct-failed': 'A direct route was tried but didn’t load',
-    setting: 'Admin setting: always through this server',
-    format: 'A format the browser can’t play, so it was converted',
-    picture: 'No picture showed the direct way (a video format the device can’t show), so it was converted',
-    chosen: 'The viewer chose conversion or a lower quality',
-    library: 'Your own files (always served by this server)',
-    unknown: 'The server couldn’t check the provider',
+    headers: V.t('The channel needs special headers (User-Agent, Referer, cookies) that browsers can’t send'),
+    https: V.t('A plain-http stream opened from an https address (browsers block that)'),
+    blocked: V.t('The provider blocks web players completely'),
+    'direct-failed': V.t('A direct route was tried but didn’t load'),
+    setting: V.t('Admin setting: always through this server'),
+    format: V.t('A format the browser can’t play, so it was converted'),
+    picture: V.t('No picture showed the direct way (a video format the device can’t show), so it was converted'),
+    chosen: V.t('The viewer chose conversion or a lower quality'),
+    library: V.t('Your own files (always served by this server)'),
+    unknown: V.t('The server couldn’t check the provider'),
   };
-  var BYTES = [['relay', 'Relayed streams'], ['convert', 'Converted streams'], ['download', 'Downloads'], ['local', 'Your own files'], ['split', 'Playlists for “video direct”']];
+  var BYTES = [['relay', V.t('Relayed streams')], ['convert', V.t('Converted streams')], ['download', V.t('Downloads')], ['local', V.t('Your own files')], ['split', V.t('Playlists for “video direct”')]];
   var GROUP_OF = {}; ROUTES.forEach(function (r) { GROUP_OF[r[0]] = r[3]; });
 
   var sum = function (o, keys) { return keys.reduce(function (a, k) { return a + ((o && o[k]) || 0); }, 0); };
@@ -48,7 +48,7 @@
   };
   var dayName = function (k, long) {
     var p = k.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
-    return d.toLocaleDateString(undefined, long ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric' });
+    return d.toLocaleDateString(V.locale, long ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric' });
   };
 
   V.adminTabs.stats = function (body) {
@@ -66,25 +66,25 @@
       var empty = !allPlays && !d.fails;
 
       // (Watching at once, per provider: adminconc.js fills this in.)
-      var html = '<div class="st-conc"></div><section class="card-sec"><div class="st-head"><h2>How streams reached viewers</h2><div class="chips" role="group" aria-label="Period">' +
-        [[7, '7 days'], [30, '30 days'], [90, '90 days']].map(function (o) { return '<button class="chip' + (o[0] === days ? ' on' : '') + '" aria-pressed="' + (o[0] === days) + '" data-days="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
+      var html = '<div class="st-conc"></div><section class="card-sec"><div class="st-head"><h2>' + V.t('How streams reached viewers') + '</h2><div class="chips" role="group" aria-label="' + V.t('Period') + '">' +
+        [[7, V.t('7 days')], [30, V.t('30 days')], [90, V.t('90 days')]].map(function (o) { return '<button class="chip' + (o[0] === days ? ' on' : '') + '" aria-pressed="' + (o[0] === days) + '" data-days="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
       if (empty) {
-        html += '<p class="dim">Nothing has been watched in this period yet. Statistics start counting from the moment this version is running' + (d.since ? ' (' + V.esc(new Date(d.since).toLocaleDateString()) + ')' : '') + '. Try a longer period, or come back once people have watched something.</p></section>';
+        html += '<p class="dim">' + V.t('Nothing has been watched in this period yet. Statistics start counting from the moment this version is running{x}. Try a longer period, or come back once people have watched something.', { x: (d.since ? ' (' + V.esc(new Date(d.since).toLocaleDateString()) + ')' : '') }) + '</p></section>';
         body.innerHTML = html; focusBack(); if (V.statsConc) V.statsConc(V.$('.st-conc', body), days); return;
       }
       html += '<div class="stats st-tiles">' +
-        '<div class="stat st-hero"><b class="num">' + Math.round(directShare * 100) + '%</b><span>watched straight from the provider</span></div>' +
-        '<div class="stat"><b class="num">' + hours(allSecs) + '</b><span>watched, ' + hours(gSecs[2]) + ' through this server</span></div>' +
-        '<div class="stat"><b class="num">' + size(served) + '</b><span>sent by this server</span></div>' +
-        '<div class="stat"><b class="num">' + allPlays.toLocaleString() + '</b><span>plays' + (d.fails ? ', ' + d.fails + ' couldn’t play' : '') + '</span></div></div>';
+        '<div class="stat st-hero"><b class="num">' + Math.round(directShare * 100) + '%</b><span>' + V.t('watched straight from the provider') + '</span></div>' +
+        '<div class="stat"><b class="num">' + hours(allSecs) + '</b><span>' + V.t('watched, {hours} through this server', { hours: hours(gSecs[2]) }) + '</span></div>' +
+        '<div class="stat"><b class="num">' + size(served) + '</b><span>' + V.t('sent by this server') + '</span></div>' +
+        '<div class="stat"><b class="num">' + allPlays.toLocaleString() + '</b><span>' + V.t('plays') + (d.fails ? V.t(', {fails} couldn’t play', { fails: d.fails }) : '') + '</span></div></div>';
       html += '<div class="st-legend" aria-hidden="true">' + GROUPS.map(function (g, i) { return '<span><i class="sw s' + (i + 1) + '"></i>' + V.esc(g.name) + '</span>'; }).join('') + '</div>' +
-        '<div class="st-chart" role="img" aria-label="Hours watched per day, by how the stream reached the viewer. The same numbers are in the table view."></div>' +
+        '<div class="st-chart" role="img" aria-label="' + V.t('Hours watched per day, by how the stream reached the viewer. The same numbers are in the table view.') + '"></div>' +
         '<div class="st-tip" hidden></div>' +
-        '<button class="btn sm st-tbl-btn" aria-expanded="' + showTable + '">' + (showTable ? 'Hide' : 'Show') + ' the numbers per day</button>' +
+        '<button class="btn sm st-tbl-btn" aria-expanded="' + showTable + '">' + (showTable ? V.t('Hide') : V.t('Show')) + ' ' + V.t('the numbers per day') + '</button>' +
         (showTable ? dayTable(d) : '') + '</section>';
 
       // Routes
-      html += '<section class="card-sec"><h2>Routes</h2><div class="tbl-wrap" tabindex="0" role="group" aria-label="Table (scrolls sideways when it doesn’t fit)"><table class="st-table"><thead><tr><th>Route</th><th class="r">Plays</th><th class="r">Watch time</th><th class="r">Share</th></tr></thead><tbody>' +
+      html += '<section class="card-sec"><h2>' + V.t('Routes') + '</h2><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table"><thead><tr><th>' + V.t('Route') + '</th><th class="r">' + V.t('Plays') + '</th><th class="r">' + V.t('Watch time') + '</th><th class="r">' + V.t('Share') + '</th></tr></thead><tbody>' +
         ROUTES.filter(function (r) { return plays[r[0]] || secs[r[0]]; }).map(function (r) {
           var gi = GROUPS.map(function (g) { return g.id; }).indexOf(r[3]) + 1;
           return '<tr><td><i class="sw s' + gi + '"></i><b>' + V.esc(r[1]) + '</b><br><small class="dim">' + V.esc(r[2]) + '</small></td><td class="r num">' + (plays[r[0]] || 0).toLocaleString() + '</td><td class="r num">' + dur(secs[r[0]]) + '</td><td class="r num">' + pct(secs[r[0]] || 0, allSecs) + '</td></tr>';
@@ -95,41 +95,40 @@
       if (stt.n) {
         var secOf = function (ms, n) { return (Math.round(ms / n / 100) / 10).toLocaleString() + ' s'; };
         var slowHosts = (d.hosts || []).filter(function (h) { return h.starts >= 3; }).sort(function (a, b) { return b.startMs / b.starts - a.startMs / a.starts; }).slice(0, 12);
-        html += '<section class="card-sec"><h2>Time to start</h2><p>From pressing Play to the picture: <b>' + secOf(stt.ms, stt.n) + '</b> on average over ' + stt.n.toLocaleString() + ' plays. ' +
-          pct(stt.n - (stt.s5 || 0), stt.n) + ' started within 5 seconds; ' + (stt.s15 || 0).toLocaleString() + ' took over 15 seconds' + (stt.s30 ? ', ' + stt.s30.toLocaleString() + ' over 30' : '') + '.</p>' +
-          (slowHosts.length ? '<div class="tbl-wrap" tabindex="0" role="group" aria-label="Table (scrolls sideways when it doesn’t fit)"><table class="st-table"><thead><tr><th>Provider</th><th class="r">Plays</th><th class="r">Average start</th><th class="r">Over 15 s</th></tr></thead><tbody>' +
+        html += '<section class="card-sec"><h2>' + V.t('Time to start') + '</h2><p>' + V.t('From pressing Play to the picture: <b>{secOf}</b> on average over {n} plays. {pct} started within 5 seconds; {x} took over 15 seconds{x2}.', { secOf: secOf(stt.ms, stt.n), n: stt.n.toLocaleString(), pct: pct(stt.n - (stt.s5 || 0), stt.n), x: (stt.s15 || 0).toLocaleString(), x2: (stt.s30 ? V.t(', {s30} over 30', { s30: stt.s30.toLocaleString() }) : '') }) + '</p>' +
+          (slowHosts.length ? '<div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table"><thead><tr><th>' + V.t('Provider') + '</th><th class="r">' + V.t('Plays') + '</th><th class="r">' + V.t('Average start') + '</th><th class="r">' + V.t('Over 15 s') + '</th></tr></thead><tbody>' +
             slowHosts.map(function (h) { return '<tr><td>' + V.esc(h.name) + '</td><td class="r num">' + h.starts.toLocaleString() + '</td><td class="r num">' + secOf(h.startMs, h.starts) + '</td><td class="r num">' + (h.slow || 0).toLocaleString() + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') +
-          (stt.cn ? '<p>Where a converted start’s time goes (average of ' + stt.cn.toLocaleString() + '): <b>' + secOf(stt.c_pre || 0, stt.cn) + '</b> before the server is asked (finding the copy, trying to play it directly) · <b>' + secOf(stt.c_look || 0, stt.cn) + '</b> the server looking inside the file · <b>' + secOf(stt.c_conv || 0, stt.cn) + '</b> getting the conversion going · <b>' + secOf(stt.c_net || 0, stt.cn) + '</b> the answer travelling back · <b>' + secOf(stt.c_play || 0, stt.cn) + '</b> the device loading and showing the first picture.</p>' : '') +
-          '<p class="dim small">Slow starts are also in Admin → Error reports (as “Slow to start”), with what each step took.</p></section>';
+          (stt.cn ? '<p>' + V.t('Where a converted start’s time goes (average of {cn}): <b>{secOf}</b> before the server is asked (finding the copy, trying to play it directly) · <b>{secOf2}</b> the server looking inside the file · <b>{secOf3}</b> getting the conversion going · <b>{secOf4}</b> the answer travelling back · <b>{secOf5}</b> the device loading and showing the first picture.', { cn: stt.cn.toLocaleString(), secOf: secOf(stt.c_pre || 0, stt.cn), secOf2: secOf(stt.c_look || 0, stt.cn), secOf3: secOf(stt.c_conv || 0, stt.cn), secOf4: secOf(stt.c_net || 0, stt.cn), secOf5: secOf(stt.c_play || 0, stt.cn) }) + '</p>' : '') +
+          '<p class="dim small">' + V.t('Slow starts are also in Admin → Error reports (as “Slow to start”), with what each step took.') + '</p></section>';
       }
 
       // Why through the server
       var reasons = Object.keys(d.reasons).sort(function (a, b) { return d.reasons[b] - d.reasons[a]; });
       if (reasons.length) {
-        html += '<section class="card-sec"><h2>Why streams went through this server</h2><div class="tbl-wrap" tabindex="0" role="group" aria-label="Table (scrolls sideways when it doesn’t fit)"><table class="st-table"><thead><tr><th>Reason</th><th class="r">Plays</th></tr></thead><tbody>' +
+        html += '<section class="card-sec"><h2>' + V.t('Why streams went through this server') + '</h2><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table"><thead><tr><th>' + V.t('Reason') + '</th><th class="r">' + V.t('Plays') + '</th></tr></thead><tbody>' +
           reasons.map(function (k) { return '<tr><td>' + V.esc(REASONS[k] || k) + '</td><td class="r num">' + d.reasons[k].toLocaleString() + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-          (d.reasons.blocked || d.reasons['direct-failed'] ? '<p class="dim small">Viewers on a computer can make these direct with the direct-streams helper (Settings → Direct streaming).</p>' : '') +
-          (d.reasons.https ? '<p class="dim small">Opening the site by its home address (<code>http://</code> + this computer’s IP) at home lets these go direct.</p>' : '') + '</section>';
+          (d.reasons.blocked || d.reasons['direct-failed'] ? '<p class="dim small">' + V.t('Viewers on a computer can make these direct with the direct-streams helper (Settings → Direct streaming).') + '</p>' : '') +
+          (d.reasons.https ? '<p class="dim small">' + V.t('Opening the site by its home address (<code>http://</code> + this computer’s IP) at home lets these go direct.') + '</p>' : '') + '</section>';
       }
 
       // Data
-      html += '<section class="card-sec"><h2>Data sent by this server</h2><div class="tbl-wrap" tabindex="0" role="group" aria-label="Table (scrolls sideways when it doesn’t fit)"><table class="st-table"><thead><tr><th>What</th><th class="r">Data</th><th class="r">Share</th></tr></thead><tbody>' +
+      html += '<section class="card-sec"><h2>' + V.t('Data sent by this server') + '</h2><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table"><thead><tr><th>' + V.t('What') + '</th><th class="r">' + V.t('Data') + '</th><th class="r">' + V.t('Share') + '</th></tr></thead><tbody>' +
         BYTES.filter(function (b) { return d.bytes[b[0]]; }).map(function (b) { return '<tr><td>' + V.esc(b[1]) + '</td><td class="r num">' + size(d.bytes[b[0]]) + '</td><td class="r num">' + pct(d.bytes[b[0]], served) + '</td></tr>'; }).join('') +
-        '<tr class="tot"><td>Total</td><td class="r num">' + size(served) + '</td><td></td></tr></tbody></table></div><p class="dim small">Video that went straight from the provider never touches this server, so it isn’t counted here.</p></section>';
+        '<tr class="tot"><td>' + V.t('Total') + '</td><td class="r num">' + size(served) + '</td><td></td></tr></tbody></table></div><p class="dim small">' + V.t('Video that went straight from the provider never touches this server, so it isn’t counted here.') + '</p></section>';
 
       // Breakdowns
       var breakdown = function (title, rows, first, note) {
         if (!rows.length) return '';
-        return '<section class="card-sec"><h2>' + title + '</h2><div class="tbl-wrap" tabindex="0" role="group" aria-label="Table (scrolls sideways when it doesn’t fit)"><table class="st-table"><thead><tr><th>' + first + '</th><th class="r hide-sm">Plays</th><th class="r">Watch time</th><th class="r">Direct</th></tr></thead><tbody>' +
+        return '<section class="card-sec"><h2>' + title + '</h2><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table"><thead><tr><th>' + first + '</th><th class="r hide-sm">' + V.t('Plays') + '</th><th class="r">' + V.t('Watch time') + '</th><th class="r">' + V.t('Direct') + '</th></tr></thead><tbody>' +
           rows.map(function (r) {
             var share = r.secs ? r.dsecs / r.secs : r.plays ? r.direct / r.plays : 0;
             return '<tr><td class="truncate">' + V.esc(r.name) + '</td><td class="r num hide-sm">' + r.plays.toLocaleString() + '</td><td class="r num">' + dur(r.secs) + '</td><td class="r num"><span class="st-bar" aria-hidden="true"><i style="width:' + Math.round(share * 100) + '%"></i></span>' + Math.round(share * 100) + '%</td></tr>';
           }).join('') + '</tbody></table></div>' + (note ? '<p class="dim small">' + note + '</p>' : '') + '</section>';
       };
-      html += breakdown('By address people used', d.places, 'Address', '“Direct” counts “video direct” too. People using an https address can’t get plain-http streams directly.');
-      html += breakdown('By provider', d.hosts, 'Provider');
-      html += breakdown('By profile', d.profiles, 'Profile');
-      html += '<section class="card-sec"><h2>Reset</h2><p class="dim">Counting since ' + V.esc(new Date(d.since).toLocaleString()) + '. Statistics are kept for 120 days.</p><button class="btn danger" data-reset>Reset statistics</button></section>';
+      html += breakdown(V.t('By address people used'), d.places, V.t('Address'), V.t('“Direct” counts “video direct” too. People using an https address can’t get plain-http streams directly.'));
+      html += breakdown(V.t('By provider'), d.hosts, V.t('Provider'));
+      html += breakdown(V.t('By profile'), d.profiles, V.t('Profile'));
+      html += '<section class="card-sec"><h2>' + V.t('Reset') + '</h2><p class="dim">' + V.t('Counting since {esc}. Statistics are kept for 120 days.', { esc: V.esc(new Date(d.since).toLocaleString()) }) + '</p><button class="btn danger" data-reset>' + V.t('Reset statistics') + '</button></section>';
       body.innerHTML = html;
       chart(V.$('.st-chart', body), V.$('.st-tip', body), d.series);
       focusBack();
@@ -143,7 +142,7 @@
     };
 
     var dayTable = function (d) {
-      return '<div class="tbl-wrap st-days"><table class="st-table"><thead><tr><th>Day</th>' + GROUPS.map(function (g) { return '<th class="r">' + V.esc(g.name) + '</th>'; }).join('') + '<th class="r">Plays</th><th class="r">Server data</th></tr></thead><tbody>' +
+      return '<div class="tbl-wrap st-days"><table class="st-table"><thead><tr><th>' + V.t('Day') + '</th>' + GROUPS.map(function (g) { return '<th class="r">' + V.esc(g.name) + '</th>'; }).join('') + '<th class="r">' + V.t('Plays') + '</th><th class="r">' + V.t('Server data') + '</th></tr></thead><tbody>' +
         d.series.slice().reverse().map(function (s) {
           return '<tr><td>' + V.esc(dayName(s.day, true)) + '</td>' + GROUPS.map(function (g) { return '<td class="r num">' + dur(sum(s.secs, g.routes)) + '</td>'; }).join('') + '<td class="r num">' + sum(s.plays, Object.keys(s.plays)) + '</td><td class="r num">' + size(s.bytes) + '</td></tr>';
         }).join('') + '</tbody></table></div>';
@@ -157,7 +156,7 @@
       V.api('/api/admin/stats?days=' + days).then(function (d) {
         if (my !== seq) return; // (an older period answered late)
         data = d; draw();
-      }).catch(function (e) { if (my === seq) body.innerHTML = '<p class="err">' + V.esc(e.message) + '</p>'; }).then(function () {
+      }).catch(function (e) { if (my === seq) body.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; }).then(function () {
         if (my !== seq) return;
         body.classList.remove('st-loading'); body.removeAttribute('aria-busy');
       });
@@ -174,10 +173,10 @@
       }
       if (e.target.closest('.st-tbl-btn')) { showTable = !showTable; refocus = '.st-tbl-btn'; draw(); return; }
       if (e.target.closest('[data-reset]') && !busy) {
-        V.confirm('Reset all playback statistics? This can’t be undone.', { ok: 'Reset', danger: true }).then(function (ok) {
+        V.confirm(V.t('Reset all playback statistics? This can’t be undone.'), { ok: V.t('Reset'), danger: true }).then(function (ok) {
           if (!ok) return;
           busy = true;
-          V.del('/api/admin/stats').then(function () { V.toast('Statistics reset'); load(); }).catch(V.fail).then(function () { busy = false; });
+          V.del('/api/admin/stats').then(function () { V.toast(V.t('Statistics reset')); load(); }).catch(V.fail).then(function () { busy = false; });
         });
       }
     };
@@ -235,7 +234,7 @@
       var s = series[i], v = vals[i];
       var tot = v[0] + v[1] + v[2];
       tip.innerHTML = '<b>' + V.esc(dayName(s.day, true)) + '</b>' + GROUPS.map(function (g, k) { return '<div><i class="sw s' + (k + 1) + '"></i><span>' + V.esc(g.name) + '</span><b class="num">' + dur(v[k] * 3600) + '</b></div>'; }).join('') +
-        '<div class="tot"><span>Total</span><b class="num">' + dur(tot * 3600) + '</b></div>' + (s.bytes ? '<div class="tot"><span>Sent by this server</span><b class="num">' + size(s.bytes) + '</b></div>' : '');
+        '<div class="tot"><span>' + V.t('Total') + '</span><b class="num">' + dur(tot * 3600) + '</b></div>' + (s.bytes ? '<div class="tot"><span>' + V.t('Sent by this server') + '</span><b class="num">' + size(s.bytes) + '</b></div>' : '');
       tip.hidden = false;
       var cx = padL + i * slot + slot / 2;
       cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');

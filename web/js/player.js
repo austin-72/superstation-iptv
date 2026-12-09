@@ -192,12 +192,12 @@ V.mediaSupport = function () {
 V.directHelper = function () { return document.documentElement.hasAttribute('data-iptv-direct'); };
 
 var MODE_LABEL = {
-  'direct:hls': 'Direct · HLS', 'direct:ts': 'Direct · MPEG-TS', 'direct:native': 'Direct', 'direct:dash': 'Direct · DASH',
-  'relay:hls': 'Through the server · HLS', 'relay:ts': 'Through the server · MPEG-TS', 'relay:native': 'Through the server', 'relay:dash': 'Through the server · DASH',
-  'split:hls': 'Direct video · playlist via the server', 'split:dash': 'Direct video · manifest via the server',
-  'native:hls': 'Direct · built-in player', 'native:native': 'Direct · built-in player', 'helper': 'Direct · via the browser helper',
-  'local:native': 'From the server', 'session:remux': 'Server conversion (remux)', 'session:transcode': 'Server conversion (transcode)',
-  'browser:mb': 'Direct · converted in this browser',
+  'direct:hls': V.t('Direct · HLS'), 'direct:ts': V.t('Direct · MPEG-TS'), 'direct:native': V.t('Direct'), 'direct:dash': V.t('Direct · DASH'),
+  'relay:hls': V.t('Through the server · HLS'), 'relay:ts': V.t('Through the server · MPEG-TS'), 'relay:native': V.t('Through the server'), 'relay:dash': V.t('Through the server · DASH'),
+  'split:hls': V.t('Direct video · playlist via the server'), 'split:dash': V.t('Direct video · manifest via the server'),
+  'native:hls': V.t('Direct · built-in player'), 'native:native': V.t('Direct · built-in player'), 'helper': V.t('Direct · via the browser helper'),
+  'local:native': V.t('From the server'), 'session:remux': V.t('Server conversion (remux)'), 'session:transcode': V.t('Server conversion (transcode)'),
+  'browser:mb': V.t('Direct · converted in this browser'),
 };
 
 V.Player = function (host) {
@@ -219,44 +219,44 @@ V.Player = function (host) {
     // (Each control goes in a zone — .vz — as the player's layout for this screen says: playerlayout.js.)
     '<div class="vp-top">' +
     '  <div class="vz vz-l" data-z="top-left">' +
-    '  <button class="pbtn" data-a="back" aria-label="Back">' + V.icon('back') + '</button>' +
+    '  <button class="pbtn" data-a="back" aria-label="' + V.t('Back') + '">' + V.icon('back') + '</button>' +
     '  <div class="vp-titles"><div class="vp-title"></div><div class="vp-sub"></div></div></div>' +
     '  <span class="sp"></span>' +
     '  <div class="vz" data-z="top-right">' +
-    '  <button class="pbtn" data-a="mini" aria-label="Minimise" title="Keep watching while you browse">' + V.icon('mini') + '</button>' +
-    '  <button class="pbtn" data-a="party" aria-label="Watch together" title="Watch together">' + V.icon('party') + '</button>' +
-    '  <button class="pbtn" data-a="cast" aria-label="Cast" title="Cast to a TV" hidden>' + V.icon('cast') + '</button>' +
-    '  <button class="pbtn" data-a="gear" aria-label="Playback settings" title="Settings">' + V.icon('gear') + '</button></div>' +
+    '  <button class="pbtn" data-a="mini" aria-label="' + V.t('Minimise') + '" title="' + V.t('Keep watching while you browse') + '">' + V.icon('mini') + '</button>' +
+    '  <button class="pbtn" data-a="party" aria-label="' + V.t('Watch together') + '" title="' + V.t('Watch together') + '">' + V.icon('party') + '</button>' +
+    '  <button class="pbtn" data-a="cast" aria-label="' + V.t('Cast') + '" title="' + V.t('Cast to a TV') + '" hidden>' + V.icon('cast') + '</button>' +
+    '  <button class="pbtn" data-a="gear" aria-label="' + V.t('Playback settings') + '" title="' + V.t('Settings') + '">' + V.icon('gear') + '</button></div>' +
     '</div>' +
     '<div class="vp-center vz" data-z="center"></div>' +
     '<div class="vp-live" hidden></div>' +
     '<button class="vp-skip" hidden></button>' +
     '<div class="vp-upnext" hidden></div>' +
     '<div class="vp-ctrl">' +
-    '  <div class="vp-seekrow"><div class="vz" data-z="seek-left"><span class="vp-t1 num"></span></div><div class="vp-seek" role="slider" tabindex="0" aria-label="Seek"><div class="track"><div class="buf"></div><div class="fill"></div><div class="marks"></div></div><div class="knob"></div><div class="tip"><img alt="" hidden><span></span></div></div><div class="vz" data-z="seek-right"><button class="vp-t2 num" data-a="timeends" title="Time left, or when it ends" aria-label="Time left, or when it ends"></button></div></div>' +
+    '  <div class="vp-seekrow"><div class="vz" data-z="seek-left"><span class="vp-t1 num"></span></div><div class="vp-seek" role="slider" tabindex="0" aria-label="' + V.t('Seek') + '"><div class="track"><div class="buf"></div><div class="fill"></div><div class="marks"></div></div><div class="knob"></div><div class="tip"><img alt="" hidden><span></span></div></div><div class="vz" data-z="seek-right"><button class="vp-t2 num" data-a="timeends" title="' + V.t('Time left, or when it ends') + '" aria-label="' + V.t('Time left, or when it ends') + '"></button></div></div>' +
     '  <div class="vp-row">' +
     '    <div class="vz" data-z="row-left">' +
-    '    <button class="pbtn big" data-a="play" aria-label="Play">' + V.icon('play') + '</button>' +
-    '    <button class="pbtn" data-a="rw" aria-label="Back 10 seconds">' + V.icon('rw') + '</button>' +
-    '    <button class="pbtn" data-a="ff" aria-label="Forward 30 seconds">' + V.icon('ff') + '</button>' +
-    '    <span class="vol-wrap"><button class="pbtn" data-a="mute" aria-label="Mute">' + V.icon('vol') + '</button><input class="vol" type="range" min="0" max="1" step="0.05" aria-label="Volume"></span>' +
-    '    <button class="live-badge" data-a="golive" hidden>Live</button></div>' +
+    '    <button class="pbtn big" data-a="play" aria-label="' + V.t('Play') + '">' + V.icon('play') + '</button>' +
+    '    <button class="pbtn" data-a="rw" aria-label="' + V.t('Back 10 seconds') + '">' + V.icon('rw') + '</button>' +
+    '    <button class="pbtn" data-a="ff" aria-label="' + V.t('Forward 30 seconds') + '">' + V.icon('ff') + '</button>' +
+    '    <span class="vol-wrap"><button class="pbtn" data-a="mute" aria-label="' + V.t('Mute') + '">' + V.icon('vol') + '</button><input class="vol" type="range" min="0" max="1" step="0.05" aria-label="' + V.t('Volume') + '"></span>' +
+    '    <button class="live-badge" data-a="golive" hidden>' + V.t('Live') + '</button></div>' +
     '    <span class="vp-ttl truncate"></span>' +
     '    <span class="sp"></span>' +
     '    <div class="vz" data-z="row-right">' +
-    '    <button class="pbtn" data-a="next" aria-label="Next episode" title="Next episode" hidden>' + V.icon('skipnext') + '</button>' +
-    '    <button class="pbtn" data-a="episodes" aria-label="Episodes" title="Episodes" hidden>' + V.icon('stack') + '</button>' +
-    '    <button class="pbtn" data-a="channels" aria-label="Channels" title="Channels" hidden>' + V.icon('list') + '</button>' +
-    '    <button class="pbtn" data-a="cc" aria-label="Subtitles and audio" title="Subtitles and audio">' + V.icon('cc') + '</button>' +
-    '    <button class="pbtn" data-a="bookmark" aria-label="Bookmark this moment" title="Bookmark">' + V.icon('bookmark') + '</button>' +
-    '    <button class="pbtn" data-a="pip" aria-label="Picture in picture" title="Picture in picture">' + V.icon('pip') + '</button>' +
-    '    <button class="pbtn" data-a="fs" aria-label="Full screen" title="Full screen">' + V.icon('fs') + '</button></div>' +
+    '    <button class="pbtn" data-a="next" aria-label="' + V.t('Next episode') + '" title="' + V.t('Next episode') + '" hidden>' + V.icon('skipnext') + '</button>' +
+    '    <button class="pbtn" data-a="episodes" aria-label="' + V.t('Episodes') + '" title="' + V.t('Episodes') + '" hidden>' + V.icon('stack') + '</button>' +
+    '    <button class="pbtn" data-a="channels" aria-label="' + V.t('Channels') + '" title="' + V.t('Channels') + '" hidden>' + V.icon('list') + '</button>' +
+    '    <button class="pbtn" data-a="cc" aria-label="' + V.t('Subtitles and audio') + '" title="' + V.t('Subtitles and audio') + '">' + V.icon('cc') + '</button>' +
+    '    <button class="pbtn" data-a="bookmark" aria-label="' + V.t('Bookmark this moment') + '" title="' + V.t('Bookmark') + '">' + V.icon('bookmark') + '</button>' +
+    '    <button class="pbtn" data-a="pip" aria-label="' + V.t('Picture in picture') + '" title="' + V.t('Picture in picture') + '">' + V.icon('pip') + '</button>' +
+    '    <button class="pbtn" data-a="fs" aria-label="' + V.t('Full screen') + '" title="' + V.t('Full screen') + '">' + V.icon('fs') + '</button></div>' +
     '  </div>' +
     '</div>' +
     // (Controls this layout leaves out.)
     '<div class="vz vz-off" data-z="hidden" hidden>' +
-    '  <button class="pbtn" data-a="audioonly" aria-label="Sound only" title="Sound only (picture off, less data)" hidden>' + V.icon('headphones') + '</button>' +
-    '  <button class="pbtn" data-a="hidectl" aria-label="Hide the controls" title="Hide the controls (U) · move the mouse to bring them back">' + V.icon('eyeoff') + '</button>' +
+    '  <button class="pbtn" data-a="audioonly" aria-label="' + V.t('Sound only') + '" title="' + V.t('Sound only (picture off, less data)') + '" hidden>' + V.icon('headphones') + '</button>' +
+    '  <button class="pbtn" data-a="hidectl" aria-label="' + V.t('Hide the controls') + '" title="' + V.t('Hide the controls (U) · move the mouse to bring them back') + '">' + V.icon('eyeoff') + '</button>' +
     '</div>' +
     '<div class="vp-menu" role="menu" hidden></div>' +
     '<aside class="vp-side" hidden></aside>' +
@@ -310,7 +310,7 @@ PP.load = function (it, opts) {
         if (rtok !== self.token || self.started) return;
         if (self._raceSaysSwitch(r)) {
           if (V.crumb) V.crumb('player', 'copy ' + (self.alt + 2) + ' isn’t answering: switching now');
-          return self._failed(new Error('The provider isn’t answering for this copy.'));
+          return self._failed(new Error(V.en('The provider isn’t answering for this copy.')));
         }
         // Still nothing 9 seconds after Play, and another copy's provider answered far quicker than this one's (or this
         // one's didn't answer when asked): that one, rather than sitting out this one's timeouts (12 s to a minute
@@ -324,7 +324,7 @@ PP.load = function (it, opts) {
           if (V.crumb) V.crumb('player', 'copy ' + (self.alt + 2) + ' is slow to start: copy ' + (fast.alt + 2) + ' answered in ' + fast.ms + ' ms — switching');
           self._altsLeft = [fast.alt].concat(self._altsLeft.filter(function (x) { return x !== fast.alt; }));
           self._raceDone = true; // (the order's settled: straight to that copy)
-          self._failed(new Error('This copy was slow to start.'));
+          self._failed(new Error(V.en('This copy was slow to start.')));
         }, Math.max(0, 9000 - (Date.now() - loadAt)));
       });
     }, 2000);
@@ -359,9 +359,9 @@ PP.load = function (it, opts) {
   art.innerHTML = it.t === 'radio' ? V.art(it.i, it.n, 'art-radio') + '<div class="radio-name">' + V.esc(it.n) + '</div>' : '';
   if (V.audioOnly) V.audioOnly.onLoad(this, it, opts);
   if (!opts.quiet) { this._stT0 = this._clickAt || Date.now(); this._srcNames = {}; }
-  if (opts.quiet && !this._everStarted && this._stT0) this._step(this._stepTitle || 'Starting…', 'Trying copy ' + (this.alt + 2) + (it.a ? ' of ' + (it.a.length + 1) : ''));
-  else if (opts.quiet) this._msg({ spin: true, title: 'Reconnecting…' });
-  else this._step('Starting “' + (it.t === 'episode' && it.et ? it.et : it.n) + '”', it.a && it.a.length ? 'Choosing the best of ' + (it.a.length + 1) + ' copies' : 'Asking the server for it');
+  if (opts.quiet && !this._everStarted && this._stT0) this._step(this._stepTitle || V.t('Starting…'), V.t('Trying copy') + ' ' + (this.alt + 2) + (it.a ? ' ' + V.t('of {x}', { x: (it.a.length + 1) }) : ''));
+  else if (opts.quiet) this._msg({ spin: true, title: V.t('Reconnecting…') });
+  else this._step(V.t('Starting “{x}”', { x: (it.t === 'episode' && it.et ? it.et : it.n) }), it.a && it.a.length ? V.t('Choosing the best of {x} copies', { x: (it.a.length + 1) }) : V.t('Asking the server for it'));
   this._wake(true);
   // Which copy to play: one whose provider has a free connection and that this page can play directly.
   var pickSource = !opts.quiet && opts.alt === undefined && !opts.only && !opts.force && !opts.share && !it.offlineUrl && it.t !== 'catchup' && S.conn !== undefined;
@@ -393,7 +393,7 @@ PP.load = function (it, opts) {
       if ((e.down || e.offline) && (self._downWaits = (self._downWaits || 0) + 1) <= 30) {
         if (V.crumb) V.crumb('player', 'server unreachable (' + e.message + '): waiting');
         self._teardownMedia();
-        self._msg({ spin: true, title: 'Waiting for the server…', sub: 'It’s restarting or can’t be reached just now. This carries on by itself.' });
+        self._msg({ spin: true, title: V.t('Waiting for the server…'), sub: V.t('It’s restarting or can’t be reached just now. This carries on by itself.') });
         return new Promise(function (ok) { setTimeout(ok, 3000); }).then(function () { if (token === self.token) return next(i); });
       }
       // (The profile was closed meanwhile: no other way or copy will play either — "Who's watching?" again, main.js.)
@@ -441,8 +441,8 @@ PP.load = function (it, opts) {
     var best = pick && pick.e;
     if (token !== self.token) return;
     // (The caller has its own way back, e.g. sound settings that tried the relay: soundfx.js.)
-    if (opts.onFail) { self._teardownMedia(); return opts.onFail(best || new Error('This couldn’t be played.')); }
-    self._failed(best || new Error('This couldn’t be played.'));
+    if (opts.onFail) { self._teardownMedia(); return opts.onFail(best || new Error(V.en('This couldn’t be played.'))); }
+    self._failed(best || new Error(V.en('This couldn’t be played.')));
   };
   return (pickSource ? this._sources(it, token, opts) : Promise.resolve(true)).then(function (go) {
     if (!go || token !== self.token) return;
@@ -518,7 +518,7 @@ PP._sources = function (it, token, opts) {
   }).then(function (r) { return self._useSources(r, it, token, opts); }, function (e) {
     // (The admin hid every copy of this: what the provider has under its name plays something else.)
     if (e && e.status === 410 && token === self.token) {
-      self._msg({ title: 'Not available', sub: e.message, actions: [{ label: 'OK', primary: true, fn: function () { V.closePlayer(); } }] });
+      self._msg({ title: V.t('Not available'), sub: V.tm(e.message), actions: [{ label: 'OK', primary: true, fn: function () { V.closePlayer(); } }] });
       return false;
     }
     return true;
@@ -574,9 +574,9 @@ PP._lengthCheck = function (token) {
     if (!(real > 60)) return;
     lenChecked[key] = 1;
     if (!V.lengthOff(real, it.d, it.n)) return;
-    var said = V.fmtLen(real).trim() + ' long — “' + it.n + '”' + (it.y ? ' (' + it.y + ')' : '') + ' runs ' + V.fmtLen(it.d).trim();
+    var said = V.t('{real} long — “{n}”{x} runs {d}', { real: V.fmtLen(real).trim(), n: it.n, x: (it.y ? ' (' + it.y + ')' : ''), d: V.fmtLen(it.d).trim() });
     if (V.crumb) V.crumb('player', 'copy ' + (self.alt + 2) + ' is ' + said + ': not the right film?');
-    if (V.reportError) V.reportError('copy', { message: 'Doesn’t look like the right film: ' + it.n + (it.y ? ' (' + it.y + ')' : '') }, { item: { k: it.k, t: it.t, n: it.n, y: it.y, alt: self.alt, backups: (it.a || []).length }, real: Math.round(real), expected: it.d, said: 'This copy is ' + said + '.' });
+    if (V.reportError) V.reportError('copy', { message: V.t('Doesn’t look like the right film:') + ' ' + it.n + (it.y ? ' (' + it.y + ')' : '') }, { item: { k: it.k, t: it.t, n: it.n, y: it.y, alt: self.alt, backups: (it.a || []).length }, real: Math.round(real), expected: it.d, said: V.t('This copy is {said}.', { said: said }) });
     var next = (self._altsLeft || []).filter(function (a) { return !lenChecked[it.k + '|' + a]; })[0];
     // (Another copy, from where this one started (or where the viewer has since gone) — unless it's been playing a
     // while already: then the viewer's happy with it, whatever its length. Counted in time, not by where it's got to:
@@ -585,10 +585,10 @@ PP._lengthCheck = function (token) {
     var from = Math.max(self._loadAt || 0, self.started ? self.position || 0 : 0);
     if (next !== undefined && Date.now() - (self._startWall || 0) < 150e3) {
       self._altsLeft = self._altsLeft.filter(function (a) { return a !== next; });
-      V.toast('That copy didn’t look like the right film (' + V.fmtLen(real).trim() + ' long, not ' + V.fmtLen(it.d).trim() + '). Trying another…', { ms: 6000 });
+      V.toast(V.t('That copy didn’t look like the right film ({real} long, not {d}). Trying another…', { real: V.fmtLen(real).trim(), d: V.fmtLen(it.d).trim() }), { ms: 6000 });
       self.load(it, { alt: next, quiet: true, startAt: from || undefined });
     } else {
-      V.toast('This might not be the right film: it’s ' + V.fmtLen(real).trim() + ' long, and “' + it.n + '” runs ' + V.fmtLen(it.d).trim() + '. The admin has been told.', { ms: 8000 });
+      V.toast(V.t('This might not be the right film: it’s {real} long, and “{n}” runs {d}. The admin has been told.', { real: V.fmtLen(real).trim(), n: it.n, d: V.fmtLen(it.d).trim() }), { ms: 8000 });
     }
   }, 5000);
 };
@@ -606,28 +606,28 @@ PP._useSources = function (r, it, token, opts) {
       var free = by.filter(function (b) { return b.mine || !b.priority; });
       var who = locked ? by[0] : free[0] || by[0];
       var lim = srcs[0].limit;
-      var where = (srcs[0].name || 'The provider') + ' allows ' + (lim === 1 ? 'one stream' : lim + ' streams') + ' at a time' + (srcs.length > 1 ? ', and every copy of this is on a busy provider.' : '.');
+      var where = (srcs[0].name || V.t('The provider')) + ' ' + V.t('allows {x} at a time', { x: (lim === 1 ? V.t('one stream') : lim + ' streams') }) + (srcs.length > 1 ? V.t(', and every copy of this is on a busy provider.') : '.');
       if (locked) {
         var pri = by.filter(function (b) { return b.priority && !b.mine; }).map(function (b) { return b.name; }).filter(function (n, i, a) { return n && a.indexOf(n) === i; });
         this._msg({
-          title: (pri.length ? pri.join(' and ') : who.name) + (pri.length > 1 ? ' have' : ' has') + ' priority',
-          sub: (pri.length > 1 ? 'They’re' : (pri[0] || who.name || 'They') + ' is') + ' using the connections this needs, and a priority viewer’s stream can’t be taken over. ' + where + ' Try again when they’ve finished.',
+          title: V.tn(pri.length > 1 ? 2 : 1, '{names} has priority', '{names} have priority', { names: pri.length ? pri.join(' ' + V.t('and') + ' ') : who.name }),
+          sub: pri.length > 1 ? V.t('They’re using the connections this needs, and a priority viewer’s stream can’t be taken over. {where} Try again when they’ve finished.', { where: where }) : V.t('{name} is using the connections this needs, and a priority viewer’s stream can’t be taken over. {where} Try again when they’ve finished.', { name: pri[0] || who.name || V.t('They'), where: where }),
           actions: [{ label: 'OK', primary: true, fn: function () { V.closePlayer(); } }],
         });
         return false;
       }
       this._msg({
-        title: who.mine ? 'You’re already watching on ' + who.device : who.name + ' is using the connection',
-        sub: (who.mine ? '“' + who.n + '” is playing there. ' : who.name + ' is watching “' + who.n + '” on ' + who.device + '. ') + where,
+        title: who.mine ? V.t('You’re already watching on {device}', { device: who.device }) : V.t('{name} is using the connection', { name: who.name }),
+        sub: (who.mine ? V.t('“{n}” is playing there.', { n: who.n }) + ' ' : V.t('{name} is watching “{n}” on {device}.', { name: who.name, n: who.n, device: who.device }) + ' ') + where,
         actions: [
-          { label: who.mine ? 'Move it here' : 'Take over', primary: true, fn: function () {
+          { label: who.mine ? V.t('Move it here') : V.t('Take over'), primary: true, fn: function () {
             free.forEach(function (b) { V.api('/api/devices/' + b.conn + '/command', { body: { cmd: 'takeover', k: b.k } }).catch(function () {}); });
-            self._msg({ spin: true, title: 'Waiting for the connection…' });
+            self._msg({ spin: true, title: V.t('Waiting for the connection…') });
             setTimeout(function () { if (token === self.token) self.load(it, Object.assign({}, opts, { busyOk: true })); }, 3500);
           } },
           // (Squeezing in anyway could cut off a priority viewer, so it's only offered when nobody watching has priority.)
-          by.some(function (b) { return b.priority && !b.mine; }) ? null : { label: 'Try anyway', fn: function () { self.load(it, Object.assign({}, opts, { busyOk: true })); } },
-          { label: 'Cancel', fn: function () { V.closePlayer(); } },
+          by.some(function (b) { return b.priority && !b.mine; }) ? null : { label: V.t('Try anyway'), fn: function () { self.load(it, Object.assign({}, opts, { busyOk: true })); } },
+          { label: V.t('Cancel'), fn: function () { V.closePlayer(); } },
         ].filter(Boolean),
       });
       return false;
@@ -637,9 +637,9 @@ PP._useSources = function (r, it, token, opts) {
   // other devices first). Their player stops and says who needed it; this one starts a moment later.
   if (srcs[0].bump && srcs[0].bump.length && !opts.busyOk) {
     var bump = srcs[0].bump;
-    var names = bump.map(function (b) { return b.mine ? 'your ' + b.device : b.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; });
+    var names = bump.map(function (b) { return b.mine ? V.t('your {device}', { device: b.device }) : b.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; });
     bump.forEach(function (b) { V.api('/api/devices/' + b.conn + '/command', { body: { cmd: 'takeover', k: b.k } }).catch(function () {}); });
-    this._msg({ spin: true, title: 'Taking the connection from ' + names.join(' and ') + '…', sub: 'You have priority.' });
+    this._msg({ spin: true, title: V.t('Taking the connection from {names}…', { names: names.join(' ' + V.t('and') + ' ') }), sub: V.t('You have priority.') });
     return new Promise(function (res) { setTimeout(res, 3500); }).then(function () {
       if (token !== self.token) return false;
       self._msg(null);
@@ -665,12 +665,12 @@ PP._useSources = function (r, it, token, opts) {
     if (pref !== 'no') {
       this._msg(null);
       V.dialog({
-        title: 'Play straight from the provider?',
-        body: '<p>This provider only works over plain http, which browsers block on a secure (https) page — so it would have to play through the server.</p><p>This device can switch to <b>' + V.esc(r.directAddress) + '</b> instead and play it directly. You stay signed in.</p>' +
-          '<label class="check"><input type="checkbox" data-remember checked><span>Remember on this device</span></label>',
+        title: V.t('Play straight from the provider?'),
+        body: '<p>' + V.t('This provider only works over plain http, which browsers block on a secure (https) page — so it would have to play through the server.') + '</p><p>' + V.t('This device can switch to <b>{directAddress}</b> instead and play it directly. You stay signed in.', { directAddress: V.esc(r.directAddress) }) + '</p>' +
+          '<label class="check"><input type="checkbox" data-remember checked><span>' + V.t('Remember on this device') + '</span></label>',
         actions: [
-          { label: 'Through the server', fn: function (d) { if (V.$('[data-remember]', d).checked) V.ls.set('directSwitch', 'no'); self.load(it, Object.assign({}, opts, { relayOk: true })); } },
-          { label: 'Switch and play', primary: true, fn: function (d) { if (V.$('[data-remember]', d).checked) V.ls.set('directSwitch', 'yes'); V.handoff(it, opts.startAt); } },
+          { label: V.t('Through the server'), fn: function (d) { if (V.$('[data-remember]', d).checked) V.ls.set('directSwitch', 'no'); self.load(it, Object.assign({}, opts, { relayOk: true })); } },
+          { label: V.t('Switch and play'), primary: true, fn: function (d) { if (V.$('[data-remember]', d).checked) V.ls.set('directSwitch', 'yes'); V.handoff(it, opts.startAt); } },
         ],
       }).then(function (v) { if (v === null && token === self.token) V.closePlayer(); });
       return false;
@@ -730,20 +730,20 @@ PP._planNow = function (it, force) {
   var self = this;
   if (it.offlineUrl) return [{ via: 'direct', kind: 'native', url: it.offlineUrl }];
   var url = this.url;
-  if (!url) throw new Error('This has no stream address.');
+  if (!url) throw new Error(V.en('This has no stream address.'));
   var ff = S.settings.ffmpeg;
   var sessions = ff ? [{ via: 'session', mode: 'remux' }, { via: 'session', mode: 'transcode' }] : [];
   // The sound didn't play (AC-3…): convert in this browser, else on the server.
   if (force === 'browser') return [{ via: 'browser', kind: 'mb', url: (this.reachInfo && this.reachInfo.url) || url }].concat(ff ? [{ via: 'session', mode: 'remux' }] : []);
   if (force === 'remux' || force === 'transcode') {
-    if (!ff) throw new Error('The server can’t convert videos (ffmpeg isn’t installed).');
+    if (!ff) throw new Error(V.en('The server can’t convert videos (ffmpeg isn’t installed).'));
     return [{ via: 'session', mode: force }];
   }
   var routing = S.settings.routing || 'direct-first';
   var g = V.guessKind(url, it);
   var hasHeaders = Object.keys(this.headers).length > 0;
-  if (it.dr && !navigator.requestMediaKeySystemAccess) throw new Error('This channel is copy-protected (DRM) and this browser can’t play protected streams.');
-  if (it.dr && !window.isSecureContext) throw new Error('Copy-protected (DRM) channels need a secure (https) address for this server.');
+  if (it.dr && !navigator.requestMediaKeySystemAccess) throw new Error(V.en('This channel is copy-protected (DRM) and this browser can’t play protected streams.'));
+  if (it.dr && !window.isSecureContext) throw new Error(V.en('Copy-protected (DRM) channels need a secure (https) address for this server.'));
   var q = this._quality();
   if (q && ff && it.t !== 'radio' && g !== 'hls' && g !== 'dash') sessions = [{ via: 'session', mode: 'transcode', height: q }];
 
@@ -754,7 +754,7 @@ PP._planNow = function (it, force) {
   if (g === 'file') return [{ via: 'local', kind: 'native', url: '/api/file/' + encodeURIComponent(it.t === 'catchup' ? it.catchupOf : it.k) + '?alt=' + this.alt }].concat(sessions);
   if (g === 'proto') {
     if (ff) return sessions;
-    throw new Error('Browsers can’t play ' + url.split(':')[0].toUpperCase() + ' streams, and the server can’t convert them (ffmpeg isn’t installed).');
+    throw new Error(V.en('Browsers can’t play {kind} streams, and the server can’t convert them (ffmpeg isn’t installed).', { kind: url.split(':')[0].toUpperCase() }));
   }
   var mixed = location.protocol === 'https:' && /^http:/i.test(url);
   var plan = [];
@@ -795,7 +795,7 @@ PP._planNow = function (it, force) {
       if (V.device.ios && sessions.length && routing !== 'direct-only') { var mbs = plan.filter(function (x) { return x.via === 'browser'; }); if (mbs.length) { plan = plan.filter(function (x) { return x.via !== 'browser'; }); sessions = sessions.slice(0, 1).concat(mbs, sessions.slice(1)); } }
       if (info.kind === 'ffmpeg') return plan.concat(routing === 'direct-only' ? [] : sessions);
       if (routing === 'direct-only') {
-        if (!plan.length) throw new Error(info.blocked === 'headers' ? 'This channel needs special headers that browsers can’t send. Ask the admin to allow playback through the server.' : info.blocked === 'mixed' ? 'This page is https but the stream is plain http, which browsers block. Ask the admin to allow playback through the server.' : 'The provider doesn’t let browsers play this directly. Ask the admin to allow playback through the server.');
+        if (!plan.length) throw new Error(info.blocked === 'headers' ? V.en('This channel needs special headers that browsers can’t send. Ask the admin to allow playback through the server.') : info.blocked === 'mixed' ? V.en('This page is https but the stream is plain http, which browsers block. Ask the admin to allow playback through the server.') : V.en('The provider doesn’t let browsers play this directly. Ask the admin to allow playback through the server.'));
         return plan;
       }
       // Through the stream relay: this server doesn't pass the stream along as well (when the relay can't get it,
@@ -835,9 +835,9 @@ V.mixedOk = (function () {
 V.mixedHowTo = function () {
   var ua = navigator.userAgent;
   if (/SamsungBrowser|Tizen|Web0S|webOS|SMART-TV|CrKey|Android|iPhone|iPad/i.test(ua)) return null;
-  if (/Edg\//.test(ua)) return { browser: 'Edge', steps: ['Click the lock (or “Not secure”) icon to the left of the address.', 'Choose <b>Permissions for this site</b>.', 'Set <b>Insecure content</b> to <b>Allow</b>.', 'Reload this page.'] };
-  if (/Chrome\//.test(ua)) return { browser: 'Chrome', steps: ['Click the icon to the left of the address (the sliders or lock).', 'Choose <b>Site settings</b>.', 'Set <b>Insecure content</b> to <b>Allow</b>.', 'Come back to this tab and reload it.'] };
-  if (/Firefox\//.test(ua)) return { browser: 'Firefox', steps: ['Click the lock icon to the left of the address.', 'Click the arrow next to <b>Connection secure</b>.', 'Click <b>Disable protection for now</b> (Firefox asks again in a new visit).'] };
+  if (/Edg\//.test(ua)) return { browser: 'Edge', steps: [V.t('Click the lock (or “Not secure”) icon to the left of the address.'), V.t('Choose <b>Permissions for this site</b>.'), V.t('Set <b>Insecure content</b> to <b>Allow</b>.'), V.t('Reload this page.')] };
+  if (/Chrome\//.test(ua)) return { browser: 'Chrome', steps: [V.t('Click the icon to the left of the address (the sliders or lock).'), V.t('Choose <b>Site settings</b>.'), V.t('Set <b>Insecure content</b> to <b>Allow</b>.'), V.t('Come back to this tab and reload it.')] };
+  if (/Firefox\//.test(ua)) return { browser: 'Firefox', steps: [V.t('Click the lock icon to the left of the address.'), V.t('Click the arrow next to <b>Connection secure</b>.'), V.t('Click <b>Disable protection for now</b> (Firefox asks again in a new visit).')] };
   return null;
 };
 /** Once per device: playing an http stream through the server because of https — tell the viewer how to go direct. */
@@ -845,25 +845,25 @@ V.mixedTip = function () {
   var how = V.mixedHowTo();
   if (!how || V.ls.get('mixedTipShown', 0)) return;
   V.ls.set('mixedTipShown', Date.now());
-  V.toast('This plays through the server because the stream is http and this page is https. You can let ' + how.browser + ' play it directly.', { ms: 15000, action: { label: 'How', fn: V.mixedHelp } });
+  V.toast(V.t('This plays through the server because the stream is http and this page is https. You can let {browser} play it directly.', { browser: how.browser }), { ms: 15000, action: { label: V.t('How'), fn: V.mixedHelp } });
 };
 V.mixedHelp = function () {
   var how = V.mixedHowTo();
   V.dialog({
-    title: 'Play http streams directly',
-    body: '<p>Most providers send their streams over plain <b>http</b>. This site is <b>https</b>, and browsers refuse to load http video into an https page unless you allow it for this site — so those streams go through the server instead.</p>' +
-      (how ? '<p>In ' + how.browser + ':</p><ol>' + how.steps.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol><p class="dim small">This only affects this site. Nothing else on the page changes.</p>' : '<p>This browser has no setting for it. Opening the site at its plain http address (on your home network) plays these streams directly.</p>'),
-    actions: [{ label: 'Close', value: true }, { label: 'Check now', primary: true, fn: function (d) {
+    title: V.t('Play http streams directly'),
+    body: '<p>' + V.t('Most providers send their streams over plain <b>http</b>. This site is <b>https</b>, and browsers refuse to load http video into an https page unless you allow it for this site — so those streams go through the server instead.') + '</p>' +
+      (how ? '<p>' + V.t('In {browser}:', { browser: how.browser }) + '</p><ol>' + how.steps.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol><p class="dim small">' + V.t('This only affects this site. Nothing else on the page changes.') + '</p>' : '<p>' + V.t('This browser has no setting for it. Opening the site at its plain http address (on your home network) plays these streams directly.') + '</p>'),
+    actions: [{ label: V.t('Close'), value: true }, { label: V.t('Check now'), primary: true, fn: function (d) {
       var it = V.player && V.player.it;
       var url = (it && (V.player.url || it.u)) || '';
       // (Not playing one: any provider address that's plain http — not this machine's, which is always allowed.)
       for (var mi = 0; mi < S.items.length && !/^http:/i.test(url); mi++) if (/^http:/i.test(S.items[mi].u || '') && !/^http:\/\/(localhost|127\.|\[::1\])/i.test(S.items[mi].u)) url = S.items[mi].u;
-      if (!/^http:/i.test(url)) { V.toast('None of the streams here use plain http.'); return false; }
+      if (!/^http:/i.test(url)) { V.toast(V.t('None of the streams here use plain http.')); return false; }
       return new Promise(function (res) { setTimeout(res, 50); }).then(function () {
         var m = /^http:\/\/([^/?#]+)/i.exec(url);
         return fetch('http://' + (m ? m[1] : '') + '/favicon.ico', { mode: 'no-cors', cache: 'no-store', credentials: 'omit' }).then(function () { return true; }, function () { return false; });
       }).then(function (ok) {
-        V.toast(ok ? 'Allowed — http streams now play straight from the provider.' : 'Not allowed yet. Follow the steps, then reload the page.');
+        V.toast(ok ? V.t('Allowed — http streams now play straight from the provider.') : V.t('Not allowed yet. Follow the steps, then reload the page.'));
         if (ok) setTimeout(function () { location.reload(); }, 1200);
         return ok;
       });
@@ -895,7 +895,7 @@ PP._planGuess = function (it, url, g, hasHeaders, mixed, routing, sessions, plan
   }
   if (routing !== 'server' && !hasHeaders && !mixed && !V.relayOn() && (g === 'ffmpeg' || g === 'native') && self.vod && !self._quality() && V.mbSupported()) plan.push({ via: 'browser', kind: 'mb', url: url });
   if (routing === 'direct-only') {
-    if (!plan.length) throw new Error(hasHeaders ? 'This channel needs special headers that browsers can’t send. Ask the admin to allow playback through the server.' : mixed ? 'This page is https but the stream is plain http, which browsers block. Ask the admin to allow playback through the server.' : 'Browsers can’t play this format directly. Ask the admin to allow playback through the server.');
+    if (!plan.length) throw new Error(hasHeaders ? V.en('This channel needs special headers that browsers can’t send. Ask the admin to allow playback through the server.') : mixed ? V.en('This page is https but the stream is plain http, which browsers block. Ask the admin to allow playback through the server.') : V.en('Browsers can’t play this format directly. Ask the admin to allow playback through the server.'));
     return plan;
   }
   plan.push({ via: 'relay', kind: '?', url: url });
@@ -977,7 +977,7 @@ PP._attempt = function (a, token, startAt) {
       var vid = self.it && (self.it.t === 'movie' || self.it.t === 'episode' || self.it.t === 'live' || self.it.t === 'catchup');
       if (vid && a.via !== 'session' && !v.videoWidth && !(v.audioTracks && v.audioTracks.length === 0 && false)) {
         // Give the decoder a moment, then decide.
-        setTimeout(function () { if (done) return; if (!v.videoWidth && self._hasVideoTrack(a)) fail(new Error('This browser couldn’t decode the video.')); else { done = true; cleanup(); resolve(); } }, 700);
+        setTimeout(function () { if (done) return; if (!v.videoWidth && self._hasVideoTrack(a)) fail(new Error(V.en('This browser couldn’t decode the video.'))); else { done = true; cleanup(); resolve(); } }, 700);
         return;
       }
       done = true; cleanup(); resolve();
@@ -1004,7 +1004,7 @@ PP._attempt = function (a, token, startAt) {
       var away = V.hiddenMs() - hid0;
       hid0 = V.hiddenMs();
       if (away > 1000) { timer = setTimeout(outOfTime, Math.min(limit, away)); return; }
-      fail(new Error('It didn’t start in time.'));
+      fail(new Error(V.en('It didn’t start in time.')));
     };
     var timer = setTimeout(outOfTime, limit);
     // A server conversion that's still showing nothing after 25 s: the conversion is usually fine and it's this
@@ -1068,7 +1068,7 @@ PP._attach = function (a, token, startAt, over) {
       if (go.kind === '?') {
         if (r.finite) self.vod = true;
         go.kind = { hls: 'hls', ts: 'ts', native: 'native', dash: 'dash' }[r.kind];
-        if (!go.kind) throw new Error('This format needs converting.');
+        if (!go.kind) throw new Error(V.en('This format needs converting.'));
       }
       if (go.kind === 'dash') go.url = self.url;
       return go;
@@ -1097,7 +1097,7 @@ PP._attach = function (a, token, startAt, over) {
       if (self.audioTrack === undefined && s.audioTrack !== undefined) self.audioTrack = s.audioTrack;
       self.sessionInfo = s;
       // (Sound in a format the server can't decode — AC-4 on some broadcast channels: the picture plays without.)
-      if (s.noSound && self._noSoundSaid !== it.k) { self._noSoundSaid = it.k; V.toast('This one’s sound is in a format (' + ({ ac4: 'AC-4', mpegh_3d_audio: 'MPEG-H', eac3: 'E-AC-3' }[s.noSound] || String(s.noSound).toUpperCase()) + ') that can’t be converted here, so it plays without sound.', { ms: 9000 }); }
+      if (s.noSound && self._noSoundSaid !== it.k) { self._noSoundSaid = it.k; V.toast(V.t('This one’s sound is in a format ({x}) that can’t be converted here, so it plays without sound.', { x: ({ ac4: 'AC-4', mpegh_3d_audio: 'MPEG-H', eac3: 'E-AC-3' }[s.noSound] || String(s.noSound).toUpperCase()) }), { ms: 9000 }); }
       self.offset = s.offset || 0;
       self.sessionDuration = s.duration || 0;
       if (s.duration) self.vod = true;
@@ -1130,7 +1130,7 @@ PP._pingSession = function (sid, token) {
     if (r && r.alive === false && token === self.token && self.sessionId === sid && !self._sessGoneAt) {
       self._sessGoneAt = Date.now();
       if (V.crumb) V.crumb('player', 'the conversion ended on the server: picking it up again');
-      self._fatal(V.techErr('The conversion session ended.', { session: 'gone' }));
+      self._fatal(V.techErr(V.en('The conversion session ended.'), { session: 'gone' }));
     }
   }).catch(function () {});
 };
@@ -1195,7 +1195,7 @@ PP._attachMedia = function (a, token, startAt, kind, url, gone) {
       parallel: lim && lim <= 2 ? 1 : 2,
       audioTrack: this.audioTrack === undefined || this.audioTrack === null ? -1 : this.audioTrack,
       lang: V.pref('audioLang') || ((S.profile && S.profile.langs) || [])[0] || '',
-      onError: function (e) { if (token === self.token && !gone()) self._fatal(new Error('The conversion in this browser stopped (' + (e && e.message || e) + ').')); },
+      onError: function (e) { if (token === self.token && !gone()) self._fatal(new Error(V.en('The conversion in this browser stopped ({why}).', { why: (e && e.message || e) }))); },
       gone: gone,
       onCtl: function (c) { self._mbPending = c; },
     }).then(function (ctl) {
@@ -1276,14 +1276,14 @@ PP._attachHls = function (a, token, url, rel, bufGoal) {
       this._hlsWay = 'native';
       v.src = url;
       if (rel > 0) this._seekOnMeta(rel);
-    } else throw new Error('This browser can’t play HLS streams.');
+    } else throw new Error(V.en('This browser can’t play HLS streams.'));
   }
   this._play();
 };
 PP._attachTs = function (url) {
   var v = this.video;
   {
-    if (!(window.mpegts && mpegts.getFeatureList().mseLivePlayback)) throw new Error('This browser can’t play MPEG-TS streams.');
+    if (!(window.mpegts && mpegts.getFeatureList().mseLivePlayback)) throw new Error(V.en('This browser can’t play MPEG-TS streams.'));
     var self2 = this;
     var mcfg = {
       enableWorker: true, lazyLoad: false, autoCleanupSourceBuffer: true,
@@ -1292,12 +1292,12 @@ PP._attachTs = function (url) {
     if (V.tune) V.tune.mts(mcfg, this);
     var p = mpegts.createPlayer({ type: 'mpegts', isLive: !this.vod, url: new URL(url, location.href).href }, mcfg);
     p.on(mpegts.Events.ERROR, function (type, detail, info) { if (V.crumb) V.crumb('player', 'mpegts ' + type + '/' + detail); self2._fatal(V.techErr(self2._mtsErr(type, detail, info), { mpegts: type + '/' + detail, http: info && info.code, msg: info && info.msg })); });
-    p.on(mpegts.Events.LOADING_COMPLETE, function () { if (!self2.vod && self2.started) self2._fatal(new Error('The stream ended.')); });
+    p.on(mpegts.Events.LOADING_COMPLETE, function () { if (!self2.vod && self2.started) self2._fatal(new Error(V.en('The stream ended.'))); });
     p.on(mpegts.Events.MEDIA_INFO, function (mi) {
       self2._menuRefresh();
       var MS = window.ManagedMediaSource || window.MediaSource;
       var bad = [mi && mi.videoCodec ? 'video/mp4;codecs="' + mi.videoCodec + '"' : null, mi && mi.audioCodec ? 'audio/mp4;codecs="' + mi.audioCodec + '"' : null].filter(function (t) { try { return t && MS && !MS.isTypeSupported(t); } catch (e) { return false; } });
-      if (bad.length) self2._fatal(new Error('This browser can’t decode this stream’s ' + (/video/.test(bad[0]) ? 'video' : 'audio') + ' format.'));
+      if (bad.length) self2._fatal(new Error(/video/.test(bad[0]) ? V.en('This browser can’t decode this stream’s video format.') : V.en('This browser can’t decode this stream’s audio format.')));
     });
     p.attachMediaElement(v);
     p.load();
@@ -1310,7 +1310,7 @@ PP._attachDash = function (url, rel, bufGoal, viaServer, token, gone) {
   var self = this;
   return (window.shaka ? Promise.resolve() : V.loadScript('/vendor/shaka-player.compiled.js')).then(function () {
     if (!self._shakaReady) { shaka.polyfill.installAll(); self._shakaReady = true; }
-    if (!shaka.Player.isBrowserSupported()) throw new Error('This browser can’t play DASH streams.');
+    if (!shaka.Player.isBrowserSupported()) throw new Error(V.en('This browser can’t play DASH streams.'));
     var gone = self._shakaGone || Promise.resolve();
     self._shakaGone = null;
     return gone;
@@ -1369,17 +1369,17 @@ PP._shakaLoad = function (sp, url, rel, bufGoal, viaServer, token) {
 PP._shakaErr = function (e) {
   var code = e && e.code;
   var d = (e && e.data) || [];
-  if (code === 1001 || code === 1002) return 'The stream server answered HTTP ' + (d[1] || '') + (d[1] === 403 ? ' (access denied)' : '') + '.';
-  if (code === 1003) return 'The stream server timed out.';
+  if (code === 1001 || code === 1002) return V.en('The stream server answered HTTP {x}{x2}.', { x: (d[1] || ''), x2: (d[1] === 403 ? ' ' + V.en('(access denied)') : '') });
+  if (code === 1003) return V.en('The stream server timed out.');
   if (code >= 6000 && code < 7000) {
-    if (code === 6001) return 'This channel is copy-protected (DRM) and this browser doesn’t support its protection.';
-    if (code === 6007 || code === 6008) return 'The DRM licence for this channel was refused.';
-    return 'This channel’s copy protection (DRM) couldn’t be set up.';
+    if (code === 6001) return V.t('This channel is copy-protected (DRM) and this browser doesn’t support its protection.');
+    if (code === 6007 || code === 6008) return V.en('The DRM licence for this channel was refused.');
+    return V.t('This channel’s copy protection (DRM) couldn’t be set up.');
   }
-  if (code >= 4000 && code < 5000) return 'The DASH manifest couldn’t be read.';
-  if (code >= 3000 && code < 4000) return 'This browser can’t decode this stream’s format.';
-  if (code >= 1000 && code < 2000) return 'Couldn’t load the stream.';
-  return 'Playback error' + (code ? ' (' + code + ')' : '') + '.';
+  if (code >= 4000 && code < 5000) return V.en('The DASH manifest couldn’t be read.');
+  if (code >= 3000 && code < 4000) return V.t('This browser can’t decode this stream’s format.');
+  if (code >= 1000 && code < 2000) return V.en('Couldn’t load the stream.');
+  return V.en('Playback error{x}.', { x: (code ? ' (' + code + ')' : '') });
 };
 
   /** Starts the video; if the browser won't autoplay with sound, starts it muted (or shows a Play button). */
@@ -1395,22 +1395,22 @@ PP._play = function () {
     self._volUi();
     var p2 = v.play();
     (p2 && p2.then ? p2 : Promise.resolve()).then(function () {
-      V.toast('Started muted — tap the sound button to unmute.', { action: { label: 'Unmute', fn: function () { self.toggleMute(false); } } });
+      V.toast(V.t('Started muted — tap the sound button to unmute.'), { action: { label: V.t('Unmute'), fn: function () { self.toggleMute(false); } } });
     }, function () {
       self._blocked = true;
-      self._msg({ title: 'Ready', actions: [{ label: 'Play', primary: true, fn: function () { self._msg(null); var p3 = v.play(); if (p3 && p3.catch) p3.catch(function () {}); } }] });
+      self._msg({ title: V.t('Ready'), actions: [{ label: V.t('Play'), primary: true, fn: function () { self._msg(null); var p3 = v.play(); if (p3 && p3.catch) p3.catch(function () {}); } }] });
     });
   });
 };
 
 /** What an HTTP error from the stream's server means, in plain words. */
 V.httpStreamMsg = function (code) {
-  if (code === 404) return 'The provider says this stream doesn’t exist (404). It may have been removed.';
-  if (code === 401 || code === 403) return 'The provider refused this stream (' + code + '). The account may be in use on another device, or expired.';
-  if (code === 429) return 'The provider is limiting connections right now (429). Wait a moment and try again.';
-  if (code === 509 || code === 458) return 'The provider says too many streams are playing on this account (' + code + ').';
-  if (code >= 500) return 'The provider’s server had a problem (' + code + '). Try again in a moment.';
-  return 'The stream server answered HTTP ' + code + '.';
+  if (code === 404) return V.en('The provider says this stream doesn’t exist (404). It may have been removed.');
+  if (code === 401 || code === 403) return V.en('The provider refused this stream ({code}). The account may be in use on another device, or expired.', { code: code });
+  if (code === 429) return V.en('The provider is limiting connections right now (429). Wait a moment and try again.');
+  if (code === 509 || code === 458) return V.en('The provider says too many streams are playing on this account ({code}).', { code: code });
+  if (code >= 500) return V.en('The provider’s server had a problem ({code}). Try again in a moment.', { code: code });
+  return V.en('The stream server answered HTTP {code}.', { code: code });
 };
 /** An error with the technical details kept for error reports (errors.js): what the player library said. */
 V.techErr = function (msg, detail) { var e = new Error(msg); e.detail = detail; return e; };
@@ -1427,13 +1427,13 @@ PP._hlsError = function (d) {
   if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !this._mediaRetry) { this._mediaRetry = true; this.hls.recoverMediaError(); return; }
   var code = d.response && d.response.code >= 100 ? d.response.code : 0;
   var msg;
-  if (code === 410 && this.sessionId) msg = 'The conversion session ended.';
-  else if (code === 502 && this.attemptVia === 'relay') msg = 'The server couldn’t reach the stream. It may be offline.';
+  if (code === 410 && this.sessionId) msg = V.en('The conversion session ended.');
+  else if (code === 502 && this.attemptVia === 'relay') msg = V.en('The server couldn’t reach the stream. It may be offline.');
   else if (code) msg = V.httpStreamMsg(code);
-  else if (/Incompatible|codec/i.test(d.details)) { msg = 'This browser can’t decode this stream’s video or audio.'; if (this.attempt && this.attempt.via === 'session' && this.attempt.mode === 'remux' && this.sessionInfo && this.sessionInfo.seg === 'fmp4') this._copyFailed(); }
-  else if (/manifestParsingError/i.test(d.details)) msg = 'That address doesn’t point to a playable stream.';
+  else if (/Incompatible|codec/i.test(d.details)) { msg = V.t('This browser can’t decode this stream’s video or audio.'); if (this.attempt && this.attempt.via === 'session' && this.attempt.mode === 'remux' && this.sessionInfo && this.sessionInfo.seg === 'fmp4') this._copyFailed(); }
+  else if (/manifestParsingError/i.test(d.details)) msg = V.en('That address doesn’t point to a playable stream.');
   else if (d.type === Hls.ErrorTypes.NETWORK_ERROR) msg = this._netMsg();
-  else msg = 'Playback error (' + d.details + ').';
+  else msg = V.en('Playback error ({details}).', { details: d.details });
   this._fatal(V.techErr(msg, { hls: d.type + '/' + d.details, http: code || undefined, reason: d.reason || (d.error && d.error.message) || undefined, frag: d.frag ? d.frag.sn : undefined }));
 };
 /**
@@ -1442,24 +1442,24 @@ PP._hlsError = function (d) {
  * be picked up again), nor through the stream relay, which always allows it (3.0.4: an event channel that ended said so).
  */
 PP._netMsg = function () {
-  if (this.attemptVia !== 'direct') return 'Couldn’t load the stream.';
-  if (this.started) return 'The stream stopped and couldn’t be picked up again. It may have gone off the air.';
-  if (this.reachInfo && this.reachInfo.relay) return 'The stream relay couldn’t get the stream. It may be offline.';
-  return 'The provider doesn’t allow direct playback in a browser.';
+  if (this.attemptVia !== 'direct') return V.en('Couldn’t load the stream.');
+  if (this.started) return V.en('The stream stopped and couldn’t be picked up again. It may have gone off the air.');
+  if (this.reachInfo && this.reachInfo.relay) return V.en('The stream relay couldn’t get the stream. It may be offline.');
+  return V.en('The provider doesn’t allow direct playback in a browser.');
 };
 PP._mtsErr = function (type, detail, info) {
   var code = info && info.code;
   if (type === 'NetworkError' && code >= 100) return V.httpStreamMsg(code);
-  if (type === 'MediaError') return 'This browser can’t decode this stream’s format.';
-  if (/Unsupported|Codec|FormatError/i.test(detail + (info && info.msg))) return 'This browser can’t decode this stream’s format.';
+  if (type === 'MediaError') return V.t('This browser can’t decode this stream’s format.');
+  if (/Unsupported|Codec|FormatError/i.test(detail + (info && info.msg))) return V.t('This browser can’t decode this stream’s format.');
   if (type === 'NetworkError') return this._netMsg();
-  return 'Playback error (' + (detail || type) + ').';
+  return V.en('Playback error ({x}).', { x: (detail || type) });
 };
 PP._mediaErr = function () {
   var e = this.video.error;
-  if (!e) return 'Playback error.';
-  if (e.code === 3 && this.it && this.it.dr) return 'This copy-protected channel couldn’t be decrypted.';
-  return { 1: 'Playback was stopped.', 2: 'A network error stopped playback.', 3: 'This browser couldn’t decode the video.', 4: 'This browser can’t play this format.' }[e.code] || 'Playback error.';
+  if (!e) return V.en('Playback error.');
+  if (e.code === 3 && this.it && this.it.dr) return V.en('This copy-protected channel couldn’t be decrypted.');
+  return { 1: V.en('Playback was stopped.'), 2: V.en('A network error stopped playback.'), 3: V.en('This browser couldn’t decode the video.'), 4: V.en('This browser can’t play this format.') }[e.code] || V.en('Playback error.');
 };
 
 PP._fatal = function (err) {
@@ -1473,7 +1473,7 @@ PP._fatal = function (err) {
     if (!this._relayHoldSince) this._relayHoldSince = Date.now();
     if (Date.now() - this._relayHoldSince < 5 * 60e3) {
       var it0 = this.it, tok0 = this.token, me0 = this, pos0 = this.vod ? this.position || this._lastPos || 0 : 0;
-      this._msg({ spin: true, title: 'Reconnecting…' });
+      this._msg({ spin: true, title: V.t('Reconnecting…') });
       setTimeout(function () { if (tok0 === me0.token) me0.load(it0, { quiet: true, only: a0, alt: me0.alt, startAt: pos0 || undefined, onFail: function (e) { me0._fatal(e); } }); }, 3000);
       return;
     }
@@ -1484,7 +1484,7 @@ PP._fatal = function (err) {
   if (!this.vod && this.reconnects < (smart ? 1 : 4)) {
     this.reconnects++;
     var it = this.it, tok = this.token, a = this.attempt;
-    this._msg({ spin: true, title: 'Reconnecting…' });
+    this._msg({ spin: true, title: V.t('Reconnecting…') });
     var me = this;
     setTimeout(function () { if (tok === me.token) me.load(it, { quiet: true, only: a, alt: me.alt }); }, 1500 * this.reconnects);
     return;
@@ -1492,7 +1492,7 @@ PP._fatal = function (err) {
   if (this.vod && this.started && this.reconnects < 3) {
     this.reconnects++;
     var pos = this.position, it2 = this.it, tok2 = this.token, a2 = this.attempt;
-    this._msg({ spin: true, title: 'Reconnecting…' });
+    this._msg({ spin: true, title: V.t('Reconnecting…') });
     var me2 = this;
     setTimeout(function () { if (tok2 === me2.token) me2.load(it2, { quiet: true, only: a2, alt: me2.alt, startAt: pos }); }, 1500 * this.reconnects);
     return;
@@ -1516,7 +1516,7 @@ PP._race = function (withCurrent) {
     self._racing = null;
     if (self.it !== it) return null;
     self._raced = { at: Date.now(), order: (r && r.order) || [], cur: withCurrent ? cur : null };
-    if (V.crumb) V.crumb('player', 'copies tried at once: ' + self._raced.order.map(function (e) { return (e.alt + 2) + (e.ok ? ' ok ' + e.ms + 'ms' : e.busy ? ' busy' : e.untested ? ' ?' : ' failed') ; }).join(', '));
+    if (V.crumb) V.crumb('player', 'copies tried at once: ' + self._raced.order.map(function (e) { return (e.alt + 2) + (e.ok ? ' ok ' + e.ms + 'ms' : e.busy ? ' ' + V.t('busy') : e.untested ? ' ?' : ' ' + V.t('failed')) ; }).join(', '));
     return self._raced;
   }, function () { self._racing = null; return null; });
   return this._racing;
@@ -1564,7 +1564,7 @@ PP._failed = function (err) {
     var tk = this.token, me0 = this, e0 = err;
     this._raceDone = true;
     if ((this._triedAlts || []).indexOf(this.alt) < 0) (this._triedAlts || (this._triedAlts = [])).push(this.alt);
-    this._step('Finding a copy that works', 'Checking all ' + ((this.it.a || []).length + 1) + ' copies at once');
+    this._step(V.t('Finding a copy that works'), V.t('Checking all {x} copies at once', { x: ((this.it.a || []).length + 1) }));
     this._teardownMedia();
     return this._race().then(function (r) {
       if (tk !== me0.token) return;
@@ -1578,8 +1578,8 @@ PP._failed = function (err) {
     if ((this._triedAlts || []).indexOf(this.alt) < 0) (this._triedAlts || (this._triedAlts = [])).push(this.alt);
     var next = this._altsLeft.shift();
     var total = (this.it.a || []).length + 1;
-    var why = /slow to start|isn’t answering/i.test(err && err.message || '') ? 'answered too slowly' : shortWhy(err);
-    this._step('Switching to copy ' + (next + 2) + ' of ' + total, 'Copy ' + (this.alt + 2) + ' ' + why + ((this._srcNames && this._srcNames[next]) ? ' · next: ' + this._srcNames[next] : ''));
+    var why = /slow to start|isn’t answering/i.test(err && err.message || '') ? V.t('answered too slowly') : shortWhy(err);
+    this._step(V.t('Switching to copy {x} of {total}', { x: (next + 2), total: total }), V.t('Copy') + ' ' + (this.alt + 2) + ' ' + why + ((this._srcNames && this._srcNames[next]) ? ' ' + V.t('· next: {n}', { n: this._srcNames[next] }) : ''));
     this.token++; // (as above: nothing still running for the old copy may act any more)
     var tok = this.token, it = this.it;
     var me = this;
@@ -1604,8 +1604,8 @@ PP._afterStart = function () {
   var vod = this.vod;
   var lb = V.$('[data-a=golive]', this.host);
   lb.hidden = vod && this.it.t !== 'catchup';
-  if (this.it.t === 'catchup') { lb.textContent = 'Back to live'; lb.classList.add('behind'); }
-  else lb.textContent = 'Live';
+  if (this.it.t === 'catchup') { lb.textContent = V.t('Back to live'); lb.classList.add('behind'); }
+  else lb.textContent = V.t('Live');
   this.el.classList.toggle('is-live', !vod);
   this._menuRefresh();
   if (this.boost !== 1) this.setBoost(this.boost, true);
@@ -1683,7 +1683,7 @@ PP._watchPicture = function () {
       if (lastFrames !== null && frames === lastFrames && stillOk && counted >= 3 && !changed) still += STEP; else still = 0;
       lastFrames = frames;
     }
-    var why = none >= 12 ? 'no picture' : black >= limit ? 'a black picture' : still >= limit ? 'a picture that has stopped' : '';
+    var why = none >= 12 ? V.t('no picture') : black >= limit ? V.t('a black picture') : still >= limit ? V.t('a picture that has stopped') : '';
     if (why) { clearInterval(self._picTimer); self._badPicture(why); }
   }, STEP * 1000);
 };
@@ -1708,32 +1708,32 @@ PP._badPicture = function (why) {
   // "Stopped" again for the same title after already switching for it (another copy, or the server's conversion,
   // whose picture certainly moves): it's this device's frame counter that's wrong, not the picture. Not checked again
   // on this device (for two months), and nothing is switched.
-  if (why === 'a picture that has stopped') {
+  if (why === V.t('a picture that has stopped')) {
     var hits = V._stillHits || (V._stillHits = {});
     hits[it.k] = (hits[it.k] || 0) + 1;
     if (hits[it.k] > 1) { V.ls.set('noStillCheck', Date.now()); if (V.crumb) V.crumb('player', 'frame counter unreliable here: "stopped picture" check off'); this._watchPicture(); return; }
   }
-  var err = new Error('The stream played with ' + why + '.');
+  var err = new Error(V.t('The stream played with {why}.', { why: why }));
   var a = this.attempt || {};
   var canConvert = S.settings.ffmpeg && !(a.via === 'session' && a.mode === 'transcode') && !this._picConverted;
   var at0 = this.vod ? this.position : 0;
   // No picture at all, with the sound going: almost always a picture this browser can't decode (HEVC, 10-bit…) —
   // the server's conversion fixes that for this same copy. (Tried first; a black picture tries other copies first.)
-  if (why === 'no picture' && canConvert) {
+  if (why === V.t('no picture') && canConvert) {
     this._picConverted = true;
     // (A conversion that only repackaged the picture: this browser can't decode that picture — it's HEVC more often
     // than not. From now on this device has such pictures converted.)
     if (a.via === 'session' && a.mode === 'remux') this._copyFailed();
     this._healthFail(err, true);
-    this.osd('No picture from this copy — converting it on the server…', 3500);
+    this.osd(V.t('No picture from this copy — converting it on the server…'), 3500);
     setTimeout(function () { if (tok === self.token) self.load(it, { force: 'transcode', quiet: true, alt: self.alt, startAt: at0 || undefined }); }, 400);
     return;
   }
-  if (this._altsLeft && this._altsLeft.length) { this._picConverted = this._picRetried = false; this.osd('This copy shows ' + why + ' — trying another', 3500); this._failed(err); return; }
+  if (this._altsLeft && this._altsLeft.length) { this._picConverted = this._picRetried = false; this.osd(V.t('This copy shows {why} — trying another', { why: why }), 3500); this._failed(err); return; }
   if (canConvert) {
     this._picConverted = true;
     this._healthFail(err, true);
-    this.osd('This copy shows ' + why + ' — converting it on the server…', 3500);
+    this.osd(V.t('This copy shows {why} — converting it on the server…', { why: why }), 3500);
     setTimeout(function () { if (tok === self.token) self.load(it, { force: 'transcode', quiet: true, alt: self.alt, startAt: at0 || undefined }); }, 400);
     return;
   }
@@ -1741,12 +1741,12 @@ PP._badPicture = function (why) {
   if (!this._picRetried) {
     // (Once: a decoder that got stuck, or a provider that hiccupped, often comes back on a fresh start.)
     this._picRetried = true;
-    this.osd('The stream shows ' + why + ' — starting it again…', 3000);
+    this.osd(V.t('The stream shows {why} — starting it again…', { why: why }), 3000);
     var at = this.vod ? this.position : 0, a = this.attempt;
     setTimeout(function () { if (tok === self.token) self.load(it, { quiet: true, only: a, alt: self.alt, startAt: at || undefined }); }, 800);
     return;
   }
-  V.toast('“' + it.n + '” shows ' + why + ' and has no other copy to switch to. Its provider may be having trouble.', { error: true, ms: 9000 });
+  V.toast(V.t('“{n}” shows {why} and has no other copy to switch to. Its provider may be having trouble.', { n: it.n, why: why }), { error: true, ms: 9000 });
 };
 
 /**
@@ -1780,7 +1780,7 @@ PP.airplay = function () {
   if (!v.webkitShowPlaybackTargetPicker) return;
   if (!it || !this._feedsItself()) { try { v.disableRemotePlayback = false; } catch (e) {} v.webkitShowPlaybackTargetPicker(); return; }
   var plan = this._airplayPlan();
-  if (!plan.length) { V.toast('Only the sound can go to AirPlay for this stream: the server can’t convert it (ffmpeg isn’t installed).', { error: true, ms: 8000 }); v.webkitShowPlaybackTargetPicker(); return; }
+  if (!plan.length) { V.toast(V.t('Only the sound can go to AirPlay for this stream: the server can’t convert it (ffmpeg isn’t installed).'), { error: true, ms: 8000 }); v.webkitShowPlaybackTargetPicker(); return; }
   var at = this.vod ? this.position : 0;
   this._apBusy = this.token;
   this._apPick = true;
@@ -1790,19 +1790,19 @@ PP._apReady = function () {
   if (!this._apPick || this._feedsItself()) return;
   this._apPick = false;
   var v = this.video, self = this;
-  this._msg({ title: 'Ready for AirPlay', sub: 'The picture can go to your TV now.', actions: [
-    { label: 'Choose the AirPlay device', primary: true, fn: function () { self._msg(null); try { v.disableRemotePlayback = false; } catch (e) {} v.webkitShowPlaybackTargetPicker(); } },
-    { label: 'Not now', fn: function () { self._msg(null); } },
+  this._msg({ title: V.t('Ready for AirPlay'), sub: V.t('The picture can go to your TV now.'), actions: [
+    { label: V.t('Choose the AirPlay device'), primary: true, fn: function () { self._msg(null); try { v.disableRemotePlayback = false; } catch (e) {} v.webkitShowPlaybackTargetPicker(); } },
+    { label: V.t('Not now'), fn: function () { self._msg(null); } },
   ] });
 };
 PP._toAirplay = function () {
   var it = this.it, self = this, tok = this.token;
   if (!it || this._apBusy === tok || !this._feedsItself()) return;
   var plan = this._airplayPlan();
-  if (!plan.length) { V.toast('Only the sound can go to AirPlay for this stream: the server can’t convert it (ffmpeg isn’t installed).', { error: true, ms: 8000 }); return; }
+  if (!plan.length) { V.toast(V.t('Only the sound can go to AirPlay for this stream: the server can’t convert it (ffmpeg isn’t installed).'), { error: true, ms: 8000 }); return; }
   this._apBusy = tok;
   var at = this.vod ? this.position : 0;
-  this.osd('Sending the picture to AirPlay…', 3000);
+  this.osd(V.t('Sending the picture to AirPlay…'), 3000);
   setTimeout(function () { if (tok === self.token) self.load(it, { quiet: true, plan: plan, alt: self.alt, startAt: at || undefined }); }, 200);
 };
 
@@ -1820,7 +1820,7 @@ PP._checkSound = function () {
     if (v.webkitAudioDecodedByteCount === 0 && !(v.audioTracks && v.audioTracks.length === 0)) {
       if (a.mkv) V.ls.set('mkvSoundFail', (V.ls.get('mkvSoundFail', 0) || 0) + 1);
       var here = self.reachInfo && self.reachInfo.mse && V.mbSupported();
-      self.osd(here ? 'No sound from this file — converting it in this browser…' : 'No sound from this file — converting on the server…', 2500);
+      self.osd(here ? V.t('No sound from this file — converting it in this browser…') : V.t('No sound from this file — converting on the server…'), 2500);
       self.load(self.it, { force: here ? 'browser' : 'remux', startAt: self.position, quiet: true, alt: self.alt });
     }
   }, 4000);
@@ -1872,7 +1872,7 @@ PP._statStart = function () {
   V.api('/api/stats/play', { body: { ph: ph, k: k, alt: this.alt, route: route, reason: this._routeReason(route), host: location.host, cu: it.t === 'catchup' ? 1 : undefined, ms: ms && !away ? ms : undefined, cms: ms && !away && this._copyAt && this._copyAt > this._clickAt ? Date.now() - this._copyAt : undefined } }).then(function (r) { if (self._statSig === sig) self._statId = r.id; }).catch(function () {});
   // Over 15 seconds: an error report ("Slow to start") with what each step took, to see where the time went.
   if (ms > 15000 && !away && V.reportError) {
-    V.reportError('slow', { message: 'Slow to start (' + (MODE_LABEL[a.via + ':' + (a.kind === '?' ? 'native' : a.kind || a.mode)] || route) + ')' }, {
+    V.reportError('slow', { message: V.t('Slow to start ({x})', { x: (MODE_LABEL[a.via + ':' + (a.kind === '?' ? 'native' : a.kind || a.mode)] || route) }) }, {
       seconds: Math.round(ms / 1000), hidden: hid ? Math.round(hid / 1000) : undefined, alt: this.alt, attempts: (this._attemptLog || []).slice(), raced: this._raced ? this._raced.order : undefined,
       item: { k: it.k, t: it.t, n: it.n, backups: (it.a || []).length }, caps: V._caps || undefined, media: V.mediaSupport ? V.mediaSupport() : undefined,
     });
@@ -1893,22 +1893,22 @@ PP._error = function (err) {
   this._teardownMedia();
   this._healthFail(err, false);
   var me = this;
-  var acts = [{ label: 'Try again', primary: true, fn: function () { me.load(me.it, { startAt: me.vod ? me._lastPos || 0 : 0 }); } }];
+  var acts = [{ label: V.t('Try again'), primary: true, fn: function () { me.load(me.it, { startAt: me.vod ? me._lastPos || 0 : 0 }); } }];
   // (Converting doesn't help when the server can't reach the stream at all.)
-  if (S.settings.ffmpeg && !(this.attempt && this.attempt.via === 'session') && !/couldn.t reach|provider/i.test(err.message || '')) acts.push({ label: 'Convert on the server', fn: function () { me.load(me.it, { force: 'transcode', startAt: me._lastPos || 0 }); } });
+  if (S.settings.ffmpeg && !(this.attempt && this.attempt.via === 'session') && !/couldn.t reach|provider/i.test(err.message || '')) acts.push({ label: V.t('Convert on the server'), fn: function () { me.load(me.it, { force: 'transcode', startAt: me._lastPos || 0 }); } });
   // A channel that's down: one press to the next one.
-  if (this.it && (this.it.t === 'live' || this.it.t === 'radio') && V.zap) acts.push({ label: 'Next channel', fn: function () { V.zap(1); } });
+  if (this.it && (this.it.t === 'live' || this.it.t === 'radio') && V.zap) acts.push({ label: V.t('Next channel'), fn: function () { V.zap(1); } });
   // Tell the admin about it, in the viewer's own words (problem.js).
   this._failedWith = err;
-  if (V.reportProblem && this.it) acts.push({ label: 'Report a problem', fn: function () { V.reportProblem(me, { failed: true }); } });
-  var sub = err.message;
+  if (V.reportProblem && this.it) acts.push({ label: V.t('Report a problem'), fn: function () { V.reportProblem(me, { failed: true }); } });
+  var sub = V.tm(err.message);
   // (Nothing is playing now: the play button says so, and the channel card doesn't sit on top of the message.)
   var pb = V.$('[data-a=play]', this.host);
-  if (pb) { pb.innerHTML = V.icon('play'); pb.setAttribute('aria-label', 'Play'); }
+  if (pb) { pb.innerHTML = V.icon('play'); pb.setAttribute('aria-label', V.t('Play')); }
   this.el.classList.add('paused');
   var lc = V.$('.vp-live', this.host);
   if (lc) lc.hidden = true;
-  this._msg({ title: 'Can’t play this right now', sub: sub, actions: acts });
+  this._msg({ title: V.t('Can’t play this right now'), sub: sub, actions: acts });
   // Every way of playing it failed: report it, with what each way said.
   if (V.reportError && this.it) {
     var it2 = this.it;
@@ -1918,7 +1918,7 @@ PP._error = function (err) {
       caps: V._caps || undefined, media: V.mediaSupport(), hlsWay: this._hlsWay || undefined, reach: this.reachInfo ? Object.keys(this.reachInfo).filter(function (x) { return !/^(url|u|input|src)$/.test(x); }).reduce(function (o, x) { o[x] = this.reachInfo[x]; return o; }.bind(this), {}) : undefined,
     });
   }
-  V.announce('Playback failed: ' + sub);
+  V.announce(V.t('Playback failed: {sub}', { sub: sub }));
 };
 
 /** A copy that wouldn't play (statistics and channel health): which one, and what the player said. */
@@ -1932,24 +1932,24 @@ PP._healthFail = function (err, backup) {
    and — when it's slow — what's being done about it, so a slow start doesn't look like it's stuck. */
 var shortWhy = function (e) {
   var m = String((e && e.message) || '');
-  if (/didn’t start in time|timed out/i.test(m)) return 'it didn’t answer in time';
-  if (/decode|format|codec/i.test(m)) return 'this device can’t play its format';
-  if (/busy|connection/i.test(m)) return 'the provider’s connections are busy';
-  return 'that didn’t work';
+  if (/didn’t start in time|timed out/i.test(m)) return V.t('it didn’t answer in time');
+  if (/decode|format|codec/i.test(m)) return V.t('this device can’t play its format');
+  if (/busy|connection/i.test(m)) return V.t('the provider’s connections are busy');
+  return V.t('that didn’t work');
 };
 PP._stepFor = function (a, i, n) {
-  var name = (this._srcNames && this._srcNames[this.alt]) || 'the provider';
+  var name = (this._srcNames && this._srcNames[this.alt]) || V.t('the provider');
   var it = this.it || {};
-  var copies = it.a && it.a.length ? 'Copy ' + (this.alt + 2) + ' of ' + (it.a.length + 1) + ' · ' : '';
-  var way = n > 1 ? ' (way ' + (i + 1) + ' of ' + n + ')' : '';
+  var copies = it.a && it.a.length ? V.t('Copy {x} of {x2} ·', { x: (this.alt + 2), x2: (it.a.length + 1) }) + ' ' : '';
+  var way = n > 1 ? ' ' + V.t('(way {x} of {n})', { x: (i + 1), n: n }) : '';
   var title, detail;
-  if (a.via === 'session') { title = a.mode === 'transcode' ? 'Converting the video for this device' : 'The server is getting the stream ready'; detail = (a.mode === 'transcode' ? 'The server converts it as it plays' : 'Repackaging it so this device can play it') + ', from ' + name; }
-  else if (a.via === 'relay') { title = 'Connecting through the server'; detail = 'From ' + name; }
-  else if (a.via === 'browser') { title = 'Converting the sound in this browser'; detail = 'From ' + name; }
-  else if (a.via === 'local') { title = 'Opening the file'; detail = 'On the server'; }
-  else if (a.via === 'party') { title = 'Joining the watch party'; detail = 'Through the server'; }
-  else { title = 'Connecting to ' + name; detail = 'Playing it straight from the provider'; }
-  if (i > 0 && this._lastWhy) detail = 'The last way: ' + this._lastWhy + ' · ' + detail;
+  if (a.via === 'session') { title = a.mode === 'transcode' ? V.t('Converting the video for this device') : V.t('The server is getting the stream ready'); detail = V.t('{what}, from {name}', { what: a.mode === 'transcode' ? V.t('The server converts it as it plays') : V.t('Repackaging it so this device can play it'), name: name }); }
+  else if (a.via === 'relay') { title = V.t('Connecting through the server'); detail = V.t('From {name}', { name: name }); }
+  else if (a.via === 'browser') { title = V.t('Converting the sound in this browser'); detail = V.t('From {name}', { name: name }); }
+  else if (a.via === 'local') { title = V.t('Opening the file'); detail = V.t('On the server'); }
+  else if (a.via === 'party') { title = V.t('Joining the watch party'); detail = V.t('Through the server'); }
+  else { title = V.t('Connecting to {name}', { name: name }); detail = V.t('Playing it straight from the provider'); }
+  if (i > 0 && this._lastWhy) detail = V.t('The last way: {_lastWhy} ·', { _lastWhy: this._lastWhy }) + ' ' + detail;
   this._step(title, copies + detail + way);
 };
 PP._step = function (title, detail) {
@@ -1971,16 +1971,16 @@ PP._stepSub = function () {
 };
 PP._stepHint = function () {
   var secs = (Date.now() - (this._stT0 || Date.now())) / 1000;
-  if (this._racing && !this.started) return 'Taking a moment: checking the other copies at the same time…';
-  if (this._warmS && !this.started) return 'Taking a moment: the server is getting its own version ready at the same time, in case this way doesn’t start.';
+  if (this._racing && !this.started) return V.t('Taking a moment: checking the other copies at the same time…');
+  if (this._warmS && !this.started) return V.t('Taking a moment: the server is getting its own version ready at the same time, in case this way doesn’t start.');
   if (secs < 10) return '';
   // (The provider answered quickly when asked: it's this way of playing it that's slow, not the provider.)
   var me = this._raced && this._raced.order ? this._raced.order.filter(function (e) { return e.alt === this.alt; }, this)[0] : null;
   if (me && me.ok && me.ms < 2500) return 'The provider is answering quickly; this way of playing it is what’s slow. The next way is tried shortly.';
   var more = this._altsLeft && this._altsLeft.length;
-  if (more) return 'Slow to answer. If another copy answers faster, it switches to it by itself.';
-  if (secs > 25) return 'This provider is very slow right now. It keeps trying, then moves on to another way of playing it.';
-  return 'Some providers take a while to start a stream. It keeps trying.';
+  if (more) return V.t('Slow to answer. If another copy answers faster, it switches to it by itself.');
+  if (secs > 25) return V.t('This provider is very slow right now. It keeps trying, then moves on to another way of playing it.');
+  return V.t('Some providers take a while to start a stream. It keeps trying.');
 };
 /**
  * It's buffering — and whose fault is it? A viewer can't tell the provider's server from their own Wi-Fi from the app,
@@ -2005,26 +2005,26 @@ PP._stalled = function () {
       self._whyAt = Date.now();
       if (V.crumb) V.crumb('player', 'buffering: ' + w.who + (often ? ' (keeps stopping)' : ''));
       var acts = [];
-      if (w.who !== 'device' && self._altsLeft && self._altsLeft.length && self.it.t !== 'catchup') acts.push({ label: 'Try another copy', primary: true, fn: function () { self._failed(new Error('This copy kept stopping.')); } });
-      self._msg({ spin: true, title: often ? 'It keeps stopping' : 'Waiting for more of the video', sub: w.text, actions: acts });
+      if (w.who !== 'device' && self._altsLeft && self._altsLeft.length && self.it.t !== 'catchup') acts.push({ label: V.t('Try another copy'), primary: true, fn: function () { self._failed(new Error(V.en('This copy kept stopping.'))); } });
+      self._msg({ spin: true, title: often ? V.t('It keeps stopping') : V.t('Waiting for more of the video'), sub: w.text, actions: acts });
     });
   }, often ? 1500 : 5000);
 };
 /** Where the hold-up is: { who: 'device' | 'provider' | 'source', text }. */
 PP._why = function () {
   var a = this.attempt || {}, viaServer = a.via === 'session' || a.via === 'relay' || a.via === 'party';
-  if (navigator.onLine === false) return Promise.resolve({ who: 'device', text: 'This device is offline. It carries on by itself when the connection is back.' });
+  if (navigator.onLine === false) return Promise.resolve({ who: 'device', text: V.t('This device is offline. It carries on by itself when the connection is back.') });
   var t0 = Date.now(), done = false;
   return new Promise(function (resolve) {
     var end = function (ok) {
       if (done) return;
       done = true;
       var ms = Date.now() - t0;
-      if (ok === 'server') return resolve({ who: 'source', text: 'The server is busy or restarting just now — not this device. It carries on by itself.' });
-      if (!ok || ms > 2500) return resolve({ who: 'device', text: 'The connection between this device and the server is ' + (ok ? 'slow' : 'not getting through') + ' right now — the Wi‑Fi or internet here, not the channel.' });
+      if (ok === 'server') return resolve({ who: 'source', text: V.t('The server is busy or restarting just now — not this device. It carries on by itself.') });
+      if (!ok || ms > 2500) return resolve({ who: 'device', text: V.t('The connection between this device and the server is {x} right now — the Wi‑Fi or internet here, not the channel.', { x: (ok ? V.t('slow') : V.t('not getting through')) }) });
       resolve(viaServer
-        ? { who: 'source', text: 'Your connection is fine (the server answered in ' + ms + ' ms). The provider is sending this slowly, or the server is busy converting it.' }
-        : { who: 'provider', text: 'Your connection is fine (the server answered in ' + ms + ' ms). The provider is sending this slowly — nothing on this device needs restarting.' });
+        ? { who: 'source', text: V.t('Your connection is fine (the server answered in {ms} ms). The provider is sending this slowly, or the server is busy converting it.', { ms: ms }) }
+        : { who: 'provider', text: V.t('Your connection is fine (the server answered in {ms} ms). The provider is sending this slowly — nothing on this device needs restarting.', { ms: ms }) });
     };
     setTimeout(function () { end(false); }, 4000);
     try { fetch('/api/ping?t=' + t0, { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { end(r.status >= 500 ? 'server' : true); }, function () { end(false); }); } catch (e) { end(false); }
@@ -2036,7 +2036,7 @@ PP._msg = function (m) {
   box.removeAttribute('data-step');
   if (!m) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;
-  box.innerHTML = '<div>' + (m.spin ? '<div class="spinner" role="progressbar" aria-label="Loading"></div>' : '') + (m.title ? '<div class="t">' + V.esc(m.title) + '</div>' : '') + (m.sub ? '<div class="s">' + V.esc(m.sub) + '</div>' : '') + (m.hint !== undefined ? '<div class="s h"' + (m.hint ? '' : ' hidden') + '>' + V.esc(m.hint) + '</div>' : '') + '<div class="acts"></div></div>';
+  box.innerHTML = '<div>' + (m.spin ? '<div class="spinner" role="progressbar" aria-label="' + V.t('Loading') + '"></div>' : '') + (m.title ? '<div class="t">' + V.esc(m.title) + '</div>' : '') + (m.sub ? '<div class="s">' + V.esc(m.sub) + '</div>' : '') + (m.hint !== undefined ? '<div class="s h"' + (m.hint ? '' : ' hidden') + '>' + V.esc(m.hint) + '</div>' : '') + '<div class="acts"></div></div>';
   (m.actions || []).forEach(function (a) {
     var b = document.createElement('button');
     b.className = 'btn' + (a.primary ? ' primary' : '');
@@ -2210,7 +2210,7 @@ PP.toggleMute = function (force) {
   v.muted = force === undefined ? !v.muted : force;
   if (!v.muted && v.volume === 0) v.volume = 0.5;
   this._volUi();
-  this.osd(v.muted ? 'Muted' : 'Volume ' + Math.round(v.volume * 100) + '%', 900);
+  this.osd(v.muted ? V.t('Muted') : V.t('Volume {n}%', { n: Math.round(v.volume * 100) }), 900);
 };
 PP.setVolume = function (x) { var v = this.video; v.volume = V.clamp(x, 0, 1); v.muted = v.volume === 0; this._volUi(); };
 PP.toggleFullscreen = function () {
@@ -2222,8 +2222,8 @@ PP.toggleFullscreen = function () {
   else if (this.video.webkitEnterFullscreen) {
     // iPhone: only the video itself goes full screen, and only once it has loaded enough to know its size.
     var me = this;
-    if (this.video.readyState < 1) { this.osd('Full screen works once the video has started', 1800); return; }
-    try { this.video.webkitEnterFullscreen(); } catch (e) { me.osd('Full screen isn’t available right now', 1800); }
+    if (this.video.readyState < 1) { this.osd(V.t('Full screen works once the video has started'), 1800); return; }
+    try { this.video.webkitEnterFullscreen(); } catch (e) { me.osd(V.t('Full screen isn’t available right now'), 1800); }
   }
 };
 PP.togglePip = function () {
@@ -2237,12 +2237,12 @@ PP.togglePip = function () {
       if (v.webkitSetPresentationMode && v.webkitSupportsPresentationMode && v.webkitSupportsPresentationMode('picture-in-picture')) {
         try { v.webkitSetPresentationMode('picture-in-picture'); return; } catch (x) {}
       }
-      me.osd(e && e.name === 'NotSupportedError' ? 'Picture-in-picture isn’t available for this stream on this device' : 'Picture-in-picture didn’t start', 2500);
+      me.osd(e && e.name === 'NotSupportedError' ? V.t('Picture-in-picture isn’t available for this stream on this device') : V.t('Picture-in-picture didn’t start'), 2500);
     });
   }
-  else if (v.webkitSetPresentationMode) { try { v.webkitSetPresentationMode(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture'); } catch (e) { this.osd('Picture-in-picture isn’t available for this stream on this device', 2500); } }
+  else if (v.webkitSetPresentationMode) { try { v.webkitSetPresentationMode(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture'); } catch (e) { this.osd(V.t('Picture-in-picture isn’t available for this stream on this device'), 2500); } }
 };
-PP.setRate = function (r) { this.video.playbackRate = r; V.setPref('speed', r); this.osd('Speed ' + (r === 1 ? 'normal' : r + '×'), 1000); if (this.onUserAction) this.onUserAction('rate'); };
+PP.setRate = function (r) { this.video.playbackRate = r; V.setPref('speed', r); this.osd(V.t('Speed') + ' ' + (r === 1 ? 'normal' : r + '×'), 1000); if (this.onUserAction) this.onUserAction('rate'); };
 PP.step = function (dir) { var v = this.video; if (!this.vod) return; v.pause(); v.currentTime = Math.max(0, v.currentTime + dir / 25); };
 
 /** Can this browser process sound at all (Web Audio)? */
@@ -2250,12 +2250,12 @@ V.canBoost = function () { return !!(window.AudioContext || window.webkitAudioCo
   /** Louder than 100% through Web Audio (only for streams the browser may process). */
 PP.setBoost = function (x, quietly) {
   // (No Web Audio in this browser — PlayStation, some TVs: no way to make it louder here, whichever way it plays.)
-  if (x !== 1 && !V.canBoost()) { if (!quietly) V.toast('Volume boost isn’t available on this device.', { error: true }); return; }
+  if (x !== 1 && !V.canBoost()) { if (!quietly) V.toast(V.t('Volume boost isn’t available on this device.'), { error: true }); return; }
   var a = this.attempt;
   var safe = !a || (V.audioReadable ? V.audioReadable(this, a, true) : a.via !== 'direct' || a.kind !== 'native');
   // (A stream the page can't read: played through the server's relay, then boosted — as Clear dialogue does: soundfx.js.)
   if (x !== 1 && !safe && !quietly && V.fxRelay) { this._fxBoostX = x; if (V.fxRelay(this, 'boost')) return; }
-  if (x !== 1 && !safe) { if (!quietly) V.toast('Volume boost isn’t possible for this stream. Reload it through the server to use it.', { error: true }); return; }
+  if (x !== 1 && !safe) { if (!quietly) V.toast(V.t('Volume boost isn’t possible for this stream. Reload it through the server to use it.'), { error: true }); return; }
   this.boost = x;
   if (x === 1 && !this._audioSrc) return;
   try {
@@ -2269,7 +2269,7 @@ PP.setBoost = function (x, quietly) {
     }
     if (this._ac.state === 'suspended') this._ac.resume();
     this._gain.gain.value = x;
-    if (!quietly) this.osd(x === 1 ? 'Volume boost off' : 'Volume boost ' + Math.round(x * 100) + '%', 1200);
+    if (!quietly) this.osd(x === 1 ? V.t('Volume boost off') : V.t('Volume boost {n}%', { n: Math.round(x * 100) }), 1200);
   } catch (e) { V.fail(e); }
 };
 
@@ -2347,7 +2347,7 @@ PP._placeCues = function (only) {
 
 PP.screenshot = function () {
   var v = this.video;
-  if (!v.videoWidth) return V.toast('Nothing to capture yet', { error: true });
+  if (!v.videoWidth) return V.toast(V.t('Nothing to capture yet'), { error: true });
   var c = document.createElement('canvas');
   c.width = v.videoWidth; c.height = v.videoHeight;
   try {
@@ -2355,17 +2355,17 @@ PP.screenshot = function () {
     ctx.filter = this._filter() || 'none';
     ctx.drawImage(v, 0, 0);
     var name = ((this.it ? this.it.n : 'screenshot').replace(/[\\/:*?"<>|]+/g, ' ').trim()) + ' ' + new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-') + '.png';
-    c.toBlob(function (b) { if (!b) return V.toast('Screenshots aren’t possible for this stream', { error: true }); V.download(name, b); }, 'image/png');
+    c.toBlob(function (b) { if (!b) return V.toast(V.t('Screenshots aren’t possible for this stream'), { error: true }); V.download(name, b); }, 'image/png');
   } catch (e) {
     // A stream played straight from the provider: the browser won't let the page copy its picture, but the server can
     // take the same moment from the same copy (films and episodes).
     var it = this.it;
-    if (!(S.settings.ffmpeg && this.vod && it && (it.t === 'movie' || it.t === 'episode'))) return V.toast('This stream doesn’t allow screenshots.', { error: true });
+    if (!(S.settings.ffmpeg && this.vod && it && (it.t === 'movie' || it.t === 'episode'))) return V.toast(V.t('This stream doesn’t allow screenshots.'), { error: true });
     var at = this.position, nm = ((it.n || 'screenshot').replace(/[\\/:*?"<>|]+/g, ' ').trim()) + ' ' + new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-') + '.png';
-    V.toast('Taking the screenshot…', { ms: 2500 });
+    V.toast(V.t('Taking the screenshot…'), { ms: 2500 });
     fetch('/api/frame/' + encodeURIComponent(it.k) + '?shot=1&t=' + at.toFixed(1) + '&alt=' + this.alt, { credentials: 'same-origin', headers: { 'X-App': '1' } })
       .then(function (r) { if (!r.ok) throw new Error(r.status === 409 ? 'one' : 'no'); return r.blob(); })
-      .then(function (b) { V.download(nm, b); }, function (er) { V.toast(er.message === 'one' ? 'Screenshots of this stream need a second connection, and the provider allows only one.' : 'Couldn’t take a screenshot of this stream.', { error: true }); });
+      .then(function (b) { V.download(nm, b); }, function (er) { V.toast(er.message === 'one' ? V.t('Screenshots of this stream need a second connection, and the provider allows only one.') : V.t('Couldn’t take a screenshot of this stream.'), { error: true }); });
   }
 };
 
@@ -2384,7 +2384,7 @@ Object.defineProperty(PP, 'levels', { configurable: true, get: function () {
   if (this.shaka) return this.shaka.getVariantTracks().filter(function (t, i, all) { return all.findIndex(function (x) { return x.height === t.height && x.bandwidth === t.bandwidth; }) === i; });
   return [];
 } });
-PP._levelLabel = function (l) { if (!l) return ''; var h = l.height ? l.height + 'p' : (l.name || 'Stream'); var br = l.bitrate || l.bandwidth; return h + (br ? ' · ' + V.fmtBits(br) : ''); };
+PP._levelLabel = function (l) { if (!l) return ''; var h = l.height ? l.height + 'p' : (l.name || V.t('Stream')); var br = l.bitrate || l.bandwidth; return h + (br ? ' · ' + V.fmtBits(br) : ''); };
 
   /**
    * Subtitles on? 'always', 'off', or 'foreign': only when what you hear isn't one of your languages.
@@ -2466,14 +2466,14 @@ PP.fileSub = function (i) {
   var s = (this._fileTracks.subs || []).filter(function (x) { return x.i === i; })[0];
   var tr = document.createElement('track');
   tr.kind = 'subtitles';
-  tr.label = (s && (s.title || V.langName(s.lang))) || 'Subtitles';
+  tr.label = (s && (s.title || V.langName(s.lang))) || V.t('Subtitles');
   tr.srclang = (s && s.lang ? s.lang : 'und').slice(0, 3);
   // (s.side: a subtitle file next to the video — picsubs.js. Converting from part-way through: the times are moved back.)
   var off = (this.sessionId || this.mb) && this.offset ? this.offset : 0;
   tr.src = s && s.side ? s.side + (off ? '?offset=' + off : '') : '/api/subs/' + encodeURIComponent(this.it.k) + '/' + i + '?alt=' + this.alt + (off ? '&offset=' + off : '');
   tr.default = true;
   v.appendChild(tr);
-  this.osd('Loading subtitles…', 1500);
+  this.osd(V.t('Loading subtitles…'), 1500);
   setTimeout(function () { for (var j = 0; j < v.textTracks.length; j++) v.textTracks[j].mode = v.textTracks[j].label === tr.label ? 'showing' : 'disabled'; }, 50);
   this._menuRefresh();
 };
@@ -2503,40 +2503,40 @@ PP._tracks = function () {
   if (hls && this.levels.length > 1) {
     var auto = hls.autoLevelEnabled, cur = hls.currentLevel;
     out.quality = {
-      value: auto ? 'Auto' + (cur >= 0 && this.levels[cur] ? ' (' + this._levelLabel(this.levels[cur]).split(' ·')[0] + ')' : '') : this._levelLabel(this.levels[cur]),
-      items: [{ label: 'Auto', on: auto, fn: function () { hls.currentLevel = -1; } }].concat(this.levels.map(function (l, i) { return { label: self._levelLabel(l), on: !auto && cur === i, fn: function () { hls.currentLevel = i; } }; }).reverse()),
+      value: auto ? V.t('Auto') + (cur >= 0 && this.levels[cur] ? ' (' + this._levelLabel(this.levels[cur]).split(' ·')[0] + ')' : '') : this._levelLabel(this.levels[cur]),
+      items: [{ label: V.t('Auto'), on: auto, fn: function () { hls.currentLevel = -1; } }].concat(this.levels.map(function (l, i) { return { label: self._levelLabel(l), on: !auto && cur === i, fn: function () { hls.currentLevel = i; } }; }).reverse()),
     };
   }
   if (sp) {
     var vars = this.levels.filter(function (t) { return t.height; }).sort(function (a, b) { return b.height - a.height || b.bandwidth - a.bandwidth; });
     var abr = sp.getConfiguration().abr.enabled;
     var active = sp.getVariantTracks().filter(function (t) { return t.active; })[0];
-    if (vars.length > 1) out.quality = { value: abr ? 'Auto' + (active && active.height ? ' (' + active.height + 'p)' : '') : this._levelLabel(active), items: [{ label: 'Auto', on: abr, fn: function () { sp.configure({ abr: { enabled: true } }); } }].concat(vars.map(function (t) { return { label: self._levelLabel(t), on: !abr && active && active.id === t.id, fn: function () { sp.configure({ abr: { enabled: false } }); sp.selectVariantTrack(t, true); } }; })) };
+    if (vars.length > 1) out.quality = { value: abr ? V.t('Auto') + (active && active.height ? ' (' + active.height + 'p)' : '') : this._levelLabel(active), items: [{ label: V.t('Auto'), on: abr, fn: function () { sp.configure({ abr: { enabled: true } }); } }].concat(vars.map(function (t) { return { label: self._levelLabel(t), on: !abr && active && active.id === t.id, fn: function () { sp.configure({ abr: { enabled: false } }); sp.selectVariantTrack(t, true); } }; })) };
     var langs = sp.getAudioLanguagesAndRoles();
-    if (langs.length > 1) out.audio = { value: active ? V.langName(active.language) : '', items: langs.map(function (l) { return { label: l.label || V.langName(l.language) || 'Audio', on: active && active.language === l.language, fn: function () { sp.selectAudioLanguage(l.language, l.role); } }; }) };
+    if (langs.length > 1) out.audio = { value: active ? V.langName(active.language) : '', items: langs.map(function (l) { return { label: l.label || V.langName(l.language) || V.t('Audio'), on: active && active.language === l.language, fn: function () { sp.selectAudioLanguage(l.language, l.role); } }; }) };
     var texts = sp.getTextTracks();
     if (texts.length) {
       var vis = sp.isTextTrackVisible();
       var act = texts.filter(function (t) { return t.active; })[0];
-      out.subs = { value: vis && act ? act.label || V.langName(act.language) : 'Off', items: [{ label: 'Off', on: !vis, fn: function () { sp.setTextTrackVisibility(false); } }].concat(texts.map(function (t) { return { label: t.label || V.langName(t.language) || 'Subtitles', on: vis && t.active, fn: function () { sp.selectTextTrack(t); sp.setTextTrackVisibility(true); } }; })) };
+      out.subs = { value: vis && act ? act.label || V.langName(act.language) : V.t('Off'), items: [{ label: V.t('Off'), on: !vis, fn: function () { sp.setTextTrackVisibility(false); } }].concat(texts.map(function (t) { return { label: t.label || V.langName(t.language) || V.t('Subtitles'), on: vis && t.active, fn: function () { sp.selectTextTrack(t); sp.setTextTrackVisibility(true); } }; })) };
     }
   }
-  if (hls && hls.audioTracks && hls.audioTracks.length > 1) out.audio = { value: (hls.audioTracks[hls.audioTrack] || {}).name || '', items: hls.audioTracks.map(function (t, i) { return { label: t.name || V.langName(t.lang) || 'Track ' + (i + 1), on: hls.audioTrack === i, fn: function () { hls.audioTrack = i; } }; }) };
+  if (hls && hls.audioTracks && hls.audioTracks.length > 1) out.audio = { value: (hls.audioTracks[hls.audioTrack] || {}).name || '', items: hls.audioTracks.map(function (t, i) { return { label: t.name || V.langName(t.lang) || V.t('Track {x}', { x: (i + 1) }), on: hls.audioTrack === i, fn: function () { hls.audioTrack = i; } }; }) };
   var hs = hls && hls.subtitleTracks ? hls.subtitleTracks : [];
-  if (hs.length) out.subs = { value: hls.subtitleTrack >= 0 ? hs[hls.subtitleTrack].name || hs[hls.subtitleTrack].lang : 'Off', items: [{ label: 'Off', on: hls.subtitleTrack < 0, fn: function () { hls.subtitleTrack = -1; } }].concat(hs.map(function (t, i) { return { label: t.name || V.langName(t.lang) || 'Track ' + (i + 1), on: hls.subtitleTrack === i, fn: function () { hls.subtitleTrack = i; hls.subtitleDisplay = true; } }; })) };
+  if (hs.length) out.subs = { value: hls.subtitleTrack >= 0 ? hs[hls.subtitleTrack].name || hs[hls.subtitleTrack].lang : V.t('Off'), items: [{ label: V.t('Off'), on: hls.subtitleTrack < 0, fn: function () { hls.subtitleTrack = -1; } }].concat(hs.map(function (t, i) { return { label: t.name || V.langName(t.lang) || V.t('Track {x}', { x: (i + 1) }), on: hls.subtitleTrack === i, fn: function () { hls.subtitleTrack = i; hls.subtitleDisplay = true; } }; })) };
   var ft = this._fileTracks;
   if (ft && ft.subs.length && !out.subs) {
-    out.subs = { value: this._fileSub >= 0 ? 'On' : 'Off', items: [{ label: 'Off', on: !(this._fileSub >= 0), fn: function () { self.fileSub(-1); } }].concat(ft.subs.map(function (s) { return { label: (s.title || V.langName(s.lang) || 'Track ' + (s.i + 1)) + (s.forced ? ' (forced)' : ''), on: self._fileSub === s.i, fn: function () { self.fileSub(s.i); } }; })) };
+    out.subs = { value: this._fileSub >= 0 ? V.t('On') : V.t('Off'), items: [{ label: V.t('Off'), on: !(this._fileSub >= 0), fn: function () { self.fileSub(-1); } }].concat(ft.subs.map(function (s) { return { label: (s.title || V.langName(s.lang) || V.t('Track {x}', { x: (s.i + 1) })) + (s.forced ? ' ' + V.t('(forced)') : ''), on: self._fileSub === s.i, fn: function () { self.fileSub(s.i); } }; })) };
   } else if (!out.subs && v.textTracks.length) {
     var tt = Array.prototype.slice.call(v.textTracks);
-    out.subs = { value: (tt.filter(function (t) { return t.mode === 'showing'; })[0] || {}).label || 'Off', items: [{ label: 'Off', on: tt.every(function (t) { return t.mode !== 'showing'; }), fn: function () { tt.forEach(function (t) { t.mode = 'disabled'; }); } }].concat(tt.map(function (t, i) { return { label: t.label || V.langName(t.language) || 'Track ' + (i + 1), on: t.mode === 'showing', fn: function () { tt.forEach(function (x) { x.mode = x === t ? 'showing' : 'disabled'; }); } }; })) };
+    out.subs = { value: (tt.filter(function (t) { return t.mode === 'showing'; })[0] || {}).label || V.t('Off'), items: [{ label: V.t('Off'), on: tt.every(function (t) { return t.mode !== 'showing'; }), fn: function () { tt.forEach(function (t) { t.mode = 'disabled'; }); } }].concat(tt.map(function (t, i) { return { label: t.label || V.langName(t.language) || V.t('Track {x}', { x: (i + 1) }), on: t.mode === 'showing', fn: function () { tt.forEach(function (x) { x.mode = x === t ? 'showing' : 'disabled'; }); } }; })) };
   }
   if (!out.audio && !(ft && ft.audio.length > 1) && v.audioTracks && v.audioTracks.length > 1) {
     var at = Array.prototype.slice.call(v.audioTracks);
-    out.audio = { value: (at.filter(function (t) { return t.enabled; })[0] || {}).label || '', items: at.map(function (t, i) { return { label: t.label || V.langName(t.language) || 'Track ' + (i + 1), on: t.enabled, fn: function () { self.fileAudio(i); } }; }) };
+    out.audio = { value: (at.filter(function (t) { return t.enabled; })[0] || {}).label || '', items: at.map(function (t, i) { return { label: t.label || V.langName(t.language) || V.t('Track {x}', { x: (i + 1) }), on: t.enabled, fn: function () { self.fileAudio(i); } }; }) };
   }
   if (ft && ft.audio.length > 1 && !out.audio && (S.settings.ffmpeg || this.mb)) {
-    out.audio = { value: (ft.audio[this.audioTrack || 0] || {}).title || V.langName((ft.audio[this.audioTrack || 0] || {}).lang) || 'Track ' + ((this.audioTrack || 0) + 1), items: ft.audio.map(function (a) { return { label: [a.title || V.langName(a.lang) || 'Track ' + (a.i + 1), a.codec ? a.codec.toUpperCase() : '', a.channels > 2 ? a.channels + 'ch' : ''].filter(Boolean).join(' · '), on: (self.audioTrack || 0) === a.i, fn: function () { self.fileAudio(a.i); } }; }) };
+    out.audio = { value: (ft.audio[this.audioTrack || 0] || {}).title || V.langName((ft.audio[this.audioTrack || 0] || {}).lang) || V.t('Track') + ' ' + ((this.audioTrack || 0) + 1), items: ft.audio.map(function (a) { return { label: [a.title || V.langName(a.lang) || V.t('Track {x}', { x: (a.i + 1) }), a.codec ? a.codec.toUpperCase() : '', a.channels > 2 ? a.channels + 'ch' : ''].filter(Boolean).join(' · '), on: (self.audioTrack || 0) === a.i, fn: function () { self.fileAudio(a.i); } }; }) };
   }
   if (V.extSubsInto) V.extSubsInto(this, out); // (subtitles found online)
   return out;
@@ -2544,19 +2544,19 @@ PP._tracks = function () {
 
 PP.cycleAudio = function () {
   var a = this._tracks().audio;
-  if (!a) return this.osd('Only one audio track', 1200);
+  if (!a) return this.osd(V.t('Only one audio track'), 1200);
   var i = a.items.findIndex(function (x) { return x.on; });
   var next = a.items[(i + 1) % a.items.length];
   next.fn();
-  this.osd('Audio: ' + next.label, 1500);
+  this.osd(V.t('Audio: {label}', { label: next.label }), 1500);
 };
 PP.toggleSubs = function () {
   var s = this._tracks().subs;
-  if (!s) return this.osd('No subtitles for this', 1200);
+  if (!s) return this.osd(V.t('No subtitles for this'), 1200);
   var on = s.items.findIndex(function (x) { return x.on; });
   var next = on <= 0 ? s.items[1] : s.items[0];
   next.fn();
-  this.osd('Subtitles: ' + next.label, 1500);
+  this.osd(V.t('Subtitles: {label}', { label: next.label }), 1500);
   this._menuRefresh();
 };
 
@@ -2567,54 +2567,54 @@ PP._menuPages = function (kind) {
   var main = [];
   var tr = this._tracks();
   if (kind === 'cc') {
-    if (tr.subs) { main.push({ label: 'Subtitles', value: tr.subs.value, page: 'subs' }); pages.subs = tr.subs.items; } else main.push({ label: 'Subtitles', value: 'None', inert: true, fn: function () {} });
-    if (tr.audio) { main.push({ label: 'Audio', value: tr.audio.value, page: 'audio' }); pages.audio = tr.audio.items; }
-    main.push({ label: 'Subtitle style', value: '', fn: function () { V.subtitleStyleDialog(); } });
+    if (tr.subs) { main.push({ label: V.t('Subtitles'), value: tr.subs.value, page: 'subs' }); pages.subs = tr.subs.items; } else main.push({ label: V.t('Subtitles'), value: V.t('None'), inert: true, fn: function () {} });
+    if (tr.audio) { main.push({ label: V.t('Audio'), value: tr.audio.value, page: 'audio' }); pages.audio = tr.audio.items; }
+    main.push({ label: V.t('Subtitle style'), value: '', fn: function () { V.subtitleStyleDialog(); } });
     // Subtitles found online (SubDL, Addic7ed, OpenSubtitles): see integrations.js.
-    if ((S.settings.subtitles || S.settings.opensubtitles || S.settings.subGen) && this.it && (this.it.t === 'movie' || this.it.t === 'episode')) main.push({ label: 'Find subtitles…', value: '', fn: function () { V.findSubtitles(self); } });
+    if ((S.settings.subtitles || S.settings.opensubtitles || S.settings.subGen) && this.it && (this.it.t === 'movie' || this.it.t === 'episode')) main.push({ label: V.t('Find subtitles…'), value: '', fn: function () { V.findSubtitles(self); } });
     if (V.ccMenuExtras) V.ccMenuExtras(this, main, pages); // (subtitle timing: subtiming.js)
     pages.main = main;
     return pages;
   }
-  if (tr.quality) { main.push({ label: 'Quality', value: tr.quality.value, page: 'quality' }); pages.quality = tr.quality.items; }
+  if (tr.quality) { main.push({ label: V.t('Quality'), value: tr.quality.value, page: 'quality' }); pages.quality = tr.quality.items; }
   else if (S.settings.ffmpeg && this.vod) {
     var cur = this._quality();
-    main.push({ label: 'Quality', value: cur ? cur + 'p' : 'Original', page: 'squality' });
-    pages.squality = [0, 1080, 720, 480, 360].map(function (h) { return { label: h ? h + 'p (converted)' : 'Original', on: cur === h, fn: function () { V.setPref('quality', h ? String(h) : 'auto'); self.load(self.it, { startAt: self.position, quiet: true, alt: self.alt, force: h ? 'transcode' : undefined }); } }; });
+    main.push({ label: V.t('Quality'), value: cur ? cur + 'p' : V.t('Original'), page: 'squality' });
+    pages.squality = [0, 1080, 720, 480, 360].map(function (h) { return { label: h ? V.t('{h}p (converted)', { h: h }) : V.t('Original'), on: cur === h, fn: function () { V.setPref('quality', h ? String(h) : 'auto'); self.load(self.it, { startAt: self.position, quiet: true, alt: self.alt, force: h ? 'transcode' : undefined }); } }; });
   }
   if (this.vod) {
-    main.push({ label: 'Speed', value: v.playbackRate === 1 ? 'Normal' : v.playbackRate + '×', page: 'speed' });
-    pages.speed = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3].map(function (r) { return { label: r === 1 ? 'Normal' : r + '×', on: v.playbackRate === r, fn: function () { self.setRate(r); } }; });
+    main.push({ label: V.t('Speed'), value: v.playbackRate === 1 ? V.t('Normal') : v.playbackRate + '×', page: 'speed' });
+    pages.speed = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3].map(function (r) { return { label: r === 1 ? V.t('Normal') : r + '×', on: v.playbackRate === r, fn: function () { self.setRate(r); } }; });
   }
-  var fits = { contain: 'Fit', cover: 'Fill (crop)', fill: 'Stretch' };
-  main.push({ label: 'Picture', value: fits[this.fit], page: 'fit' });
+  var fits = { contain: V.t('Fit'), cover: V.t('Fill (crop)'), fill: V.t('Stretch') };
+  main.push({ label: V.t('Picture'), value: fits[this.fit], page: 'fit' });
   pages.fit = Object.keys(fits).map(function (k) { return { label: fits[k], on: self.fit === k, fn: function () { self.setFit(k); } }; });
-  main.push({ label: 'Zoom', value: Math.round(this.zoom * 100) + '%', page: 'zoom' });
+  main.push({ label: V.t('Zoom'), value: Math.round(this.zoom * 100) + '%', page: 'zoom' });
   pages.zoom = [1, 1.1, 1.2, 1.33, 1.5, 2].map(function (z) { return { label: Math.round(z * 100) + '%', on: self.zoom === z, fn: function () { self.setZoom(z); } }; });
   var a = this.adjust;
-  main.push({ label: 'Brightness & colour', value: a.b !== 1 || a.c !== 1 || a.s !== 1 ? 'Custom' : 'Normal', page: 'adjust' });
+  main.push({ label: V.t('Brightness & colour'), value: a.b !== 1 || a.c !== 1 || a.s !== 1 ? V.t('Custom') : V.t('Normal'), page: 'adjust' });
   var levels = [0.6, 0.8, 0.9, 1, 1.1, 1.25, 1.5];
   pages.adjust = [
-    { label: 'Brightness', value: Math.round(a.b * 100) + '%', page: 'adj-b' },
-    { label: 'Contrast', value: Math.round(a.c * 100) + '%', page: 'adj-c' },
-    { label: 'Colour', value: Math.round(a.s * 100) + '%', page: 'adj-s' },
-    { label: 'Reset', fn: function () { self.adjust = { b: 1, c: 1, s: 1 }; V.ls.set('adjust', self.adjust); self._applyFit(); } },
+    { label: V.t('Brightness'), value: Math.round(a.b * 100) + '%', page: 'adj-b' },
+    { label: V.t('Contrast'), value: Math.round(a.c * 100) + '%', page: 'adj-c' },
+    { label: V.t('Colour'), value: Math.round(a.s * 100) + '%', page: 'adj-s' },
+    { label: V.t('Reset'), fn: function () { self.adjust = { b: 1, c: 1, s: 1 }; V.ls.set('adjust', self.adjust); self._applyFit(); } },
   ];
   ['b', 'c', 's'].forEach(function (k) { pages['adj-' + k] = levels.map(function (x) { return { label: Math.round(x * 100) + '%', on: a[k] === x, fn: function () { self.setAdjust(k, x); }, back: 'adjust' }; }); });
-  if (V.canBoost()) main.push({ label: 'Volume boost', value: this.boost === 1 ? 'Off' : Math.round(this.boost * 100) + '%', page: 'boost' });
-  pages.boost = [1, 1.5, 2, 3].map(function (x) { return { label: x === 1 ? 'Off' : Math.round(x * 100) + '%', on: self.boost === x, fn: function () { self.setBoost(x); } }; });
+  if (V.canBoost()) main.push({ label: V.t('Volume boost'), value: this.boost === 1 ? V.t('Off') : Math.round(this.boost * 100) + '%', page: 'boost' });
+  pages.boost = [1, 1.5, 2, 3].map(function (x) { return { label: x === 1 ? V.t('Off') : Math.round(x * 100) + '%', on: self.boost === x, fn: function () { self.setBoost(x); } }; });
   var left = V.sleepLeft();
   // ("End of this video" isn't a time: V._sleepAt -1.)
   var atEnd = V._sleepAt === -1;
-  main.push({ label: 'Sleep timer', value: atEnd ? 'End of video' : left ? Math.ceil(left / 60000) + ' min left' : 'Off', page: 'sleep' });
-  pages.sleep = [0, 15, 30, 45, 60, 90, 120].map(function (m) { return { label: m ? m + ' minutes' : 'Off', on: m === 0 ? !left : false, fn: function () { V.setSleep(m); } }; }).concat(this.vod || atEnd ? [{ label: 'End of this video', on: atEnd, fn: function () { V.setSleep(-1); } }] : []);
+  main.push({ label: V.t('Sleep timer'), value: atEnd ? V.t('End of video') : left ? V.t('{n} min left', { n: Math.ceil(left / 60000) }) : V.t('Off'), page: 'sleep' });
+  pages.sleep = [0, 15, 30, 45, 60, 90, 120].map(function (m) { return { label: m ? V.t('{m} minutes', { m: m }) : V.t('Off'), on: m === 0 ? !left : false, fn: function () { V.setSleep(m); } }; }).concat(this.vod || atEnd ? [{ label: V.t('End of this video'), on: atEnd, fn: function () { V.setSleep(-1); } }] : []);
   if (this.it && this.it.a && this.it.a.length) {
     // Each copy as the source list says it (sources.js: its picture size, a rough copy, its provider), best first;
     // until that's in, by number. (It said "Backup 2 · " and the provider's address.)
     var look = this._srcLook && this._srcLook.k === this.it.k ? this._srcLook.r : null;
-    var lab = function (alt) { var r = look && look.sources.filter(function (x) { return x.alt === alt; })[0]; return r ? V.sourceShort(r) || (alt < 0 ? 'Main copy' : 'Copy ' + (alt + 2)) : (alt < 0 ? 'Main copy' : 'Copy ' + (alt + 2)); };
+    var lab = function (alt) { var r = look && look.sources.filter(function (x) { return x.alt === alt; })[0]; return r ? V.sourceShort(r) || (alt < 0 ? V.t('Main copy') : V.t('Copy {x}', { x: (alt + 2) })) : (alt < 0 ? V.t('Main copy') : V.t('Copy {x}', { x: (alt + 2) })); };
     var alts = look ? look.sources.map(function (x) { return x.alt; }) : [-1].concat(this.it.a.map(function (x, i) { return i; }));
-    main.push({ label: 'Source', value: lab(this.alt), page: 'alts' });
+    main.push({ label: V.t('Source'), value: lab(this.alt), page: 'alts' });
     pages.alts = alts.map(function (alt) {
       var r = look && look.sources.filter(function (x) { return x.alt === alt; })[0];
       return { label: lab(alt) + (r && V.sourceLine(r, look.d) ? ' — ' + V.sourceLine(r, look.d) : ''), on: self.alt === alt, fn: function () { self.load(self.it, { alt: alt, startAt: self.vod ? self.position : 0 }); } };
@@ -2628,19 +2628,21 @@ PP._menuPages = function (kind) {
   var chs = this._chapters && this.it && this._chapters.k === this.it.k && this.vod ? this._chapters.list : null;
   if (chs) {
     var chNow = this._chapterNow();
-    main.push({ label: 'Chapters', value: chNow >= 0 ? chs[chNow].title : chs.length + ' chapters', page: 'chapters' });
+    main.push({ label: V.t('Chapters'), value: chNow >= 0 ? chs[chNow].title : V.t('{count} chapters', { count: chs.length }), page: 'chapters' });
     pages.chapters = chs.map(function (c, i) { return { label: c.title, value: V.fmtDur(c.start), on: i === chNow, fn: function () { self.seek(c.start); } }; });
   }
-  if (this.it && this.vod && (this.it.t === 'episode' || this.it.t === 'movie')) main.push({ label: 'Mark intro / credits', value: '', fn: function () { V.markersDialog(self); } });
-  main.push({ label: 'Screenshot', value: '', fn: function () { self.screenshot(); } });
-  main.push({ label: 'Stream info', value: this.statsOn ? 'On' : 'Off', fn: function () { self.toggleStats(); } });
-  if (this.it) main.push({ label: 'Reload', value: '', fn: function () { self.load(self.it, { startAt: self.vod ? self.position : 0, alt: self.alt }); } });
+  if (this.it && this.vod && (this.it.t === 'episode' || this.it.t === 'movie')) main.push({ label: V.t('Mark intro / credits'), value: '', fn: function () { V.markersDialog(self); } });
+  main.push({ label: V.t('Screenshot'), value: '', fn: function () { self.screenshot(); } });
+  main.push({ label: V.t('Stream info'), value: this.statsOn ? V.t('On') : V.t('Off'), fn: function () { self.toggleStats(); } });
+  if (this.it) main.push({ label: V.t('Reload'), value: '', fn: function () { self.load(self.it, { startAt: self.vod ? self.position : 0, alt: self.alt }); } });
   // (Audio sync, sound only, open in another app: avsync.js, audioonly.js, extplayer.js.)
   if (V.playerMenuExtras) V.playerMenuExtras(this, main, pages);
   pages.main = main;
   return pages;
 };
 
+// (Both tables are written by the entries' English names; an entry's label is in the app's language.)
+var menuKeys = function (m) { var o = {}; for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) o[V.t(k)] = m[k]; return o; };
 var MENU_GROUP = { Quality: 0, Speed: 0, Source: 0, Chapters: 0, 'Sleep timer': 0, 'Sound only': 0, Reload: 0, 'Autoplay next episode': 0, Picture: 1, Zoom: 1, 'Brightness & colour': 1, 'Mark intro / credits': 1, Screenshot: 1, 'Volume boost': 2, 'Clear dialogue': 2, 'Night mode': 2, 'Audio sync': 2 };
 // A small picture for each setting, so it's quick to see what's what.
 var MENU_ICON = {
@@ -2651,6 +2653,7 @@ var MENU_ICON = {
   'Control from your phone': 'remote', 'Add to multiview': 'multi',
   Subtitles: 'cc', Audio: 'globe', 'Subtitle style': 'edit', 'Find subtitles…': 'search', 'Subtitle timing': 'sync',
 };
+MENU_GROUP = menuKeys(MENU_GROUP); MENU_ICON = menuKeys(MENU_ICON);
 var menuIcon = function (it) { return it.icon || MENU_ICON[it.label] || (/record/i.test(it.label) ? 'rec' : /open/i.test(it.label) ? 'openapp' : 'sliders'); };
 /* The settings: a big panel over the picture (above the buttons), its settings in four columns — Playback, Picture,
    Sound, More — each with a picture, its name and what it's set to, so it all fits without scrolling. A setting's
@@ -2670,10 +2673,10 @@ PP._openMenu = function (page, kind) {
   var parent = this._menuPage.indexOf('adj-') === 0 ? 'adjust' : 'main';
   var radio = this._menuPage !== 'main' && this._menuPage !== 'adjust';
   var from = (pages[parent] || pages.main || []).filter(function (x) { return x.page === page; })[0];
-  var title = this._menuPage === 'main' ? (kind === 'cc' ? 'Subtitles & audio' : 'Settings') : from ? from.label : 'Settings';
-  var back = this._menuPage !== 'main' ? '<button class="mi back" data-back="' + parent + '" role="menuitem" aria-label="Back">' + V.icon('back') + '</button>' : '';
+  var title = this._menuPage === 'main' ? (kind === 'cc' ? V.t('Subtitles & audio') : V.t('Settings')) : from ? from.label : V.t('Settings');
+  var back = this._menuPage !== 'main' ? '<button class="mi back" data-back="' + parent + '" role="menuitem" aria-label="' + V.t('Back') + '">' + V.icon('back') + '</button>' : '';
   var head = '<div class="mh">' + back + '<span class="mh-t">' + (from && radio ? '<span class="mh-ic">' + V.icon(menuIcon(from)) + '</span>' : '') + V.esc(title) + '</span>' +
-    '<button class="mh-x" data-close role="menuitem" aria-label="Close" title="Close">' + V.icon('x') + '</button></div>';
+    '<button class="mh-x" data-close role="menuitem" aria-label="' + V.t('Close') + '" title="' + V.t('Close') + '">' + V.icon('x') + '</button></div>';
   // A line that does nothing when pressed (Audio sync's "Sound in sync", say) just says how things are.
   var inert = function (it) { return it.inert ? ' data-inert' : ''; };
   var row = function (it, i) {
@@ -2684,9 +2687,9 @@ PP._openMenu = function (page, kind) {
   var body, wide = false;
   if (this._menuPage === 'main' && kind !== 'cc' && items.length > 7) {
     // In sections (Playback, Picture, Sound, More), side by side.
-    var groups = [['Playback', []], ['Picture', []], ['Sound', []], ['More', []]];
+    var groups = [[V.t('Playback'), []], [V.t('Picture'), []], [V.t('Sound'), []], [V.t('More'), []]];
     items.forEach(function (it, i) {
-      var g = MENU_GROUP[it.label] !== undefined ? MENU_GROUP[it.label] : /record/i.test(it.label) ? 0 : 3;
+      var g = MENU_GROUP[it.label] !== undefined ? MENU_GROUP[it.label] : it.icon === 'rec' || /record/i.test(it.label) ? 0 : 3;
       groups[g][1].push(row(it, i));
     });
     groups = groups.filter(function (g) { return g[1].length; });
@@ -2741,24 +2744,24 @@ PP.toggleStats = function (force) {
 };
 PP._statsTick = function () {
   var v = this.video, rows = [], a = this.attempt;
-  rows.push(['Playback', a ? (a.helper ? MODE_LABEL.helper : a.native ? MODE_LABEL['native:hls'] : MODE_LABEL[a.via + ':' + (a.kind === '?' ? 'native' : a.kind || a.mode)] || a.via) : '–']);
-  rows.push(['Resolution', v.videoWidth ? v.videoWidth + '×' + v.videoHeight : (this.it && this.it.t === 'radio' ? 'Audio only' : '–')]);
+  rows.push([V.t('Playback'), a ? (a.helper ? MODE_LABEL.helper : a.native ? MODE_LABEL['native:hls'] : MODE_LABEL[a.via + ':' + (a.kind === '?' ? 'native' : a.kind || a.mode)] || a.via) : '–']);
+  rows.push([V.t('Resolution'), v.videoWidth ? v.videoWidth + '×' + v.videoHeight : (this.it && this.it.t === 'radio' ? V.t('Audio only') : '–')]);
   if (this.hls) {
     var l = this.levels[this.hls.currentLevel] || this.levels[this.hls.loadLevel] || {};
-    rows.push(['Codecs', [l.videoCodec, l.audioCodec].filter(Boolean).join(', ') || '–']);
-    rows.push(['Bitrate', V.fmtBits(l.bitrate)]);
-    rows.push(['Bandwidth', V.fmtBits(this.hls.bandwidthEstimate)]);
+    rows.push([V.t('Codecs'), [l.videoCodec, l.audioCodec].filter(Boolean).join(', ') || '–']);
+    rows.push([V.t('Bitrate'), V.fmtBits(l.bitrate)]);
+    rows.push([V.t('Bandwidth'), V.fmtBits(this.hls.bandwidthEstimate)]);
   }
-  if (this.mts) { var mi = this.mts.mediaInfo || {}, st = this.mts.statisticsInfo || {}; rows.push(['Codecs', [mi.videoCodec, mi.audioCodec].filter(Boolean).join(', ') || '–']); rows.push(['Download', st.speed ? V.fmtBits(st.speed * 8 * 1024) : '–']); }
-  if (this.shaka) { var s2 = this.shaka.getStats(); var act = this.shaka.getVariantTracks().filter(function (t) { return t.active; })[0] || {}; rows.push(['Codecs', [act.videoCodec, act.audioCodec].filter(Boolean).join(', ') || '–']); rows.push(['Bitrate', V.fmtBits(s2.streamBandwidth)]); rows.push(['Bandwidth', V.fmtBits(s2.estimatedBandwidth)]); }
-  if (this.sessionInfo) rows.push(['Source', [this.sessionInfo.vcodec, this.sessionInfo.height ? this.sessionInfo.height + 'p' : '', this.sessionInfo.mode === 'remux' ? (this.sessionInfo.seg === 'fmp4' ? 'passed on in MP4 pieces' : 'passed on') : this.sessionInfo.mode === 'transcode' ? (this.sessionInfo.tone ? 'converted, HDR brought down' : 'converted') : '', this.sessionInfo.noSound ? 'no sound (' + this.sessionInfo.noSound + ')' : ''].filter(Boolean).join(' · ') || '–']);
+  if (this.mts) { var mi = this.mts.mediaInfo || {}, st = this.mts.statisticsInfo || {}; rows.push([V.t('Codecs'), [mi.videoCodec, mi.audioCodec].filter(Boolean).join(', ') || '–']); rows.push([V.t('Download'), st.speed ? V.fmtBits(st.speed * 8 * 1024) : '–']); }
+  if (this.shaka) { var s2 = this.shaka.getStats(); var act = this.shaka.getVariantTracks().filter(function (t) { return t.active; })[0] || {}; rows.push([V.t('Codecs'), [act.videoCodec, act.audioCodec].filter(Boolean).join(', ') || '–']); rows.push([V.t('Bitrate'), V.fmtBits(s2.streamBandwidth)]); rows.push([V.t('Bandwidth'), V.fmtBits(s2.estimatedBandwidth)]); }
+  if (this.sessionInfo) rows.push([V.t('Source'), [this.sessionInfo.vcodec, this.sessionInfo.height ? this.sessionInfo.height + 'p' : '', this.sessionInfo.mode === 'remux' ? (this.sessionInfo.seg === 'fmp4' ? V.t('passed on in MP4 pieces') : V.t('passed on')) : this.sessionInfo.mode === 'transcode' ? (this.sessionInfo.tone ? V.t('converted, HDR brought down') : 'converted') : '', this.sessionInfo.noSound ? V.t('no sound ({noSound})', { noSound: this.sessionInfo.noSound }) : ''].filter(Boolean).join(' · ') || '–']);
   var b = v.buffered, ahead = 0;
   for (var i = 0; i < b.length; i++) if (b.start(i) <= v.currentTime + 0.5 && b.end(i) > v.currentTime) ahead = b.end(i) - v.currentTime;
-  rows.push(['Buffer', ahead.toFixed(1) + ' s']);
-  if (v.getVideoPlaybackQuality) { var q = v.getVideoPlaybackQuality(); rows.push(['Dropped frames', q.droppedVideoFrames + ' of ' + q.totalVideoFrames]); }
-  if (this.alt >= 0) rows.push(['Stream', 'Backup ' + (this.alt + 1)]);
-  try { rows.push(['Server', new URL(this.url).host]); } catch (e) {}
-  V.$('.vp-stats', this.host).innerHTML = '<button class="pbtn sm" data-a="stats-x" aria-label="Hide stream info">' + V.icon('x') + '</button><dl>' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + V.esc(r[1]) + '</dd>'; }).join('') + '</dl>';
+  rows.push([V.t('Buffer'), ahead.toFixed(1) + ' s']);
+  if (v.getVideoPlaybackQuality) { var q = v.getVideoPlaybackQuality(); rows.push([V.t('Dropped frames'), V.t('{droppedVideoFrames} of {totalVideoFrames}', { droppedVideoFrames: q.droppedVideoFrames, totalVideoFrames: q.totalVideoFrames })]); }
+  if (this.alt >= 0) rows.push([V.t('Stream'), V.t('Backup {x}', { x: (this.alt + 1) })]);
+  try { rows.push([V.t('Server'), new URL(this.url).host]); } catch (e) {}
+  V.$('.vp-stats', this.host).innerHTML = '<button class="pbtn sm" data-a="stats-x" aria-label="' + V.t('Hide stream info') + '">' + V.icon('x') + '</button><dl>' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + V.esc(r[1]) + '</dd>'; }).join('') + '</dl>';
 };
 
   // ------------------------------------------------------------ UI updates
@@ -2773,7 +2776,7 @@ PP._titles = function () {
     // (2.9: what's on, its times, how far through it is, and what's next — kept current by _tick.)
     t.textContent = (it.no ? it.no + '  ' : '') + it.n;
     var nn = V.epg.nowNext(it), now = nn.now && !nn.now.ph ? nn.now : null, nx = nn.next && !nn.next.ph ? nn.next : null;
-    s.innerHTML = now ? V.esc(now.t) + ' <span class="vp-ptime num">' + V.fmtClock(now.s) + '–' + V.fmtClock(now.e) + '</span>' + (nx ? '<span class="vp-pnext"> · Next ' + V.fmtClock(nx.s) + ' ' + V.esc(nx.t) + '</span>' : '') : '';
+    s.innerHTML = now ? V.esc(now.t) + ' <span class="vp-ptime num">' + V.fmtClock(now.s) + '–' + V.fmtClock(now.e) + '</span>' + (nx ? '<span class="vp-pnext"> ' + V.t('· Next {s} {t}', { s: V.fmtClock(nx.s), t: V.esc(nx.t) }) + '</span>' : '') : '';
     var pb = V.$('.vp-pprog', this.host);
     if (!pb) { pb = document.createElement('div'); pb.className = 'vp-pprog'; pb.innerHTML = '<i></i>'; s.parentNode.appendChild(pb); }
     pb.hidden = !now;
@@ -2814,7 +2817,7 @@ PP._setChapters = function (it, list) {
   var out = [];
   list.forEach(function (c) { var st = +c.start || 0; if (st >= 0 && isFinite(st) && (!out.length || st - out[out.length - 1].start >= 1)) out.push({ start: st, title: String(c.title || '').replace(/^\s+|\s+$/g, '').slice(0, 80) }); });
   if (out.length < 2) return;
-  out.forEach(function (c, i) { if (!c.title || /^(chapter|chapitre|kapitel|cap[ií]tulo)?\s*0*\d+$/i.test(c.title)) c.title = 'Chapter ' + (i + 1); });
+  out.forEach(function (c, i) { if (!c.title || /^(chapter|chapitre|kapitel|cap[ií]tulo)?\s*0*\d+$/i.test(c.title)) c.title = V.t('Chapter {x}', { x: (i + 1) }); });
   this._chapters = { k: it.k, list: out };
   this._drawMarks();
   this._menuRefresh();
@@ -2839,7 +2842,7 @@ PP._tick = function () {
     t1.textContent = V.fmtDur(pos);
     // Time left, or (a tap on it switches, and it's remembered) the time it ends — at the speed it's playing.
     var left = Math.max(0, tot - pos);
-    t2.textContent = !tot ? '' : V.pref('timeEnds') ? 'Ends ' + V.fmtClock(Date.now() + left / (v.playbackRate || 1) * 1000) : '−' + V.fmtDur(left);
+    t2.textContent = !tot ? '' : V.pref('timeEnds') ? V.t('Ends {clock}', { clock: V.fmtClock(Date.now() + left / (v.playbackRate || 1) * 1000) }) : '−' + V.fmtDur(left);
     seek.hidden = !tot;
     if (tot) {
       var f = V.clamp(pos / tot, 0, 1);
@@ -2860,7 +2863,7 @@ PP._tick = function () {
   var behind = this.behindLive;
   var lb = V.$('[data-a=golive]', this.host);
   lb.classList.toggle('behind', behind > 12);
-  lb.textContent = behind > 12 ? 'Go live' : 'Live';
+  lb.textContent = behind > 12 ? V.t('Go live') : V.t('Live');
   t1.textContent = behind > 12 ? '−' + V.fmtDur(behind) : '';
   t2.textContent = '';
   var w = this.liveWindow;
@@ -2918,12 +2921,12 @@ PP._bindVideo = function (v) {
   v.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', function () { if (v === self.video && v.webkitCurrentPlaybackTargetIsWireless) self._toAirplay(); });
   v.addEventListener('playing', function () { if (v !== self.video) return; if (v.webkitCurrentPlaybackTargetIsWireless) self._toAirplay(); else if (self._apPick) setTimeout(function () { self._apReady(); }, 300); });
   v.addEventListener('volumechange', function () { self._volUi(); });
-  v.addEventListener('play', function () { V.$('[data-a=play]', h).innerHTML = V.icon('pause'); V.$('[data-a=play]', h).setAttribute('aria-label', 'Pause'); self.el.classList.remove('paused'); self._wakeLock(true); });
-  v.addEventListener('pause', function () { V.$('[data-a=play]', h).innerHTML = V.icon('play'); V.$('[data-a=play]', h).setAttribute('aria-label', 'Play'); self.el.classList.add('paused'); self._saveProgress(); self._wake(true); self._wakeLock(false); });
+  v.addEventListener('play', function () { V.$('[data-a=play]', h).innerHTML = V.icon('pause'); V.$('[data-a=play]', h).setAttribute('aria-label', V.t('Pause')); self.el.classList.remove('paused'); self._wakeLock(true); });
+  v.addEventListener('pause', function () { V.$('[data-a=play]', h).innerHTML = V.icon('play'); V.$('[data-a=play]', h).setAttribute('aria-label', V.t('Play')); self.el.classList.add('paused'); self._saveProgress(); self._wake(true); self._wakeLock(false); });
   v.addEventListener('playing', function () { if (self.started) self._msg(null); self._stallAt = 0; clearTimeout(self._whyT); });
   v.addEventListener('waiting', function () { if (self.started) { self._msg({ spin: true }); self._stallAt = Date.now(); self._stalled(); } });
   // (Starting: the first of the video has arrived — the last step before the picture.)
-  v.addEventListener('loadedmetadata', function () { var b = V.$('.vp-msg', self.host); if (!self.started && self._stepTitle && b && b.hasAttribute('data-step')) self._step(self._stepTitle, 'The video is arriving, starting…'); });
+  v.addEventListener('loadedmetadata', function () { var b = V.$('.vp-msg', self.host); if (!self.started && self._stepTitle && b && b.hasAttribute('data-step')) self._step(self._stepTitle, V.t('The video is arriving, starting…')); });
   v.addEventListener('timeupdate', function () {
     var now = Date.now();
     if (self._lastTU && !v.paused && now - self._lastTU < 2000) self._watched = (self._watched || 0) + (now - self._lastTU) / 1000;
@@ -2941,7 +2944,7 @@ PP._bindVideo = function (v) {
       return self._fatal(new Error('The video stopped before its end.'));
     }
     if (self.vod) { self._saveProgress(true); self._wakeLock(false); if (self.onEnded) self.onEnded(self); } // (it's over: the screen may sleep again)
-    else self._fatal(new Error('The stream ended.'));
+    else self._fatal(new Error(V.en('The stream ended.')));
   });
   v.addEventListener('error', function () { if (self.started && !self._failNow && self.video === v) self._fatal(V.techErr(self._mediaErr(), self._mediaDetail())); });
   v.addEventListener('enterpictureinpicture', function () { self.el.classList.add('pip'); });
@@ -3001,13 +3004,13 @@ PP._bind = function () {
     if ((self._watched || 0) >= (self._inHistory ? 60 : 10)) self._accountWatched();
     if (self.vod && !self.video.paused && Date.now() - (self._lastSave || 0) > 10000) { self._lastSave = Date.now(); self._saveProgress(); }
     // Stall watchdog: stuck buffering for 15 s → reconnect.
-    if (self._stallAt && !self.video.paused && Date.now() - self._stallAt > 15000) { self._stallAt = 0; self._fatal(new Error('The stream stopped.')); }
+    if (self._stallAt && !self.video.paused && Date.now() - self._stallAt > 15000) { self._stallAt = 0; self._fatal(new Error(V.en('The stream stopped.'))); }
     // A live channel that froze without saying so (no "waiting" from the browser — some TVs, some streams): the
     // position hasn't moved for 20 seconds while it's meant to be playing → reconnect, as for a stall.
     var vv = self.video;
     if (self.started && !self.vod && self.it && !vv.paused && !vv.seeking && !vv.ended && !self._stallAt && !document.hidden && !vv.webkitCurrentPlaybackTargetIsWireless && !self._blocked) {
       if (self._progCT !== vv.currentTime || self._progTok !== self.token) { self._progCT = vv.currentTime; self._progTok = self.token; self._progAt = Date.now(); }
-      else if (Date.now() - self._progAt > 20000) { self._progAt = Date.now(); if (V.crumb) V.crumb('player', 'frozen without a stall: reconnecting'); self._fatal(new Error('The stream stopped.')); }
+      else if (Date.now() - self._progAt > 20000) { self._progAt = Date.now(); if (V.crumb) V.crumb('player', 'frozen without a stall: reconnecting'); self._fatal(new Error(V.en('The stream stopped.'))); }
     } else self._progAt = Date.now();
   }, 1000);
   window.addEventListener('online', function () { if (self.it && self.started && (self.video.readyState < 3 || self._stallAt)) self._fatal(new Error('Network came back')); });
@@ -3168,7 +3171,7 @@ V._sleepAt = 0;
 V.sleepLeft = function () { return V._sleepAt === -1 ? 1 : V._sleepAt ? Math.max(0, V._sleepAt - Date.now()) : 0; };
 V.setSleep = function (min) {
   clearTimeout(V._sleepT);
-  if (min === -1) { V._sleepAt = -1; V.toast('Stopping at the end of this video'); return; }
+  if (min === -1) { V._sleepAt = -1; V.toast(V.t('Stopping at the end of this video')); return; }
   V._sleepAt = min ? Date.now() + min * 60000 : 0;
   clearInterval(V._sleepFade);
   if (min) {
@@ -3184,12 +3187,12 @@ V.setSleep = function (min) {
         V._sleepAt = 0;
         p.video.pause();
         p.video.volume = v0;
-        V.toast('Sleep timer: paused');
+        V.toast(V.t('Sleep timer: paused'));
         V._sleepT = setTimeout(function () { if (V.player.video.paused && V.watch.it) V.closePlayer(); }, 10 * 60000);
       }, 1000);
     }, Math.max(0, min * 60000 - 30000));
-    V.toast('Sleep timer: ' + min + ' minutes');
-  } else V.toast('Sleep timer off');
+    V.toast(V.t('Sleep timer: {min} minutes', { min: min }));
+  } else V.toast(V.t('Sleep timer off'));
 };
 
 /** Can the browser's own player handle this MKV (from the provider's codec info)? Chrome and Edge usually can. */
@@ -3221,6 +3224,6 @@ V.mkvPlays = function (c) {
 /** Move this device to the direct (http) address and carry on playing there. */
 V.handoff = function (it, startAt) {
   var k = it.t === 'catchup' ? it.catchupOf : it.k;
-  V.player._msg({ spin: true, title: 'Switching to the direct address…' });
-  V.api('/api/handoff', { body: { to: '#/play/' + encodeURIComponent(k) + '?t=' + Math.round(startAt || (V.progressOf(k) || {}).p || 0) } }).then(function (r) { location.href = r.url; }).catch(function (e) { V.player._msg({ title: 'Couldn’t switch', sub: e.message, actions: [{ label: 'Play through the server', primary: true, fn: function () { V.player.load(it, { relayOk: true, startAt: startAt }); } }] }); });
+  V.player._msg({ spin: true, title: V.t('Switching to the direct address…') });
+  V.api('/api/handoff', { body: { to: '#/play/' + encodeURIComponent(k) + '?t=' + Math.round(startAt || (V.progressOf(k) || {}).p || 0) } }).then(function (r) { location.href = r.url; }).catch(function (e) { V.player._msg({ title: V.t('Couldn’t switch'), sub: V.tm(e.message), actions: [{ label: V.t('Play through the server'), primary: true, fn: function () { V.player.load(it, { relayOk: true, startAt: startAt }); } }] }); });
 };

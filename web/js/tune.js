@@ -115,8 +115,8 @@
     var rw = V.$('[data-a=rw]', host), ff = V.$('[data-a=ff]', host);
     if (!rw || !ff) return;
     var b = V.skipLen('back'), f = V.skipLen('fwd');
-    rw.innerHTML = V.skipIcon('back', b); rw.setAttribute('aria-label', 'Back ' + b + ' seconds');
-    ff.innerHTML = V.skipIcon('fwd', f); ff.setAttribute('aria-label', 'Forward ' + f + ' seconds');
+    rw.innerHTML = V.skipIcon('back', b); rw.setAttribute('aria-label', V.t('Back {b} seconds', { b: b }));
+    ff.innerHTML = V.skipIcon('fwd', f); ff.setAttribute('aria-label', V.t('Forward {f} seconds', { f: f }));
   };
   V.on('player-started', function (p) { V.drawSkipButtons(p.host); });
   V.on('prefs', function (k) { if ((k === 'skipBack' || k === 'skipFwd') && V.player) V.drawSkipButtons(V.player.host); });

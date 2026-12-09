@@ -44,8 +44,8 @@
   var why = function (p, short) {
     if (!p || !p.it) return '';
     if (!V.audioReadable(p, p.attempt, true)) {
-      if (apple) return short ? 'Not with this player' : 'Not possible with this browser’s own player';
-      return short ? 'Not for this stream' : 'Not for this stream: it plays straight from the provider. Reload it through the server to use it.';
+      if (apple) return short ? V.t('Not with this player') : V.t('Not possible with this browser’s own player');
+      return short ? V.t('Not for this stream') : V.t('Not for this stream: it plays straight from the provider. Reload it through the server to use it.');
     }
     return '';
   };
@@ -95,7 +95,7 @@
       var fx = chain(p);
       V.audioGraph(p); // (sends the player's sound into fx.input)
       set(fx, d, n);
-    } catch (e) { console.warn('[soundfx]', e); return 'Not possible in this browser'; }
+    } catch (e) { console.warn('[soundfx]', e); return V.t('Not possible in this browser'); }
     return '';
   };
   function set(fx, d, n) {
@@ -112,12 +112,12 @@
     if (ac.state === 'suspended' && ac.resume) ac.resume();
   }
 
-  var NAMES = { clearDialogue: 'Clear dialogue', nightMode: 'Night mode', boost: 'Volume boost' };
+  var NAMES = { clearDialogue: V.t('Clear dialogue'), nightMode: V.t('Night mode'), boost: V.t('Volume boost') };
   PP.setSoundFx = function (k, on) {
     var p = this;
     if (on && why(p)) return relay(p, k);
     V.setPref(k, !!on); // (the 'prefs' event below applies it)
-    p.osd(NAMES[k] + (on ? ' on' : ' off'), 1200);
+    p.osd(NAMES[k] + (on ? ' ' + V.t('on') : ' ' + V.t('off')), 1200);
   };
   /**
    * A stream the page can't read: try this one through the server's relay (as audio sync does). The setting is only
@@ -131,11 +131,11 @@
     var it = p.it, before = p.attempt, alt = p.alt, at0 = p.vod ? p.position : 0;
     var what = it.t === 'live' || it.t === 'radio' ? 'channel' : 'title';
     p._fxPending = { k: k, it: it };
-    p.osd(NAMES[k] + ' needs this stream to come through the server — switching…', 3000);
+    p.osd(V.t('{NAMES} needs this stream to come through the server — switching…', { NAMES: NAMES[k] }), 3000);
     p.load(it, { only: { via: 'relay', kind: '?', url: p.url }, quiet: true, alt: alt, startAt: at0, onFail: function (err) {
       p._fxPending = null;
       if (V.crumb) V.crumb('player', NAMES[k] + ': the relay couldn’t play it (' + (err && err.message) + '), back to ' + before.via);
-      V.toast(NAMES[k] + ' isn’t available for this ' + what + ': it couldn’t be played through the server.');
+      V.toast(V.t('{NAMES} isn’t available for this {what}: it couldn’t be played through the server.', { NAMES: NAMES[k], what: what }));
       p.load(it, { only: before, quiet: true, alt: alt, startAt: p.vod ? at0 : 0 });
     } });
   }
@@ -145,8 +145,8 @@
     if (!w) return;
     p._fxPending = null;
     if (w.it === p.it && p.attempt && p.attempt.via === 'relay' && !why(p)) {
-      if (w.k === 'boost') { p.setBoost(p._fxBoostX || 1.5, true); p.osd('Volume boost ' + Math.round((p._fxBoostX || 1.5) * 100) + '%', 1200); return; }
-      V.setPref(w.k, true); p.osd(NAMES[w.k] + ' on', 1200);
+      if (w.k === 'boost') { p.setBoost(p._fxBoostX || 1.5, true); p.osd(V.t('Volume boost {n}%', { n: Math.round((p._fxBoostX || 1.5) * 100) }), 1200); return; }
+      V.setPref(w.k, true); p.osd(V.t('{NAMES} on', { NAMES: NAMES[w.k] }), 1200);
     }
   });
 
@@ -164,9 +164,9 @@
     if (!at2) at2 = main.length;
     var item = function (k, label) {
       var on = !!V.pref(k);
-      return { label: label, value: no || (on ? 'On' : 'Off'), fn: function () { p.setSoundFx(k, !on); } };
+      return { label: label, value: no || (on ? V.t('On') : V.t('Off')), fn: function () { p.setSoundFx(k, !on); } };
     };
-    main.splice(at2, 0, item('clearDialogue', 'Clear dialogue'), item('nightMode', 'Night mode'));
+    main.splice(at2, 0, item('clearDialogue', V.t('Clear dialogue')), item('nightMode', V.t('Night mode')));
   };
   // (Volume boost, for a stream the page can't read: through the relay the same way — player.js setBoost.)
   V.fxRelay = function (p, k) { if (!supported || !why(p)) return false; relay(p, k); return true; };

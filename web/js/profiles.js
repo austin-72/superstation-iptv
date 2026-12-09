@@ -1,6 +1,7 @@
 /* "Who's watching?" — pick, add and set up profiles; PIN entry. */
 'use strict';
 
+// (Sent to the server and kept by these names; shown through V.t.)
 V.INTERESTS = ['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Music', 'Mystery', 'Romance', 'Science Fiction', 'Thriller', 'War', 'Western', 'Reality', 'Sport', 'News', 'Kids'];
 
 V.showProfiles = function () {
@@ -11,24 +12,24 @@ V.showProfiles = function () {
   document.body.classList.remove('watching', 'mini-playing');
   var b = S.boot;
   var brand = b.brand || {};
-  document.title = brand.name || 'Who’s watching?';
+  document.title = brand.name || V.t('Who’s watching?');
   if (b.firstRun) {
-    scr.innerHTML = '<div class="pf-wrap"><div class="pf-brand">' + V.esc(brand.name || '') + '</div><h1>Welcome</h1><p class="pf-lead">Create the first profile. It becomes the <b>admin</b> — the only one who can add playlists, change the site password and manage everyone’s profiles. It needs a PIN so nobody else can open the admin settings.</p><div class="pf-form"></div></div>';
+    scr.innerHTML = '<div class="pf-wrap"><div class="pf-brand">' + V.esc(brand.name || '') + '</div><h1>' + V.t('Welcome') + '</h1><p class="pf-lead">' + V.t('Create the first profile. It becomes the <b>admin</b> — the only one who can add playlists, change the site password and manage everyone’s profiles. It needs a PIN so nobody else can open the admin settings.') + '</p><div class="pf-form"></div></div>';
     V.profileForm(V.$('.pf-form', scr), { first: true });
     return;
   }
   var last = V.ls.get('lastProfile');
-  scr.innerHTML = '<div class="pf-wrap"><div class="pf-brand">' + V.esc(brand.name || '') + '</div><h1>Who’s watching?</h1><ul class="pf-grid" role="list">' +
+  scr.innerHTML = '<div class="pf-wrap"><div class="pf-brand">' + V.esc(brand.name || '') + '</div><h1>' + V.t('Who’s watching?') + '</h1><ul class="pf-grid" role="list">' +
     b.profiles.map(function (p) {
-      return '<li><button class="pf" data-id="' + p.id + '"' + (p.id === last ? ' data-last' : '') + ' aria-label="' + V.esc(p.name) + (p.hasPin ? ', PIN protected' : '') + (p.kids ? ', kids profile' : '') + '">' + V.avatar(p.avatar, 'xl') +
+      return '<li><button class="pf" data-id="' + p.id + '"' + (p.id === last ? ' data-last' : '') + ' aria-label="' + V.esc(p.name) + (p.hasPin ? ', ' + V.t('PIN protected') : '') + (p.kids ? ', ' + V.t('kids profile') : '') + '">' + V.avatar(p.avatar, 'xl') +
         // (2.9: the lock after the name and "Admin" as a label like "Kids" — nothing on top of the picture; and which
         // profile was used last here, said in words — it's the one a remote starts on.)
         '<span class="pf-nl"><span class="pf-n">' + V.esc(p.name) + '</span>' + (p.hasPin ? '<span class="pf-lock" aria-hidden="true">' + V.icon('lock') + '</span>' : '') + '</span>' +
-        (p.kids || p.admin ? '<span class="pf-tags">' + (p.kids ? '<span class="pf-kids">Kids</span>' : '') + (p.admin ? '<span class="pf-admin">Admin</span>' : '') + '</span>' : '') +
-        (p.id === last && b.profiles.length > 1 ? '<span class="pf-last">Last watched</span>' : '') + '</button></li>';
+        (p.kids || p.admin ? '<span class="pf-tags">' + (p.kids ? '<span class="pf-kids">' + V.t('Kids') + '</span>' : '') + (p.admin ? '<span class="pf-admin">' + V.t('Admin') + '</span>' : '') + '</span>' : '') +
+        (p.id === last && b.profiles.length > 1 ? '<span class="pf-last">' + V.t('Last watched') + '</span>' : '') + '</button></li>';
     }).join('') +
-    '<li><button class="pf add" data-add aria-label="Add a profile"><span class="avatar xl add-av">' + V.icon('plus') + '</span><span class="pf-n">Add profile</span></button></li></ul>' +
-    '<div class="pf-foot"><button class="btn ghost" data-signout>' + V.icon('logout') + ' Sign out of this device</button></div></div>';
+    '<li><button class="pf add" data-add aria-label="' + V.t('Add a profile') + '"><span class="avatar xl add-av">' + V.icon('plus') + '</span><span class="pf-n">' + V.t('Add profile') + '</span></button></li></ul>' +
+    '<div class="pf-foot"><button class="btn ghost" data-signout>' + V.icon('logout') + ' ' + V.t('Sign out of this device') + '</button></div></div>';
   scr.onclick = function (e) {
     var p = e.target.closest('[data-id]');
     if (p) return V.selectProfile(p.dataset.id);
@@ -53,7 +54,7 @@ V._selectProfile = function (id, pin) {
   }, function (e) {
     if (e.status === 401 && p && p.hasPin) return V.pinPad(p).then(function (pin2) { if (pin2 !== null) return V._selectProfile(id, pin2); });
     // (Wrong PIN: said once, in the pad — not also in a toast underneath it.)
-    if (e.status === 403 || e.status === 429) { if (p && p.hasPin) return V.pinPad(p, e.message).then(function (pin3) { if (pin3 !== null) return V._selectProfile(id, pin3); }); V.toast(e.message, { error: true }); return; }
+    if (e.status === 403 || e.status === 429) { if (p && p.hasPin) return V.pinPad(p, e.message).then(function (pin3) { if (pin3 !== null) return V._selectProfile(id, pin3); }); V.toast(V.t(e.message), { error: true }); return; }
     V.fail(e);
   });
 };
@@ -61,11 +62,11 @@ V._selectProfile = function (id, pin) {
 /** A big number pad for PINs (works with a TV remote, a keyboard and touch). Resolves to the PIN or null. */
 V.pinPad = function (p, error) {
   return V.dialog({
-    title: 'Enter the PIN for ' + p.name, cls: 'pin-dlg',
-    body: '<div class="pin-av">' + V.avatar(p.avatar, 'lg') + '</div><div class="pin-dots" aria-live="polite"></div>' + (error ? '<p class="err center">' + V.esc(error) + '</p>' : '') +
+    title: V.t('Enter the PIN for {name}', { name: p.name }), cls: 'pin-dlg',
+    body: '<div class="pin-av">' + V.avatar(p.avatar, 'lg') + '</div><div class="pin-dots" aria-live="polite"></div>' + (error ? '<p class="err center">' + V.esc(V.t(error)) + '</p>' : '') + // (the server's words, in the app's language when its file has them)
       '<input class="pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN" autofocus>' +
-      '<label class="check pin-remember"><input type="checkbox" data-remember' + (V.ls.get('pinRemember', true) ? ' checked' : '') + '><span>Remember on this device</span></label>' +
-      '<div class="pin-keys">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 'del', 0, 'ok'].map(function (k) { return '<button class="pin-k' + (k === 'ok' ? ' primary' : '') + '" data-k="' + k + '" aria-label="' + (k === 'del' ? 'Delete' : k === 'ok' ? 'OK' : k) + '">' + (k === 'del' ? V.icon('back') : k === 'ok' ? V.icon('check') : k) + '</button>'; }).join('') + '</div>',
+      '<label class="check pin-remember"><input type="checkbox" data-remember' + (V.ls.get('pinRemember', true) ? ' checked' : '') + '><span>' + V.t('Remember on this device') + '</span></label>' +
+      '<div class="pin-keys">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 'del', 0, 'ok'].map(function (k) { return '<button class="pin-k' + (k === 'ok' ? ' primary' : '') + '" data-k="' + k + '" aria-label="' + (k === 'del' ? V.t('Delete') : k === 'ok' ? V.t('OK') : k) + '">' + (k === 'del' ? V.icon('back') : k === 'ok' ? V.icon('check') : k) + '</button>'; }).join('') + '</div>',
     onOpen: function (d, finish) {
       var inp = V.$('.pin-input', d), dots = V.$('.pin-dots', d);
       var draw = function () { dots.innerHTML = Array.from({ length: Math.max(4, inp.value.length) }, function (_, i) { return '<i class="' + (i < inp.value.length ? 'on' : '') + '"></i>'; }).join(''); };
@@ -95,9 +96,9 @@ V.avatarPicker = function (current, opts) {
   opts = opts || {};
   var A = window.AVATARS;
   return V.dialog({
-    title: 'Choose a picture', wide: true, cls: 'av-dlg',
-    body: (opts.upload ? '<div class="av-upload"><label class="btn">' + V.icon('plus') + ' Use a photo<input type="file" accept="image/*" data-photo hidden></label><span class="dim small">or pick one below</span></div>' : '') +
-      '<div class="tabs av-tabs" role="tablist">' + A.categories.map(function (c, i) { return '<button class="tab' + (i === 0 ? ' on' : '') + '" data-cat="' + i + '">' + V.esc(c.name) + '</button>'; }).join('') + '</div><div class="av-grid"></div>',
+    title: V.t('Choose a picture'), wide: true, cls: 'av-dlg',
+    body: (opts.upload ? '<div class="av-upload"><label class="btn">' + V.icon('plus') + ' ' + V.t('Use a photo') + '<input type="file" accept="image/*" data-photo hidden></label><span class="dim small">' + V.t('or pick one below') + '</span></div>' : '') +
+      '<div class="tabs av-tabs" role="tablist">' + A.categories.map(function (c, i) { return '<button class="tab' + (i === 0 ? ' on' : '') + '" data-cat="' + i + '">' + V.esc(V.t(c.name)) + '</button>'; }).join('') + '</div><div class="av-grid"></div>',
     onOpen: function (d, finish) {
       var grid = V.$('.av-grid', d);
       var show = function (ci) {
@@ -114,7 +115,7 @@ V.avatarPicker = function (current, opts) {
       if (ph) ph.onchange = function () {
         var f = ph.files && ph.files[0];
         if (!f) return;
-        V.squareImage(f, 320).then(function (url) { finish({ upload: url }); }).catch(function () { V.toast('That picture couldn’t be read. Try a JPG or PNG.', { error: true }); });
+        V.squareImage(f, 320).then(function (url) { finish({ upload: url }); }).catch(function () { V.toast(V.t('That picture couldn’t be read. Try a JPG or PNG.'), { error: true }); });
       };
     },
   });
@@ -126,13 +127,14 @@ V.profileForm = function (host, o) {
   var avatar = Math.floor(Math.random() * (A ? A.count : 1));
   var langs = S.boot.languages || [];
   var defaults = S.boot.defaultLangs || [];
-  host.innerHTML = '<form class="pf-edit"><button type="button" class="pf-av-btn" data-av aria-label="Change picture">' + V.avatar(avatar, 'xl') + '<span class="pf-av-edit">' + V.icon('edit') + '</span></button>' +
-    '<div class="pf-fields"><label class="field"><span>Name</span><input class="input" name="name" maxlength="24" required autocomplete="off" autofocus></label>' +
-    '<label class="field"><span>PIN ' + (o.first ? '(required, 4–8 digits)' : '(optional, 4–8 digits)') + '</span><input class="input" name="pin" type="password" inputmode="numeric" pattern="\\d{4,8}" maxlength="8"' + (o.first ? ' required' : '') + ' autocomplete="new-password"></label>' +
-    (o.first ? '' : '<label class="check"><input type="checkbox" name="kids"><span>Kids profile — only children’s titles and channels, with an age limit the admin can change</span></label>') +
-    (langs.length ? '<details class="pf-more"><summary>Languages' + (defaults.length ? ' (default: ' + defaults.map(function (c) { var l = langs.filter(function (x) { return x.code === c; })[0]; return l ? l.name : c; }).join(', ') + ')' : '') + '</summary><p class="dim small">Only titles and channels in these languages are shown. Leave empty to use the default.</p><div class="lang-pick">' + V.langChecks([]) + '</div></details>' : '') +
-    '<details class="pf-more"><summary>What do you like? (helps recommendations)</summary><div class="chips">' + V.INTERESTS.map(function (g) { return '<label class="chip-check"><input type="checkbox" name="interest" value="' + g + '"><span>' + g + '</span></label>'; }).join('') + '</div></details>' +
-    '<div class="err" role="alert"></div><div class="btn-row">' + (o.first ? '' : '<button type="button" class="btn" data-cancel>Cancel</button>') + '<button class="btn primary">' + (o.first ? 'Create admin profile' : 'Add profile') + '</button></div></div></form>';
+  var defNames = defaults.map(function (c) { var l = langs.filter(function (x) { return x.code === c; })[0]; return l ? l.name : c; }).join(', ');
+  host.innerHTML = '<form class="pf-edit"><button type="button" class="pf-av-btn" data-av aria-label="' + V.t('Change picture') + '">' + V.avatar(avatar, 'xl') + '<span class="pf-av-edit">' + V.icon('edit') + '</span></button>' +
+    '<div class="pf-fields"><label class="field"><span>' + V.t('Name') + '</span><input class="input" name="name" maxlength="24" required autocomplete="off" autofocus></label>' +
+    '<label class="field"><span>' + (o.first ? V.t('PIN (required, 4–8 digits)') : V.t('PIN (optional, 4–8 digits)')) + '</span><input class="input" name="pin" type="password" inputmode="numeric" pattern="\\d{4,8}" maxlength="8"' + (o.first ? ' required' : '') + ' autocomplete="new-password"></label>' +
+    (o.first ? '' : '<label class="check"><input type="checkbox" name="kids"><span>' + V.t('Kids profile — only children’s titles and channels, with an age limit the admin can change') + '</span></label>') +
+    (langs.length ? '<details class="pf-more"><summary>' + (defaults.length ? V.t('Languages (default: {languages})', { languages: V.esc(defNames) }) : V.t('Languages')) + '</summary><p class="dim small">' + V.t('Only titles and channels in these languages are shown. Leave empty to use the default.') + '</p><div class="lang-pick">' + V.langChecks([]) + '</div></details>' : '') +
+    '<details class="pf-more"><summary>' + V.t('What do you like? (helps recommendations)') + '</summary><div class="chips">' + V.INTERESTS.map(function (g) { return '<label class="chip-check"><input type="checkbox" name="interest" value="' + g + '"><span>' + V.t(g) + '</span></label>'; }).join('') + '</div></details>' +
+    '<div class="err" role="alert"></div><div class="btn-row">' + (o.first ? '' : '<button type="button" class="btn" data-cancel>' + V.t('Cancel') + '</button>') + '<button class="btn primary">' + (o.first ? V.t('Create admin profile') : V.t('Add profile')) + '</button></div></div></form>';
   var f = V.$('form', host);
   V.$('[data-av]', host).onclick = function () { V.avatarPicker(avatar).then(function (i) { if (i !== null && i !== undefined) { avatar = i; V.$('[data-av]', host).innerHTML = V.avatar(avatar, 'xl') + '<span class="pf-av-edit">' + V.icon('edit') + '</span>'; } }); };
   var cancel = V.$('[data-cancel]', host);
@@ -151,7 +153,7 @@ V.profileForm = function (host, o) {
         if (o.onDone) o.onDone(p);
         V.showProfiles();
       });
-    }).catch(function (err) { V.$('.err', f).textContent = err.message; btn.disabled = false; });
+    }).catch(function (err) { V.$('.err', f).textContent = V.t(err.message); btn.disabled = false; });
   };
 };
 
@@ -162,12 +164,12 @@ V.langChecks = function (selected) {
   var first = langs.filter(function (l) { return common.indexOf(l.code) >= 0 || sel.has(l.code); });
   var rest = langs.filter(function (l) { return common.indexOf(l.code) < 0 && !sel.has(l.code); });
   var box = function (l) { return '<label class="chip-check"><input type="checkbox" value="' + l.code + '"' + (sel.has(l.code) ? ' checked' : '') + '><span>' + V.esc(l.name) + (l.native && l.native !== l.name ? ' <small>' + V.esc(l.native) + '</small>' : '') + '</span></label>'; };
-  return '<div class="chips">' + first.map(box).join('') + '</div>' + (rest.length ? '<details><summary class="small">More languages</summary><div class="chips">' + rest.map(box).join('') + '</div></details>' : '');
+  return '<div class="chips">' + first.map(box).join('') + '</div>' + (rest.length ? '<details><summary class="small">' + V.t('More languages') + '</summary><div class="chips">' + rest.map(box).join('') + '</div></details>' : '');
 };
 
 V.addProfileDialog = function () {
   var host = document.createElement('div');
-  V.dialog({ title: 'Add a profile', body: host, wide: true, onOpen: function (d, finish) { V.profileForm(host, { onCancel: function () { finish(); }, onDone: function () { finish(); } }); } });
+  V.dialog({ title: V.t('Add a profile'), body: host, wide: true, onOpen: function (d, finish) { V.profileForm(host, { onCancel: function () { finish(); }, onDone: function () { finish(); } }); } });
 };
 
 /** Back to “Who’s watching?”. lock: also forget this profile's PIN on this device. */
