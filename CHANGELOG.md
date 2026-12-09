@@ -3,6 +3,15 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.0.5
+
+- **The app in other languages, and all of it in French** (thanks to rafal83, #8). Each device uses its browser's
+  language, or the one chosen in Settings → This device; English is unchanged. A language is one file in `web/lang`,
+  and anything it doesn't have yet is shown in English. docs/translating.md says how to add one.
+- **A translation left behind no longer fails the tests.** When an English text is reworded or removed, its old
+  translation is now reported (the tests' output and `node tools/i18n-check.js`) instead of failing the build.
+- **The README says how to add a language.**
+
 ## 3.0.4
 
 From the household's error reports (Admin → Error reports):

@@ -202,8 +202,10 @@ test('every language file in web/lang is sound, and the texts it translates are 
     const r = check(code);
     assert.deepStrictEqual(r.wrong, [], f);
     assert.ok(r.name && r.name.length < 40, f + ' has its language\'s name, in that language');
-    // (Not that it has everything: a text without a translation is shown in English. Only that what it has is used.)
-    assert.deepStrictEqual(r.unused, [], f + ' has entries whose English is no longer anywhere in the code');
+    // (Not that it has everything: a text without a translation is shown in English. Nor that everything it has is
+    // still used: an entry whose English was reworded or removed does nothing, so it is said here and by
+    // tools/i18n-check.js, and doesn't fail the tests, which would hold up every change to an English text.)
+    if (r.unused.length) console.log(f + ': ' + r.unused.length + ' entries whose English is no longer in the code (node tools/i18n-check.js ' + code + ')');
     vm.runInNewContext(tr.script(code), { window: {} });
   }
 });

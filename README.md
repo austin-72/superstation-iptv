@@ -498,6 +498,10 @@ On a TV remote, hold OK on Search for the quick launcher. The coloured buttons, 
 On phones, double-tap the left or right side of the video to skip back or forward, and swipe up or down on live TV to change channel.
 </details>
 
+## Other languages
+
+The app can be shown in other languages: French is done, and each device uses its browser's language or the one chosen in Settings → This device. Want it in yours? A language is one file in `web/lang`, and [docs/translating.md](docs/translating.md) says how to write one. Anything not translated yet is shown in English, so a language can be added a part at a time.
+
 ## Development
 
 ```bash
