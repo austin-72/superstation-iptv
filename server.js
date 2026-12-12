@@ -4625,7 +4625,17 @@ async function handle(req, res) {
 
 const tls = cfg.httpsCert && cfg.httpsKey ? { cert: fs.readFileSync(cfg.httpsCert), key: fs.readFileSync(cfg.httpsKey) } : null;
 // (Each request as a page's: what TMDB is asked for it goes ahead of the background jobs — lib/tmdb.js turn().)
-const handlePage = (req, res) => Tmdb.page(() => handle(req, res));
+// (3.0.6: the last few hundred requests — which page or call, when it came in and when it was done — so a spell of
+// the server being busy can say which requests came in just before it: the one that held everything up is
+// usually among them. Only the path's first parts, without anything after a "?", and long codes in it shortened.)
+const reqLog = [];
+const reqLabel = (req) => `${req.method} ${String(req.url || '').split('?')[0].split('/').slice(0, 4).map((s) => (s.length > 16 ? s.slice(0, 4) + '…' : s)).join('/')}`.slice(0, 80);
+const handlePage = (req, res) => {
+  const e = [reqLabel(req), Date.now(), 0];
+  reqLog.push(e); if (reqLog.length > 400) reqLog.shift();
+  res.once('close', () => { e[2] = Date.now(); });
+  return Tmdb.page(() => handle(req, res));
+};
 const server = tls ? https.createServer(tls, handlePage) : http.createServer(handlePage);
 server.keepAliveTimeout = 65000;
 server.requestTimeout = 0;
@@ -4686,7 +4696,12 @@ function busyDoing() {
       log(`The server was busy for ${(worst / 1000).toFixed(1)} s and didn’t answer in that time (memory ${Math.round(mem.rss / 1048576)} MB)${doing ? ` — while ${doing}` : ''}`);
       // (In Admin → Errors too, as one issue counting each time: the log isn't always to hand — Docker's copy of it
       // had stopped showing anything — and spells like these were how the matches check showed itself.)
-      try { reports.addServer({ message: `The server was busy and didn’t answer for ${(worst / 1000).toFixed(1)} s${doing ? ` — while ${doing}` : ''}`, name: 'Busy', stack: '' }, { where: 'the server being busy (a job hogging it)' }); } catch {}
+      // (Which requests came in just before it stuck, and how long each took: the details of the report.)
+      const before = reqLog.filter((r) => r[1] >= since - 3000 && r[1] <= since + 250).slice(-8).reverse()
+        .map((r) => `  ${r[0]} — came in ${((since - r[1]) / 1000).toFixed(1)} s before, ${r[2] ? `done after ${((r[2] - r[1]) / 1000).toFixed(1)} s` : 'still going'}`);
+      const details = `Memory: ${Math.round(mem.rss / 1048576)} MB in all, ${Math.round(mem.heapUsed / 1048576)} MB in use by the code; ${(gc / 1000).toFixed(1)} s of the spell was cleaning up memory.\n` +
+        (before.length ? `Requests that came in just before it:\n${before.join('\n')}` : 'No request came in just before it (something the server does by itself).');
+      try { reports.addServer({ message: `The server was busy and didn’t answer for ${(worst / 1000).toFixed(1)} s${doing ? ` — while ${doing}` : ''}`, name: 'Busy', stack: details }, { where: 'the server being busy (a job hogging it)' }); } catch {}
       worst = 0; since = 0;
     }
   }, 1000).unref();

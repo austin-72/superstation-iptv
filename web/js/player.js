@@ -1601,6 +1601,7 @@ PP._afterStart = function () {
   this._everStarted = true;
   this._startedAlt = this.alt;
   this._msg(null);
+  if (!this.el.classList.contains('idle')) this._idleArm(true); // (started: the controls go a few seconds from now)
   var vod = this.vod;
   var lb = V.$('[data-a=golive]', this.host);
   lb.hidden = vod && this.it.t !== 'catchup';
@@ -2923,7 +2924,11 @@ PP._bindVideo = function (v) {
   v.addEventListener('volumechange', function () { self._volUi(); });
   v.addEventListener('play', function () { V.$('[data-a=play]', h).innerHTML = V.icon('pause'); V.$('[data-a=play]', h).setAttribute('aria-label', V.t('Pause')); self.el.classList.remove('paused'); self._wakeLock(true); });
   v.addEventListener('pause', function () { V.$('[data-a=play]', h).innerHTML = V.icon('play'); V.$('[data-a=play]', h).setAttribute('aria-label', V.t('Play')); self.el.classList.add('paused'); self._saveProgress(); self._wake(true); self._wakeLock(false); });
-  v.addEventListener('playing', function () { if (self.started) self._msg(null); self._stallAt = 0; clearTimeout(self._whyT); });
+  v.addEventListener('playing', function () {
+    if (self.started) self._msg(null); self._stallAt = 0; clearTimeout(self._whyT);
+    // (Playing again after a pause or a wait: the controls left showing go again in a few seconds.)
+    if (v === self.video && self.started && !self.el.classList.contains('idle')) self._idleArm(true);
+  });
   v.addEventListener('waiting', function () { if (self.started) { self._msg({ spin: true }); self._stallAt = Date.now(); self._stalled(); } });
   // (Starting: the first of the video has arrived — the last step before the picture.)
   v.addEventListener('loadedmetadata', function () { var b = V.$('.vp-msg', self.host); if (!self.started && self._stepTitle && b && b.hasAttribute('data-step')) self._step(self._stepTitle, V.t('The video is arriving, starting…')); });
@@ -3159,10 +3164,23 @@ PP._wake = function (sticky) {
   var wasIdle = this.el.classList.contains('idle');
   this.el.classList.remove('idle');
   this._recentWake = !wasIdle;
+  this._idleArm(sticky);
+};
+// The countdown to hiding the controls. (3.0.6: it used to look once and give up — still starting, a menu open — so
+// the controls shown while a film or episode was starting stayed until the mouse moved. Now anything that only
+// holds them for a moment has them looked at again a little later; a pause keeps them, and playing again starts
+// the countdown again: _afterStart and the "playing" event.)
+PP._idleArm = function (sticky) {
+  var self = this;
   clearTimeout(this._idleT);
   this._idleT = setTimeout(function () {
-    if (V.$('.vp-seek.drag', self.host)) return self._wake(sticky); // (the timeline is being dragged: the controls stay)
-    if (!self.video.paused && V.$('.vp-menu', self.host).hidden && V.$('.vp-side', self.host).hidden && self.started && !(document.activeElement && document.activeElement.classList.contains('vol'))) { self.el.classList.add('idle'); self._recentWake = false; }
+    if (self.el.classList.contains('idle') || !document.body.contains(self.el)) return; // (hidden already, or closed)
+    if (self.video.paused && self.started) return; // (paused: they stay, until it plays again)
+    var menu = V.$('.vp-menu', self.host), side = V.$('.vp-side', self.host);
+    var hold = V.$('.vp-seek.drag', self.host) || (menu && !menu.hidden) || (side && !side.hidden) || !self.started ||
+      (document.activeElement && document.activeElement.classList.contains('vol'));
+    if (hold) return self._idleArm(sticky);
+    self.el.classList.add('idle'); self._recentWake = false;
   }, sticky ? 4500 : 2500);
 };
 

@@ -3,6 +3,17 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.0.6
+
+- **The player's controls hide again once something starts.** When a film or episode took more than a few seconds
+  to start, the controls shown while it started stayed on screen until the mouse moved. They now go a few seconds
+  after it starts playing, and again a few seconds after it plays on from a pause or after a menu is closed.
+- **A busy spell says which requests came in just before it.** Admin → Error reports now shows, with each "The server
+  was busy" report, the requests that arrived just before (and how long each took), the memory in use and how much of
+  the spell was spent cleaning up memory, so what holds the server up can be found.
+- **A browser extension's failed request is no longer reported as the app's error.** Some extensions wrap the page's
+  requests and leave their own copy of a failure unhandled; those are now left out of error reports.
+
 ## 3.0.5
 
 - **The app in other languages, and all of it in French** (thanks to rafal83, #8). Each device uses its browser's

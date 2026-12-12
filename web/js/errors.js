@@ -293,6 +293,11 @@
     // (Safari words it "Cannot close a writable stream that is closed or errored"; a read the converter still had going
     // when it was stopped — the provider saying 503, busy — ends the same way.)
     if (r && /writable stream|already canceled|^Error fetching |aborted/i.test(String(r.message || '')) && /vendor\/mediabunny/.test(String(r.stack || ''))) { crumb('log', 'mediabunny: ' + scrub(String(r.message))); return; }
+    // (Something a browser extension did: one that wraps the page's fetch — an ad blocker, a video "enhancer" — lets
+    // its own copy of a failed request go unhandled, even when the app caught the failure. Its code is first in the
+    // stack, and it isn't the app's bug.)
+    var top = /^\s*(?:at\s+(?:.*?\()?|.*?@)?([a-z-]+:\/\/[^\s)]*)/m.exec(String((r && r.stack) || '').split('\n').filter(function (l) { return /:\d+:\d+\)?\s*$/.test(l); })[0] || '');
+    if (top && /^(chrome|moz|safari-web|ms-browser)-extension:/i.test(top[1])) { crumb('log', 'a browser extension: ' + scrub(String((r && r.message) || r)).slice(0, 80)); return; }
     report('rejection', r instanceof Error ? r : { message: (r && r.message) || (typeof r === 'string' ? r : (function () { try { return JSON.stringify(r); } catch (x) { return String(r); } })()), stack: r && r.stack });
   });
   // The page froze (nothing ran for a long time while it was on screen): usually a slow loop on a slow device.
