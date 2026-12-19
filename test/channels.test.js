@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const net = require('net');
 const { spawn } = require('child_process');
 const { Catalog } = require('../lib/catalog');
 const { Overrides } = require('../lib/overrides');
@@ -136,7 +137,9 @@ test('the server enforces locks and applies channel edits', { timeout: 60000 }, 
   const pl = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'audio/x-mpegurl' }); r.end(m3u); }).listen(0, '127.0.0.1');
   await new Promise((r) => pl.once('listening', r));
   const dir = tmp();
-  const port = 8229;
+  // (A free port, not a fixed one: a fixed port collides with anything else on the machine — another run of the
+  // tests, or a real server — and the test would then talk to that.)
+  const port = await new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
   const srv = startServer(dir, port);
   try {
     const api = client(port);

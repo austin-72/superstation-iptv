@@ -45,8 +45,10 @@ async function pretendSd() {
         stations: [{ stationID: '10001', name: 'KABC', callsign: 'KABCDT', affiliate: 'ABC', stationLogo: [{ URL: 'https://logos.example/kabc.png' }] }, { stationID: '10002', name: 'KCET', callsign: 'KCETDT' }],
         metadata: { lineup: 'USA-OTA-90210', transport: 'Antenna' },
       });
+      if (p === '/lineups/USA-CABLE-1') return send(200, { map: [{ stationID: '10003', channel: '5' }], stations: [{ stationID: '10003', name: 'CABLE5' }] });
       if (p === '/schedules') return send(200, (j || []).map((s) => (s.stationID === '10001'
         ? { stationID: '10001', programs: [{ programID: 'EP000000010001', airDateTime: at(18), duration: 1800, md5: sd.md5.EP000000010001, new: true, ratings: [{ body: 'USA Parental Rating', code: 'TV14' }] }, { programID: 'MV000000020000', airDateTime: at(19), duration: 7200, md5: sd.md5.MV000000020000 }], metadata: { md5: 'x', startDate: today } }
+        : s.stationID === '10003' ? { stationID: '10003', programs: [{ programID: 'SH000000040000', airDateTime: at(20), duration: 3600, md5: 'm4' }], metadata: {} }
         : s.stationID === '10002' ? { stationID: '10002', programs: [{ programID: 'SH000000030000', airDateTime: at(20), duration: 3600, md5: sd.md5.SH000000030000 }, { programID: 'SH000000099999', airDateTime: at(21), duration: 3600, md5: 'm9' }], metadata: {} }
           : { stationID: s.stationID, code: 2201, response: 'STATIONID_DELETED' })));
       if (p === '/programs') {
@@ -54,6 +56,7 @@ async function pretendSd() {
         const all = {
           EP000000010001: { programID: 'EP000000010001', titles: [{ title120: 'The Rookie' }], episodeTitle150: 'The Hunt', descriptions: { description100: [{ descriptionLanguage: 'en', description: 'Short.' }], description1000: [{ descriptionLanguage: 'es', description: 'En español.' }, { descriptionLanguage: 'en', description: 'Nolan tracks a fugitive.' }] }, genres: ['Crime drama', 'Action', 'Drama', 'Extra'], metadata: [{ Gracenote: { season: 6, episode: 3 } }], entityType: 'Episode' },
           MV000000020000: { programID: 'MV000000020000', titles: [{ title120: 'Heat' }], descriptions: { description100: [{ descriptionLanguage: 'en', description: 'A heist.' }] }, genres: ['Crime'], contentRating: [{ body: 'MPAA', code: 'R' }], entityType: 'Movie' },
+          SH000000040000: { programID: 'SH000000040000', titles: [{ title120: 'Cable News' }], entityType: 'Show' },
           SH000000030000: { programID: 'SH000000030000', titles: [{ title120: sd.md5.SH000000030000 === 'm3' ? 'SoCal Connected' : 'SoCal Connected (updated)' }], entityType: 'Show' },
         };
         return send(200, (j || []).map((id) => all[id] || { programID: id, code: 6001, message: 'queued' }));
@@ -169,4 +172,22 @@ test('the server: a Schedules Direct lineup added in Admin gives its channel lis
     assert.deepStrictEqual(range[abc.k].map((p) => p.t), ['The Rookie', 'Heat']);
     assert.strictEqual(range[kcet.k][0].t, 'SoCal Connected');
   } finally { app.kill('SIGKILL'); pv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Schedules Direct: two lineups share the details kept, so neither refresh asks for the other’s again', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-'));
+  const pv = await pretendSd();
+  try {
+    const cred = { user: 'viewer', hash: SchedulesDirect.hash('the-right-password') };
+    const sd = new SchedulesDirect({ dataDir: dir, base: pv.base, ua: 'superstation-iptv/test' });
+    await sd.guide(cred, 'USA-OTA-90210', { days: 1 });
+    await sd.guide(cred, 'USA-CABLE-1', { days: 1 });
+    const before = pv.programs;
+    await sd.guide(cred, 'USA-OTA-90210', { days: 1 });
+    // (Only the one Schedules Direct is still preparing is asked for again — not the three it gave before.)
+    assert.strictEqual(pv.programs - before, 1);
+    const g = await sd.guide(cred, 'USA-CABLE-1', { days: 1 });
+    assert.strictEqual(pv.programs - before, 1);
+    assert.strictEqual(g.programmes[Object.keys(g.programmes)[0]][0].t, 'Cable News');
+  } finally { pv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -8,7 +8,7 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
     var h = o.headers || {};
     for (var k in h) if (Object.prototype.hasOwnProperty.call(h, k)) x.setRequestHeader(k, h[k]);
     x.withCredentials = true;
-    x.onload = function () { var t = x.responseText; resolve({ ok: x.status >= 200 && x.status < 300, status: x.status, json: function () { return Promise.resolve(t ? JSON.parse(t) : null); } }); };
+    x.onload = function () { var t = x.responseText; resolve({ ok: x.status >= 200 && x.status < 300, status: x.status, json: function () { return new Promise(function (ok) { ok(t ? JSON.parse(t) : null); }); } }); };
     x.onerror = function () { reject(new TypeError('Failed to fetch')); };
     x.send(o.body || null);
   });
@@ -40,8 +40,8 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
 
   // Sign in with a phone: show a code (and QR code); a signed-in phone approves it.
   var pair = document.getElementById('pair'), timer = null, cur = null;
-  function start() {
-    var prev = (cur && cur.id) || '';
+  function start(was) {
+    var prev = was || (cur && cur.id) || '';
     try { prev = prev || sessionStorage.getItem('pairId') || ''; } catch (e) {}
     fetch('/api/pair/start', { method: 'POST', headers: { 'X-App': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ prev: prev }) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'Couldn’t get a code.'); return j; }); }).then(function (j) {
       cur = j;
@@ -68,8 +68,11 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
   }
   function poll() {
     if (!cur) return;
+    var j0 = cur;
     fetch('/api/pair/' + cur.id + '?s=' + encodeURIComponent(cur.secret), { headers: { 'X-App': '1' } }).then(function (r) {
-      if (r.status === 404 || r.status === 410) { start(); return; }
+      // (Once only: the polls still on their way back for this code mustn't each ask for another — enough of them used
+      // up this TV's share of codes, and it could only show "Too many sign-in codes".)
+      if (r.status === 404 || r.status === 410) { if (cur === j0) { cur = null; clearInterval(timer); start(j0.id); } return; }
       return r.json().then(function (j) { if (j.ok) { clearInterval(timer); document.getElementById('pwait').textContent = t('Signed in!'); into(); } });
     }).catch(function () {});
   }

@@ -32,7 +32,7 @@
         draw();
         clearTimeout(timer);
         if (r.job && r.job.running) timer = setTimeout(load, 1500);
-      }).catch(function (e) { body.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+      }).catch(function (e) { body.innerHTML = '<p class="err">' + esc(V.tm(e.message)) + '</p>'; });
     };
     var shown = function () {
       var items = (R.result && R.result.items) || [];
@@ -57,7 +57,7 @@
       var list = res ? shown() : [];
       var ticked = items.filter(function (s) { var p = mem.picked[s.k]; var d = s.done || {}; return p && ((p.logo && !d.logo) || (p.guide && !d.guide)); }).length;
       var keep = remember();
-      var cache = R.cache.iptvorg ? V.t('The public lists were downloaded {iptvorg} and are kept for a week.', { iptvorg: V.fmtAgo(R.cache.iptvorg) }) : 'The first search downloads the public channel, logo and guide lists (several tens of MB); they’re kept for a week.';
+      var cache = R.cache.iptvorg ? V.t('The public lists were downloaded {iptvorg} and are kept for a week.', { iptvorg: V.fmtAgo(R.cache.iptvorg) }) : V.t('The first search downloads the public channel, logo and guide lists (several tens of MB); they’re kept for a week.');
       body.innerHTML =
         '<div class="page-tools gf-tools"><a class="btn" href="#/admin/guides">' + V.icon('back') + ' ' + V.t('TV guides') + '</a></div>' +
         '<section class="card-sec"><h2>' + V.t('Find guides and logos') + '</h2>' +
@@ -67,7 +67,7 @@
         '<div class="btn-row">' + (running ? '<button class="btn" data-stopscan>' + V.icon('x') + ' ' + V.t('Stop') + '</button>' : '<button class="btn primary" data-scan>' + V.icon('search') + ' ' + (res ? V.t('Look again') : V.t('Look for matches')) + '</button>' + (R.cache.iptvorg ? '<button class="btn" data-refresh>' + V.icon('refresh') + ' ' + V.t('Download fresh lists and look') + '</button>' : '')) + '</div>' +
         (running ? '<p class="gf-step"><span class="spinner sm"></span> ' + esc(V.tm(j.step) || V.t('Working…')) + '</p>' : j && j.error ? '<div class="note warn">' + V.icon('info') + ' <span>' + esc(V.tm(j.error)) + '</span></div>' : '') +
         '<details class="gf-own"><summary>' + V.t('Your own iptv-org guide (optional)') + '</summary><p class="small dim">' + V.t('If you run the iptv-org EPG grabber yourself, give its guide address: channels iptv-org has listings for can then use it.') + '</p><div class="gf-own-r"><input class="input" type="url" data-own value="' + esc(R.iptvGuide) + '" placeholder="http://…/guide.xml" aria-label="' + V.t('Your iptv-org guide address') + '"><button class="btn sm" data-saveown>' + V.t('Save') + '</button></div></details></section>' +
-        (res ? '<section class="card-sec"><h2>' + V.t('Suggestions') + '</h2>' + (res.warnings || []).map(function (w) { return '<div class="note warn">' + V.icon('info') + ' <span>' + esc(w) + '</span></div>'; }).join('') +
+        (res ? '<section class="card-sec"><h2>' + V.t('Suggestions') + '</h2>' + (res.warnings || []).map(function (w) { return '<div class="note warn">' + V.icon('info') + ' <span>' + esc(V.tm(w)) + '</span></div>'; }).join('') +
           (items.length ? '<p class="dim">' + V.t('{count} with a suggestion, of {checked} looked at{x}.', { count: V.plural(items.length, 'channel'), checked: res.checked, x: (res.countries && res.countries.length ? ' ' + V.t('· epg.pw countries read: {countries}', { countries: esc(res.countries.join(', ')) }) : '') }) + '</p>' +
             '<div class="btn-row">' + (sure.length ? '<button class="btn primary" data-sure>' + V.icon('check') + ' ' + V.t('Accept all sure matches ({count})', { count: sure.length }) + '</button>' : '') + (ticked ? '<button class="btn" data-ticked>' + V.t('Accept ticked ({ticked})', { ticked: ticked }) + '</button>' : '') + '</div>' +
             '<div class="chips" role="group" aria-label="' + V.t('Show') + '">' + [['all', V.t('All')], ['sure', V.t('Sure')], ['maybe', V.t('Not sure')], ['guide', V.t('Guides')], ['logo', V.t('Logos')]].map(function (c) { return '<button class="chip' + (mem.show === c[0] ? ' on' : '') + '" data-show="' + c[0] + '" aria-pressed="' + (mem.show === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>' +

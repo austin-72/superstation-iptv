@@ -26,7 +26,9 @@ V.router = {
     if (V.router.current && !keepScroll) V.router.scroll[V.router.current] = window.scrollY;
     // (A page of an area the admin switched off: Home instead.)
     if (V.pageOff(r.name)) { V.router.go('#/home', true); return; }
-    var fn = V.routes[r.name] || V.routes.home;
+    // (Own entries only: #/constructor or #/__proto__ found Object's built-ins.)
+    var own = Object.prototype.hasOwnProperty.call(V.routes, r.name) && typeof V.routes[r.name] === 'function';
+    var fn = own ? V.routes[r.name] : V.routes.home;
     var prevHash = V.router.current;
     V.router.current = r.hash;
     if (V.router.stack[V.router.stack.length - 2] === r.hash) V.router.stack.pop(); else if (prevHash !== r.hash) V.router.stack.push(r.hash);
@@ -34,7 +36,7 @@ V.router = {
     V.closeMenus();
     // (Playing on top of its page — a phone held upright — and still on it: it stays there.)
     if (V.watch && V.watch.it && !V.watch.mini && !keepScroll && !(V.watch.dock && V.onDockPage(r))) V.setMini(true);
-    V.$$('[data-nav]').forEach(function (a) { var on = a.dataset.nav === r.name || (a.dataset.nav === 'home' && !V.routes[r.name]) || (!!a.dataset.also && a.dataset.also.split(',').indexOf(r.name) >= 0); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    V.$$('[data-nav]').forEach(function (a) { var on = a.dataset.nav === r.name || (a.dataset.nav === 'home' && !own) || (!!a.dataset.also && a.dataset.also.split(',').indexOf(r.name) >= 0); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     document.body.dataset.page = r.name;
     if (V.pageCleanup) { try { V.pageCleanup(); } catch (e) {} V.pageCleanup = null; }
     // A fresh container for every page: listeners a page attached (and late async renders) can't leak into the next.
@@ -63,6 +65,10 @@ V.router = {
 };
 window.addEventListener('hashchange', function () {
   Array.prototype.forEach.call(document.querySelectorAll('dialog.dlg'), function (d) { if (d._routeClose) d._routeClose(); });
+  // (Not while the app is still loading or on the profile picker: the catalogue isn't there yet — Live TV threw on
+  // S.live and reported it — and whatever shows the app next draws the page for the address it's at then.)
+  var shell = V.$('#shell');
+  if (shell && shell.hidden) return;
   V.router.render();
 });
 
@@ -90,7 +96,8 @@ V.renderShell = function () {
   if (lt) { var radioOnly = !types.has('live') && types.has('radio'); lt.setAttribute('href', radioOnly ? '#/radio' : '#/live'); V.$('span', lt).textContent = radioOnly ? V.t('Radio') : V.t('Live TV'); V.$('use', lt).setAttribute('href', radioOnly ? '#i-radio' : '#i-tv'); }
   V.updateUnread();
   V.headerSearch();
-  document.title = b.name || '';
+  // (Not while something plays: the player names the tab after what's on.)
+  if (!(V.watch && V.watch.it)) document.title = b.name || '';
 };
 
 /** A search box in the top bar on wide screens and TVs, with voice and on-screen keyboard buttons. The first letter typed
@@ -156,7 +163,7 @@ V.profileMenu = function (btn) {
     { sep: true },
     { label: V.t('Switch profile'), icon: 'users', fn: function () { V.leaveProfile(); } },
     S.profile.hasPin ? { label: V.t('Lock profile'), icon: 'shield', hint: V.t('Ask for the PIN next time'), fn: function () { V.leaveProfile(true); } } : null,
-    { label: V.t('Sign out of this device'), icon: 'logout', fn: function () { V.confirm(V.t('Sign out of this device? You’ll need the site password to come back.'), { ok: V.t('Sign out') }).then(function (ok) { if (ok) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }); }); } },
+    { label: V.t('Sign out of this device'), icon: 'logout', fn: function () { V.confirm(V.t('Sign out of this device? You’ll need the site password to come back.'), { ok: V.t('Sign out') }).then(function (ok) { if (ok) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }).catch(V.fail); }); } },
   ];
   V.menu(btn, items);
 };
@@ -234,6 +241,7 @@ document.addEventListener('contextmenu', function (e) {
   document.addEventListener('touchstart', function (e) {
     var a = e.target.closest('a.card');
     if (!a) return;
+    a._long = false; // (a new touch: a long press before it may have had no click after it to clear this — the next tap was swallowed)
     start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     t = setTimeout(function () { var it = V.entry(a.dataset.k); if (it) { a._long = true; V.itemMenu(a, it); if (navigator.vibrate) navigator.vibrate(15); } }, 550);
   }, { passive: true });
@@ -252,8 +260,8 @@ V.itemMenu = function (anchor, it, opts) {
     { header: it.n },
     { label: isCh ? V.t('Watch') : V.progressOf(it.k) && !V.progressOf(it.k).w ? V.t('Resume') : V.t('Play'), icon: 'play', fn: function () { V.play(it); } },
     !isCh ? { label: V.t('Details'), icon: 'info', fn: function () { V.router.go(V.hrefOf(it)); } } : { label: V.t('Programme guide'), icon: 'clock', fn: function () { V.router.go('#/channel/' + encodeURIComponent(it.k)); } },
-    isCh ? { label: V.inList('favs', it.k) ? V.t('Remove from favourites') : V.t('Add to favourites'), icon: V.inList('favs', it.k) ? 'heartf' : 'heart', fn: function () { V.toggle('favs', it.k).then(function (on) { V.toast(on ? V.t('Added to favourites') : V.t('Removed from favourites')); }); } }
-      : { label: V.inList('list', u.k) ? V.t('Remove from My List') : V.t('Add to My List'), icon: V.inList('list', u.k) ? 'check' : 'plus', fn: function () { V.toggle('list', u.k).then(function (on) { V.toast(on ? V.t('Added to My List') : V.t('Removed from My List')); }); } },
+    isCh ? { label: V.inList('favs', it.k) ? V.t('Remove from favourites') : V.t('Add to favourites'), icon: V.inList('favs', it.k) ? 'heartf' : 'heart', fn: function () { var was = V.inList('favs', it.k); V.toggle('favs', it.k).then(function (on) { if (on === was) return; V.toast(on ? V.t('Added to favourites') : V.t('Removed from favourites')); }); } }
+      : { label: V.inList('list', u.k) ? V.t('Remove from My List') : V.t('Add to My List'), icon: V.inList('list', u.k) ? 'check' : 'plus', fn: function () { var was = V.inList('list', u.k); V.toggle('list', u.k).then(function (on) { if (on === was) return; V.toast(on ? V.t('Added to My List') : V.t('Removed from My List')); }); } },
     { label: V.t('Send to someone…'), icon: 'send', area: 'messages', fn: function () { V.shareDialog(it); } },
     S.settings.allowParties ? { label: V.t('Watch together…'), icon: 'party', fn: function () { V.party.startDialog(it); } } : null,
     it.t === 'live' && V.multiview && S.live.length > 1 ? { label: V.t('Add to multiview'), icon: 'grid', area: 'multiview', fn: function () { V.multiview.open(it); } } : null,
@@ -266,16 +274,16 @@ V.itemMenu = function (anchor, it, opts) {
       V.del('/api/history?progress=1&k=' + encodeURIComponent(key)).then(function () {
         Object.keys(S.data.progress).forEach(function (x) { if (x === it.k || x === key || S.data.progress[x].sk === key) delete S.data.progress[x]; });
         V.router.refresh();
-      });
+      }).catch(V.fail);
     } } : null,
-    { label: V.inList('hidden', u.k) ? V.t('Show it again') : V.t('Not interested'), icon: 'eyeoff', fn: function () { V.toggle('hidden', u.k).then(function (on) { V.toast(on ? V.t('Hidden. You won’t be recommended this.') : V.t('It’ll show up again.')); V.router.refresh(); }); } },
+    { label: V.inList('hidden', u.k) ? V.t('Show it again') : V.t('Not interested'), icon: 'eyeoff', fn: function () { var was = V.inList('hidden', u.k); V.toggle('hidden', u.k).then(function (on) { if (on === was) return; V.toast(on ? V.t('Hidden. You won’t be recommended this.') : V.t('It’ll show up again.')); V.router.refresh(); }); } },
   ];
   if (V.itemMenuExtras) V.itemMenuExtras(items, it, isCh);
   if (opts.onPage) {
     var onPage = { play: 1, info: 1, plus: 1, check: 1, download: 1, shuffle: 1 };
     items = items.filter(function (x) { return !x || x.sep || x.header || !onPage[x.icon]; });
     // (No separator first or last, nor two in a row.)
-    items = items.filter(function (x, i, a) { return x && !(x.sep && (i === 1 || i === a.length - 1 || (a[i - 1] && a[i - 1].sep))); });
+    items = items.filter(function (x) { return x && !(x.area && V.areaOff(x.area)); }).filter(function (x, i, a) { return !(x.sep && (i === 1 || i === a.length - 1 || (a[i - 1] && a[i - 1].sep))); });
     if (items.length <= 1 && !(opts.first && opts.first.filter(Boolean).length)) { V.toast(V.t('Everything for this is on the page')); return; }
   }
   // (A page's own choices that live in its More menu — a title's "Not for me", Download — come first.)

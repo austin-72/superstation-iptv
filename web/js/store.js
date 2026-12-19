@@ -76,6 +76,9 @@ V.loadCatalog = function (force, tries) {
       if (cached && cached.data) { setTimeout(function () { V.emit('catalog-stale', {}); }, 15000); return cached.data; }
       if ((tries || 0) < 60) return new Promise(function (ok) { setTimeout(ok, 5000); }).then(function () { return V.loadCatalog(force, (tries || 0) + 1); });
     }
+    // (The server failing — or a proxy in front of it answering 502 while it's down: the copy here, as when the
+    // network is down, rather than no app at all.)
+    if (!r.ok && r.status >= 500 && cached && cached.data) { S.offlineCatalog = true; return cached.data; }
     if (!r.ok) return V.catalogError(r);
     var etag = r.headers.get('ETag');
     return r.json().then(function (data) {
@@ -468,15 +471,27 @@ var flushProgress = V.debounce(function () { V.flushProgress(); }, 2500);
 V.flushProgress = function (keepalive) {
   var list = Object.keys(pendingProgress).map(function (k) { return pendingProgress[k]; });
   pendingProgress = {};
-  list.forEach(function (b) { V.api('/api/progress', { body: b, keepalive: !!keepalive }).catch(function () { pendingProgress[b.k] = pendingProgress[b.k] || b; }); });
+  var gen = progressGen;
+  // (ago: how old this position is — one that failed is sent again later, and the server mustn't let it replace a
+  // newer one another device saved in the meantime.)
+  return Promise.all(list.map(function (b) {
+    var body = { k: b.k, p: b.p, d: b.d, sk: b.sk, n: b.n, t: b.t, ago: Math.max(0, Date.now() - b.at) };
+    return V.api('/api/progress', { body: body, keepalive: !!keepalive }).catch(function (e) {
+      if (gen !== progressGen) return; // (the profile was left meanwhile: not kept for the next one)
+      pendingProgress[b.k] = pendingProgress[b.k] || b;
+      // (Sent again in a while, not only at the next save or when the page is hidden; not for an answer that won't change.)
+      if (!retryProgressT && !(e && e.status >= 400 && e.status < 500)) retryProgressT = setTimeout(function () { retryProgressT = 0; V.flushProgress(); }, 30000);
+    });
+  }));
 };
+var retryProgressT = 0, progressGen = 0;
 V.saveProgress = function (it, pos, dur, immediate) {
   if (!it || !it.k || it.t === 'live' || it.t === 'catchup' || S.data.prefs.historyPaused) return;
   if (!dur || !isFinite(dur)) return;
   var watched = pos / dur > 0.92 || (dur > 1200 && dur - pos < 180);
   var prev = S.data.progress[it.k] || {};
   S.data.progress[it.k] = { p: watched ? 0 : pos, d: dur, w: watched || !!prev.w, at: Date.now(), sk: it.sk, n: it.n, t: it.t };
-  pendingProgress[it.k] = { k: it.k, p: pos, d: dur, sk: it.sk || '', n: it.n, t: it.t };
+  pendingProgress[it.k] = { k: it.k, p: pos, d: dur, sk: it.sk || '', n: it.n, t: it.t, at: Date.now() };
   if (immediate) V.flushProgress(true); else flushProgress();
   V.emit('progress', it.k);
 };
@@ -510,6 +525,9 @@ V.toggle = function (field, k, on) {
   var want = on === undefined ? !has : !!on;
   if (want && !has) list.unshift(k);
   if (!want && has) S.data[field] = list.filter(function (x) { return x !== k; });
+  // (When it went on My List, as the server keeps it: My List is sorted by that, and one just added — with no time
+  // here — went to the end of it until the page was loaded again.)
+  if (field === 'list' && want !== has) { var at = S.data.listAt || (S.data.listAt = {}); if (want) at[k] = Date.now(); else delete at[k]; }
   delete inListCache[field];
   V.emit('data', field);
   return V.api('/api/toggle', { body: { field: field, k: k, on: want } }).then(function () { return want; }, function (e) {
@@ -531,7 +549,24 @@ V.ratingOf = function (k) { return S.data.ratings[k] || 0; };
 
 // Changes made close together are gathered and sent as one (each one is kept, not just the last).
 var prefPatch = {};
-var savePrefs = V.debounce(function () { var p = prefPatch; prefPatch = {}; if (Object.keys(p).length) V.put('/api/me/prefs', p).catch(V.fail); }, 600);
+var sendPrefs = function (keepalive) { var p = prefPatch; prefPatch = {}; if (!Object.keys(p).length) return Promise.resolve(); return V.api('/api/me/prefs', { method: 'PUT', body: p, keepalive: !!keepalive }).catch(V.fail); };
+var savePrefs = V.debounce(function () { sendPrefs(); }, 600);
+/**
+ * Sends a change still waiting out the 600 ms now. Before leaving the profile (Switch profile, the quick launcher's
+ * "Switch to"): sent late, it was saved into the next profile picked; and when the page goes (a reload, the app's
+ * language changed), where it was lost.
+ */
+// (The last position of what was just closed too — it waits 2.5 s: sent after leaving, it was refused, kept, and then
+// saved into the next profile picked. One that still can't be sent is dropped rather than given to another profile.)
+V.flushPrefs = function () {
+  // (Waited for a few seconds at most: a server restarting is asked again for minutes, and leaving mustn't hang.)
+  var sent = Promise.race([V.flushProgress(), new Promise(function (ok) { setTimeout(ok, 3000); })]);
+  return Promise.all([sendPrefs(), sent]).then(function () { progressGen++; pendingProgress = {}; clearTimeout(retryProgressT); retryProgressT = 0; });
+};
+/** Changes made here and not sent yet: kept over a fresh copy of the settings from the server (realtime.js). */
+V.unsentPrefs = function () { return prefPatch; };
+window.addEventListener('pagehide', function () { sendPrefs(true); });
+document.addEventListener('visibilitychange', function () { if (document.hidden) sendPrefs(true); });
 V.setPref = function (k, v) {
   S.data.prefs[k] = v;
   prefPatch[k] = v;
@@ -547,7 +582,8 @@ V.removeBookmark = function (id) { S.data.bookmarks = S.data.bookmarks.filter(fu
 V.editBookmark = function (id, note) { var b = S.data.bookmarks.filter(function (x) { return x.id === id; })[0]; if (b) b.note = note; V.emit('data', 'bookmarks'); return V.put('/api/bookmarks/' + id, { note: note }).catch(V.fail); };
 
 // The last 10; a longer search replaces the bits of it typed before ("sabri" → "sabrina").
-V.addSearch = function (q) { if (!q) return; var lq = q.toLowerCase(); S.data.searches = [q].concat(S.data.searches.filter(function (x) { var lx = x.toLowerCase(); return lx !== lq && lq.indexOf(lx) !== 0; })).slice(0, 10); V.api('/api/searches', { body: { q: q } }).catch(function () {}); };
+// (Not while history is paused: the server doesn't keep it then, and it stayed in the recent searches here until a reload.)
+V.addSearch = function (q) { if (!q || S.data.prefs.historyPaused) return; var lq = q.toLowerCase(); S.data.searches = [q].concat(S.data.searches.filter(function (x) { var lx = x.toLowerCase(); return lx !== lq && lq.indexOf(lx) !== 0; })).slice(0, 10); V.api('/api/searches', { body: { q: q } }).catch(function () {}); };
 /** Forget one recent search, or all of them (q = null). */
 V.removeSearch = function (q) {
   S.data.searches = q === null ? [] : S.data.searches.filter(function (x) { return x !== q; });
@@ -569,18 +605,22 @@ V.continueWatching = function () {
   if (!S.data || !S.data.progress) return out;
   var prog = S.data.progress;
   var keys = Object.keys(prog).sort(function (a, b) { return prog[b].at - prog[a].at; });
+  // (How many entries each series has, counted once: looking through every entry again for each series took a third
+  // of a second per call with a few thousand of them — and Home and the Movies / Series pages call this several times.)
+  var perShow = {};
+  for (var c = 0; c < keys.length; c++) { var sk0 = prog[keys[c]].sk; if (sk0) perShow[sk0] = (perShow[sk0] || 0) + 1; }
   for (var i = 0; i < keys.length && out.length < 40; i++) {
     var k = keys[i], p = prog[k];
     var it = V.entry(k);
     if (!it) continue;
-    if (S.data.hidden.indexOf(k) >= 0) continue;
-    if (it.sk && S.data.hidden.indexOf(it.sk) >= 0) continue; // "Not interested" on the series
+    if (V.inList('hidden', k)) continue;
+    if (it.sk && V.inList('hidden', it.sk)) continue; // "Not interested" on the series
     if (it.t === 'episode') {
       if (seenShows.has(it.sk)) continue;
       seenShows.add(it.sk);
       if (p.w) { var nx = V.nextEpisode(it); if (nx && !(prog[nx.k] && prog[nx.k].w)) out.push({ it: nx, next: true, at: p.at }); continue; }
       // The latest episode you started; if it's barely begun, still show it when you've watched more of the series.
-      if (p.p > 20 || keys.some(function (k2) { return k2 !== k && prog[k2].sk === it.sk; })) out.push({ it: it, at: p.at });
+      if (p.p > 20 || (prog[k].sk === it.sk ? perShow[it.sk] > 1 : perShow[it.sk] > 0)) out.push({ it: it, at: p.at });
       continue;
     }
     if (it.t === 'movie' && !p.w && p.p > 30) out.push({ it: it, at: p.at });
@@ -601,13 +641,16 @@ V.nextEpisode = function (ep) {
 V.resumePoint = function (show, eps) {
   var prog = S.data.progress;
   var best = null;
+  // (Episodes come sorted by season, so a series' specials — season 0 — are first: a new viewer starts at its first
+  // real episode, not at a special.)
+  var start = (eps || []).filter(function (e) { return e.s !== 0; })[0] || (eps || [])[0] || null;
   (eps || []).forEach(function (e) { var p = prog[e.k]; if (p && (!best || p.at > prog[best.k].at)) best = e; });
-  if (!best) return { ep: (eps || [])[0] || null, pos: 0, label: V.t('Play') };
+  if (!best) return { ep: start, pos: 0, label: V.t('Play') };
   var p = prog[best.k];
   if (p.w) {
     var i = eps.indexOf(best);
     var nx = eps[i + 1];
-    return nx ? { ep: nx, pos: 0, label: V.t('Play {nx}', { nx: V.epLabel(nx) }) } : { ep: eps[0], pos: 0, label: V.t('Watch again') };
+    return nx ? { ep: nx, pos: 0, label: V.t('Play {nx}', { nx: V.epLabel(nx) }) } : { ep: start, pos: 0, label: V.t('Watch again') };
   }
   return { ep: best, pos: p.p, label: V.t('Resume {best}', { best: V.epLabel(best) }) };
 };

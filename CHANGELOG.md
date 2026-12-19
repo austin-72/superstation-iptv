@@ -3,6 +3,96 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.0.7
+
+A large round of bug fixes and speed-ups across the whole app.
+
+**Playing**
+- A backup copy of a film now starts where you were, not at the beginning; "Try again" no longer starts a new film at
+  the previous film's position; a copy picked in the Source menu keeps the other copies in the right order.
+- One broken stream reporting twice no longer cancels its reconnect; the sleep timer puts the volume back when it's
+  turned off during its fade; the subtitle menu no longer lists the previous copy's tracks.
+- The controls redraw far less often while playing (much lighter on slow TVs).
+- Seek-bar previews share one job per picture, stop when the pointer moves on and are limited per provider, so they
+  no longer use up the connections the film needs; their cache folder is kept under a size.
+- Closing the player leaves picture-in-picture and the lock-screen controls; multiview tiles that the browser plays
+  itself reconnect, a cancelled channel change stays counted, and tile buttons act on the right tile after "Replace".
+- The preferred audio and subtitle language is picked when tracks use three-letter codes ("ger", "fre"); turning
+  subtitles off survives a reconnect; a stream with no sound in MKV stops being offered as MKV.
+- Playlist files play on TVs and PlayStations whose own player sends no cookie, and cast to a Chromecast; multiview on
+  those TVs uses signed addresses too.
+- Casting a catch-up programme casts that programme, not the live channel, from the right point; the phone remote's
+  seek follows the watch party, and a refused remote request can be asked again.
+- A watch party no longer keeps a forgotten TV from asking "Are you still watching?"; offline downloads are no longer
+  deleted while still playing; saved files keep their real extension.
+
+**Server and speed**
+- Fewer and shorter busy spells: big answers (guide, playlist and guide exports, player libraries) are compressed off
+  the main thread; exports are built in slices and kept for a minute; catalogue building and its snapshot are done in
+  smaller steps; profile filters are built once per kind of profile; saving large files (profiles, error reports,
+  TMDB details) happens in the background; recommendations, "More like this", search keywords, "On later",
+  collections and continue-watching do far less work.
+- Cancelled downloads and conversions stop ffmpeg and free the provider connection at once; zapping is no longer
+  reported as a server error; a malformed range request no longer errors.
+- "On later" covers the soonest programmes of all channels (it stopped at the first few hundred).
+- Catalogue builds are about a third faster with identical results; start-up, channel filters, the idle screen and
+  search rows on TVs do less repeated work; a bulk hide of many channels takes milliseconds instead of seconds.
+- Xtream accounts that fall back to their playlist export download it once per refresh, not twice; a portal refresh
+  shares the playing sign-in instead of cancelling it; an empty portal answer no longer makes the list unplayable.
+- The stream relay no longer hangs requests when a viewer leaves, never saves the wrong part of a film, and follows
+  inline playlist keys; party streams count as one connection for the whole broadcast and reopen a stalled one.
+- Restart-when-idle waits for tuner streams to other apps; ffmpeg conversions that die part-way fail instead of
+  saving a cut-off file; a reaped slow-starting session and empty playlists no longer reach the player.
+
+**Security**
+- The browser helper only switches itself on for the app's own address (any site could before).
+- The HDHomeRun tuner refuses requests forwarded from outside the local network (behind a reverse proxy or tunnel).
+- A TV signed in from a phone keeps the PIN only as long as the phone did; approving codes is rate-limited.
+- Media-folder files and artwork follow the profile's limits; guests can't change a series' episode order.
+- The stream proxy never serves a page type from the app's address; the picture proxy refuses redirects into the local
+  network; sign-in failures are counted before checking (no burst past the limit) and the Xtream check no longer
+  freezes the server.
+- Locked and hidden titles stay out of custom channels' "on now" and their shared guide, portal episodes and cast
+  links; a "playback stopped" webhook no longer reveals hidden viewing; a code approved on one phone can't be
+  approved again from another; an admin PIN change also stops the old PIN from adding profiles.
+- Filling the failed-login list no longer lifts every lockout (tuner, API keys); the export key can't fetch private
+  recordings; settings and progress keys like "__proto__" are ignored.
+
+**Data and correctness**
+- Progress from a device that was offline no longer overwrites newer progress made elsewhere.
+- A setting changed just before switching profile or closing the page is saved to the right profile.
+- After switching profile you land on Home, not the previous person's page; "Sent to you" and screen-time requests
+  don't carry over; the taste picker isn't marked done on an empty catalogue and stays closed after ×.
+- Edits to a custom channel while it's building are kept; new channels get a free number; Schedules Direct guides and
+  accounts no longer wipe or sign each other out; a failed TMDB season is fetched again after an hour; MDBList and
+  TMDB failures pause requests instead of waiting on every page.
+- Subtitles: styled .ass files, UTF-16 files and lines of spaces work; times are never written as ":60"; the same
+  track or file is fetched once; the subtitle cache is kept under 2 GB.
+- Watch parties hand over the host when the host drops off; deleted profiles' files don't come back.
+- Search finds "s1e2", "1x02" and "s2" style episode codes; recommendations no longer pick a same-named film.
+- Search and team names match letters like ø, ß, æ and ł ("soren" finds Søren); guide search ignores accents.
+- Episodes without a number are no longer merged into one; a cinema recording swapped for a proper copy really plays
+  the proper copy; durations sent in minutes are read as minutes; "Rated R" style ratings are understood.
+- Recordings: a deleted, watched series episode isn't recorded again from a repeat; deleting a rule stops episodes
+  waiting for a connection; "Record this" during the previous show's padding records the new show; a skipped airing
+  moved by the guide stays skipped.
+- Guide times exported to other apps (Xtream, HDHomeRun) include the channel's time shift; Xtream streams use the
+  stream relay when the list does; channel names after a country prefix ("IL: KAN") get the right language.
+- Weekly charts and the "Your week" bars no longer repeat or skip a day around a clock change; event start times
+  read just after midnight stay on now; zip files from macOS, ZIP64 archives and damaged zips are handled.
+
+**Other**
+- Docker: the healthcheck works with https and a --port; the relay file is in the image; SIGHUP saves before
+  stopping; `--set-password` refuses while the server runs; Podman is recognised. Admin hides the zip update where
+  the program folder can't be written.
+- TV: holding OK on Search no longer clicks into the launcher; light themes show what's selected; the Android, Samsung
+  and LG apps handle a restored screen and an address pasted with #/home.
+- Translation: messages that joined a name to text are now one text each; French is complete.
+- Offline: the app no longer opens on a stale sign-in page, and a catalogue shown from the device's copy is replaced
+  once the server is back; a long press on a phone no longer swallows the next tap.
+- Tests: seven tests that could fail at random (or every year on 1–3 January) are fixed; npm test runs one file at a
+  time, as in CI.
+
 ## 3.0.6
 
 - **The player's controls hide again once something starts.** When a film or episode took more than a few seconds

@@ -112,10 +112,37 @@ const DEFAULT_SETTINGS = {
 };
 const settingsStore = new JsonFile(path.join(D, 'settings.json'), DEFAULT_SETTINGS);
 const settings = () => settingsStore.data;
+// The export links' key is made up at random by DEFAULT_SETTINGS: until settings.json was first written, it was a new
+// one at every start, and the links given to other apps (Kodi, TiviMate…) stopped working after each restart.
+if (!settingsStore.readFailed && settingsStore.data.exportKey === DEFAULT_SETTINGS.exportKey) settingsStore.save();
 // The starting site password, when one is given (SITE_PASSWORD, defaults.json). Without one a new install opens the
 // setup page, where the admin chooses it ("changeme" is still what installs made before that were given).
 const presetPassword = process.env.SITE_PASSWORD || preset.sitePassword || '';
 const defaultPassword = presetPassword || 'changeme';
+// node server.js --set-password 'new password' — handled here, before anything else starts: the rest (the
+// converter's temp folder, timers…) is for a running server, and setting up the converter wiped the temp folder of a
+// server already running (or, run as root in Docker, made it again owned by root, so the server couldn't write there).
+// And only while the server is stopped: a running one keeps the accounts in memory and saves them back over the new
+// password at its next save, so the change was silently lost. Something answering on the server's port means it runs.
+const pwArg = process.argv.indexOf('--set-password');
+if (pwArg > 0) {
+  const sock = require('net').connect({ host: ['0.0.0.0', '::', ''].includes(cfg.host) ? '127.0.0.1' : cfg.host, port: cfg.port });
+  sock.setTimeout(3000);
+  sock.once('connect', () => {
+    sock.destroy();
+    console.error(`The server is running (something answers on port ${cfg.port}): a password set now would be overwritten by it.\n` +
+      'Stop it first, then run this again — in Docker: docker compose stop, then docker compose run --rm iptv node server.js --set-password \'…\', then docker compose start.\n' +
+      '(Or change the password while signed in as the admin: Admin → Security.)');
+    process.exit(1);
+  });
+  const change = () => {
+    sock.destroy();
+    try { const accounts = new Accounts(D, { defaultPassword, setupIfNew: !presetPassword }); accounts.setSitePassword(process.argv[pwArg + 1]); JsonFile.flushAll(); accounts.store.flush(true); console.log('Site password changed. Every device has been signed out.'); process.exit(0); } catch (e) { console.error(e.message); process.exit(1); }
+  };
+  sock.once('error', change); // (refused: nothing listens there)
+  sock.once('timeout', change);
+  return; // (the rest of this file is the server)
+}
 // The time zone: TZ in the environment (docker-compose, the system's) wins; otherwise the one in the settings.
 const TZ_FROM_ENV = process.env.TZ || '';
 /** An admin's player layout, kept to its shape: { layout: { zone: [control, …] } }, names only, each control once per layout. */
@@ -137,7 +164,8 @@ function cleanPlayerLayout(o) {
 const validTz = (tz) => { try { return !!tz && !!new Intl.DateTimeFormat('en-US', { timeZone: tz }).resolvedOptions().timeZone; } catch { return false; } };
 const applyTz = () => { if (TZ_FROM_ENV) return; const tz = settings().timeZone; if (validTz(tz)) process.env.TZ = tz; else delete process.env.TZ; };
 applyTz();
-const IN_DOCKER = fs.existsSync('/.dockerenv') || (() => { try { return /docker|containerd|kubepods/.test(fs.readFileSync('/proc/1/cgroup', 'utf8')); } catch { return false; } })();
+const IN_DOCKER = fs.existsSync('/.dockerenv') || fs.existsSync('/run/.containerenv') || // (Docker; Podman)
+  (() => { try { return /docker|containerd|kubepods/.test(fs.readFileSync('/proc/1/cgroup', 'utf8')); } catch { return false; } })();
 
 const media = new Media(cfg, D, settings);
 const proxy = new Proxy(settings);
@@ -495,12 +523,17 @@ async function checkNewEpisodes() {
  * which provider it is, or how a browser would reach it).
  */
 function inputOf(it, alt = -1, overrideUrl = '', { raw = false } = {}) {
-  if (it.loc) {
+  // (Only the main copy is the media-folder file: a provider's copy chosen instead is that copy, not the file.)
+  if (it.loc && !(alt >= 0 && it.alts && it.alts[alt])) {
     const li = lists.libraryItem(it.loc.list, it.loc.id);
     return li ? { input: li.path, headers: {}, local: li } : null;
   }
   const a = alt >= 0 && it.alts && it.alts[alt] ? it.alts[alt] : { u: it.u, h: it.h };
   const u = overrideUrl || a.u;
+  // (A media-folder file kept as another copy of a provider's title — "local:<list>:<id>", see localItemKey: the file
+  // itself, not that address handed to ffmpeg as if it were one.)
+  const lm = typeof u === 'string' && /^local:([^:/]+):([^:/]+)$/.exec(u);
+  if (lm) { const li = lists.libraryItem(lm[1], lm[2]); return li ? { input: li.path, headers: {}, local: li } : null; }
   // A Stalker portal's entry: this server's own address, which asks the portal for the stream just then.
   if (/^\/api\/proxy\/stalker\//.test(u)) return { input: loopback(u), headers: {} };
   // Playlist entries can name files on the server itself (file:// or a plain path).
@@ -535,11 +568,18 @@ const relayMemo = new Map();
 function relayWrapped(u, h, whole) {
   // (The relay's secret and the proxy are part of what's remembered: after either changed, the old address answered 403 — or went the old way — for a day.)
   const rs = settings().relay || {};
-  const key = u + '\n' + JSON.stringify(h) + '\n' + (rs.url || '') + '\n' + crypto.createHash('sha1').update(String(rs.secret || rs.key || '') + '|' + String(settings().proxy || '')).digest('hex').slice(0, 12) + (whole ? '\nw' + whole.k + '|' + whole.alt : '');
+  // (The proxy the relay goes through is its own choice — Admin → Stream relay, relayProxyOf — not the server's default
+  // proxy: keyed by that one, a change there kept handing out addresses without the new proxy for a day.)
+  let rpx = '';
+  try { rpx = relayProxyOf(u) || ''; } catch {}
+  const key = u + '\n' + JSON.stringify(h) + '\n' + (rs.url || '') + '\n' + crypto.createHash('sha1').update(String(rs.secret || rs.key || '') + '|' + String(settings().proxy || '') + '|' + rpx).digest('hex').slice(0, 12) + (whole ? '\nw' + whole.k + '|' + whole.alt : '');
   const m = relayMemo.get(key);
   if (m && Date.now() - m.at < 86400e3) return m.url;
   const url = relayOf.wrap(u, h, { ttl: 7 * 86400, ...(whole || {}) });
-  if (relayMemo.size > 20000) relayMemo.clear();
+  // (Was cleared outright past 20,000: a playlist export bigger than that cleared it partway, so every export address
+  // changed from one refresh to the next. Now big enough for a whole catalogue's export (~0.7 KB an entry), and only the
+  // oldest half goes — a Map keeps insertion order, so those are the ones signed first.)
+  if (relayMemo.size >= 120000) { let drop = relayMemo.size >> 1; for (const k of relayMemo.keys()) { if (drop-- <= 0) break; relayMemo.delete(k); } }
   relayMemo.set(key, { url, at: Date.now() });
   return url;
 }
@@ -563,7 +603,7 @@ function connLimit(it, alt = -1) {
 function measuredLimit(l, t) {
   const r = l && l.connTest && l.connTest[t === 'movie' ? 'movie' : t === 'episode' || t === 'show' ? 'show' : 'live'];
   if (!r || !(r.max >= 1)) return null;
-  return r.limited ? r.max + (l.connTest.already || 0) : 0;
+  return r.limited ? r.max + ((r.already != null ? r.already : l.connTest.already) || 0) : 0;
 }
 const oneConnection = (it, alt = -1) => connLimit(it, alt) === 1;
 function listFormats(it, alt = -1) {
@@ -573,12 +613,6 @@ function listFormats(it, alt = -1) {
 }
 const markers = new Markers({ dataDir: D, catalog, media, inputOf: (e) => inputOf(e), allowed: (e) => { const n = connLimit(e); return n === 0 || n >= 3; } }); // it reads 2 episodes at once
 markers.enabled = () => settings().introDetection !== false;
-
-// node server.js --set-password 'new password'
-const pwArg = process.argv.indexOf('--set-password');
-if (pwArg > 0) {
-  try { accounts.setSitePassword(process.argv[pwArg + 1]); JsonFile.flushAll(); accounts.store.flush(); console.log('Site password changed. Every device has been signed out.'); process.exit(0); } catch (e) { console.error(e.message); process.exit(1); }
-}
 
 // ---------------------------------------------------------------- helpers
 const MIME = {
@@ -591,6 +625,7 @@ const MIME = {
 };
 
 const gzCache = new Map(); // (compressed scripts and styles, by file and time changed: serveFile)
+const gzMaking = new Map(); // (the ones being compressed just now: same key → the promise of it)
 function serveFile(req, res, file, { type, download, cache, headers: extra } = {}) {
   let st;
   try { st = fs.statSync(file); } catch { throw new HttpError(404, 'File not found'); }
@@ -600,18 +635,32 @@ function serveFile(req, res, file, { type, download, cache, headers: extra } = {
     'Accept-Ranges': 'bytes', 'Cache-Control': cache || 'no-cache', 'Last-Modified': st.mtime.toUTCString(), ...(extra || {}),
   };
   if (download) headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(typeof download === 'string' ? download : path.basename(file))}`;
-  const range = req.headers.range && req.headers.range.match(/bytes=(\d*)-(\d*)/);
+  // ("bytes=-" names no bytes at all: answered with the whole file — it made a range starting at NaN, and the read threw.)
+  let range = req.headers.range && req.headers.range.match(/bytes=(\d*)-(\d*)/);
+  if (range && range[1] === '' && range[2] === '') range = null;
   // Not changed since the copy the browser has: nothing to send.
   if (!range && !download && req.headers['if-modified-since'] && Date.parse(req.headers['if-modified-since']) >= Math.floor(st.mtimeMs / 1000) * 1000) { res.writeHead(304, { 'Cache-Control': headers['Cache-Control'], 'Last-Modified': headers['Last-Modified'] }); return res.end(); }
   // Text (scripts, styles) compressed: a third of the size, which a slow device (a games console) feels at every start.
   if (!range && !download && /\.(js|mjs|css|json|svg|txt|html|vtt)$/i.test(file) && st.size > 1024 && st.size < 8e6 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
     const key = file + '|' + st.mtimeMs;
-    let gz = gzCache.get(key);
-    if (!gz) { gz = zlib.gzipSync(fs.readFileSync(file), { level: 9 }); gzCache.set(key, gz); while (gzCache.size > 64) gzCache.delete(gzCache.keys().next().value); }
-    res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', 'Content-Length': gz.length, Vary: 'Accept-Encoding' });
-    return res.end(req.method === 'HEAD' ? undefined : gz);
+    const send = (gz) => { res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', 'Content-Length': gz.length, Vary: 'Accept-Encoding' }); res.end(req.method === 'HEAD' ? undefined : gz); };
+    const gz = gzCache.get(key);
+    if (gz) return send(gz);
+    // (Read and compressed off the main thread: the player's libraries are up to 1.1 MB, and compressing them at
+    // level 9 took the server 20–370 ms each on the first ask after a start, with every other request waiting.
+    // Several devices asking at once share one compression.)
+    let job = gzMaking.get(key);
+    if (!job) {
+      job = fs.promises.readFile(file).then((buf) => new Promise((ok, no) => zlib.gzip(buf, { level: 9 }, (e, z) => (e ? no(e) : ok(z)))));
+      gzMaking.set(key, job);
+      job.then((z) => { gzCache.set(key, z); while (gzCache.size > 64) gzCache.delete(gzCache.keys().next().value); }, () => {}).finally(() => gzMaking.delete(key));
+    }
+    // (If it can't be read or compressed now, it's sent as it is.)
+    return job.then(send, () => { if (res.headersSent) { res.destroy(); return; } res.writeHead(200, { ...headers, 'Content-Length': st.size }); if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(file).on('error', () => res.destroy()).pipe(res); });
   }
-  if (range && st.size) {
+  // ("bytes=-" names no bytes at all: read as no range — it used to reach the file reader as NaN, which threw after
+  // the headers had gone, a server error for a request a player can make.)
+  if (range && st.size && (range[1] !== '' || range[2] !== '')) {
     let start = range[1] === '' ? st.size - parseInt(range[2], 10) : parseInt(range[1], 10);
     let end = range[1] !== '' && range[2] !== '' ? parseInt(range[2], 10) : st.size - 1;
     start = Math.max(0, start); end = Math.min(end, st.size - 1);
@@ -626,11 +675,19 @@ function serveFile(req, res, file, { type, download, cache, headers: extra } = {
   fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }
 
+/**
+ * Compressed off the main thread when it's big (the guide for 400 channels, the XMLTV export: megabytes, which held
+ * every other request up for tens to hundreds of milliseconds); small ones straight away, where it costs nothing.
+ */
+const gzipBig = (raw, level, then) => {
+  if (raw.length < 65536) return then(zlib.gzipSync(raw, { level }));
+  zlib.gzip(raw, { level }, (e, gz) => then(e ? null : gz)); // (null: sent as it is)
+};
 function sendGz(req, res, raw, gz, type, etag) {
   if (etag && req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }
   const h = { 'Content-Type': type, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' };
   if (etag) h.ETag = etag;
-  if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.writeHead(200, { ...h, 'Content-Encoding': 'gzip', 'Content-Length': gz.length }); return res.end(gz); }
+  if (gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.writeHead(200, { ...h, 'Content-Encoding': 'gzip', 'Content-Length': gz.length }); return res.end(gz); }
   if (typeof raw === 'function') raw = raw(); // (unpacked only for the rare client that can't take gzip)
   res.writeHead(200, { ...h, 'Content-Length': raw.length });
   res.end(raw);
@@ -645,14 +702,19 @@ function sendOut(req, res, obj) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': raw.length, 'Cache-Control': 'no-store' });
     return res.end(req.method === 'HEAD' ? undefined : raw);
   }
-  const gz = zlib.gzipSync(raw, { level: 4 });
-  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip', 'Content-Length': gz.length, 'Cache-Control': 'no-store', Vary: 'Accept-Encoding' });
-  res.end(req.method === 'HEAD' ? undefined : gz);
+  gzipBig(raw, 4, (gz) => {
+    if (res.headersSent || res.destroyed) return; // (the device went away while it was being compressed)
+    if (!gz) { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': raw.length, 'Cache-Control': 'no-store' }); return res.end(req.method === 'HEAD' ? undefined : raw); }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip', 'Content-Length': gz.length, 'Cache-Control': 'no-store', Vary: 'Accept-Encoding' });
+    res.end(req.method === 'HEAD' ? undefined : gz);
+  });
 }
 function sendJsonGz(req, res, obj) {
   const raw = Buffer.from(JSON.stringify(obj));
   if (raw.length < 2048) return sendJSON(res, 200, obj);
-  sendGz(req, res, raw, zlib.gzipSync(raw, { level: 5 }), 'application/json; charset=utf-8');
+  // (Not compressed at all for the rare device that can't take it.)
+  if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return sendGz(req, res, raw, null, 'application/json; charset=utf-8');
+  gzipBig(raw, 5, (gz) => { if (!res.headersSent && !res.destroyed) sendGz(req, res, raw, gz, 'application/json; charset=utf-8'); });
 }
 
 const LOCAL_MEDIA = /\.(mp4|m4v|mkv|avi|mov|webm|wmv|flv|mpg|mpeg|ts|m2ts|mts|vob|3gp|ogv|divx|mp3|m4a|aac|flac|ogg|oga|opus|wav|wma|asf|rm|rmvb)$/i;
@@ -699,7 +761,7 @@ async function readObj(req) {
   const b = await readJSON(req);
   return b && typeof b === 'object' && !Array.isArray(b) ? b : {};
 }
-const GUEST_DENY = /^\/api\/(?:admin\/|dvr\b|homelists\b|wishlist\b|follow\b|series-follow\b|messages|party\b|lists\b|me$|me\/avatar|profiles$|markers\/|item\/[^/]+\/match|screentime\/|pair\/approve|reminders|new-episodes|onboard)/;
+const GUEST_DENY = /^\/api\/(?:admin\/|dvr\b|homelists\b|wishlist\b|follow\b|series-follow\b|messages|party\b|lists\b|me$|me\/avatar|profiles$|markers\/|item\/[^/]+\/(?:match|order)|screentime\/|pair\/approve|reminders|new-episodes|onboard)/;
 const connSeen = new Map(); // connection id → when its page last asked the server anything (its own session's only)
 function requireProfile(ctx) {
   if (!ctx.profile) throw new HttpError(403, 'Choose a profile first.');
@@ -981,7 +1043,7 @@ route('POST', '/api/profiles/:id/select', async (req, res, p, q, ctx) => {
   return { ok: true, profile: accounts.view(prof) };
 }, 'site');
 route('POST', '/api/profiles/leave', async (req, res, p, q, ctx) => {
-  const b = await readJSON(req).catch(() => ({}));
+  const b = await readObj(req).catch(() => ({}));
   // (A guest leaving: what it watched is forgotten.)
   if (ctx.sess.profileId && isGuestId(ctx.sess.profileId)) accounts.endGuest(ctx.sess.profileId);
   if (b && b.lock) accounts.lock(ctx.sess); else { ctx.sess.profileId = null; accounts.store.save(); }
@@ -1009,7 +1071,7 @@ route('PUT', '/api/me', async (req, res, p, q, ctx) => {
 const AVATARS = path.join(D, 'avatars');
 route('PUT', '/api/me/avatar', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
-  const { image } = await readJSON(req);
+  const { image } = await readObj(req); // (a body of `null` made this a server error)
   const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(image || ''));
   if (!m) throw new HttpError(400, 'Send a JPG, PNG or WebP picture.');
   const buf = Buffer.from(m[2], 'base64');
@@ -1022,15 +1084,17 @@ route('PUT', '/api/me/avatar', async (req, res, p, q, ctx) => {
   hub.toAll('profiles', {});
   return accounts.view(accounts.profile(prof.id));
 });
-route('GET', '/api/avatar/:pid', (req, res, p) => {
+route('GET', '/api/avatar/:pid', async (req, res, p) => {
   const file = path.join(AVATARS, String(p.pid).replace(/[^a-z0-9]/gi, '') + '.img');
-  if (!fs.existsSync(file)) throw new HttpError(404, 'No picture');
-  const buf = fs.readFileSync(file);
+  // (Read without holding the server up: the data folder can be a slow shared folder, and the profile picker asks for
+  // every profile's picture at once.)
+  let buf;
+  try { buf = await fs.promises.readFile(file); } catch { throw new HttpError(404, 'No picture'); }
   const type = buf[0] === 0x89 ? 'image/png' : buf.slice(8, 12).toString() === 'WEBP' ? 'image/webp' : 'image/jpeg';
   res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length, 'Cache-Control': 'private, max-age=31536000, immutable' });
   res.end(buf);
 }, 'site');
-route('PUT', '/api/me/prefs', async (req, res, p, q, ctx) => { const prof = requireProfile(ctx); const r = userdata.setPrefs(prof.id, await readJSON(req)); changed(ctx, prof, 'prefs'); return r; });
+route('PUT', '/api/me/prefs', async (req, res, p, q, ctx) => { const prof = requireProfile(ctx); const r = userdata.setPrefs(prof.id, await readObj(req)); changed(ctx, prof, 'prefs'); return r; });
 route('DELETE', '/api/me', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   const { pin } = await readObj(req);
@@ -1166,6 +1230,7 @@ function comingEpisodes(show, eps) {
   const today = new Date().toISOString().slice(0, 10);
   const upcoming = [];
   for (const sn of Object.keys(m.s).map(Number).filter((n) => n >= ls).sort((a, b) => a - b)) {
+    if (upcoming.length >= 40) break; // (the inner break only ended that season: each later one added one more)
     const se = m.s[sn];
     for (const en of Object.keys(se).map(Number).sort((a, b) => a - b)) {
       if (sn === ls && en <= le) continue;
@@ -1215,7 +1280,10 @@ route('GET', '/api/recs', async (req, res, p, q, ctx) => {
 let peopleIdx = null; // { version, people: Map(key → entry), byPre: Map(3 letters → [entries]), aka: Map(norm name → Set(keys)), akaPre, kw: Map(norm keyword → Set(keys)), kwPre }
 let peopleBuilding = null;
 /** Plain letters, as the browser's search has them (web/js/core.js V.norm). */
-const snorm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9Ѐ-ӿ؀-ۿ぀-ヿ一-鿿가-힯]+/g, ' ').trim();
+// (Letters with no accent to take off spelt out first — "soren" finds Søren — the same ones as V.norm.)
+const TRANSLIT = { '\u00df': 'ss', '\u00f8': 'o', '\u00e6': 'ae', '\u0153': 'oe', '\u0142': 'l', '\u0111': 'd', '\u00fe': 'th', '\u0131': 'i', '\u00f0': 'd' };
+const translit = (s) => s.replace(/[\u00df\u00f8\u00e6\u0153\u0142\u0111\u00fe\u0131\u00f0]/g, (c) => TRANSLIT[c]);
+const snorm = (s) => translit(String(s || '').toLowerCase()).normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9Ѐ-ӿ؀-ۿ぀-ヿ一-鿿가-힯]+/g, ' ').trim();
 function peopleIndex() {
   if (peopleIdx && peopleIdx.version === catalog.version) return Promise.resolve(peopleIdx);
   if (!peopleBuilding || peopleBuilding.version !== catalog.version) {
@@ -1226,7 +1294,7 @@ function peopleIndex() {
       const add = (name, k, role) => {
         const n = String(name || '').trim();
         if (n.length < 3) return;
-        const key = n.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
+        const key = translit(n.toLowerCase()).normalize('NFKD').replace(/[̀-ͯ]/g, '');
         let e = people.get(key);
         if (!e) { people.set(key, (e = { key, name: n, words: key.split(/[\s.-]+/).filter(Boolean), cast: new Set(), dir: new Set() })); pre(byPre, e.words, e); }
         e[role].add(k);
@@ -1288,7 +1356,7 @@ function peopleHits(idx, prof, raw, role, max = 4) {
   hits.sort((a, b) => b.score - a.score);
   return hits.slice(0, max);
 }
-const qnorm = (q) => String(q || '').trim().toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
+const qnorm = (q) => translit(String(q || '').trim().toLowerCase()).normalize('NFKD').replace(/[̀-ͯ]/g, '');
 route('GET', '/api/search/people', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   const raw = qnorm(q.get('q'));
@@ -1324,11 +1392,16 @@ route('GET', '/api/search/extra', async (req, res, p, q, ctx) => {
   const kws = [];
   for (const name of new Set(idx.kwPre.get(longest.slice(0, 3)) || [])) {
     if (!(name === nq || (nq.length >= 4 && (name.startsWith(nq) || (toks.length > 1 && wordsStart(toks, name.split(' '))))))) continue;
-    const keys = best(idx.kw.get(name), 40);
-    if (keys.length >= 3) kws.push({ name, keys, n: idx.kw.get(name).size, exact: name === nq });
+    kws.push({ name, n: idx.kw.get(name).size, exact: name === nq });
   }
   kws.sort((a, b) => b.exact - a.exact || b.n - a.n);
-  out.about = kws.slice(0, 3).map((x) => ({ name: x.name, keys: x.keys }));
+  // (In that order, the titles of each worked out only until three have enough: every keyword starting with "love"
+  // or "fami" had all its titles filtered and sorted on each key press before.)
+  for (const x of kws) {
+    if (out.about.length >= 3) break;
+    const keys = best(idx.kw.get(x.name), 40);
+    if (keys.length >= 3) out.about.push({ name: x.name, keys });
+  }
   return out;
 });
 
@@ -1341,7 +1414,10 @@ route('GET', '/api/collection/:k', async (req, res, p, q, ctx) => {
   if (!col) return null;
   const f = catalog.filterFor(prof);
   const byTmdb = new Map();
-  for (const x of catalog.items) if (x.t === 'movie' && x.tmdb && f.test(x)) { const l = byTmdb.get(String(x.tmdb)) || []; l.push(x); byTmdb.set(String(x.tmdb), l); }
+  // (Only the copies of this series' films are tested against the profile's limits: testing every film here, on every
+  // film page opened, took ~45 ms of the server's time for a catalogue of 100,000 titles; this takes ~5 ms.)
+  const want = new Set(col.parts.map((x) => String(x.id)));
+  for (const x of catalog.items) if (x.t === 'movie' && x.tmdb && want.has(String(x.tmdb)) && f.test(x)) { const l = byTmdb.get(String(x.tmdb)) || []; l.push(x); byTmdb.set(String(x.tmdb), l); }
   const allowed = new Set(f.langs || []);
   const best = (l) => l.slice().sort((a, b) => (((b.lg || []).some((x) => allowed.has(x)) ? 1 : 0) - ((a.lg || []).some((x) => allowed.has(x)) ? 1 : 0)))[0];
   for (const part of col.parts) {
@@ -1379,7 +1455,7 @@ route('POST', '/api/item/:k/match', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   if (prof.kids) throw new HttpError(403, 'Ask a grown-up to fix this one.');
   const it = item(ctx, p.k);
-  const b = await readJSON(req);
+  const b = await readObj(req);
   if (!b.none && !(Number(b.id) > 0)) throw new HttpError(400, 'Pick one of the suggestions.');
   const m = await tmdb.setMatch(it, b.none ? { none: true } : { id: b.id, type: b.type });
   if (m) applyMeta(it, m);
@@ -1461,7 +1537,7 @@ route('GET', '/api/onboard', (req, res, p, q, ctx) => {
 });
 route('POST', '/api/onboard', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
-  const b = await readJSON(req);
+  const b = await readObj(req);
   for (const k of (Array.isArray(b.keys) ? b.keys : []).slice(0, 30)) if (catalog.get(String(k))) userdata.rate(prof.id, String(k), 1);
   userdata.setPrefs(prof.id, { onboarded: true });
   recs.touch(prof.id, 500);
@@ -1510,13 +1586,18 @@ route('GET', '/api/epg/now', async (req, res, p, q, ctx) => {
   }
   const raw = Buffer.from(JSON.stringify({ at: now, p: out }));
   // (Compressed off the main thread: several megabytes held everything else up for a tenth of a second.)
-  const making = new Promise((ok, no) => zlib.gzip(raw, { level: 5 }, (err, gz) => (err ? no(err) : ok({ t: Date.now(), raw, gz }))));
+  // (Only the compressed copy is kept: the unpacked one, megabytes for each set of profile limits and each catalogue
+  // version, is made again for the rare device that can't take gzip.)
+  const making = new Promise((ok, no) => zlib.gzip(raw, { level: 5 }, (err, gz) => (err ? no(err) : ok({ t: Date.now(), raw: () => zlib.gunzipSync(gz), gz }))));
   nowMaking.set(ck, making);
   let entry;
   try { entry = await making; } finally { nowMaking.delete(ck); }
+  // (Answers over a minute old are never used again: let them go, rather than keep up to 20 of them — the catalogue's
+  // version changes every few minutes while TMDB details come in, and each version left one behind.)
+  for (const [k, e] of nowCache) if (Date.now() - e.t >= 60e3) nowCache.delete(k);
   nowCache.set(ck, entry);
   if (nowCache.size > 20) nowCache.delete(nowCache.keys().next().value);
-  sendGz(req, res, entry.raw, entry.gz, 'application/json; charset=utf-8');
+  sendGz(req, res, raw, entry.gz, 'application/json; charset=utf-8');
 });
 route('GET', '/api/epg/range', (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
@@ -1560,8 +1641,13 @@ route('GET', '/api/epg/why/:k', (req, res, p, q, ctx) => {
 }, 'site');
 route('GET', '/api/epg/search', (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
-  const needle = String(q.get('q') || '').trim().toLowerCase();
+  // (Accents off both sides: "cafe" finds "Café", "søren" finds "Soren". Titles are only folded when the quick test
+  // misses and they have a letter beyond ASCII, so the usual search costs what it did.)
+  const fold = (t) => translit(String(t).toLowerCase()).normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  const needle = fold(String(q.get('q') || '').trim());
   if (needle.length < 2) return [];
+  const NONASCII = /[^\x00-\x7f]/;
+  const hit = (t) => !!t && (re.test(t) || (NONASCII.test(t) && fold(t).includes(needle)));
   const now = Date.now();
   const hits = [];
   // (Each guide channel's listings looked through once, however many channels share them, with one case-blind test
@@ -1574,7 +1660,7 @@ route('GET', '/api/epg/search', (req, res, p, q, ctx) => {
     let found = seen.get(key);
     if (!found) {
       found = [];
-      for (const x of epg.range(it.epg, now - 7 * 86400e3 - sh, now + 8 * 86400e3 - sh)) if (re.test(x.t) || (x.st && re.test(x.st))) found.push(x);
+      for (const x of epg.range(it.epg, now - 7 * 86400e3 - sh, now + 8 * 86400e3 - sh)) if (hit(x.t) || hit(x.st)) found.push(x);
       seen.set(key, found);
     }
     for (const x of found) { const o = progOut(x); o.s += sh; o.e += sh; hits.push({ k: it.k, ...o }); }
@@ -1587,7 +1673,7 @@ route('GET', '/api/epg/search', (req, res, p, q, ctx) => {
 // ---- your data
 route('POST', '/api/progress', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
-  const b = await readJSON(req);
+  const b = await readObj(req);
   const rec = userdata.progress(prof.id, b);
   hub.toProfile(prof.id, 'progress', { k: b.k, rec }, ctx.conn);
   return rec || {};
@@ -1603,7 +1689,7 @@ route('POST', '/api/played', async (req, res, p, q, ctx) => {
 });
 route('POST', '/api/toggle', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
-  const { field, k, on } = await readJSON(req);
+  const { field, k, on } = await readObj(req);
   if (!['list', 'favs', 'hidden'].includes(field)) throw new HttpError(400, 'Unknown list');
   const v = userdata.toggle(prof.id, field, String(k), on);
   if (field !== 'favs') recs.touch(prof.id, 5000);
@@ -1612,21 +1698,21 @@ route('POST', '/api/toggle', async (req, res, p, q, ctx) => {
 });
 // Tell this profile's other devices that something changed, so they show it without a reload.
 const changed = (ctx, prof, field) => hub.toProfile(prof.id, 'data', { field }, ctx.conn);
-route('POST', '/api/rate', async (req, res, p, q, ctx) => { const prof = requireProfile(ctx); const { k, v } = await readJSON(req); userdata.rate(prof.id, String(k), Number(v) || 0); recs.touch(prof.id, 3000); changed(ctx, prof, 'ratings'); return { ok: true }; });
-route('POST', '/api/bookmarks', async (req, res, p, q, ctx) => { const prof = requireProfile(ctx); const r = userdata.addBookmark(prof.id, await readJSON(req)); changed(ctx, prof, 'bookmarks'); return r; });
-route('PUT', '/api/bookmarks/:id', async (req, res, p, q, ctx) => { const prof = requireProfile(ctx); const r = userdata.editBookmark(prof.id, p.id, (await readJSON(req)).note); changed(ctx, prof, 'bookmarks'); return r; });
+route('POST', '/api/rate', async (req, res, p, q, ctx) => { const prof = requireProfile(ctx); const { k, v } = await readObj(req); userdata.rate(prof.id, String(k), Number(v) || 0); recs.touch(prof.id, 3000); changed(ctx, prof, 'ratings'); return { ok: true }; });
+route('POST', '/api/bookmarks', async (req, res, p, q, ctx) => { const prof = requireProfile(ctx); const r = userdata.addBookmark(prof.id, await readObj(req)); changed(ctx, prof, 'bookmarks'); return r; });
+route('PUT', '/api/bookmarks/:id', async (req, res, p, q, ctx) => { const prof = requireProfile(ctx); const r = userdata.editBookmark(prof.id, p.id, (await readObj(req)).note); changed(ctx, prof, 'bookmarks'); return r; });
 route('DELETE', '/api/bookmarks/:id', (req, res, p, q, ctx) => { const prof = requireProfile(ctx); userdata.removeBookmark(prof.id, p.id); changed(ctx, prof, 'bookmarks'); return { ok: true }; });
 route('POST', '/api/reminders', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
-  const b = await readJSON(req);
+  const b = await readObj(req);
   const list = b.add || b.remove ? userdata.reminder(prof.id, b) : (userdata.setReminders(prof.id, b.list), null);
   changed(ctx, prof, 'reminders');
   return { ok: true, list };
 });
-route('POST', '/api/searches', async (req, res, p, q, ctx) => { userdata.addSearch(requireProfile(ctx).id, (await readJSON(req)).q); return { ok: true }; });
+route('POST', '/api/searches', async (req, res, p, q, ctx) => { userdata.addSearch(requireProfile(ctx).id, (await readObj(req)).q); return { ok: true }; });
 route('DELETE', '/api/searches', (req, res, p, q, ctx) => { const prof = requireProfile(ctx); userdata.removeSearch(prof.id, q.get('q') || ''); changed(ctx, prof, 'searches'); return { ok: true }; });
-route('POST', '/api/impressions', async (req, res, p, q, ctx) => { userdata.impressions(requireProfile(ctx).id, (await readJSON(req)).keys); return { ok: true }; });
-route('PUT', '/api/home', async (req, res, p, q, ctx) => { const prof = requireProfile(ctx); const r = userdata.setHome(prof.id, await readJSON(req)); changed(ctx, prof, 'home'); return r; });
+route('POST', '/api/impressions', async (req, res, p, q, ctx) => { userdata.impressions(requireProfile(ctx).id, (await readObj(req)).keys); return { ok: true }; });
+route('PUT', '/api/home', async (req, res, p, q, ctx) => { const prof = requireProfile(ctx); const r = userdata.setHome(prof.id, await readObj(req)); changed(ctx, prof, 'home'); return r; });
 route('DELETE', '/api/history', (req, res, p, q, ctx) => { const prof = requireProfile(ctx); userdata.clearHistory(prof.id, q.get('k') || '', q.get('progress') === '1'); recs.touch(prof.id, 3000); changed(ctx, prof, 'history'); return { ok: true }; });
 
 // ---- playback
@@ -1644,7 +1730,7 @@ function relayable(it, url) {
   return !!h && hosts.has(h);
 }
 route('POST', '/api/play/relay', async (req, res, p, q, ctx) => {
-  const b = await readJSON(req);
+  const b = await readObj(req);
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
   if (!b.url) requireCopy(ctx, it, Number.isInteger(b.alt) ? b.alt : -1);
   const src = inputOf(it, Number.isInteger(b.alt) ? b.alt : -1, b.url || '');
@@ -1661,7 +1747,7 @@ route('POST', '/api/play/relay', async (req, res, p, q, ctx) => {
 });
 // How can this viewer's browser get the stream straight from the provider? (see lib/reach.js)
 route('POST', '/api/play/reach', async (req, res, p, q, ctx) => {
-  const b = await readJSON(req);
+  const b = await readObj(req);
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
   if (!b.url) requireCopy(ctx, it, Number.isInteger(b.alt) ? b.alt : -1);
   return reachOf(req, it, b);
@@ -1949,8 +2035,12 @@ function copyVodRef(it, alt = -1) {
   if (!it || it.t !== 'movie') return null;
   const a = alt >= 0 && it.alts && it.alts[alt] ? it.alts[alt] : null;
   const m = /\/movie\/[^/]+\/[^/]+\/(\d+)\.\w+(?:\?|$)/.exec(copyUrl(it, alt) || '');
-  const lid = a ? a.l : (it.xt && it.xt.l) || it.src;
-  const id = a ? m && m[1] : (it.xt && it.xt.id) || (m && m[1]);
+  // (The title's provider details are the main copy's only when they're from its list: a copy merged in fills in the
+  // details of a main copy that has none — catalog _merge — and that copy's length was then taken for the main one's,
+  // so a main copy of unknown length could be scored, and split off, as the other copy's film.)
+  const own = it.xt && it.xt.l === it.src ? it.xt : null;
+  const lid = a ? a.l : (own && own.l) || it.src;
+  const id = a ? m && m[1] : (own && own.id) || (m && m[1]);
   const l = lid && lists.all().find((x) => x.id === lid);
   return id && l && l.type === 'xtream' ? { lid, id: String(id) } : null;
 }
@@ -2065,11 +2155,11 @@ function requireCopy(ctx, it, alt) {
 }
 route('GET', '/api/title/:k/sources', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
-  const it = await itemAsync(ctx, p.k, q.sk);
+  const it = await itemAsync(ctx, p.k, q.get('sk') || '');
   if (!it || (it.t !== 'movie' && it.t !== 'episode')) throw new HttpError(404, 'Not found');
   let copies = goodCopies(it);
   // (Copies its providers haven't been asked about: asked now, a few seconds at most — as playing would.)
-  if (it.t === 'movie' && copies.length > 1 && q.ask !== '0') await surveyCopies(it, 2500).catch(() => {});
+  if (it.t === 'movie' && copies.length > 1 && q.get('ask') !== '0') await surveyCopies(it, 2500).catch(() => {});
   const mm = matchMeta(it);
   // (Only the copies in this profile's languages: the others aren't for it at all.)
   const rows = copies.map((alt) => ({ alt, f: copyFacts(it, alt, mm) })).filter((x) => copyAllowed(prof, it, x.alt, x.f)).map(({ alt, f }) => {
@@ -2083,7 +2173,7 @@ route('GET', '/api/title/:k/sources', async (req, res, p, q, ctx) => {
 });
 route('POST', '/api/play/sources', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
-  const b = await readJSON(req);
+  const b = await readObj(req);
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
   const https = /^https:/i.test(String(b.origin || ''));
   const use = listUsage();
@@ -2213,7 +2303,7 @@ const slowList = (lid) => { const s = lid && listSpeed.get(lid); return !!s && (
 route('POST', '/api/play/race', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   if (settings().smartFailover === false) return { order: [] };
-  const b = await readJSON(req);
+  const b = await readObj(req);
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
   const skip = new Set((Array.isArray(b.exclude) ? b.exclude : []).map(Number));
   // (current: the copy this device is trying right now — looked at too when its account has room for one more.)
@@ -2267,7 +2357,7 @@ route('POST', '/api/play/race', async (req, res, p, q, ctx) => {
 // provider's word when copies are put in order, and in the TMDB checks.
 route('POST', '/api/play/length', async (req, res, p, q, ctx) => {
   requireProfile(ctx);
-  const b = await readJSON(req);
+  const b = await readObj(req);
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
   if (it.t !== 'movie' && it.t !== 'episode') return { ok: false };
   const alt = Number.isInteger(b.alt) && b.alt >= -1 && b.alt < ((it.alts || []).length) ? b.alt : -1;
@@ -2404,7 +2494,7 @@ scheduleSurvey(15 * 60e3);
 // Playback statistics: the player says which route it used and for how long (Admin → Statistics).
 route('POST', '/api/stats/play', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
-  const b = await readJSON(req);
+  const b = await readObj(req);
   let provider = '', type = '', it = null;
   try {
     it = item(ctx, String(b.k || ''));
@@ -2425,7 +2515,7 @@ route('POST', '/api/stats/play', async (req, res, p, q, ctx) => {
 });
 route('POST', '/api/stats/watch', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
-  const b = await readJSON(req);
+  const b = await readObj(req);
   stats.watch(String(b.id || ''), b.sec, prof.guest ? 'guest' : prof.id); // (guests: together, as "Guest")
   return { ok: true };
 });
@@ -2445,7 +2535,12 @@ route('GET', '/api/admin/stats/concurrency', (req, res, p, q, ctx) => {
 // The optional browser helper for desktop Chrome/Edge (extension/), named after this site.
 route('GET', '/api/direct-helper.zip', (req, res) => {
   const name = `${settings().brand.name || 'Superstation'} – Direct Streams`.slice(0, 75);
+  // (The address it was downloaded from is written in as already allowed; any other site carrying the app's tag must
+  // be confirmed by the viewer first. The page's own name, as the browser sees it: location.hostname.)
+  const here = String((cfg.trustProxy && req.headers['x-forwarded-host']) || req.headers.host || '').split(',')[0].trim().toLowerCase().replace(/:\d+$/, '');
+  const preset = /^[a-z0-9.\-\[\]:]{1,253}$/.test(here) ? [here] : [];
   const buf = zipFolder(path.join(cfg.root, 'extension'), 'direct-streams-helper', (file, data) => {
+    if (file === 'bg.js') return Buffer.from(data.toString('utf8').replace('var PRESET = [];', `var PRESET = ${JSON.stringify(preset)};`));
     if (file !== 'manifest.json') return data;
     const m = JSON.parse(data.toString('utf8'));
     m.name = name;
@@ -2489,7 +2584,7 @@ function relayAhead(it, alt) {
 }
 route('POST', '/api/play/warm', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
-  const b = await readJSON(req);
+  const b = await readObj(req);
   if (settings().warmStart === false) return { ok: false, why: 'off' };
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
   if (it.t !== 'movie' && it.t !== 'episode') return { ok: false, why: 'kind' };
@@ -2533,7 +2628,7 @@ function convCaps(c) {
 }
 route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
-  const b = await readJSON(req);
+  const b = await readObj(req);
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
   if (b.url && !relayable(it, b.url)) throw new HttpError(403, 'That address doesn’t belong to this channel');
   if (!b.url) requireCopy(ctx, it, Number.isInteger(b.alt) ? b.alt : -1);
@@ -2636,6 +2731,10 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
     s = await start(d);
     t.conv = Date.now() - t0 - t.look;
   }
+  // The viewer gave up while it started (zapped to another channel): nobody will ever hear of this conversion, so it
+  // can't be stopped by them — stopped here, rather than holding the provider connection for the 45 s until it's
+  // reaped (on a one-connection account the channel they zapped to was refused meanwhile).
+  if (res.destroyed || res.closed) { media.stopSession(s.id); return; }
   const { audioTrack, duration, transcode } = d;
   // A TV's own player fetches it without this browser's sign-in (web/js/player.js signMedia): signed here, which saves
   // asking for it separately.
@@ -2677,6 +2776,8 @@ route('GET', '/api/session/:sid/:file', async (req, res, p) => {
   if (!/^(index\.m3u8|seg\d+\.(ts|m4s)|init\.mp4)$/.test(p.file)) throw new HttpError(400, 'Bad file');
   const s = media.touch(p.sid);
   if (!s) throw new HttpError(410, 'Playback session ended');
+  // (Its ffmpeg was killed or crashed mid-way — lib/media.js: the playlist would never grow again.)
+  if (s.dead && p.file === 'index.m3u8') { media.stopSession(p.sid); throw new HttpError(410, 'Playback session ended'); }
   const file = path.join(s.dir, p.file);
   countBytes(res, 'convert');
   if (p.file === 'index.m3u8') {
@@ -2684,9 +2785,9 @@ route('GET', '/api/session/:sid/:file', async (req, res, p) => {
     // seconds for it rather than failing; players ask again after a "not ready yet".
     let text = null;
     for (let i = 0; i < 40 && text === null; i++) {
-      try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
+      try { text = await fs.promises.readFile(file, 'utf8'); } catch (e) { // (not a blocking read: asked every few seconds by each player)
         if (e.code !== 'ENOENT') throw e;
-        if (!media.touch(p.sid)) throw new HttpError(410, 'Playback session ended');
+        if (!media.touch(p.sid) || s.dead) throw new HttpError(410, 'Playback session ended');
         await new Promise((ok) => setTimeout(ok, 250));
       }
     }
@@ -2697,7 +2798,11 @@ route('GET', '/api/session/:sid/:file', async (req, res, p) => {
 }, 'site');
 // (The player's check of the connection between a device and here, when a video keeps buffering.)
 route('GET', '/api/ping', () => ({ t: Date.now() }), 'site');
-route('POST', '/api/session/:sid/ping', (req, res, p) => ({ alive: !!media.touch(p.sid) }), 'site');
+route('POST', '/api/session/:sid/ping', (req, res, p) => {
+  const s = media.touch(p.sid);
+  if (s && s.dead) { media.stopSession(p.sid); return { alive: false }; } // (its ffmpeg died mid-way: lib/media.js)
+  return { alive: !!s };
+}, 'site');
 route('DELETE', '/api/session/:sid', (req, res, p, q, ctx) => {
   // (Its own, or the admin's to stop: a session id seen in a log isn't a way to stop someone else's film.)
   const se = media.sessions.get(p.sid);
@@ -2706,22 +2811,50 @@ route('DELETE', '/api/session/:sid', (req, res, p, q, ctx) => {
   return { ok: true };
 }, 'site');
 route('GET', '/api/proxy', (req, res, p, q) => proxy.handle(req, res, q, req.cast), 'site');
-const localKeys = new Map(); // /api/local/… → the catalogue item it belongs to ('' = an episode or a file outside the catalogue)
+/**
+ * The catalogue item a media-folder file belongs to ('' = none): the title itself, or the title it's another copy of
+ * — a folder's copy of a film the provider has too is kept as one of that film's other copies, at "local:<list>:<id>"
+ * (not "/api/local/…": looking only for that let such a file through to every profile). Made once per catalogue.
+ */
+const localIndex = { items: null, v: '', m: new Map() };
+function localItemKey(list, id) {
+  if (localIndex.items !== catalog.items || localIndex.v !== catalog.version) {
+    const m = new Map();
+    const add = (f, k) => { if (f && !m.has(f)) m.set(f, k); };
+    const ofUrl = (u) => {
+      if (typeof u !== 'string' || (u[0] !== 'l' && u[0] !== '/')) return ''; // (most are a provider's http address)
+      let x = /^local:([^:/]+):([^:/]+)$/.exec(u);
+      if (x) return x[1] + '/' + x[2];
+      x = /^\/api\/local\/([^/]+)\/([^/?]+)$/.exec(u);
+      return x ? x[1] + '/' + x[2] : '';
+    };
+    // (In catalogue order, the first title that has the file wins — as the search this replaces did.)
+    for (const x of catalog.items) {
+      if (x.loc) add(x.loc.list + '/' + x.loc.id, x.k);
+      add(ofUrl(x.u), x.k);
+      if (x.alts) for (const a of x.alts) add(ofUrl(a && a.u), x.k);
+    }
+    localIndex.items = catalog.items; localIndex.v = catalog.version; localIndex.m = m;
+  }
+  return localIndex.m.get(list + '/' + id) || '';
+}
+/**
+ * May this profile have this media-folder file (or its picture)? The same as the title it belongs to — an episode goes
+ * with its series (catalog.visible). A file no title has (hidden by the admin, or left out for its language) only for
+ * the admin, once there's a catalogue at all (not while the first one is still being made, when nothing's in it).
+ */
+function localFileOk(ctx, list, id) {
+  const prof = requireProfile(ctx);
+  const k = localItemKey(list, id);
+  if (!k) { if (!prof.admin && catalog.items.length) throw new HttpError(404, 'File not found'); return; }
+  try { item(ctx, k); } catch (e) { if (e.status === 404 || e.status === 403) throw new HttpError(404, 'File not found'); throw e; }
+}
 route('GET', '/api/local/:list/:id', (req, res, p, q, ctx) => {
   // (Recordings belong to the profile that made them; a Chromecast's signed address is allowed through.)
   if (p.list === 'dvr' && !req.cast && dvrHooks.dvrOwnerOk && !dvrHooks.dvrOwnerOk(ctx && ctx.profile, p.id)) throw new HttpError(404, 'File not found');
   // A media-folder file: only for a profile that may watch it (a cast link was checked when it was made).
   if (p.list !== 'dvr' && !req.cast) {
-    requireProfile(ctx);
-    const u = `/api/local/${p.list}/${p.id}`;
-    let k = localKeys.get(u);
-    if (k === undefined) {
-      const hit = catalog.items.find((x) => (x.loc && x.loc.list === p.list && x.loc.id === p.id) || x.u === u || (x.alts || []).some((a) => a.u === u));
-      k = hit ? hit.k : '';
-      if (localKeys.size > 5000) localKeys.clear();
-      localKeys.set(u, k);
-    }
-    if (k) { try { item(ctx, k); } catch (e) { if (e.status === 404 || e.status === 403) throw new HttpError(404, 'File not found'); localKeys.delete(u); throw e; } }
+    localFileOk(ctx, p.list, p.id);
   }
   countBytes(res, 'local');
   const li = lists.libraryItem(p.list, p.id);
@@ -2730,12 +2863,15 @@ route('GET', '/api/local/:list/:id', (req, res, p, q, ctx) => {
 }, 'site');
 route('GET', '/api/file/:k', (req, res, p, q, ctx) => {
   countBytes(res, 'local');
-  const it = item(ctx, p.k);
+  // (A TV's own player has no sign-in: a signed address, checked against this profile when it was made — cast/link.)
+  const it = req.cast ? catalog.get(p.k) : item(ctx, p.k);
+  if (!it) throw new HttpError(404, 'Not a file on this server');
   const src = inputOf(it, clampInt(q.get('alt'), -1, 99, -1));
   if (!src || !src.local) throw new HttpError(404, 'Not a file on this server');
-  serveFile(req, res, src.input);
-});
-route('GET', '/api/art/:list/:id', async (req, res, p) => {
+  serveFile(req, res, src.input, { headers: req.cast ? { 'Access-Control-Allow-Origin': '*' } : {} });
+}, 'site');
+route('GET', '/api/art/:list/:id', async (req, res, p, q, ctx) => {
+  localFileOk(ctx, p.list, p.id); // (a title's picture only for those who may see the title)
   const lib = lists.libraries.get(p.list);
   const li = lib && lib.get(p.id);
   if (!li) throw new HttpError(404, 'Not found');
@@ -2787,6 +2923,7 @@ route('GET', '/api/subs/:k/:track', async (req, res, p, q, ctx) => {
   if (off) vtt = require('./lib/routes-p5').shiftVtt(vtt, -off);
   sendText(res, 200, vtt, 'text/vtt; charset=utf-8');
 });
+const BLANK_GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'); // 1×1, transparent
 route('GET', '/api/frame/:k', async (req, res, p, q, ctx) => {
   const it = item(ctx, p.k);
   if (it.t === 'live') throw new HttpError(400, 'Not for live channels');
@@ -2797,7 +2934,25 @@ route('GET', '/api/frame/:k', async (req, res, p, q, ctx) => {
   const src = inputOf(it, shot ? clampInt(q.get('alt'), -1, 99, -1) : -1);
   if (!src) throw new HttpError(404, 'Not found');
   const t = shot ? Math.round((Number(q.get('t')) || 0) * 10) / 10 : Math.round((Number(q.get('t')) || 0) / 10) * 10;
-  const file = await media.frame(src.input, t, { headers: src.headers, width: clampInt(q.get('w'), 120, 640, 240), png: shot });
+  // The browser drops a seek-bar preview as soon as the mouse moves on: its ffmpeg (and provider connection) stops
+  // then too, unless someone else waits for the same picture. (Already gone before we got here: nothing is started.)
+  const ac = new AbortController();
+  if (res.destroyed || res.closed || req.destroyed) ac.abort();
+  else res.once('close', () => { if (!res.writableFinished) ac.abort(); });
+  // Previews from a provider: at most one picture being taken at a time per list on an account with a connection
+  // limit (a few otherwise), so a row of previews can't take the connections the viewers need.
+  const group = shot || src.local ? '' : srcList(it, -1);
+  let file;
+  try {
+    file = await media.frame(src.input, t, { headers: src.headers, width: clampInt(q.get('w'), 120, 640, 240), png: shot, signal: ac.signal, group, max: connLimit(it, -1) > 0 ? 1 : 3 });
+  } catch (e) {
+    if (ac.signal.aborted) return; // (nobody to answer)
+    // Busy: an empty picture, quickly and not kept — the player shows no preview there, and tries again next time
+    // (an error would count against previews for the whole title: player.js).
+    if (e.busy) { res.writeHead(200, { 'Content-Type': 'image/gif', 'Cache-Control': 'no-store', 'Content-Length': BLANK_GIF.length, 'X-Frame': 'busy' }); return res.end(BLANK_GIF); }
+    throw e;
+  }
+  if (res.destroyed || res.closed) return;
   serveFile(req, res, file, { cache: 'private, max-age=604800' });
   if (shot) res.once('close', () => fs.unlink(file, () => {})); // (a full-size screenshot is for now, not for keeping)
 });
@@ -2820,6 +2975,9 @@ route('GET', '/api/download/:k', async (req, res, p, q, ctx) => {
   const height = clampInt(q.get('height'), 0, 2160, 0);
   const pr = await media.probe(src.input, { headers: src.headers });
   if (!pr) throw new HttpError(502, 'Couldn’t read the video.');
+  // (Gone while the look inside ran — the 'close' that came then isn't sent again: nothing is opened for nobody. The
+  // fetch below would otherwise hold a provider connection, paused on a closed answer, with no one to abort it.)
+  if (res.destroyed || res.closed) return;
   const okVideo = !pr.vcodec || (pr.vcodec === 'h264' && !/10le|12le|422|444/.test(pr.pixfmt || ''));
   const okAudio = !pr.acodec || ['aac', 'mp3'].includes(pr.acodec);
   const isMp4 = /mp4|mov/.test(pr.format) || NATIVE_EXT.test(src.input.split('?')[0]);
@@ -2829,7 +2987,9 @@ route('GET', '/api/download/:k', async (req, res, p, q, ctx) => {
     if (src.local) return serveFile(req, res, src.input, { download: safe + path.extname(src.input) });
     const ac = new AbortController();
     res.on('close', () => ac.abort());
-    const up = await fetchAny(src.input, { headers: proxy.headers({ h: src.headers }), signal: ac.signal, redirect: 'follow' });
+    // (Gone while the provider was asked: the abort isn't a server error to log and report — nobody to answer.)
+    let up;
+    try { up = await fetchAny(src.input, { headers: proxy.headers({ h: src.headers }), signal: ac.signal, redirect: 'follow' }); } catch (e) { if (ac.signal.aborted) return; throw new HttpError(502, `Upstream error: ${(e.cause && e.cause.message) || e.message}`); }
     if (!up.ok) throw new HttpError(502, `The stream server answered HTTP ${up.status}`);
     const h = { 'Content-Type': 'video/mp4', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(safe + '.mp4')}`, 'Cache-Control': 'no-store' };
     if (up.headers.get('content-length') && !up.headers.get('content-encoding')) h['Content-Length'] = up.headers.get('content-length');
@@ -2841,13 +3001,19 @@ route('GET', '/api/download/:k', async (req, res, p, q, ctx) => {
     // Audio: hand over as-is if the browser can play it, else convert to AAC.
     if (src.local && NATIVE_EXT.test(src.input)) return serveFile(req, res, src.input, { download: safe + path.extname(src.input) });
   }
-  media.mp4(src.input, { headers: src.headers, transcode: !okVideo || !!(height && pr.height > height), height, audioTrack: clampInt(q.get('audio'), 0, 64, 0) }, req, res, safe + ext);
+  // Sound this ffmpeg can't decode (AC-4): another track it can, else the picture without sound — as for playing
+  // (/api/play/session), rather than a download that fails at once.
+  let audioTrack = clampInt(q.get('audio'), 0, 64, 0), noAudio = false;
+  const tracks = pr.audio || [];
+  const cur = tracks.find((a) => a.i === audioTrack) || tracks[0];
+  if (cur && pr.vcodec && !media.canDecode(cur.codec)) { const other = tracks.find((a) => media.canDecode(a.codec)); if (other) audioTrack = other.i; else noAudio = true; }
+  media.mp4(src.input, { headers: src.headers, transcode: !okVideo || !!(height && pr.height > height), height, audioTrack, noAudio }, req, res, safe + ext);
 });
 route('GET', '/api/markers/:k', (req, res, p, q, ctx) => { const it = item(ctx, p.k); markers.want(it.k); return markers.get(it.k); });
 route('POST', '/api/markers/:k', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   const it = item(ctx, p.k);
-  const b = await readJSON(req);
+  const b = await readObj(req);
   return markers.set(it.k, b.kind, b.start === null ? null : b.start, b.end, { season: !!b.season, by: prof.id });
 });
 
@@ -2872,17 +3038,17 @@ route('GET', '/api/social', (req, res, p, q, ctx) => {
   };
 });
 route('GET', '/api/messages/:conv', (req, res, p, q, ctx) => social.thread(requireProfile(ctx).id, p.conv, Number(q.get('before')) || Infinity));
-route('POST', '/api/messages', async (req, res, p, q, ctx) => social.send(requireProfile(ctx).id, await readJSON(req)));
+route('POST', '/api/messages', async (req, res, p, q, ctx) => social.send(requireProfile(ctx).id, await readObj(req)));
 route('POST', '/api/messages/:conv/read', (req, res, p, q, ctx) => ({ n: social.markRead(requireProfile(ctx).id, p.conv) }));
-route('POST', '/api/messages-react', async (req, res, p, q, ctx) => { const b = await readJSON(req); return social.react(requireProfile(ctx).id, b.id, b.emoji); });
+route('POST', '/api/messages-react', async (req, res, p, q, ctx) => { const b = await readObj(req); return social.react(requireProfile(ctx).id, b.id, b.emoji); });
 route('DELETE', '/api/messages/:id', (req, res, p, q, ctx) => { const prof = requireProfile(ctx); social.removeMessage(prof.id, p.id, prof.admin); return { ok: true }; });
-route('POST', '/api/lists', async (req, res, p, q, ctx) => social.createList(requireProfile(ctx).id, (await readJSON(req)).name));
-route('PUT', '/api/lists/:id', async (req, res, p, q, ctx) => { const prof = requireProfile(ctx); return social.editList(prof.id, p.id, await readJSON(req), prof.admin); });
+route('POST', '/api/lists', async (req, res, p, q, ctx) => social.createList(requireProfile(ctx).id, (await readObj(req)).name));
+route('PUT', '/api/lists/:id', async (req, res, p, q, ctx) => { const prof = requireProfile(ctx); return social.editList(prof.id, p.id, await readObj(req), prof.admin); });
 route('DELETE', '/api/lists/:id', (req, res, p, q, ctx) => { const prof = requireProfile(ctx); social.removeList(prof.id, p.id, prof.admin); return { ok: true }; });
 route('POST', '/api/party', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   if (settings().allowParties === false) throw new HttpError(403, 'Watch parties are turned off.');
-  const b = await readJSON(req);
+  const b = await readObj(req);
   const pit = item(ctx, String(b.k || ''));
   // Share one provider connection (through the server) when the provider's connections are limited.
   if (typeof b.share !== 'boolean') b.share = !!(p2Hooks.partyShareDefault && p2Hooks.partyShareDefault(pit));
@@ -2891,9 +3057,9 @@ route('POST', '/api/party', async (req, res, p, q, ctx) => {
 route('GET', '/api/party/:id', (req, res, p, q, ctx) => { requireProfile(ctx); return social.partyView(social.party(p.id)); });
 route('POST', '/api/party/:id/join', (req, res, p, q, ctx) => social.joinParty(requireProfile(ctx).id, p.id));
 route('POST', '/api/party/:id/leave', (req, res, p, q, ctx) => { social.leaveParty(requireProfile(ctx).id, p.id); return { ok: true }; });
-route('POST', '/api/party/:id/state', async (req, res, p, q, ctx) => social.partyState(requireProfile(ctx).id, p.id, await readJSON(req)));
-route('POST', '/api/party/:id/chat', async (req, res, p, q, ctx) => social.partyChat(requireProfile(ctx).id, p.id, await readJSON(req)) || { ok: true });
-route('POST', '/api/party/:id/settings', async (req, res, p, q, ctx) => { social.partySettings(requireProfile(ctx).id, p.id, await readJSON(req)); return { ok: true }; });
+route('POST', '/api/party/:id/state', async (req, res, p, q, ctx) => social.partyState(requireProfile(ctx).id, p.id, await readObj(req)));
+route('POST', '/api/party/:id/chat', async (req, res, p, q, ctx) => social.partyChat(requireProfile(ctx).id, p.id, await readObj(req)) || { ok: true });
+route('POST', '/api/party/:id/settings', async (req, res, p, q, ctx) => { social.partySettings(requireProfile(ctx).id, p.id, await readObj(req)); return { ok: true }; });
 
 // ---- live connection, presence, devices
 route('GET', '/api/events', (req, res, p, q, ctx) => {
@@ -3004,9 +3170,13 @@ route('POST', '/api/devices/:conn/command', async (req, res, p, q, ctx) => {
 const pairs = new Map(); // id → { code, secret, created, ip, ua, approved }
 const PAIR_TTL = 10 * 60e3;
 const pairCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (const b of crypto.randomBytes(6)) c += A[b % A.length]; return c; };
-const sweepPairs = () => { for (const [id, x] of pairs) if (Date.now() - x.created > PAIR_TTL) pairs.delete(id); };
+const pairFails = new Map(); // approving device's session → { n: wrong codes, until }
+const sweepPairs = () => {
+  for (const [id, x] of pairs) if (Date.now() - x.created > PAIR_TTL) pairs.delete(id);
+  for (const [k, f] of pairFails) if (f.until < Date.now()) pairFails.delete(k);
+};
 function siteOrigin(req) {
-  const host = (cfg.trustProxy && req.headers['x-forwarded-host']) || req.headers.host || `localhost:${cfg.port}`;
+  const host = (cfg.trustProxy && String(req.headers['x-forwarded-host'] || '').split(',')[0].trim()) || req.headers.host || `localhost:${cfg.port}`;
   return `${secureReq(req) ? 'https' : 'http'}://${host}`;
 }
 route('POST', '/api/pair/start', async (req, res) => {
@@ -3014,7 +3184,7 @@ route('POST', '/api/pair/start', async (req, res) => {
   const ip = clientIp(req);
   const ua = String(req.headers['user-agent'] || '').slice(0, 300);
   // The same sign-in page asking again (reloaded, or its code ran out): its old code is replaced rather than counted.
-  const body = await readJSON(req).catch(() => ({}));
+  const body = await readObj(req).catch(() => ({}));
   const prev = body && typeof body.prev === 'string' ? pairs.get(body.prev) : null;
   if (prev && prev.ip === ip && !prev.approved) pairs.delete(body.prev);
   if ([...pairs.values()].filter((x) => x.ip === ip).length >= 8 || pairs.size > 200) throw new HttpError(429, 'Too many sign-in codes. Wait a few minutes.');
@@ -3028,17 +3198,33 @@ route('POST', '/api/pair/start', async (req, res) => {
 }, 'public');
 route('GET', '/api/pair/:id', (req, res, p, q) => {
   const x = pairs.get(p.id);
-  if (!x || String(q.get('s') || '').length !== x.secret.length || !crypto.timingSafeEqual(Buffer.from(String(q.get('s'))), Buffer.from(x.secret))) throw new HttpError(404, 'That code has expired.');
+  // (Compared as bytes: a secret of the right length in characters but with a non-ASCII one in it made timingSafeEqual
+  // throw on the unequal byte lengths — a 500 instead of "expired".)
+  const sb = Buffer.from(String(q.get('s') || ''));
+  if (!x || sb.length !== Buffer.byteLength(x.secret) || !crypto.timingSafeEqual(sb, Buffer.from(x.secret))) throw new HttpError(404, 'That code has expired.');
   if (Date.now() - x.created > PAIR_TTL) { pairs.delete(p.id); throw new HttpError(410, 'That code has expired.'); }
   if (!x.approved) return { waiting: true };
   pairs.delete(p.id);
   const by = accounts.sessionById(x.approved.sess);
+  // The phone that approved it was signed out since (or its sign-in ran out): its approval goes with it.
+  if (!by || by.expires < Date.now()) throw new HttpError(410, 'That code has expired.');
   const extra = { pairedBy: x.approved.sess, name: deviceNameOf(x.ua) };
   if (x.approved.profileId) {
-    extra.profileId = x.approved.profileId;
-    // Opened as the approver's own profile: they proved it on their phone, so no PIN needed on the TV.
-    const ok = by && by.pinOk && by.pinOk[x.approved.profileId];
-    extra.pinOk = { [x.approved.profileId]: { at: Date.now(), until: Date.now() + 180 * 86400e3, via: 'pair', ...(ok ? {} : {}) } };
+    // Opened as the approver's own profile: they proved it on their phone, so no PIN needed on the TV — for no
+    // longer than the phone itself keeps it: "remember on this device" off holds for 30 minutes on the TV too (see
+    // the 30-minute rule in handle()), and a PIN the phone no longer has open isn't passed on at all.
+    const prof = accounts.profile(x.approved.profileId);
+    const ok = by.pinOk && by.pinOk[x.approved.profileId];
+    const now = Date.now();
+    // (Not opened at all then: the TV asks "Who's watching?" and the PIN.)
+    if (!prof || !(prof.pin && prof.pin.hash)) {
+      extra.profileId = x.approved.profileId;
+      extra.pinOk = { [x.approved.profileId]: { at: now, until: now + 180 * 86400e3, via: 'pair' } };
+    } else if (accounts.pinRemembered(by, prof.id)) {
+      const short = typeof ok === 'number' || ok.until - ok.at <= 31 * 60e3;
+      extra.profileId = prof.id;
+      extra.pinOk = { [prof.id]: { at: now, until: short ? now + 30 * 60e3 : ok.until, via: 'pair' } };
+    }
   }
   const token = accounts.newSession(clientIp(req), x.ua, extra);
   res.setHeader('Set-Cookie', accounts.cookie(token, secureReq(req)));
@@ -3050,8 +3236,18 @@ route('POST', '/api/pair/approve', async (req, res, p, q, ctx) => {
   const b = await readObj(req);
   sweepPairs();
   const code = String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  // Wrong codes are limited per device, so codes other TVs are showing can't be found by trying them all.
+  const now = Date.now();
+  const f = pairFails.get(ctx.sess.id);
+  if (f && f.until > now && f.n >= 10) throw new HttpError(429, 'Too many wrong codes. Wait a few minutes.');
   const x = [...pairs.values()].find((y) => y.code === code);
-  if (!x) throw new HttpError(404, 'That code isn’t right, or it has expired. Check the TV for the current code.');
+  if (!x) {
+    pairFails.set(ctx.sess.id, f && f.until > now ? { n: f.n + 1, until: f.until } : { n: 1, until: now + 10 * 60e3 });
+    throw new HttpError(404, 'That code isn’t right, or it has expired. Check the TV for the current code.');
+  }
+  // (Already approved from another device and not yet collected by the TV: a second approval would quietly swap whose
+  // sign-in — and profile — the TV gets. The same device may approve again, e.g. to change "as me".)
+  if (x.approved && x.approved.sess !== ctx.sess.id) throw new HttpError(409, 'That code has already been approved on another device.');
   x.approved = { sess: ctx.sess.id, profileId: b.as === 'me' ? prof.id : null, by: prof.id };
   return { ok: true, device: deviceNameOf(x.ua) };
 });
@@ -3072,7 +3268,7 @@ route('POST', '/api/handoff', async (req, res, p, q, ctx) => {
   requireProfile(ctx);
   const base = String(settings().directAddress || '').replace(/\/+$/, '');
   if (!/^https?:\/\//i.test(base)) throw new HttpError(400, 'The admin hasn’t set a direct address.');
-  const b = await readJSON(req).catch(() => ({}));
+  const b = await readObj(req).catch(() => ({}));
   const to = typeof b.to === 'string' && /^#\/[\w/?=&%.,:+-]*$/.test(b.to) ? b.to : '#/home';
   for (const [k, v] of handoffs) if (v.exp < Date.now()) handoffs.delete(k);
   const token = crypto.randomBytes(24).toString('base64url');
@@ -3083,7 +3279,8 @@ function handoffLanding(req, res, token) {
   const h = handoffs.get(token);
   handoffs.delete(token);
   const from = h && h.exp > Date.now() && accounts.sessionById(h.sess);
-  if (!from) { res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' }); return res.end(); }
+  // (A sign-in that ran out meanwhile isn't handed on — as with a TV's code approved by a phone, /api/pair/:id.)
+  if (!from || from.expires < Date.now()) { res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' }); return res.end(); }
   const extra = { profileId: from.profileId, pinOk: from.pinOk || {}, pairedBy: from.id, name: from.name };
   const tok = accounts.newSession(clientIp(req), req.headers['user-agent'], extra);
   res.writeHead(302, { Location: '/' + h.to, 'Set-Cookie': accounts.cookie(tok, secureReq(req)), 'Cache-Control': 'no-store' });
@@ -3187,16 +3384,18 @@ const castSign = (pathq, hours = 8) => {
 route('POST', '/api/cast/link', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   const { path: pq, hours } = await readObj(req);
-  if (!/^\/api\/(session|proxy|local)\b/.test(String(pq || ''))) throw new HttpError(400, 'Only stream addresses can be cast');
+  if (!/^\/api\/(session|proxy|local|file)\b/.test(String(pq || ''))) throw new HttpError(400, 'Only stream addresses can be cast');
+  // A playlist's file on this server (/api/file/<key>, web/js/player.js): only a title this profile may watch.
+  const fm = String(pq).split('?')[0].match(/^\/api\/file\/([^/]+)$/);
+  if (/^\/api\/file\b/.test(String(pq))) { if (!fm) throw new HttpError(400, 'Only stream addresses can be cast'); item(ctx, fm[1]); }
   // A media-folder file or a recording: only one this profile may watch.
   const lm = String(pq).split('?')[0].match(/^\/api\/local\/([^/]+)\/([^/]+)$/);
   if (/^\/api\/local\b/.test(String(pq)) && !lm) throw new HttpError(400, 'Only stream addresses can be cast');
   if (lm && lm[1] === 'dvr') { if (dvrHooks.dvrOwnerOk && !dvrHooks.dvrOwnerOk(prof, lm[2])) throw new HttpError(404, 'File not found'); }
   else if (lm) {
-    const u = `/api/local/${lm[1]}/${lm[2]}`;
-    const it = catalog.items.find((x) => (x.loc && x.loc.list === lm[1] && x.loc.id === lm[2]) || x.u === u || (x.alts || []).some((a) => a.u === u));
-    if (!it) throw new HttpError(404, 'File not found');
-    item(ctx, it.k); // (hidden or locked for this profile: refused)
+    const k = localItemKey(lm[1], lm[2]);
+    if (!k) throw new HttpError(404, 'File not found');
+    item(ctx, k); // (hidden or locked for this profile: refused)
   }
   // Only what this profile itself could open: its own conversion session, a proxy address (which carries its own
   // signature, checked when used), or a portal item it may watch — never a bare prefix that opens everyone's.
@@ -3207,6 +3406,16 @@ route('POST', '/api/cast/link', async (req, res, p, q, ctx) => {
     if (!sm) throw new HttpError(400, 'Only stream addresses can be cast'); // (one session's files — its id is only known to those playing it — never all of them)
   } else if (st) {
     if (st[1] !== 'ep') { const sit = catalog.items.find((x) => x.u === pathOnly || (x.alts || []).some((a) => a.u === pathOnly)); if (!sit) throw new HttpError(404, 'File not found'); item(ctx, sit.k); }
+    else {
+      // An episode: only of a series this profile may watch (its id is "<series>|<season>~<n>") — a hidden or locked
+      // series' episodes were signed for anyone who knew the address.
+      const em = pathOnly.match(/^\/api\/proxy\/stalker\/([^/]+)\/ep\/([^/]+)$/);
+      let eid = em[2]; try { eid = decodeURIComponent(eid); } catch {}
+      const sid = eid.split('|')[0];
+      const show = catalog.items.find((x) => x.t === 'show' && [x.xt, ...(x.xts || [])].some((y) => y && y.kind === 'series' && y.l === em[1] && String(y.id) === sid));
+      if (!show) throw new HttpError(404, 'File not found');
+      item(ctx, show.k);
+    }
   } else if (/^\/api\/proxy\b/.test(pathOnly) && pathOnly !== '/api/proxy') throw new HttpError(400, 'Only stream addresses can be cast');
   // (hours: a TV's own player, signed for a day — see web/js/player.js signMedia — rather than a cast's 8 hours.)
   return { url: castSign(String(pq), clampInt(hours, 1, 24, 8)) };
@@ -3259,7 +3468,7 @@ route('GET', '/api/admin', (req, res, p, q, ctx) => {
 });
 route('PUT', '/api/admin/settings', async (req, res, p, q, ctx) => {
   requireAdmin(ctx);
-  const b = await readJSON(req);
+  const b = await readObj(req);
   const s = settings();
   let relayPushSoon = false; // (the relay's settings changed: sent to it once saved)
   const num = (k, min, max) => { if (k in b) s[k] = clampInt(b[k], min, max, s[k]); };
@@ -3457,7 +3666,7 @@ route('POST', '/api/admin/relay/update', async (req, res, p, q, ctx) => {
 });
 route('POST', '/api/admin/proxy/test', async (req, res, p, q, ctx) => {
   requireAdmin(ctx);
-  const b = await readJSON(req);
+  const b = await readObj(req);
   let url = String(b.url || '').trim();
   const saved = (settings().proxies || []).find((x) => x.id === b.id);
   if (saved && /:•+@/.test(url)) url = unmaskProxy(url, saved.url);
@@ -3475,20 +3684,20 @@ route('POST', '/api/admin/password', async (req, res, p, q, ctx) => {
   dropStaleConns(); // (every other device was signed out)
   return { ok: true };
 });
-route('POST', '/api/admin/lists', async (req, res, p, q, ctx) => { requireAdmin(ctx); return lists.add(await readJSON(req)); });
+route('POST', '/api/admin/lists', async (req, res, p, q, ctx) => { requireAdmin(ctx); return lists.add(await readObj(req)); });
 route('POST', '/api/admin/lists/upload', async (req, res, p, q, ctx) => {
   requireAdmin(ctx);
   const buf = await readBody(req, 400 * 1024 * 1024);
   return lists.add({ type: 'file', name: q.get('name') || '', fileName: q.get('fileName') || '', lang: q.get('lang') || '' }, buf);
 });
-route('PUT', '/api/admin/lists/:id', async (req, res, p, q, ctx) => { requireAdmin(ctx); return lists.update(p.id, await readJSON(req)); });
+route('PUT', '/api/admin/lists/:id', async (req, res, p, q, ctx) => { requireAdmin(ctx); return lists.update(p.id, await readObj(req)); });
 route('PUT', '/api/admin/lists/:id/file', async (req, res, p, q, ctx) => { requireAdmin(ctx); return lists.replaceFile(p.id, await readBody(req, 400 * 1024 * 1024)); });
 route('DELETE', '/api/admin/lists/:id', (req, res, p, q, ctx) => { requireAdmin(ctx); lists.remove(p.id); return { ok: true }; });
 // Connection test: how many streams of each kind the list plays at once (Admin → Lists).
 /** A provider address (and the headers it needs) as this server should fetch it: through the stream relay when the list uses it. */
 const viaRelay = (url, headers, listId) => (/^https?:\/\//i.test(url || '') && relayOf.uses(lists.ownerOf(url) || listId) ? { url: relayWrapped(url, headers || {}), headers: {} } : null);
 const connTest = new ConnTest({ lists, catalog, headers: (h) => proxy.headers({ h }), usage: (id) => listUsage().get(id) || [], log, via: viaRelay });
-route('POST', '/api/admin/lists/:id/conntest', async (req, res, p, q, ctx) => { requireAdmin(ctx); const b = await readJSON(req).catch(() => ({})); return connTest.start(p.id, { kinds: Array.isArray(b.kinds) ? b.kinds : null }); });
+route('POST', '/api/admin/lists/:id/conntest', async (req, res, p, q, ctx) => { requireAdmin(ctx); const b = await readObj(req).catch(() => ({})); return connTest.start(p.id, { kinds: Array.isArray(b.kinds) ? b.kinds : null }); });
 route('GET', '/api/admin/lists/:id/conntest', (req, res, p, q, ctx) => { requireAdmin(ctx); lists.get(p.id); return { job: connTest.status(p.id), saved: lists.get(p.id).connTest || null }; });
 route('DELETE', '/api/admin/lists/:id/conntest', (req, res, p, q, ctx) => { requireAdmin(ctx); return connTest.stop(p.id); });
 // A big list can take minutes (download, read, rebuild the catalogue): wait up to 45 s, then answer "still going"
@@ -3512,14 +3721,14 @@ route('POST', '/api/admin/guides/:id/refresh', async (req, res, p, q, ctx) => {
   const late = new Promise((ok) => setTimeout(() => ok({ running: true }), 45000).unref());
   return forManager(who, Promise.race([lists.refreshGuide(p.id).then((g) => lists.guideView(g)), late]));
 });
-route('POST', '/api/admin/lists-order', async (req, res, p, q, ctx) => { requireAdmin(ctx); lists.reorder((await readJSON(req)).ids || []); return { ok: true }; });
+route('POST', '/api/admin/lists-order', async (req, res, p, q, ctx) => { requireAdmin(ctx); lists.reorder((await readObj(req)).ids || []); return { ok: true }; });
 route('POST', '/api/admin/guides', async (req, res, p, q, ctx) => { requireAdmin(ctx); return lists.guideView(await lists.addGuide(await readObj(req))); });
 // Schedules Direct (lib/schedulesdirect.js): the lineups on the admin's account, to add one as a guide.
 route('POST', '/api/admin/schedulesdirect/lineups', async (req, res, p, q, ctx) => {
   requireAdmin(ctx);
   try { return { lineups: await lists.sdLineups(await readObj(req)) }; } catch (e) { throw new HttpError(e.status || 502, e.message); }
 });
-route('PUT', '/api/admin/guides/:id', async (req, res, p, q, ctx) => { requireAdmin(ctx); return lists.guideView(lists.updateGuide(p.id, await readJSON(req))); });
+route('PUT', '/api/admin/guides/:id', async (req, res, p, q, ctx) => { requireAdmin(ctx); return lists.guideView(lists.updateGuide(p.id, await readObj(req))); });
 route('DELETE', '/api/admin/guides/:id', (req, res, p, q, ctx) => { requireAdmin(ctx); lists.removeGuide(p.id); return { ok: true }; });
 route('PUT', '/api/admin/profiles/:id', async (req, res, p, q, ctx) => {
   requireAdmin(ctx);
@@ -3543,7 +3752,7 @@ route('DELETE', '/api/admin/profiles/:id', (req, res, p, q, ctx) => {
 route('POST', '/api/admin/profiles/:id/make-admin', (req, res, p, q, ctx) => { const a = requireAdmin(ctx); accounts.transferAdmin(a.id, p.id); hub.toAll('profiles', {}); return { ok: true }; });
 route('POST', '/api/admin/devices/prune', async (req, res, p, q, ctx) => {
   requireAdmin(ctx);
-  const body = await readJSON(req).catch(() => ({}));
+  const body = await readObj(req).catch(() => ({}));
   const days = Math.max(1, Math.min(365, +body.days || 30));
   const removed = accounts.endIdleSessions(days, ctx.sess && ctx.sess.id);
   dropStaleConns();
@@ -3719,7 +3928,7 @@ let langsFilled = false;
 async function backfillLangs() {
   if (langsFilled) return;
   langsFilled = true;
-  try { const n = await tmdb.backfillLanguages(); if (n) { log(`TMDB: original languages of ${n.toLocaleString('en-US')} titles read from saved answers`); relang('saved TMDB answers'); } } catch (e) { log('TMDB languages:', e.message); }
+  try { const n = await tmdb.backfillLanguages(); if (n) { log(`TMDB: original languages of ${n.toLocaleString('en-US')} titles read from saved answers`); relang('saved TMDB answers'); } } catch (e) { langsFilled = false; log('TMDB languages:', e.message); } // (not done: again after the next build — the titles already filled in are skipped)
 }
 /**
  * Are there films or series that a build would now put together (two titles, one sure TMDB entry, same language) —
@@ -3810,6 +4019,9 @@ function scheduleTmdbFix(ms, newLengthsOnly = false) {
   fixTimer = setTimeout(() => {
     try {
       if (fixJob) { scheduleTmdbFix(60e3, !fixAll); return; } // (one under way: after it)
+      // (Details being fetched: startTmdbFix(true) would refuse, and the films waiting — or the check of every title —
+      // were dropped with fixSoon cleared and fixAll off. After it, then.)
+      if (enrichJob && settings().tmdbAutoFix !== false) { scheduleTmdbFix(60e3, !fixAll); return; }
       const only = fixAll ? null : [...fixSoon];
       if (only) fixSoon.clear();
       fixAll = false;
@@ -3861,25 +4073,35 @@ route('POST', '/api/admin/tmdb/fixes/:id/undo', async (req, res, p, q, ctx) => {
 });
 
 // ---- smarter categories (lib/smartcats.js; Admin → Categories)
-let smartTagging = null;
+let smartTagging = null, smartAgain = '';
 /** Every item's categories again (admin changed them, the server started, the guide moved on): devices told if any changed. */
 function smartRetag(why) {
-  if (smartTagging || !catalog.items.length) return smartTagging;
+  // (One under way uses the categories as they were when it began: asked again meanwhile — the admin changed them
+  // again — it's done once more after it, or the new choice waited for the six-hourly pass.)
+  if (smartTagging) { smartAgain = why; return smartTagging; }
+  if (!catalog.items.length) return smartTagging;
   smartTagging = catalog.retag().then((n) => {
     if (n) { catalog.metaChanged(); hub.toAll('catalog', { version: catalog.version }); log(`Smarter categories: ${n.toLocaleString('en-US')} items changed (${why})`); }
     return n;
-  }).catch((e) => log('Smarter categories:', e.message)).finally(() => { smartTagging = null; });
+  }).catch((e) => log('Smarter categories:', e.message)).finally(() => { smartTagging = null; if (smartAgain) { const w = smartAgain; smartAgain = ''; smartRetag(w); } });
   return smartTagging;
 }
 const trending = new Smart.Trending({ tmdb, catalog: () => catalog, region: () => Smart.config(settings()).region });
 function smartTrending(force) {
   const c = Smart.config(settings());
   if (!c.on || !c.kinds.top || !tmdb.enabled()) return Promise.resolve(null);
-  return trending.refresh(force).then((r) => { if (r) hub.toAll('trending', { at: r.at }); return r; }).catch((e) => log('Trending:', e.message));
+  return trending.refresh(force).then((r) => {
+    if (r) hub.toAll('trending', { at: r.at });
+    // (Some charts TMDB didn't give: asked again in half an hour, not at the six-hourly pass.)
+    if (r && r.failed && !smartTrending.again) { smartTrending.again = setTimeout(() => { smartTrending.again = null; smartTrending(true); }, 30 * 60e3); if (smartTrending.again.unref) smartTrending.again.unref(); }
+    return r;
+  }).catch((e) => log('Trending:', e.message));
 }
 // (A few minutes after start, then every 6 hours: TMDB's charts; and the categories again, as the guides move on.)
 setTimeout(() => smartTrending(), 120e3).unref();
-setInterval(() => { smartTrending(); if (Smart.config(settings()).on) smartRetag('every 6 hours'); }, 6 * 3600e3).unref();
+// (force: the charts are kept "6 hours" from when the last fetch ended, a little after this ran — not forced, every
+// other run found them a minute too young and they were fetched every 12 hours.)
+setInterval(() => { smartTrending(true); if (Smart.config(settings()).on) smartRetag('every 6 hours'); }, 6 * 3600e3).unref();
 route('GET', '/api/smart/trending', async () => {
   const c = Smart.config(settings());
   if (!c.on || !c.kinds.top) return { at: 0, lists: {} };
@@ -3911,7 +4133,9 @@ route('POST', '/api/admin/smart/refresh', async (req, res, p, q, ctx) => {
 route('POST', '/api/admin/tmdb/enrich', async (req, res, p, q, ctx) => {
   requireAdmin(ctx);
   if (!tmdb.enabled()) throw new HttpError(400, 'Add a TMDB key first.');
-  const b = await readJSON(req).catch(() => ({}));
+  const b = await readObj(req).catch(() => ({}));
+  // (A list or nothing: a string or an object here threw at startEnrich's .map — a 500 instead of an answer.)
+  if (b.groups != null && !Array.isArray(b.groups)) throw new HttpError(400, 'Choose at least one category.');
   if (b.mode === 'groups' && !(b.groups || []).length) throw new HttpError(400, 'Choose at least one category.');
   return startEnrich(false, { mode: ['visible', 'missing', 'all', 'groups'].includes(b.mode) ? b.mode : 'visible', groups: b.groups, types: b.types, retry: !!b.retry }) || { running: false };
 });
@@ -3978,10 +4202,12 @@ route('POST', '/api/admin/tmdb/episodes', async (req, res, p, q, ctx) => {
   requireAdmin(ctx);
   if (!tmdb.enabled()) throw new HttpError(400, 'Add a TMDB key first.');
   if (epsJob) return epsJob.status;
-  const b = await readJSON(req).catch(() => ({}));
+  const b = await readObj(req).catch(() => ({}));
   const mode = ['mine', 'all', 'groups'].includes(b.mode) ? b.mode : 'mine';
+  // (A list or nothing: a string or an object threw at seriesFor's .map — a 500 instead of an answer.)
+  if (mode === 'groups' && b.groups != null && !Array.isArray(b.groups)) throw new HttpError(400, 'Choose at least one category.');
   const fresh = !!b.fresh;
-  const todo = seriesFor(mode, b.groups).filter((it) => fresh || !tmdb.eps.data.m[it.k] || Date.now() - (tmdb.eps.data.m[it.k].at || 0) > 14 * 86400e3);
+  const todo = seriesFor(mode, b.groups).filter((it) => fresh || !tmdb.eps.data.m[it.k] || Date.now() - (tmdb.eps.data.m[it.k].at || 0) > 14 * 86400e3 || tmdb.eps.data.m[it.k].miss);
   if (!todo.length) return { running: false, nothing: true };
   const job = epsJob = { status: { running: true, mode, total: todo.length, done: 0, found: 0, episodes: 0, current: '', started: Date.now() } };
   log(`TMDB: fetching episode details for ${todo.length} series`);
@@ -4059,17 +4285,23 @@ async function writeBackupTo(out) {
   const gz = zlib.createGzip();
   gz.pipe(out);
   const done = new Promise((ok, no) => { out.once('finish', ok); out.once('close', ok); out.once('error', no); gz.once('error', no); });
-  const put = (text) => new Promise((ok) => { if (gz.write(text)) ok(); else gz.once('drain', ok); });
+  // (The download closed part-way, or the file couldn't be written — disk full: the pipe lets go, the compressor never
+  // drains, and a write waiting for it waited for ever. The nightly backup then never ran again until a restart, as
+  // `backupRunning` never settled. So a write also ends when the output does, and the rest is skipped.)
+  let gone = false;
+  const over = done.then(() => { gone = true; }, () => { gone = true; });
+  const put = (text) => (gone ? Promise.resolve() : Promise.race([new Promise((ok) => { if (gz.write(text)) ok(); else gz.once('drain', ok); }), over]));
   await put(JSON.stringify({ app: APP_ID, version: cfg.version, createdAt: new Date().toISOString() }).slice(0, -1) + ',"files":{');
   let first = true;
   for (const [r, full] of files) {
+    if (gone) break;
     let buf;
     try { buf = await fs.promises.readFile(full); } catch { continue; }
     await put((first ? '' : ',') + JSON.stringify(r) + ':"' + buf.toString('base64') + '"');
     first = false;
   }
   await put('}}');
-  gz.end();
+  if (gone) gz.destroy(); else gz.end();
   await done;
 }
 route('GET', '/api/admin/backup', async (req, res, p, q, ctx) => {
@@ -4085,12 +4317,15 @@ function backupList() {
 }
 let backupRunning = null;
 async function writeBackup(name = backupName()) {
-  if (backupRunning) await backupRunning.catch(() => {});
+  // (while: two waiting on the same one — "Back up now" twice during the nightly one — mustn't then both write at once,
+  // to the same .tmp file when it's the same minute.)
+  while (backupRunning) await backupRunning.catch(() => {});
   fs.mkdirSync(BACKUPS, { recursive: true });
   const tmp = path.join(BACKUPS, name + '.tmp');
-  backupRunning = writeBackupTo(fs.createWriteStream(tmp));
-  try { await backupRunning; } finally { backupRunning = null; }
-  await fs.promises.rename(tmp, path.join(BACKUPS, name));
+  // (The rename is part of the write: freed before it, a second "Back up now" in the same minute opened — and emptied —
+  // the same .tmp while it was being renamed. A failed write doesn't leave its .tmp behind for ever, either.)
+  backupRunning = writeBackupTo(fs.createWriteStream(tmp)).then(() => fs.promises.rename(tmp, path.join(BACKUPS, name)));
+  try { await backupRunning; } catch (e) { try { fs.unlinkSync(tmp); } catch {} throw e; } finally { backupRunning = null; }
   const keep = Math.max(1, settings().backupDays || 7);
   for (const b of backupList().filter((x) => !/-manual/.test(x.name)).slice(keep)) { try { fs.unlinkSync(path.join(BACKUPS, b.name)); } catch {} }
   return name;
@@ -4125,7 +4360,9 @@ route('DELETE', '/api/admin/backups/:name', (req, res, p, q, ctx) => { requireAd
 route('POST', '/api/admin/backups/:name/restore', (req, res, p, q, ctx) => {
   requireAdminPin(ctx, req);
   if (!/^backup-[\w-]+\.json\.gz$/.test(p.name)) throw new HttpError(400, 'Bad name');
-  const data = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(BACKUPS, p.name))).toString('utf8'));
+  // (A backup gone from the folder, or one cut short — written while the disk was full: a clear answer, not a 500 in Admin → Errors.)
+  let data;
+  try { data = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(BACKUPS, p.name))).toString('utf8')); } catch (e) { throw new HttpError(e.code === 'ENOENT' ? 404 : 400, e.code === 'ENOENT' ? 'That backup isn’t there any more.' : 'That backup file is damaged — nothing was changed.'); }
   restoreFiles(data);
   const bye = () => { log(`Restored ${p.name} — restarting.`); frontLink.tellFrontStopping(); media.stopAll(); setTimeout(() => process.exit(0), 500); };
   // (When the answer has gone out — or after 5 seconds if it never does: the files are already replaced, and a server that carried on would never save again.)
@@ -4152,8 +4389,10 @@ function restoreFiles(data) {
 }
 
 // ---- updates: new code dropped into the app folder (or uploaded here as a .zip) takes effect without a rebuild
-const CODE_FILES = /^(server\.js|package\.json|Dockerfile|docker-entrypoint\.sh|README\.md|IMPROVEMENTS\.md|VENDOR\.md|SECURITY\.md|ARCHITECTURE\.md|LICENSE|defaults\.example\.json|\.dockerignore|(lib|web|public|extension|test)\/.+)$/;
-const inDocker = fs.existsSync('/.dockerenv');
+const CODE_FILES = /^(server\.js|package\.json|Dockerfile|docker-entrypoint\.sh|README\.md|IMPROVEMENTS\.md|VENDOR\.md|SECURITY\.md|ARCHITECTURE\.md|LICENSE|defaults\.example\.json|\.dockerignore|relay\/relay\.js|(lib|web|public|extension|test)\/.+)$/;
+// (relay/relay.js too: Admin → Stream relay sends this server's copy to the relay as its update, so an update that
+// left it out kept offering the relay the old one.)
+const inDocker = fs.existsSync('/.dockerenv') || fs.existsSync('/run/.containerenv'); // (Docker; Podman)
 function codeSignature() {
   const h = crypto.createHash('sha1');
   const walk = (dir) => {
@@ -4177,7 +4416,8 @@ function restartWhenIdle(reason) {
   update.pending = { reason, since: Date.now() };
   log(`Update: ${reason} — restarting when nobody is watching through the server.`);
   const tick = setInterval(() => {
-    const busy = media.sessions.size > 0 || !!(dvrHooks.dvrConns && dvrHooks.dvrConns().length); // (recordings too)
+    // (Other apps' HDHomeRun tuner streams too: their own ffmpeg or pass-through, not in media.sessions — otherAppConns.)
+    const busy = media.sessions.size > 0 || !!(dvrHooks.dvrConns && dvrHooks.dvrConns().length) || otherAppConns().length > 0; // (recordings too)
     if (busy && Date.now() - update.pending.since < 30 * 60e3) return;
     clearInterval(tick);
     hub.toAll('restarting', {});
@@ -4213,12 +4453,17 @@ function serverSignature() {
   return h.digest('hex');
 }
 update.serverSig = serverSignature();
+// (In the Docker image the app folder belongs to root while the server runs as another user: a zip can't be written there.)
+const codeWritable = () => { try { fs.accessSync(cfg.root, fs.constants.W_OK); return true; } catch { return false; } };
+const NOT_WRITABLE = 'This server can’t write to its own program folder (in Docker, update by pulling the new image).';
 route('GET', '/api/admin/update', (req, res, p, q, ctx) => {
   requireAdmin(ctx);
-  return { version: cfg.version, onDisk: update.version, needsRestart: !!update.needsRestart, pending: update.pending, docker: inDocker, autoRestart: process.env.SELF_RESTART === '1', started: update.started, writable: (() => { try { fs.accessSync(cfg.root, fs.constants.W_OK); return true; } catch { return false; } })() };
+  return { version: cfg.version, onDisk: update.version, needsRestart: !!update.needsRestart, pending: update.pending, docker: inDocker, autoRestart: process.env.SELF_RESTART === '1', started: update.started, writable: codeWritable() };
 });
 route('POST', '/api/admin/update', async (req, res, p, q, ctx) => {
   requireAdminPin(ctx, req);
+  // (Told before the upload is read, rather than as a 500 from the first file it can't write.)
+  if (!codeWritable()) throw new HttpError(409, NOT_WRITABLE);
   const buf = await readBody(req, 100 * 1024 * 1024);
   let files;
   try { files = unzip(buf); } catch (e) { throw new HttpError(400, e.message); }
@@ -4230,9 +4475,15 @@ route('POST', '/api/admin/update', async (req, res, p, q, ctx) => {
   try { version = JSON.parse(picked.find((f) => f.rel === 'package.json').data.toString('utf8')).version; } catch {}
   for (const f of picked) {
     const dest = path.join(cfg.root, f.rel);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest + '.new', f.data);
-    fs.renameSync(dest + '.new', dest);
+    try {
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest + '.new', f.data);
+      fs.renameSync(dest + '.new', dest);
+    } catch (e) {
+      // (A folder inside the app that this user can't write to: a clear answer, not a 500.)
+      if (/^(EACCES|EPERM|EROFS)$/.test(e.code)) throw new HttpError(409, NOT_WRITABLE);
+      throw e;
+    }
   }
   log(`Update: ${picked.length} files from an uploaded zip (version ${version || '?'}) — your settings and data were left alone.`);
   update.sig = codeSignature();
@@ -4265,8 +4516,8 @@ require('./lib/routes-p3')({ route, requireProfile, requireAdmin, readJSON, Http
 // [routes:p4]
 const p4 = require('./lib/routes-p4')({
   route, requireProfile, requireAdmin, readJSON, HttpError, catalog, lists, accounts, epg, settings, tmdb, media, proxy, castSign, inputOf, videoViaProxy,
-  item: (ctx, k) => item(ctx, k), connLimit, listUsage, serveFile, clientIp, userdata, Catalog, dataDir: D, ready: () => catalogReady,
-  relayExtra: (id) => relayFinished.extra(id),
+  overrides, item: (ctx, k) => item(ctx, k), connLimit, listUsage, serveFile, clientIp, userdata, Catalog, dataDir: D, ready: () => catalogReady,
+  relayExtra: (id) => relayFinished.extra(id), viaRelay,
   loopbackBase: () => `${tls ? 'https' : 'http'}://127.0.0.1:${cfg.port}`, // (other apps' tuner streams fetch the relay through this server)
 });
 // (Counted like recordings: nobody can take the connection over from an app this server can't tell to stop.)
@@ -4336,31 +4587,104 @@ p8Public = p8.publicFlags;
 require('./lib/routes-p6')({ route, item, inputOf, connLimit, media, lists });
 
 // ---- exports for other apps (VLC, Kodi, Plex…): /k/<exportKey>/playlist.m3u and /k/<exportKey>/epg.xml
+/**
+ * Goes through n things a slice at a time — fn(from, to) — letting other requests through every ~15 ms. (The whole
+ * catalogue at once — 106,000 items for the playlist export, every programme of a week for the guide's — held every
+ * other request up for most of a second at each refresh of another app.)
+ */
+function inSlices(n, fn) {
+  return new Promise((ok, no) => {
+    let i = 0;
+    const step = () => {
+      try {
+        const t = Date.now();
+        while (i < n && Date.now() - t < 15) { const e = Math.min(n, i + 200); fn(i, e); i = e; }
+      } catch (err) { return no(err); }
+      if (i < n) setImmediate(step); else ok();
+    };
+    step();
+  });
+}
+/**
+ * An export, made once and kept for a minute: other apps (and several of them at once) ask again and again, and each
+ * one cost the whole catalogue's worth of work. `sig` says what it was made from; asking while it's being made shares
+ * that making. Compressed off the main thread (a 30 MB playlist is a tenth of that).
+ */
+const exportMade = new Map(); // what ('m3u' | 'xml') -> { sig, at, job: Promise<{ raw, gz }> }
+function exportOnce(what, sig, make) {
+  const c = exportMade.get(what);
+  if (c && c.sig === sig && Date.now() - c.at < 60e3) return c.job;
+  const job = make().then((raw) => new Promise((ok) => gzipBig(raw, 6, (gz) => ok({ raw, gz }))));
+  const e = { sig, at: Date.now(), job };
+  exportMade.set(what, e);
+  // (Let go of afterwards — up to 30 MB — and at once if making it failed, so the next ask tries again.)
+  const drop = () => { if (exportMade.get(what) === e) exportMade.delete(what); };
+  job.then(() => setTimeout(drop, 60e3).unref(), drop);
+  return job;
+}
+function sendExport(req, res, out, type, extra) {
+  if (res.headersSent || res.destroyed) return; // (the app went away meanwhile)
+  const h = { 'Content-Type': type, 'Cache-Control': 'no-store', Vary: 'Accept-Encoding', ...(extra || {}) };
+  const gz = out.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  res.writeHead(200, { ...h, ...(gz ? { 'Content-Encoding': 'gzip' } : {}), 'Content-Length': (gz ? out.gz : out.raw).length });
+  res.end(req.method === 'HEAD' ? undefined : gz ? out.gz : out.raw);
+}
 function exportM3U(req, res, key) {
   const b = `${req.headers['x-forwarded-proto'] && cfg.trustProxy ? req.headers['x-forwarded-proto'] : secureReq(req) ? 'https' : 'http'}://${req.headers.host}/k/${key}`;
-  const items = catalog.items.filter((it) => it.u && it.t !== 'show' && !it.adult && p4.exportable(it)).map((it) => ({
-    // (A list that uses the stream relay: other apps go through it too.)
-    name: it.n, url: it.loc ? `${b}/file/${it.loc.list}/${it.loc.id}` : ((viaRelay(it.u, { ...(settings().userAgent ? { 'User-Agent': settings().userAgent } : {}), ...(it.h || {}) }, it.src) || {}).url || it.u), tvgId: it.epg ? it.k : '', tvgName: it.n, logo: it.logo && it.logo.startsWith('/api/channel-logo/') ? `${b}/logo/${it.logo.slice(18)}` : it.logo, group: it.g, chno: it.num || '', headers: it.h || {}, type: it.t === 'episode' ? 'series' : it.t,
-  }));
-  sendText(res, 200, P.generate(items, `${b}/epg.xml`), 'audio/x-mpegurl; charset=utf-8', { 'Content-Disposition': 'inline; filename="playlist.m3u"' });
+  const s = settings();
+  // (Each list's own relay and proxy choice too: viaRelay reads them, and changing one doesn't make a new catalogue.)
+  const sig = [catalog.version, b, s.userAgent, JSON.stringify(s.relay || {}), s.proxy, JSON.stringify(s.proxies || []),
+    JSON.stringify(lists.all().map((l) => [l.id, l.relay || '', l.proxy || '']))].join('\n');
+  return exportOnce('m3u', sig, () => {
+    const all = catalog.items; // (a new catalogue is a new array: this one stays as it is while it's gone through)
+    const ua = settings().userAgent ? { 'User-Agent': settings().userAgent } : {};
+    // (Turned into bytes a slice at a time: one 30 MB string made into bytes at the end held the server up again.)
+    const parts = [Buffer.from(P.head(`${b}/epg.xml`))];
+    return inSlices(all.length, (from, to) => {
+      const items = [];
+      for (let i = from; i < to; i++) {
+        const it = all[i];
+        if (!(it.u && it.t !== 'show' && !it.adult && p4.exportable(it))) continue;
+        items.push({
+          // (A list that uses the stream relay: other apps go through it too.)
+          name: it.n, url: it.loc ? `${b}/file/${it.loc.list}/${it.loc.id}` : ((viaRelay(it.u, { ...ua, ...(it.h || {}) }, it.src) || {}).url || it.u), tvgId: it.epg ? it.k : '', tvgName: it.n, logo: it.logo && it.logo.startsWith('/api/channel-logo/') ? `${b}/logo/${it.logo.slice(18)}` : it.logo, group: it.g, chno: it.num || '', headers: it.h || {}, type: it.t === 'episode' ? 'series' : it.t,
+        });
+      }
+      parts.push(Buffer.from(P.body(items)));
+    }).then(() => { parts.push(Buffer.from('\n')); return Buffer.concat(parts); });
+  }).then((out) => sendExport(req, res, out, 'audio/x-mpegurl; charset=utf-8', { 'Content-Disposition': 'inline; filename="playlist.m3u"' }));
 }
 function exportXmltv(req, res) {
-  const now = Date.now();
-  const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<tv generator-info-name="superstation-iptv">'];
-  const live = catalog.items.filter((it) => it.epg && !it.adult && p4.exportable(it));
-  for (const it of live) out.push(`<channel id="${xmlEsc(it.k)}"><display-name>${xmlEsc(it.n)}</display-name>${it.logo ? `<icon src="${xmlEsc(it.logo)}"/>` : ''}</channel>`);
-  for (const it of live) {
-    const sh = chanShift(it);
-    for (const x of epg.range(it.epg, now - 2 * 3600e3 - sh, now + settings().epgDays * 86400e3 - sh)) {
-      let s = `<programme start="${fmtTime(x.s + sh)}" stop="${fmtTime(x.e + sh)}" channel="${xmlEsc(it.k)}"><title>${xmlEsc(x.t)}</title>`;
-      if (x.st) s += `<sub-title>${xmlEsc(x.st)}</sub-title>`;
-      if (x.d) s += `<desc>${xmlEsc(x.d)}</desc>`;
-      out.push(s + '</programme>');
-    }
-  }
-  out.push('</tv>');
-  const raw = Buffer.from(out.join('\n'));
-  sendGz(req, res, raw, zlib.gzipSync(raw), 'application/xml; charset=utf-8');
+  // (The guide's data is a new object at each change, so it's part of what the kept copy was made from.)
+  const sig = [catalog.version, settings().epgDays, Math.floor(Date.now() / 60e3)].join('\n');
+  const c = exportMade.get('xml');
+  if (c && c.sig === sig && (c.idx !== epg.idx || c.virtual !== epg.virtual)) exportMade.delete('xml');
+  const job = exportOnce('xml', sig, () => {
+    const now = Date.now();
+    const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<tv generator-info-name="superstation-iptv">'];
+    const live = catalog.items.filter((it) => it.epg && !it.adult && p4.exportable(it));
+    for (const it of live) out.push(`<channel id="${xmlEsc(it.k)}"><display-name>${xmlEsc(it.n)}</display-name>${it.logo ? `<icon src="${xmlEsc(it.logo)}"/>` : ''}</channel>`);
+    // (Lines joined and made into bytes a slice at a time — the same text as joining them all with '\n' at the end.)
+    const parts = [Buffer.from(out.join('\n'))];
+    const days = settings().epgDays;
+    return inSlices(live.length, (from, to) => {
+      const out = [];
+      for (let i = from; i < to; i++) {
+        const it = live[i];
+        const sh = chanShift(it);
+        for (const x of epg.range(it.epg, now - 2 * 3600e3 - sh, now + days * 86400e3 - sh)) {
+          let s = `<programme start="${fmtTime(x.s + sh)}" stop="${fmtTime(x.e + sh)}" channel="${xmlEsc(it.k)}"><title>${xmlEsc(x.t)}</title>`;
+          if (x.st) s += `<sub-title>${xmlEsc(x.st)}</sub-title>`;
+          if (x.d) s += `<desc>${xmlEsc(x.d)}</desc>`;
+          out.push(s + '</programme>');
+        }
+      }
+      if (out.length) parts.push(Buffer.from('\n' + out.join('\n')));
+    }).then(() => { parts.push(Buffer.from('\n</tv>')); return Buffer.concat(parts); });
+  });
+  const e = exportMade.get('xml');
+  if (e && e.job === job && !e.idx) { e.idx = epg.idx; e.virtual = epg.virtual; }
+  return job.then((out) => sendExport(req, res, out, 'application/xml; charset=utf-8'));
 }
 
 // ---------------------------------------------------------------- web app (built from web/ on start)
@@ -4459,7 +4783,8 @@ async function handle(req, res) {
   try { pathname = decodeURIComponent(u.pathname); } catch { pathname = u.pathname; }
   const ctx = { sess: null, profile: null, conn: String(req.headers['x-conn'] || '').slice(0, 40) };
   try {
-    if (!hostAllowed(cfg.trustProxy && req.headers['x-forwarded-host'] ? req.headers['x-forwarded-host'] : req.headers.host)) {
+    // (Behind several proxies X-Forwarded-Host can be "a, b": the first is the address the browser used.)
+    if (!hostAllowed(cfg.trustProxy && req.headers['x-forwarded-host'] ? String(req.headers['x-forwarded-host']).split(',')[0].trim() : req.headers.host)) {
       throw new HttpError(403, `This server doesn’t answer to “${req.headers.host}”. Add it with the ALLOWED_HOSTS setting (see README), or open it by its IP address and set the server up first.`);
     }
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -4477,7 +4802,7 @@ async function handle(req, res) {
     }
 
     // Cast links: /c/<token>/api/session/... etc. — no cookie needed, CORS open, valid for a few hours.
-    const cm = pathname.match(/^\/c\/([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)(\/api\/(?:session|proxy|local)\/?.*)$/);
+    const cm = pathname.match(/^\/c\/([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)(\/api\/(?:session|proxy|local|file)\/?.*)$/);
     if (cm) {
       const sig = crypto.createHmac('sha256', castSecret).update(cm[1]).digest('base64url').slice(0, 24);
       let tok;
@@ -4485,7 +4810,11 @@ async function handle(req, res) {
       const sigOk = sig.length === cm[2].length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(cm[2]));
       // (A link for a conversion session opens that session's files; one for a proxy address or a portal's item opens
       // exactly that — not everything under /api/proxy. And links only read: never DELETE or POST.)
-      const under = tok && typeof tok.p === 'string' && (cm[3] === tok.p || (/^\/api\/(session|local)\//.test(tok.p) && cm[3].startsWith(tok.p + '/')));
+      // (cm[3] is decoded, the signed path may not be: a portal's episode is /api/proxy/stalker/<list>/ep/<id>%7C<…>,
+      // and its link — ffmpeg's, for a conversion, or a cast's — was always refused as "expired". Compared decoded too.)
+      let tp = typeof (tok && tok.p) === 'string' ? tok.p : null;
+      try { if (tp) tp = decodeURIComponent(tp); } catch {}
+      const under = tok && typeof tok.p === 'string' && [tok.p, tp].some((p) => cm[3] === p || (/^\/api\/(session|local)\//.test(p) && cm[3].startsWith(p + '/')));
       if (!sigOk || !tok || tok.e < Date.now() / 1000 || !under || !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) throw new HttpError(403, 'This cast link has expired.');
       res.setHeader('Access-Control-Allow-Origin', '*');
       if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Headers': 'Range', 'Access-Control-Allow-Methods': 'GET, HEAD' }); return res.end(); }
@@ -4509,10 +4838,11 @@ async function handle(req, res) {
     const km = pathname.match(/^\/k\/([a-f0-9]+)\/(playlist\.m3u|epg\.xml|file\/([^/]+)\/([^/]+)|logo\/([a-f0-9]{20}\.(?:png|jpg|webp)))$/);
     if (km) {
       if (!crypto.timingSafeEqual(Buffer.from(km[1].padEnd(24).slice(0, 24)), Buffer.from(String(settings().exportKey).padEnd(24).slice(0, 24))) || km[1] !== settings().exportKey) throw new HttpError(401, 'Wrong access key');
-      if (km[2] === 'playlist.m3u') return exportM3U(req, res, km[1]);
-      if (km[2] === 'epg.xml') return exportXmltv(req, res);
+      if (km[2] === 'playlist.m3u') return await exportM3U(req, res, km[1]);
+      if (km[2] === 'epg.xml') return await exportXmltv(req, res);
       if (km[5]) { const lf = overrides.logoPath(km[5]); if (!lf) throw new HttpError(404, 'Not found'); return serveFile(req, res, lf, { cache: 'max-age=86400' }); }
-      const li = lists.libraryItem(km[3], km[4]);
+      // (Not recordings: they're each profile's own, and the exported playlist never names them.)
+      const li = km[3] === 'dvr' ? null : lists.libraryItem(km[3], km[4]);
       if (!li) throw new HttpError(404, 'Not found');
       return serveFile(req, res, li.path);
     }

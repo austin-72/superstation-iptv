@@ -61,7 +61,7 @@ V.route('messages', function (view, r) {
       };
     });
     var offs = [
-      V.on('message', function (m) { var c = m.to === 'all' ? 'all' : m.from === S.profile.id ? m.to : m.from; var cv = soc.conversations.filter(function (x) { return x.id === c; })[0]; if (!cv) soc.conversations.push(cv = { id: c, unread: 0, count: 0 }); cv.last = m; if (c !== conv && m.from !== S.profile.id) cv.unread++; drawList(); }),
+      V.on('message', function (m) { var c = m.to === 'all' ? 'all' : m.from === S.profile.id ? m.to : m.from; var cv = soc.conversations.filter(function (x) { return x.id === c; })[0]; if (!cv) soc.conversations.push(cv = { id: c, unread: 0, count: 0 }); if (cv.last && (cv.last.id === m.id || cv.last.at > m.at)) return; cv.last = m; if (c !== conv && m.from !== S.profile.id) cv.unread++; drawList(); }),
     ];
     // (Added to the conversation's own clean-up, which openThread has just set.)
     var prev = V.pageCleanup;
@@ -112,7 +112,7 @@ V.route('messages', function (view, r) {
       }
     });
     var offs = [
-      V.on('message', function (m) { var c = m.to === 'all' ? 'all' : m.from === S.profile.id ? m.to : m.from; if (c !== id) return; msgs.push(m); draw(); if (m.from !== S.profile.id) V.api('/api/messages/' + id + '/read', { method: 'POST' }).catch(function () {}); }),
+      V.on('message', function (m) { var c = m.to === 'all' ? 'all' : m.from === S.profile.id ? m.to : m.from; if (c !== id) return; if (msgs.some(function (x) { return x.id === m.id; })) return; msgs.push(m); draw(); if (m.from !== S.profile.id) V.api('/api/messages/' + id + '/read', { method: 'POST' }).catch(function () {}); }),
       V.on('react', function (d) { var m = msgs.filter(function (x) { return x.id === d.id; })[0]; if (m) { m.reacts = d.reacts; draw(); } }),
       V.on('unsend', function (d) { msgs = msgs.filter(function (x) { return x.id !== d.id; }); draw(); }),
     ];
@@ -162,7 +162,10 @@ V.party = (function () {
   var applying = false;
   var hb = null;
   var me = function () { return S.profile.id; };
-  var target = function (st) { return st.pos + (st.playing ? (Date.now() - st.at) / 1000 * (st.rate || 1) : 0); };
+  // (st.at is the server's clock: a device whose clock is off by a minute — common on TVs — joined a minute out and
+  // jumped back by that much at every heartbeat. skew = server clock minus this one, from the party's "now".)
+  var skew = 0;
+  var target = function (st) { return st.pos + (st.playing ? Math.max(0, Date.now() + skew - st.at) / 1000 * (st.rate || 1) : 0); };
 
   function startDialog(it) {
     if (!it) return;
@@ -201,6 +204,7 @@ V.party = (function () {
     // Already in another party: leave it first (the server would go on counting you in it).
     if (cur && cur.id !== p.id) leave();
     cur = p;
+    if (typeof p.now === 'number') skew = p.now - Date.now();
     var it = V.entry(p.k);
     if (!it) { V.toast(V.t('That isn’t available on your profile'), { error: true }); return leave(); }
     var st = p.state;
@@ -227,8 +231,11 @@ V.party = (function () {
     var p = V.player;
     if (d.kind === 'state') {
       cur.state = d.state;
+      // (Kept up to date for our own changes too: else after the host moved to another title, going back to the first
+      // one didn't move the party — watch.js compares with cur.k — and invites named the old title.)
+      if (d.k) { cur.k = d.k; cur.n = d.n; cur.t = d.t; cur.i = d.i; }
       if (d.state.by === me()) return;
-      if (d.k !== (V.watch.it && V.watch.it.k)) { cur.k = d.k; var nit = V.entry(d.k); if (nit) V.play(nit, { startAt: target(d.state), fromParty: true }); return; }
+      if (d.k !== (V.watch.it && V.watch.it.k)) { var nit = V.entry(d.k); if (nit) V.play(nit, { startAt: nit.t === 'live' || nit.t === 'radio' ? 0 : target(d.state), fromParty: true }); return; } // (live: from the edge, as on joining)
       applying = true;
       try {
         if (p.vod) { var t = target(d.state); if (Math.abs(p.position - t) > 1.5) p.seek(t, true); }
@@ -238,10 +245,10 @@ V.party = (function () {
       } finally { setTimeout(function () { applying = false; }, 300); }
       var who = V.profileById(d.state.by);
       if (who) p.osd(who.name + (d.state.playing ? ' ' + V.t('pressed play') : ' ' + V.t('paused')), 1500);
-    } else if (d.kind === 'chat') { cur.chat.push(d); drawChat(); if (V.watch.side !== 'party') { var w = V.profileById(d.who); p.osd((w ? w.name + ': ' : '') + d.text, 4000); } }
+    } else if (d.kind === 'chat') { if (d.id && cur.chat.some(function (x) { return x.id === d.id; })) return; cur.chat.push(d); drawChat(); if (V.watch.side !== 'party') { var w = V.profileById(d.who); p.osd((w ? w.name + ': ' : '') + d.text, 4000); } }
     else if (d.kind === 'emoji') floatEmoji(d.emoji);
     else if (d.kind === 'join') { if (cur.members.indexOf(d.who) < 0) cur.members.push(d.who); var j = V.profileById(d.who); if (j && d.who !== me()) V.toast(V.t('{name} joined the party', { name: j.name })); drawMembers(); if (cur.host === me()) setTimeout(send, 500); }
-    else if (d.kind === 'leave') { cur.members = cur.members.filter(function (x) { return x !== d.who; }); cur.host = d.host; var l = V.profileById(d.who); if (l) V.toast(V.t('{name} left the party', { name: l.name })); drawMembers(); }
+    else if (d.kind === 'leave') { cur.members = cur.members.filter(function (x) { return x !== d.who; }); cur.host = d.host; var l = V.profileById(d.who); if (l) V.toast(V.t('{name} left the party', { name: l.name })); drawMembers(); drawShare(); }
     else if (d.kind === 'settings') {
       cur.hostOnly = d.hostOnly;
       if (typeof d.share === 'boolean' && d.share !== !!cur.share) {

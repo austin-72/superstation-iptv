@@ -62,3 +62,44 @@ test('the address a page shows a picture from', () => {
   assert.strictEqual(viaServer('http://h/a b.png'), '/api/img?u=' + encodeURIComponent('http://h/a b.png'));
   assert.strictEqual(viaServer('https://h/a.png'), 'https://h/a.png');
 });
+
+test('an answer with no length is read only up to the limit, not whole into memory', async () => {
+  let pulled = 0;
+  const big = () => ({ ok: true, status: 200, headers: { get: (h) => (h.toLowerCase() === 'content-type' ? 'image/png' : null) },
+    body: { getReader: () => ({ read: async () => { pulled++; if (pulled > 10000) return { done: true }; return { done: false, value: new Uint8Array(64 * 1024) }; }, cancel: async () => {} }) },
+    arrayBuffer: async () => { throw new Error('read whole'); } });
+  const { px } = setup(async () => big());
+  await assert.rejects(px.get('http://logos.example/a.png'), (e) => e.status === 404);
+  assert.ok(pulled < 40, `stopped after ${pulled} pieces`);
+});
+
+test('pictures past their time are deleted from the folder', async () => {
+  const { px, dir } = setup(async () => answer(200, 'image/png', PNG));
+  const a = await px.get('http://logos.example/a.png');
+  const old = path.join(dir, 'f'.repeat(40) + '.jpg');
+  fs.writeFileSync(old, 'x');
+  const past = new Date(Date.now() - 31 * 86400e3);
+  fs.utimesSync(old, past, past);
+  await px.sweep();
+  clearTimeout(px._sweepTimer);
+  assert.ok(!fs.existsSync(old));
+  assert.ok(fs.existsSync(a.file));
+});
+
+test('redirects are followed a hop at a time, never to this machine or the local network', async () => {
+  const redirect = (to) => ({ ok: false, status: 302, headers: { get: (h) => (h.toLowerCase() === 'location' ? to : null) } });
+  const hops = { 'http://93.184.216.34/a.png': redirect('/b.png'), 'http://93.184.216.34/b.png': answer(200, 'image/png', PNG),
+    'http://93.184.216.34/evil.png': redirect('http://127.0.0.1:8080/admin'), 'http://93.184.216.34/evil2.png': redirect('http://[::ffff:169.254.169.254]/x'),
+    'http://93.184.216.34/loop.png': redirect('/loop.png'), 'http://192.168.1.5/lan.png': redirect('http://192.168.1.6/l.png'), 'http://192.168.1.6/l.png': answer(200, 'image/png', PNG) };
+  const all = Object.keys(hops);
+  const { px, asked } = setup(async (u) => hops[u], all);
+  const got = await px.get('http://93.184.216.34/a.png');
+  assert.strictEqual(got.type, 'image/png');
+  await assert.rejects(px.get('http://93.184.216.34/evil.png'), (e) => e.status === 404);
+  await assert.rejects(px.get('http://93.184.216.34/evil2.png'), (e) => e.status === 404);
+  await assert.rejects(px.get('http://93.184.216.34/loop.png'), (e) => e.status === 404);
+  assert.ok(!asked.some(([u]) => /127\.0\.0\.1|169\.254/.test(u)), 'never asked the local address');
+  assert.strictEqual(asked.filter(([u]) => /loop/.test(u)).length, 6);
+  // (A provider on the local network keeps its pictures, redirects and all.)
+  assert.strictEqual((await px.get('http://192.168.1.5/lan.png')).type, 'image/png');
+});

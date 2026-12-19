@@ -6,15 +6,21 @@
 'use strict';
 (function () {
   var memo = {}; // (k → { at, r }: the player's menu and the title page ask for the same list)
+  // (Kept per profile: the list is only the copies in that profile's languages, and switching profile doesn't reload
+  // the page — another profile's list would make the player skip every copy this one may play.)
+  var mk = function (k) { return (S.profile && S.profile.id || '') + '|' + k; };
+  // (And forgotten when the catalogue loads again — as it does after this profile's languages change — since
+  // sourcesKnown's list never goes out of date on its own.)
+  V.on('catalog', function () { memo = {}; });
   var url = function (it, ask) { return '/api/title/' + encodeURIComponent(it.k) + '/sources' + (ask ? '' : '?ask=0') + (it.t === 'episode' && it.sk ? (ask ? '?' : '&') + 'sk=' + encodeURIComponent(it.sk) : ''); };
   /** A title's copies, best first: [{ alt, name, size, hdr, rough, vc, ch, al, len, cls, wrong }]. ask: its providers are
    *  asked about copies they haven't been (a few seconds at most); otherwise only what's known. */
   /** The copies (alt numbers) this profile is offered, once the list has been asked for; null before. */
-  V.sourcesKnown = function (k) { var m = memo[k]; return m && m.r && m.r.sources ? m.r.sources.map(function (x) { return x.alt; }) : null; };
+  V.sourcesKnown = function (k) { var m = memo[mk(k)]; return m && m.r && m.r.sources ? m.r.sources.map(function (x) { return x.alt; }) : null; };
   V.sourcesOf = function (it, ask) {
-    var m = memo[it.k];
+    var key = mk(it.k), m = memo[key];
     if (m && Date.now() - m.at < (ask && !m.ask ? 0 : 120000)) return Promise.resolve(m.r);
-    return V.api(url(it, ask)).then(function (r) { memo[it.k] = { at: Date.now(), r: r, ask: !!ask }; return r; });
+    return V.api(url(it, ask)).then(function (r) { memo[key] = { at: Date.now(), r: r, ask: !!ask }; return r; });
   };
 
   var CODEC = { hevc: 'HEVC', h265: 'HEVC', h264: 'H.264', avc: 'H.264', av1: 'AV1', vp9: 'VP9', mpeg4: 'MPEG-4', mpeg2video: 'MPEG-2' };
@@ -59,7 +65,7 @@
               '<small>' + (V.esc(V.sourceLine(x, r.d)) || V.t('The provider says nothing more about it')) + '</small></span>' + V.icon('play', 'src-go') + '</button>';
           }).join('');
         var first = V.$('.src-row', body); if (first) first.focus();
-      }, function (e) { body.innerHTML = '<p class="err">' + V.esc(e.message || V.t('Couldn’t look at the copies')) + '</p>'; });
+      }, function (e) { body.innerHTML = '<p class="err">' + V.esc(V.tm(e.message) || V.t('Couldn’t look at the copies')) + '</p>'; });
       body.addEventListener('click', function (e) {
         var b = e.target.closest('[data-alt]');
         if (!b) return;

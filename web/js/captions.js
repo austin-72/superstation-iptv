@@ -142,7 +142,7 @@
     var capOn = caps.filter(function (t) { return t.mode === 'showing'; })[0];
     items = items.map(function (x, n) {
       var fn = x.fn;
-      return { label: x.label, value: x.value, pic: x.pic, on: x.on && !capOn && !self._pic, fn: function () { self._liveWant = null; capsOff(); if (n === 0 && self.hls) self.hls.subtitleTrack = -1; fn(); } };
+      return { label: x.label, value: x.value, pic: x.pic, on: x.on && !capOn && !self._pic, fn: function () { self._liveWant = null; self._liveUser = true; capsOff(); if (n === 0 && self.hls) self.hls.subtitleTrack = -1; fn(); } };
     });
     caps.forEach(function (t) {
       items.push({ label: capLabel(t), on: t.mode === 'showing', fn: function () {
@@ -158,7 +158,7 @@
         capsOff();
         if (self.hls) self.hls.subtitleTrack = -1;
         for (var j = 0; j < v.textTracks.length; j++) if (v.textTracks[j].mode === 'showing') v.textTracks[j].mode = 'disabled';
-        self._liveWant = tr.label; // (back on by itself after a reconnect)
+        self._liveWant = tr.label; self._liveUser = true; // (back on by itself after a reconnect)
         self.picSub(tr.kind === 'ttx' ? ttxTrack(tr) : tr);
       } });
     });
@@ -169,7 +169,8 @@
 
   /** Subtitles wanted (Settings → subtitles always / in other languages): turn on captions or a live track in the language. */
   function autoPick(p) {
-    if (p._liveAuto || !p.started) return;
+    // (Not once the viewer has chosen in the menu — "Off" included — until the next title: a reconnect starts again.)
+    if (p._liveAuto || p._liveUser || !p.started) return;
     var heard = p.hls && p.hls.audioTracks && p.hls.audioTracks[p.hls.audioTrack] ? p.hls.audioTracks[p.hls.audioTrack].lang : '';
     if (!p._subsWanted(heard)) return;
     var v = p.video, j;
@@ -203,7 +204,7 @@
   });
 
   var origLoad = PP.load;
-  PP.load = function (it, opts) { if (!(opts && opts.quiet)) this._liveWant = null; return origLoad.apply(this, arguments); };
+  PP.load = function (it, opts) { if (!(opts && opts.quiet)) { this._liveWant = null; this._liveUser = false; } return origLoad.apply(this, arguments); };
 
   // ---------------------------------------------------------------- mpegts.js: subtitle packets as they arrive
   var origTs = PP._attachTs;

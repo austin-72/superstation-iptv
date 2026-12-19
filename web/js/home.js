@@ -38,11 +38,20 @@ V.moodItems = function (id) {
   var m = V.MOODS.filter(function (x) { return x.id === id; })[0];
   if (!m) return [];
   var out = [];
+  // (Whether a genre or category name fits is worked out once per name, not once per title: there are a few hundred
+  // names and a hundred thousand titles.)
+  var fit = Object.create(null);
+  var fits = function (name) {
+    var v = fit[name];
+    if (v === undefined) { var g = String(name).toLowerCase(); v = fit[name] = m.g.some(function (w) { return g.indexOf(w) >= 0; }); }
+    return v;
+  };
   [S.movies, S.shows].forEach(function (list) {
-    list.forEach(function (it) {
-      var gs = (it.gn || []).map(function (g) { return g.toLowerCase(); }).concat([String(it.g).toLowerCase()]);
-      if (gs.some(function (g) { return m.g.some(function (w) { return g.indexOf(w) >= 0; }); })) out.push(it);
-    });
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i], gn = it.gn, hit = fits(it.g);
+      if (!hit && gn) for (var j = 0; j < gn.length && !hit; j++) hit = fits(gn[j]);
+      if (hit) out.push(it);
+    }
   });
   return V.shuffle(out.filter(function (it) { return !V.inList('hidden', it.k); }), V.hash(id + new Date().toDateString()));
 };
@@ -85,9 +94,12 @@ V.route('home', function (view) {
   var cw0 = V.continueWatching()[0];
   var resumeIt = cw0 && cw0.it && (cw0.it.t === 'movie' || cw0.it.t === 'episode') && Date.now() - (cw0.at || 0) < 14 * 86400e3 ? cw0.it : null;
   var resumeNext = !!(resumeIt && cw0.next);
-  var heroIt = resumeIt || V.entry(recs.hero) || (cw0 || {}).it;
+  // (The pick for you is from recs fetched up to five minutes ago: not a title hidden since — "Not interested".)
+  var heroRec = V.entry(recs.hero);
+  if (!notHidden(heroRec)) heroRec = null;
+  var heroIt = resumeIt || heroRec || (cw0 || {}).it;
   if (heroIt && heroIt.t === 'episode') heroIt = V.showOf(heroIt) || heroIt;
-  if (resumeIt && !(heroIt.t === 'movie' || heroIt.t === 'show')) { resumeIt = null; heroIt = V.entry(recs.hero); }
+  if (resumeIt && !(heroIt.t === 'movie' || heroIt.t === 'show')) { resumeIt = null; heroIt = heroRec; }
 
   var resumeMeta = function () {
     var pr = V.progressOf(resumeIt.k), left = pr && pr.d && !pr.w ? Math.max(1, Math.round((pr.d - pr.p) / 60)) : 0;
@@ -96,7 +108,8 @@ V.route('home', function (view) {
   // (What the banner shows isn't shown again in the Continue watching row right under it: inBanner. Everything else
   // you're in the middle of is in that one row — 2.9: no "Also in progress" in the banner.)
   var inBanner = {};
-  if (!heroIt && hasVod) { var pool = S.movies.concat(S.shows).filter(function (x) { return x.i; }); heroIt = pool[Math.floor(Math.random() * Math.min(pool.length, 200))]; }
+  // (Only the first 200 with a picture are picked from: those, not a copy of the whole catalogue on every draw of Home.)
+  if (!heroIt && hasVod) { var pool = []; [S.movies, S.shows].forEach(function (l) { for (var pi = 0; pi < l.length && pool.length < 200; pi++) if (l[pi].i && notHidden(l[pi])) pool.push(l[pi]); }); heroIt = pool[Math.floor(Math.random() * pool.length)]; }
   var html = '';
   if ((S.data.home.hidden || []).indexOf('hero') >= 0) { heroIt = null; resumeIt = null; } // (Customise → "The big banner at the top": off)
   if (heroIt && (heroIt.t === 'movie' || heroIt.t === 'show')) {
@@ -226,10 +239,13 @@ V.route('home', function (view) {
       (S.data.home.pinned || []).forEach(function (p) {
         var parts = p.split('|'), type = parts[0], g = parts.slice(1).join('|');
         var m = V.groupItems(type, g);
-        if (m && m.length) add({ id: 'pinned:' + p, title: V.smart ? V.smart.label(g, type) : g, items: m.slice(0, 40), more: '#/' + ({ live: 'live', radio: 'radio', movie: 'movies', show: 'series' }[type]) + '?g=' + encodeURIComponent(g), play: type === 'live' || type === 'radio' });
+        // (Not the titles hidden with "Not interested" — the category's own page leaves them out too: browse.js.)
+        var mi = [];
+        for (var q = 0; m && q < m.length && mi.length < 40; q++) if (notHidden(m[q])) mi.push(m[q]);
+        if (mi.length) add({ id: 'pinned:' + p, title: V.smart ? V.smart.label(g, type) : g, items: mi, more: '#/' + ({ live: 'live', radio: 'radio', movie: 'movies', show: 'series' }[type]) + '?g=' + encodeURIComponent(g), play: type === 'live' || type === 'radio' });
       });
     },
-    sharedlists: function () { V.sharedLists().forEach(function (l) { add({ id: 'shared:' + l.id, title: l.name + ' ' + V.t('· shared list'), items: l.items.map(function (x) { return V.entry(x.k); }).filter(Boolean), more: '#/mine' }); }); },
+    sharedlists: function () { V.sharedLists().forEach(function (l) { add({ id: 'shared:' + l.id, title: l.name + ' ' + V.t('· shared list'), items: l.items.map(function (x) { return V.entry(x.k); }).filter(notHidden), more: '#/mine' }); }); },
     random: function () {
       if (!hasVod) return;
       // (24 picked straight from the lists — the same ones all day for this profile — instead of sorting all of them
@@ -451,8 +467,9 @@ V.customizeHome = function () {
   V.dialog({
     title: V.t('Customise your home page'), wide: true,
     body: '<p class="dim">' + V.t('Choose which rows you see. Until you move one, the page orders them itself — by the time of day, this device, and the rows you use; move any with the arrows and they stay in your order (Reset goes back). Recommendations share one “For you” row, and favourite and recent channels one “Your channels” row.') + '</p><label class="check"><input type="checkbox" data-show="hero"' + (hidden.has('hero') ? '' : ' checked') + '><span>' + V.t('The big banner at the top (what to resume, or a pick for you)') + '</span></label>' + (V.areaOff('rightnow') ? '' : '<label class="check"><input type="checkbox" data-show="rightnow"' + (hidden.has('rightnow') ? '' : ' checked') + '><span>' + V.t('Right now: who else is watching, new messages, your next reminder and what’s on') + '</span></label>') + '<ul class="rows-edit"></ul>' + (V.homeFootExtra ? '<p>' + V.homeFootExtra() + '</p>' : '') + '<h3>' + V.t('Pinned categories') + '</h3><p class="dim">' + V.t('Pinned categories get their own row.') + '</p><div class="pins chips"></div>' +
-      '<div class="inline"><select class="input" data-pick><option value="">' + V.t('Choose a category…') + '</option>' + groupOpts.join('') + '</select><button class="btn" data-pin>Pin</button></div>',
-    actions: [{ label: V.t('Reset'), fn: function () { S.data.home = { order: [], hidden: [], pinned: [] }; V.saveHome(); V.router.refresh(); } }, { label: V.t('Save'), primary: true, fn: function () { S.data.home = { order: moved || V.homeManual() ? order : [], hidden: Array.from(hidden), pinned: pinned }; V.saveHome(); V.router.refresh(); } }],
+      '<div class="inline"><select class="input" data-pick><option value="">' + V.t('Choose a category…') + '</option>' + groupOpts.join('') + '</select><button class="btn" data-pin>' + V.t('Pin') + '</button></div>',
+    actions: [{ label: V.t('Reset'), fn: function () { S.data.home = { order: [], hidden: [], pinned: [] }; V.saveHome(); V.router.refresh(); } }, { label: V.t('Save'), primary: true, fn: function () { // (Not moved: the order stays as it was, not emptied — a list row's place after Continue went with it, to the bottom.)
+ S.data.home = { order: moved || V.homeManual() ? order : (home.order || []), hidden: Array.from(hidden), pinned: pinned }; V.saveHome(); V.router.refresh(); } }],
     onOpen: function (d) {
       render(d);
       d.addEventListener('click', function (e) {
@@ -460,7 +477,7 @@ V.customizeHome = function () {
         if ((b = e.target.closest('[data-up]'))) { moved = true; var i = +b.dataset.up; order.splice(i - 1, 0, order.splice(i, 1)[0]); render(d); }
         else if ((b = e.target.closest('[data-down]'))) { moved = true; var j = +b.dataset.down; order.splice(j + 1, 0, order.splice(j, 1)[0]); render(d); }
         else if ((b = e.target.closest('[data-unpin]'))) { pinned.splice(+b.dataset.unpin, 1); render(d); }
-        else if (e.target.closest('[data-pin]')) { var v = V.$('[data-pick]', d).value; if (v && pinned.indexOf(v) < 0) pinned.push(v); if (pinned.indexOf('pinned') < 0) hidden.delete('pinned'); render(d); }
+        else if (e.target.closest('[data-pin]')) { var v = V.$('[data-pick]', d).value; if (v && pinned.indexOf(v) < 0) { pinned.push(v); hidden.delete('pinned'); } render(d); }
       });
       d.addEventListener('change', function (e) { var id = e.target.dataset.show; if (id) { if (e.target.checked) hidden.delete(id); else hidden.add(id); } });
     },
@@ -515,14 +532,25 @@ function onTvAll() {
 V.surprise = function () {
   var recs = S.recs || {};
   var pool = (recs.top || []).slice(0, 40).map(V.entry).filter(function (x) { return x && !V.progressOf(x.k) && S.data.hidden.indexOf(x.k) < 0; });
-  if (pool.length < 5) pool = pool.concat(S.movies.concat(S.shows).filter(function (x) { return x.i && (x.r || 0) >= 6.5 && !V.progressOf(x.k); }).slice(0, 300));
+  if (pool.length < 5) {
+    // Up to 300 well-rated titles not started, picked at random from all over the catalogue — not the first 300 in
+    // catalogue order, and without copying the (often 100k-entry) lists on each click.
+    var mv = S.movies || [], sh = S.shows || [], total = mv.length + sh.length, seen = new Set(), extra = [];
+    var at = function (n) { return n < mv.length ? mv[n] : sh[n - mv.length]; };
+    var ok = function (x) { return x && x.i && (x.r || 0) >= 6.5 && !V.progressOf(x.k) && !seen.has(x) && !V.inList('hidden', x.k); };
+    for (var tries = 0; tries < 3000 && extra.length < 300 && total; tries++) { var x = at(Math.floor(Math.random() * total)); if (ok(x)) { seen.add(x); extra.push(x); } }
+    // (Few qualify: go through the rest in order, from a random place, so none of them is missed.)
+    if (extra.length < 300 && total) for (var n = 0, from = Math.floor(Math.random() * total); n < total && extra.length < 300; n++) { var y = at((from + n) % total); if (ok(y)) { seen.add(y); extra.push(y); } }
+    pool = pool.concat(extra);
+  }
   if (!pool.length) return V.toast(V.t('Watch a few things first and this gets better.'));
   var shown = [];
   var pick = function () { var left = pool.filter(function (x) { return shown.indexOf(x) < 0; }); if (!left.length) { shown = []; left = pool; } var it = left[Math.floor(Math.random() * left.length)]; shown.push(it); return it; };
   var it = pick();
   var draw = function (d) {
+    var cur = it;
     V.$('.surprise', d).innerHTML = '<div class="sp-art">' + V.art(it.i, it.n, 'art') + '</div><div class="sp-b"><div class="dim">' + V.esc(it.t === 'show' ? V.t('Series') : V.t('Movie')) + '</div><h3>' + V.esc(it.n) + '</h3><div class="dim">' + [it.y, it.r ? '★ ' + it.r : '', it.d ? V.fmtLen(it.d) : '', (it.gn || []).slice(0, 3).join(' · ')].filter(Boolean).map(V.esc).join(' · ') + '</div><p class="sp-plot dim clamp3"></p></div>';
-    V.details(it.k).then(function (x) { var p = V.$('.sp-plot', d); if (p && x.plot) p.textContent = x.plot; }).catch(function () {});
+    V.details(it.k).then(function (x) { var p = V.$('.sp-plot', d); if (p && x.plot && it === cur) p.textContent = x.plot; }).catch(function () {});
   };
   V.dialog({
     title: V.t('How about this?'), cls: 'surprise-dlg',
@@ -575,17 +603,28 @@ V.route('together', function (view, r) {
 
 // ---------------------------------------------------------------- a new profile: what do you like?
 V.onboard = function () {
+  var pid = S.profile && S.profile.id;
+  if (!pid) return;
   V.api('/api/onboard').then(function (r) {
+    // (Not of another profile — switched while this was on its way — nor twice: the profile left and opened again
+    // quickly started a second ask.)
+    if (!S.profile || S.profile.id !== pid || !S.data || S.data.prefs.onboarded || V.$('dialog.onboard-dlg')) return;
+    // (No catalogue yet — a new install's admin, before any list is added: asked again next time instead of marked
+    // done for good. A catalogue with nothing to suggest is marked done below, so it isn't looked through every start.)
+    if (!r.keys.length && !(S.items && S.items.length)) return;
     var items = r.keys.map(V.entry).filter(Boolean);
     if (items.length < 8) { V.setPref('onboarded', true); return; }
     var picked = [];
     V.dialog({
       title: V.t('What do you like?'), wide: true, cls: 'onboard-dlg', dismiss: false,
+      // (Its × closes it too: counted as Skip — it came back every time the app was opened.)
+      // (Only for the profile it was asked of: left open behind "Switch profile", it would otherwise mark the next one.)
+      onClose: function (v) { if (v === null && S.profile && S.profile.id === pid && S.data) V.setPref('onboarded', true); },
       body: '<p class="dim">' + V.t('Pick a few things you’ve enjoyed (3 or more), and your recommendations start from there.') + '</p><div class="onb-grid">' + items.map(function (it) {
         return '<button class="onb" data-k="' + V.esc(it.k) + '" aria-pressed="false">' + V.art(it.i, it.n, 'art') + '<span class="onb-t">' + V.esc(it.n) + '</span><span class="onb-ok">' + V.icon('check') + '</span></button>';
       }).join('') + '</div>',
       actions: [
-        { label: V.t('Skip'), fn: function () { V.setPref('onboarded', true); } },
+        { label: V.t('Skip'), fn: function () { if (S.profile && S.profile.id === pid && S.data) V.setPref('onboarded', true); } },
         { label: V.t('Done'), primary: true, fn: function (d) {
           if (picked.length < 3) { V.toast(V.t('Pick at least 3')); return false; }
           return V.api('/api/onboard', { body: { keys: picked } }).then(function () { S.data.prefs.onboarded = true; picked.forEach(function (k) { S.data.ratings[k] = 1; }); V.toast(V.t('Thanks! Your picks are being worked out.')); setTimeout(function () { V.loadRecs(); }, 2500); });

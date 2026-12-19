@@ -202,3 +202,62 @@ test('a correction made by today’s rules isn’t put back minutes later — an
   assert.strictEqual((await run([{ k: 'O', t: 'movie', n: 'Old', y: 2010 }], deps(tmdb, fixes))).redone, 0);
   assert.strictEqual(tmdb.map.data.m.O.id, 1);
 }));
+
+test('TMDB not answering while a title is checked: it isn’t marked checked, so it’s looked at again next time', () => withFixes(async (fixes) => {
+  const it = { k: 'S9', t: 'show', n: 'Traffic Light', y: 2011, cast: RU.join(', ') };
+  let down = true;
+  const tmdb = fakeTmdb({
+    '/search/tv': () => { if (down) throw new Error('TMDB answered HTTP 503'); return { results: [{ id: 100, name: 'Traffic Light' }, { id: 200, name: 'Traffic Light' }] }; },
+    '/tv/200': show(200, 'Traffic Light', 2011, RU),
+  }, { S9: { id: 100, type: 'tv' } }, { S9: { tmdb: 100, title: 'Traffic Light', y: 2011, cast: US.join(', ') } });
+  assert.strictEqual((await run([it], deps(tmdb, fixes))).fixed, 0);
+  assert.strictEqual(fixes.checked('S9'), '', 'not marked checked on a failed lookup');
+  down = false;
+  assert.strictEqual((await run([it], deps(tmdb, fixes))).fixed, 1);
+  // A rejected key stops the run.
+  const t2 = fakeTmdb({ '/search/tv': () => { throw new Error('TMDB rejected the API key.'); } }, { S8: { id: 100, type: 'tv' } }, { S8: { tmdb: 100, title: 'Traffic Light', y: 2011, cast: US.join(', ') } });
+  await assert.rejects(run([{ ...it, k: 'S8' }], deps(t2, fixes)), /key/);
+}));
+
+test('a rejected key isn’t sent again for a while (a new key is), a 404 for an answer not kept leaves no file, a season TMDB didn’t answer is asked again after an hour', async () => {
+  const http = require('http');
+  const { Tmdb } = require('../lib/tmdb');
+  let hits = 0, fail2 = true;
+  const srv = http.createServer((q, r) => {
+    hits++;
+    const u = new URL(q.url, 'http://x');
+    const send = (c, o) => { r.writeHead(c, { 'Content-Type': 'application/json' }); r.end(JSON.stringify(o)); };
+    if (u.searchParams.get('api_key') !== 'good') return send(401, {});
+    if (u.pathname === '/tv/5') return send(200, { id: 5, name: 'Show', seasons: [{ season_number: 1 }, { season_number: 2 }] });
+    if (u.pathname === '/tv/5/season/1') return send(200, { episodes: [{ episode_number: 1, name: 'a' }] });
+    if (u.pathname === '/tv/5/season/2') return fail2 ? send(400, {}) : send(200, { episodes: [{ episode_number: 1, name: 'b' }] });
+    if (u.pathname === '/configuration') return send(200, { images: {} });
+    send(404, {});
+  });
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+  const dd = fs.mkdtempSync(path.join(os.tmpdir(), 'tmdb401-'));
+  try {
+    let key = 'bad';
+    const t = new Tmdb({ dataDir: dd, getKey: () => key, base: `http://127.0.0.1:${srv.address().port}` });
+    for (const n of [1, 2, 3]) await assert.rejects(t.get(`/movie/${n}`), /rejected/);
+    assert.strictEqual(hits, 1, 'one request with the rejected key');
+    await assert.rejects(t.test(), /rejected/);
+    assert.strictEqual(hits, 2, 'the admin’s test asks anyway');
+    key = 'good';
+    assert.ok(await t.test(), 'a new key is tried at once');
+    assert.deepStrictEqual(await t.get('/person/1', {}, 0, { keep: false }), {});
+    assert.ok(!fs.existsSync(t.cacheFile('/person/1')), 'no {} left in the cache for an answer that isn’t kept');
+    await t.get('/movie/404');
+    assert.ok(fs.existsSync(t.cacheFile('/movie/404')), 'one that is kept: as before');
+    t.map.data.m.s1 = { id: 5, type: 'tv' };
+    const it = { k: 's1', t: 'show', n: 'Show' };
+    let r = await t.episodes(it);
+    assert.deepStrictEqual(Object.keys(r.s), ['1']);
+    fail2 = false;
+    assert.deepStrictEqual(Object.keys((await t.episodes(it)).s), ['1'], 'not straight away');
+    t.eps.data.m.s1.at -= 2 * 3600e3;
+    r = await t.episodes(it);
+    assert.deepStrictEqual(Object.keys(r.s), ['1', '2'], 'the missing season, an hour later');
+    assert.ok(!r.miss);
+  } finally { srv.close(); srv.closeAllConnections(); }
+});

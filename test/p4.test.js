@@ -230,6 +230,10 @@ test('HDHomeRun tuner: local network only, lineup, guide, tuner and connection l
     f.out.active.set('x', { kind: 'hdhr', live: true, pid: 'A', list: 'L', at: Date.now() });
     assert.strictEqual((await get(base, '/auto/v2')).status, 503);
     f.out.active.clear();
+    // Through a reverse proxy or tunnel on this machine for someone outside (no TRUST_PROXY: it looks local): refused.
+    assert.strictEqual((await get(base, '/discover.json', { headers: { 'X-Forwarded-For': '203.0.113.9' } })).status, 403, 'not through a proxy for the internet');
+    assert.strictEqual((await get(base, '/discover.json', { headers: { 'CF-Connecting-IP': '203.0.113.9' } })).status, 403);
+    assert.strictEqual((await get(base, '/discover.json', { headers: { 'X-Forwarded-For': '192.168.1.20' } })).status, 200, 'a proxy on the local network for a local device');
     f.setIp('203.0.113.9');
     assert.strictEqual((await get(base, '/discover.json')).status, 403, 'not from the internet');
     assert.ok(privateIp('10.1.2.3') && privateIp('100.100.1.1') && !privateIp('8.8.8.8'));

@@ -103,6 +103,21 @@ async function publicHost(host) {
   try { const all = await dns.promises.lookup(host, { all: true }); return all.length > 0 && all.every((r) => !isPrivate(r.address)); } catch { return false; }
 }
 
+/**
+ * The address checked again as it is connected to (publicHost looked it up once; the request looks it up again, and a
+ * name that answers a public address the first time and 127.0.0.1 the second — from a provider's playlist — reached
+ * this machine's own network).
+ */
+function safeLookup(host, options, cb) {
+  if (typeof options === 'function') { cb = options; options = {}; }
+  dns.lookup(host, options, (err, addr, fam) => {
+    if (err) return cb(err);
+    const list = Array.isArray(addr) ? addr.map((r) => r.address) : [addr];
+    if (!ALLOW_PRIVATE && list.some((x) => isPrivate(x))) return cb(Object.assign(new Error('Only public internet addresses can be relayed'), { code: 'EPRIVATE', status: 403 }));
+    cb(null, addr, fam);
+  });
+}
+
 // ---------------------------------------------------------------- through a proxy (when the server asks for one)
 // The server can send each address with a proxy (Admin → Network & proxies → Stream relay): the relay then connects
 // to the provider through it, so the provider sees the proxy's address instead of this machine's. HTTP and HTTPS
@@ -119,6 +134,8 @@ function tunnel(proxyUrl, host, port, timeout = 20000) {
     const fail = (e) => { if (done) return; done = true; clearTimeout(timer); sock.destroy(); reject(Object.assign(e instanceof Error ? e : new Error(String(e)), { status: 502 })); };
     const timer = setTimeout(() => fail(new Error('The proxy didn’t answer')), timeout);
     sock.on('error', (e) => fail(new Error(`Proxy: ${e.message}`)));
+    // (A proxy that hangs up without an error — refusing, or at its connection limit — used to wait out the 20 s timer.)
+    sock.on('close', () => fail(new Error('The proxy closed the connection')));
     const ok = () => { if (done) return; done = true; clearTimeout(timer); sock.removeAllListeners('data'); resolve(sock); };
     let buf = Buffer.alloc(0);
     if (!isSocks) {
@@ -142,6 +159,8 @@ function tunnel(proxyUrl, host, port, timeout = 20000) {
     sock.once('connect', () => sock.write(Buffer.from(user ? [5, 2, 0, 2] : [5, 1, 0])));
     const connectReq = () => {
       const h = Buffer.from(host);
+      // (The name's length is one byte: a longer one wrapped round and sent a garbled request.)
+      if (h.length > 255) return fail(new Error('Address too long for a SOCKS proxy'));
       sock.write(Buffer.concat([Buffer.from([5, 1, 0, 3, h.length]), h, Buffer.from([port >> 8, port & 255])]));
       stage = 2;
     };
@@ -185,7 +204,7 @@ function get(url, { method = 'GET', headers = {}, hops = 0, proxy = '' } = {}) {
     check.then(async (ok) => { try {
       if (!ok) return reject(Object.assign(new Error(proxy ? 'That proxy (or address) can’t be used' : 'Only public internet addresses can be relayed'), { status: 403 }));
       const mod = u.protocol === 'https:' ? https : http;
-      let opts = { method, headers, timeout: 20000 };
+      let opts = { method, headers, timeout: 20000, lookup: safeLookup };
       let target = u;
       if (proxy) {
         const p = new URL(proxy);
@@ -292,7 +311,10 @@ async function relay(req, res, o) {
       return res.end(out);
     }
     res.writeHead(up.statusCode, headersOut());
-    if (first) res.write(first);
+    // (An empty answer — a 204, or a 200 with no body: it has already ended, so piping it would never end ours, and the
+    // viewer's connection hung until it timed out.)
+    if (!first) { up.destroy(); return res.end(); }
+    res.write(first);
     active.add(up);
     up.resume();
     up.pipe(res);
@@ -497,7 +519,7 @@ class Whole {
   /** Has as much ready as the admin wants fetched ahead (times `part` of it)? */
   capped(part) { return CFG.ahead > 0 && this.readers.size > 0 && this.ahead() >= CFG.ahead * part; }
   wake() { for (const w of this.waiters) w(); this.waiters.clear(); }
-  wait(ms) { return new Promise((ok) => { const t = setTimeout(done, ms); function done() { clearTimeout(t); ok(); } this.waiters.add(done); }); }
+  wait(ms) { return new Promise((ok) => { const t = setTimeout(done, ms); const ws = this.waiters; function done() { clearTimeout(t); ws.delete(done); ok(); } ws.add(done); }); }
   bytesHere() { return Math.min(this.haveCount * CHUNK, this.size); }
   /** What's still to download (from the part still kept to the end). */
   toFetch() {
@@ -521,7 +543,7 @@ class Whole {
       const up = await get(this.o.u, { headers: { ...this.headers(), Range: `bytes=${from}-` }, proxy: this.o.p || '' });
       const ct = up.headers['content-type'] || '';
       let total = 0;
-      if (up.statusCode === 206) { const m = /\/(\d+)\s*$/.exec(up.headers['content-range'] || ''); total = m ? Number(m[1]) : 0; }
+      if (up.statusCode === 206) { const m = /\/(\d+)\s*$/.exec(up.headers['content-range'] || ''), st = /^\s*bytes\s+(\d+)-/i.exec(up.headers['content-range'] || ''); total = m && st && Number(st[1]) === from ? Number(m[1]) : 0; } // (not where it was asked: not kept whole)
       else if (up.statusCode === 200) { total = Number(up.headers['content-length']) || 0; this.ranges = false; if (from) from = 0; }
       // (Refused — "too many connections", say: no film this time, but try again next time. A playlist, a page or
       // no size: not something to keep whole.)
@@ -658,7 +680,10 @@ class Whole {
       // The same film, or nothing: a "too many connections" page or a placeholder video must not land in the file.
       const ct = up.headers['content-type'] || '';
       const m = /\/(\d+)\s*$/.exec(up.headers['content-range'] || '');
-      const same = !/mpegurl|text\/|json|html/i.test(ct) && (up.statusCode === 206 ? m && Number(m[1]) === this.size : up.statusCode === 200 && Number(up.headers['content-length']) === this.size);
+      // (A 206 starting somewhere else than asked — a provider rounding the range down — would be written at the wrong
+      // place in the film: refused like any other wrong answer.)
+      const st = /^\s*bytes\s+(\d+)-/i.exec(up.headers['content-range'] || '');
+      const same = !/mpegurl|text\/|json|html/i.test(ct) && (up.statusCode === 206 ? m && Number(m[1]) === this.size && st && Number(st[1]) === from : up.statusCode === 200 && Number(up.headers['content-length']) === this.size);
       if (!same) { up.destroy(); this.run = null; this.errors++; return this.endRun({ up: { destroy() {} }, stop: false }, true); }
       // The provider ignored the range (it sends the whole film from the start): carry on that way.
       if (from && up.statusCode !== 206) { this.ranges = false; from = 0; }
@@ -900,7 +925,9 @@ function restoreFilms() {
   if (keepKeys.size) log(`${keepKeys.size} film${keepKeys.size === 1 ? '' : 's'} kept from before the restart`);
 }
 
-const drained = (res) => new Promise((ok) => { const done = () => { res.off('drain', done); res.off('close', done); ok(); }; res.on('drain', done); res.on('close', done); });
+// (A viewer gone during the disk read: write() on a destroyed answer returns false and 'close' has already been
+// emitted, so waiting for it hung that request forever, holding its 1 MB buffer.)
+const drained = (res) => new Promise((ok) => { if (res.destroyed) return ok(); const done = () => { res.off('drain', done); res.off('close', done); ok(); }; res.on('drain', done); res.on('close', done); });
 
 /** Plays a film from the copy on disk, filling it from the provider as needed. Falls back to plain relaying. */
 async function whole(req, res, o) {
@@ -1023,7 +1050,7 @@ const server = http.createServer(async (req, res) => {
     if (!signedQuery(req, 'downloads:' + playing)) { res.writeHead(403); return res.end(); }
     if (q.has('playing')) stopUnwatched(new Set(playing.split(',').filter(Boolean)));
     const bq = q.get('budget');
-    if (bq !== null && q.get('bs') === sigOf('budget:' + bq + ':' + q.get('t'))) {
+    if (bq !== null && sameSig(q.get('bs'), sigOf('budget:' + bq + ':' + q.get('t')))) {
       const now = Date.now();
       for (const part of bq.split(',')) { const [acct, n] = part.split(':'); if (acct && /^\d+$/.test(n || '')) budgets.set(acct.slice(0, 40), { n: Math.min(64, Number(n)), at: now }); }
       for (const [acct, v] of budgets) if (now - v.at > 10 * 60e3) budgets.delete(acct); // (no word for 10 minutes: no limit known)
@@ -1049,6 +1076,8 @@ const server = http.createServer(async (req, res) => {
     if (!c || c.length > 4000 || !signedQuery(req, 'settings:' + c)) { res.writeHead(403); return res.end(); }
     let o;
     try { o = JSON.parse(Buffer.from(c, 'base64url').toString('utf8')); } catch { res.writeHead(400); return res.end(); }
+    // (A body of null threw at o.cfg and the request was never answered.)
+    if (!o || typeof o !== 'object') { res.writeHead(400); return res.end(); }
     applySettings(o.cfg, o.tag);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ ok: true, version: VERSION, cfg: cfgTag, disk: diskStatus() }));
@@ -1086,10 +1115,13 @@ function startProxy() {
     if (!proxyAuthOk(req)) { res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="relay"' }); return res.end(); }
     let u;
     try { u = new URL(req.url); } catch { res.writeHead(400); return res.end(); }
+    // (Only http and https: another scheme made request() throw here and the server was never answered.)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') { res.writeHead(400); return res.end(); }
     if (!(await publicHost(u.hostname))) { res.writeHead(403); return res.end('Only public internet addresses'); }
     const h = { ...req.headers };
     delete h['proxy-authorization']; delete h['proxy-connection'];
-    const up = (u.protocol === 'https:' ? https : http).request(u, { method: req.method, headers: h }, (r) => { res.writeHead(r.statusCode, r.headers); r.on('error', () => res.destroy()); r.pipe(res); });
+    // (safeLookup: the name is checked again as it's connected to, as on the relay path.)
+    const up = (u.protocol === 'https:' ? https : http).request(u, { method: req.method, headers: h, lookup: safeLookup }, (r) => { res.writeHead(r.statusCode, r.headers); r.on('error', () => res.destroy()); r.pipe(res); });
     up.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
     // (The server stopped fetching — a film abandoned, a channel changed: the provider's connection goes too. It used
     // to stay open, holding one of the account's connections.)
@@ -1098,10 +1130,18 @@ function startProxy() {
   });
   px.on('connect', async (req, sock, head) => {
     if (!proxyAuthOk(req)) { sock.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="relay"\r\n\r\n'); return; }
-    const [host, port] = String(req.url).split(':');
+    // (The port is after the last ':', and "[2001:db8::1]:443" loses its brackets: splitting on every ':' broke IPv6.)
+    const t = String(req.url), i = t.lastIndexOf(':');
+    const host = (i > 0 ? t.slice(0, i) : t).replace(/^\[|\]$/g, ''), port = i > 0 ? t.slice(i + 1) : '';
+    sock.on('error', () => {});
     if (!(await publicHost(host))) { sock.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
-    const up = net.connect(Number(port) || 443, host, () => { sock.write('HTTP/1.1 200 Connection Established\r\n\r\n'); if (head && head.length) up.write(head); up.pipe(sock); sock.pipe(up); });
+    // (safeLookup: checked again as it's connected to. Either side closing or going quiet closes the other; the
+    // provider's side used to stay open after the server hung up.)
+    const up = net.connect({ port: Number(port) || 443, host, lookup: safeLookup }, () => { sock.write('HTTP/1.1 200 Connection Established\r\n\r\n'); if (head && head.length) up.write(head); up.pipe(sock); sock.pipe(up); });
+    up.setTimeout(120000, () => { up.destroy(); sock.destroy(); });
     up.on('error', () => sock.destroy());
+    up.on('close', () => sock.destroy());
+    sock.on('close', () => up.destroy());
     sock.on('error', () => up.destroy());
   });
   px.listen(PROXY_PORT, () => log(`HTTP proxy for the server's own traffic on port ${PROXY_PORT}`));
@@ -1118,4 +1158,4 @@ if (require.main === module) {
   server.listen(PORT, () => log(`Stream relay ${VERSION} on port ${PORT} (whole films kept in ${CACHE_DIR}, ${(diskFree() / 1e9).toFixed(0)} GB free)`));
   if (PROXY_PORT) startProxy();
 }
-module.exports = { signPath, seal, open, rewrite, isPrivate, VERSION, Whole, schedule, budgets, wholes, applySettings, cleanSettings, loadSettings, restoreFilms, settings: () => CFG, server, diskStatus, CACHE_DIR };
+module.exports = { signPath, seal, open, rewrite, isPrivate, VERSION, Whole, schedule, budgets, wholes, applySettings, cleanSettings, loadSettings, restoreFilms, settings: () => CFG, server, diskStatus, CACHE_DIR, drained };

@@ -6,6 +6,7 @@ services:
     image: ghcr.io/austin-72/superstation-iptv:latest
     container_name: iptv
     restart: unless-stopped
+    stop_grace_period: 30s  # time to save everything on "docker stop" (Docker's own 10 s can cut a big save short)
     ports:
       - "8080:8080"          # this computer's port : the app's port
     volumes:

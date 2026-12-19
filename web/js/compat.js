@@ -27,13 +27,14 @@
   def(Array.prototype, 'find', function (fn, t) { for (var i = 0; i < this.length; i++) if (fn.call(t, this[i], i, this)) return this[i]; });
   def(Array.prototype, 'findIndex', function (fn, t) { for (var i = 0; i < this.length; i++) if (fn.call(t, this[i], i, this)) return i; return -1; });
   def(Array.prototype, 'includes', function (x) { return this.indexOf(x) >= 0; });
-  def(Array.prototype, 'fill', function (v) { for (var i = 0; i < this.length; i++) this[i] = v; return this; });
+  def(Array.prototype, 'fill', function (v, start, end) { var n = this.length >>> 0, s = start >> 0, e = end === undefined ? n : end >> 0; s = s < 0 ? Math.max(n + s, 0) : Math.min(s, n); e = e < 0 ? Math.max(n + e, 0) : Math.min(e, n); for (var i = s; i < e; i++) this[i] = v; return this; });
   def(String.prototype, 'includes', function (x, i) { return this.indexOf(x, i || 0) >= 0; });
   def(String.prototype, 'startsWith', function (x, i) { i = i || 0; return this.substr(i, x.length) === x; });
   def(String.prototype, 'endsWith', function (x) { return this.length >= x.length && this.substr(this.length - x.length) === x; });
   def(String.prototype, 'repeat', function (n) { var s = ''; for (var i = 0; i < n; i++) s += this; return s; });
-  def(String.prototype, 'padStart', function (n, c) { var s = String(this); c = c === undefined ? ' ' : String(c); while (s.length < n) s = c + s; return s.slice(-n) === s ? s : s.slice(s.length - n); });
-  def(String.prototype, 'padEnd', function (n, c) { var s = String(this); c = c === undefined ? ' ' : String(c); while (s.length < n) s += c; return s.slice(0, n); });
+  // (A string already as long as n comes back whole, like the real ones — '123'.padStart(2, '0') is '123', not '23'.)
+  def(String.prototype, 'padStart', function (n, c) { var s = String(this), p = ''; c = c === undefined ? ' ' : String(c); if (s.length >= n || !c) return s; while (p.length < n - s.length) p += c; return p.slice(0, n - s.length) + s; });
+  def(String.prototype, 'padEnd', function (n, c) { var s = String(this), p = ''; c = c === undefined ? ' ' : String(c); if (s.length >= n || !c) return s; while (p.length < n - s.length) p += c; return s + p.slice(0, n - s.length); });
   def(Number, 'isFinite', function (x) { return typeof x === 'number' && isFinite(x); });
 
   var EP = window.Element && Element.prototype;

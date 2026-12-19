@@ -312,6 +312,10 @@
       var d = drag; drag = null;
       if (!d.on) { if (!cancel) { sel = sel === d.c ? null : d.c; draw(); } return; }
       var z = cancel ? null : zoneAt(e.clientX, e.clientY), i = z ? indexIn(z, e.clientX, e.clientY) : null;
+      // (indexIn leaves the dragged chip out; move() counts it in its own zone, so a drop later in the same zone
+      // would land one place early.)
+      var w0 = z && where(d.c);
+      if (w0 && w0.z === z.getAttribute('data-z') && i >= w0.i) i++;
       unhot(); if (d.g.parentNode) d.g.parentNode.removeChild(d.g); body.classList.remove('ple-dragging');
       if (z) move(d.c, z.getAttribute('data-z'), i); else d.ch.classList.remove('src');
     };

@@ -33,9 +33,14 @@
       else if (t.dataset.lsSel === 'onOpenChannel' && t.value === '__find') {
         var was = V.ls.get('onOpenChannel', '');
         t.value = was;
+        // (A saved channel that's no longer in the list has no option: the box was left blank, not "Choose a channel…".)
+        if (t.selectedIndex < 0) t.selectedIndex = 0;
         V.channelPick(V.t('The channel to open on')).then(function (c) {
           if (!c) return;
-          if (!V.$('option[value="' + c.k.replace(/["\\]/g, '') + '"]', t)) t.options[0].insertAdjacentHTML('afterend', '<option value="' + V.esc(c.k) + '">' + V.esc((c.no ? c.no + ' · ' : '') + c.n) + '</option>');
+          // (Compared as values, not through a selector: a key with a quote in it never matched, and was added twice.)
+          var has = false;
+          for (var oi = 0; oi < t.options.length; oi++) if (t.options[oi].value === c.k) has = true;
+          if (!has) t.options[0].insertAdjacentHTML('afterend', '<option value="' + V.esc(c.k) + '">' + V.esc((c.no ? c.no + ' · ' : '') + c.n) + '</option>');
           t.value = c.k;
           V.ls.set('onOpenChannel', c.k);
           V.toast(V.t('Saved'));
@@ -62,9 +67,9 @@
       onOpen: function (d, finish) {
         var box = V.$('.mv-pick', d);
         var draw = function (q) {
-          var nq = V.norm(q || '');
+          var nq = V.norm(q || ''), nn = nq ? V.normNames(list) : null;
           var rows = [];
-          for (var i = 0; i < list.length && rows.length < 200; i++) { var c = list[i]; if (!nq || V.norm(c.n).indexOf(nq) >= 0 || String(c.no) === q) rows.push(c); }
+          for (var i = 0; i < list.length && rows.length < 200; i++) { var c = list[i]; if (!nq || nn[i].indexOf(nq) >= 0 || String(c.no) === q) rows.push(c); }
           box.innerHTML = rows.map(row).join('') || '<p class="dim">' + V.t('No channels match.') + '</p>';
         };
         draw('');
@@ -161,7 +166,12 @@
   V.on('playing', function (it) {
     var sh = V.watch && V.watch.shuffle;
     if (!sh) return;
-    if (it && it.t === 'episode' && it.sk === sh.sk) sh.played[it.k] = 1;
+    if (it && it.t === 'episode' && it.sk === sh.sk) {
+      sh.played[it.k] = 1;
+      // A pick that points at what has now played is used up: kept, the shuffle went round the same order again
+      // once every episode had played (and a replayed episode offered one just watched).
+      for (var nk in sh.next) if (sh.next[nk] && sh.next[nk].k === it.k) delete sh.next[nk];
+    }
     else V.watch.shuffle = null; // something else: shuffle ends
   });
   V.on('stopped', function () { if (V.watch) V.watch.shuffle = null; });

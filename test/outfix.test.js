@@ -19,13 +19,13 @@ const get = (url, headers = {}) => new Promise((ok, no) => http.get(url, { heade
 
 // ---------------------------------------------------------------- HDHomeRun: what ffmpeg is asked to open
 /** A tuner with one Stalker channel; the fake "ffmpeg" writes the address it was given to a file. */
-function tuner({ viaProxy, loopbackBase } = {}) {
+function tuner({ viaProxy, loopbackBase, chan } = {}) {
   const dir = tmp();
   const argsFile = path.join(dir, 'args');
   const bin = path.join(dir, 'fake-ffmpeg.sh');
   fs.writeFileSync(bin, `#!/bin/sh\nfor a; do if [ "$prev" = "-i" ]; then printf '%s' "$a" > "${argsFile}"; fi; prev="$a"; done\n`);
   fs.chmodSync(bin, 0o755);
-  const it = { k: 'c1', n: 'Portal One', t: 'live', src: 'S', u: '/api/proxy/stalker/S/live/42', h: {} };
+  const it = chan || { k: 'c1', n: 'Portal One', t: 'live', src: 'S', u: '/api/proxy/stalker/S/live/42', h: {} };
   const profiles = [{ id: 'A', name: 'Dad', admin: true, restrictions: {} }];
   const out = new Outputs({
     dir, catalog: {}, lists: { stalkerLink: async () => 'http://portal.invalid/live/42.m3u8', all: () => [] }, accounts: { profiles, profile: (id) => profiles.find((p) => p.id === id) || null },
@@ -64,6 +64,16 @@ test('HDHomeRun: the server’s own loopback address is used when it is given; a
     await get(`http://127.0.0.1:${pb}/auto/v1`);
     assert.strictEqual(b.given(), 'http://portal.invalid/live/42.m3u8');
   } finally { a.srv.close(); b.srv.close(); }
+});
+
+test('HDHomeRun lineup.m3u: a quote or line break in a logo or name doesn’t break the entry', { timeout: 10000 }, async () => {
+  const t = tuner({ chan: { k: 'c1', n: 'Bad\n#EXTINF:-1,Fake', t: 'live', u: 'http://p.invalid/1.ts', logo: 'http://l.invalid/a".png" x="1', h: {} } });
+  const port = await listen(t.srv);
+  try {
+    const lines = (await get(`http://127.0.0.1:${port}/lineup.m3u`)).body.toString().trim().split('\n');
+    assert.strictEqual(lines.length, 3);
+    assert.match(lines[1], /tvg-logo="http:\/\/l\.invalid\/a%22\.png%22 x=%221",Bad #EXTINF:-1,Fake$/);
+  } finally { t.srv.close(); }
 });
 
 // ---------------------------------------------------------------- watch-party sharing

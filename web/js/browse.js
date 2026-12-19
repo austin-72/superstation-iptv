@@ -92,6 +92,7 @@ function vodPage(view, r, type, title) {
   var sGenre = genre.indexOf('g:') === 0;
   var genreOk = function (x) { return !genre || (sGenre ? V.inGroup(x, genre) : (x.gn || []).indexOf(genre) >= 0); };
   var sort = r.q.get('sort') || (V.ls.get('sort.' + type) || 'default');
+  if ((sort === 'imdb' || sort === 'rt') && !S.settings.mdblistLibrary) sort = 'default'; // (a saved IMDb / RT sort, once those aren't offered)
   var smart = V.smart && V.smart.on();
   var groups = V.groupList(type);
   var mine = forYouGroups(type);
@@ -154,17 +155,24 @@ function vodPage(view, r, type, title) {
   var crumb = mineCur ? V.t('For you') : curGroup ? kindName(curGroup.kind || 'prov') : genre ? V.t('Genre') : '';
   // The genres to filter by, with how many of this category's titles are in each: the smarter genre categories when
   // they're on, otherwise the genre names the titles carry.
-  var genres = V.browseMemo('genres|' + type + '|' + g + '|' + smart + '|' + inCat.length, function () {
+  // (A For you category — My List, picks, in progress — changes without the catalogue changing, and can swap one title
+  // for another at the same count: its genres are counted afresh each time, from its own titles, not remembered.)
+  var genresOf = function () {
     var out = [];
     if (smart) {
       var n = {};
       for (var i = 0; i < inCat.length; i++) { var sc = inCat[i].sc || []; for (var j = 0; j < sc.length; j++) if (sc[j].indexOf('g:') === 0) n[sc[j]] = (n[sc[j]] || 0) + 1; }
       groups.forEach(function (x) { if (x.kind === 'genre' && n[x.name] && x.name !== g) out.push({ name: x.name, label: x.label, n: n[x.name] }); });
+    } else if (mineCur) {
+      var gc = {};
+      for (var k = 0; k < inCat.length; k++) { var gn = inCat[k].gn || []; for (var m = 0; m < gn.length; m++) gc[gn[m]] = (gc[gn[m]] || 0) + 1; }
+      Object.keys(gc).forEach(function (name) { out.push({ name: name, label: name, n: gc[name] }); });
     } else {
       S.genres.forEach(function (list, name) { var c = 0; for (var i = 0; i < list.length; i++) if (list[i].t === type && (!g || g.indexOf('__') === 0 || V.inGroup(list[i], g))) c++; if (c >= 1) out.push({ name: name, label: name, n: c }); });
     }
     return out.sort(function (a, b) { return a.label.localeCompare(b.label); });
-  });
+  };
+  var genres = mineCur ? genresOf() : V.browseMemo('genres|' + type + '|' + g + '|' + smart + '|' + inCat.length, genresOf);
   var DEC = [['', V.t('Any year')], ['new', V.t('Last 2 years')], ['2020', '2020s'], ['2010', '2010s'], ['2000', '2000s'], ['1990', '1990s'], ['1980', '1980s'], ['1970', '1970s'], ['old', V.t('Before 1970')]];
   var RAT = [['', V.t('Any rating')], ['6', '★ 6+'], ['7', '★ 7+'], ['8', '★ 8+']];
   var LEN = [['', V.t('Any length')], ['90', V.t('Under 1½ hours')], ['100', V.t('Under 1 h 40')], ['120', V.t('Under 2 hours')], ['-150', V.t('Long (2½ h+)')]];
@@ -281,7 +289,12 @@ function vodPage(view, r, type, title) {
   var azEl = V.$('.lib-az', view);
   if (azEl && grid) {
     var firstAt = {};
-    items.forEach(function (x, i) { var c = V.norm ? V.norm(x.n).charAt(0).toUpperCase() : String(x.n).charAt(0).toUpperCase(); if (!/[A-Z]/.test(c)) c = '#'; if (firstAt[c] === undefined) firstAt[c] = i; });
+    // (A name that starts with a plain letter or digit — nearly all — is its own first letter: V.norm only for the rest.
+    // Normalising 70,000 names took most of a second on a TV every time the page was drawn A–Z.)
+    // (Only a name with non-ASCII letters, as in azKey: an ASCII one like '"Weird Al" Yankovic' is sorted by its raw
+    // characters, so it's with the numbers and symbols at the top; normalised it counted as W, and W jumped to the top.)
+    var ALNUM = /[A-Za-z0-9]/;
+    items.forEach(function (x, i) { var c = String(x.n || '').charAt(0); if (!ALNUM.test(c) && V.norm && NONASCII.test(x.n || '')) c = V.norm(x.n).charAt(0); c = c.toUpperCase(); if (!/[A-Z]/.test(c)) c = '#'; if (firstAt[c] === undefined) firstAt[c] = i; });
     azEl.innerHTML = (sortBy === 'za' ? LETTERS.slice().reverse() : LETTERS).map(function (c) { return firstAt[c] === undefined ? '<span class="lib-az-x" aria-hidden="true">' + c + '</span>' : '<button type="button" data-az="' + c + '" aria-label="' + (c === '#' ? V.t('Numbers and symbols') : c) + '">' + c + '</button>'; }).join('');
     azEl.onclick = function (e) {
       var b = e.target.closest('[data-az]');
@@ -325,7 +338,9 @@ V.route('series', function (view, r) { vodPage(view, r, 'show', V.t('Series')); 
 // ---------------------------------------------------------------- Live TV & radio
 function channelsPage(view, r, type) {
   var all = type === 'radio' ? S.radio : S.live;
-  var g = r.q.get('g') || (type === 'live' ? V.startGroup('live', V.ls.get('livegroup.' + type)) : V.ls.get('livegroup.' + type)) || '';
+  // (An empty ?g= is "All channels" picked here: with Live TV set to open on Favourites, say, the start group used to
+  // win, and All channels couldn't be reached.)
+  var g = r.q.has('g') ? r.q.get('g') || '' : (type === 'live' ? V.startGroup('live', V.ls.get('livegroup.' + type)) : V.ls.get('livegroup.' + type)) || '';
   var favs = V.favChannels(type);
   var recent = V.recentChannels().filter(function (c) { return c.t === type; });
   var list = g === '__fav' ? favs : g === '__recent' ? recent : g ? V.channelsFor(g, type) : all;
@@ -333,8 +348,11 @@ function channelsPage(view, r, type) {
   // (The admin can have them shown always: Admin → TV guides → Event channels.)
   var hideByAdmin = S.settings.hideEmptyEvents !== false;
   var showEmpty = !hideByAdmin || V.ls.get('showEmptyEvents', false);
-  var emptyN = hideByAdmin ? list.filter(V.eventEmpty).length : 0;
-  if (!showEmpty && g !== '__fav') list = list.filter(function (c) { return !V.eventEmpty(c) || V.inList('favs', c.k); });
+  // (Only the ones the toggle would hide are counted: favourites are always shown, so on Favourites — or for a
+  // favourite elsewhere — "Show N with nothing on" would offer channels that are already there.)
+  var hideable = function (c) { return V.eventEmpty(c) && !V.inList('favs', c.k); };
+  var emptyN = hideByAdmin && g !== '__fav' ? list.filter(hideable).length : 0;
+  if (!showEmpty && g !== '__fav') list = list.filter(function (c) { return !hideable(c); });
   // (2.9: the guide is in the top bar on every device, so no button for it here; the rest — On later, recordings, your
   // lists, multiview, radio — are one "More" menu.)
   var moreItems = [];
@@ -375,7 +393,7 @@ function channelsPage(view, r, type) {
     curIo = io;
   };
   render(list);
-  var pickG = function (v) { V.ls.set('livegroup.' + type, v); V.router.go('#/' + r.name + (v ? '?g=' + encodeURIComponent(v) : ''), true); };
+  var pickG = function (v) { V.ls.set('livegroup.' + type, v); V.router.go('#/' + r.name + '?g=' + encodeURIComponent(v), true); };
   V.$$('[data-g]', view).forEach(function (b) { b.onclick = function () { pickG(b.dataset.g); }; });
   V.$('[data-live-cats]', view).onclick = function () {
     V.dialog({ title: V.t('Channel groups'), cls: 'lib-sheet live-sheet', body: '<label class="lib-find">' + V.icon('search') + '<input type="search" class="input" data-gfind placeholder="' + V.t('Find a group') + '" aria-label="' + V.t('Find a group') + '"></label><div class="lib-list">' + grpHtml + '</div>',
@@ -388,7 +406,8 @@ function channelsPage(view, r, type) {
   };
   V.$('[data-filter]', view).addEventListener('input', V.debounce(function (e) {
     var q = e.target.value.trim();
-    render(q ? V.search.find(q, { types: [type], limit: 500 }) : list);
+    // (Every group is searched, but event channels with nothing on stay hidden here too, as in the list.)
+    render(q ? V.search.find(q, { types: [type], limit: 500 }).filter(function (c) { return showEmpty || !hideable(c); }) : list);
   }, 150));
   box.addEventListener('click', function (e) {
     var fav = e.target.closest('[data-fav]');
@@ -401,7 +420,7 @@ function channelsPage(view, r, type) {
     V.$$('.chr', box).forEach(function (el) {
       var it = V.entry(el.dataset.k); var nn = V.epg.nowNext(it);
       var ns = nn.now ? nn.now.s : 0;
-      if (el._ns !== undefined && el._ns !== ns && it && document.activeElement !== el && !el.contains(document.activeElement)) { var tmp = document.createElement('div'); tmp.innerHTML = V.channelRow(it); var fresh = tmp.firstElementChild; if (fresh) { fresh._ns = ns; el.parentNode.replaceChild(fresh, el); } return; }
+      if (el._ns !== undefined && el._ns !== ns && it && document.activeElement !== el && !el.contains(document.activeElement)) { var tmp = document.createElement('div'); tmp.innerHTML = V.channelRow(it); var fresh = tmp.firstElementChild; if (fresh) { fresh._ns = ns; var wasLast = el === box.lastElementChild; el.parentNode.replaceChild(fresh, el); if (wasLast && curIo) { curIo.unobserve(el); curIo.observe(fresh); } } return; } // (the last row is the one watched to load more: watch its replacement, or the list stops growing)
       el._ns = ns;
       var b = V.$('.bar i', el); if (b && nn.now) b.style.width = V.clamp((Date.now() - nn.now.s) / (nn.now.e - nn.now.s), 0, 1) * 100 + '%';
       var lf = V.$('.chr-left', el); if (lf && nn.now) lf.textContent = V.fmtLeft((nn.now.e - Date.now()) / 1000);
@@ -528,7 +547,7 @@ V.toggleReminder = function (c, p) {
   var on = V.hasReminder(c, p);
   if (on) S.data.reminders = S.data.reminders.filter(function (r) { return !(r.k === c.k && r.s === p.s); });
   else {
-    S.data.reminders.push({ k: c.k, s: p.s, e: p.e, t: p.t });
+    S.data.reminders.push({ k: c.k, s: p.s, e: p.e || p.s + 3600e3, t: p.t }); // (no end: as lib/userdata.js keeps it — else dropped below at once)
     if (window.Notification && Notification.permission === 'default') { try { var np = Notification.requestPermission(function () {}); if (np && np.catch) np.catch(function () {}); } catch (e0) {} } // (older browsers: a callback, no promise)
     V.toast(V.t('I’ll remind you when “{t}” starts', { t: p.t }));
   }

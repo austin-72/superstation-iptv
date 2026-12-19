@@ -88,7 +88,10 @@ V.search = (function () {
     ver++; cache = {};
     schedule();
   }
-  function sync() { if (!idx || (idx.src !== S.items && S.items)) reset(false); }
+  // (V.indexMore puts the longer list in S.items before it calls reset(true): a search in between found a list it
+  // didn't know and started the whole index again, so most of the catalogue went missing from results until it was
+  // rebuilt. reset(true) keeps what's indexed when the new list is the old one with more on the end, and starts again otherwise.)
+  function sync() { if (!idx || (idx.src !== S.items && S.items)) reset(true); }
 
   /** Damerau–Levenshtein distance, giving up early past `max`. */
   function dist(a, b, max) {
@@ -175,6 +178,15 @@ V.search = (function () {
   }
 
   var EPCODE = /^(s\d{1,2}(e\d{1,4})?|e\d{1,4}|\d{1,2}x\d{1,3})$/;
+  /** An episode code as episodes are named ("Show S01E02"): "s1e2" and "1x02" are s01e02, "s2" s02, "e5" e05. */
+  function epPad(t) {
+    var pad = function (d) { d = String(+d); return d.length < 2 ? '0' + d : d; };
+    var m = /^s(\d{1,2})(?:e(\d{1,4}))?$/.exec(t);
+    if (m) return 's' + pad(m[1]) + (m[2] ? 'e' + pad(m[2]) : '');
+    if ((m = /^e(\d{1,4})$/.exec(t))) return 'e' + pad(m[1]);
+    if ((m = /^(\d{1,2})x(\d{1,3})$/.exec(t))) return 's' + pad(m[1]) + 'e' + pad(m[2]);
+    return t;
+  }
   var epNames = new Map();
   function epName(e) { var n = epNames.get(e); if (n === undefined) { if (epNames.size > 30000) epNames = new Map(); n = V.norm(e.n); epNames.set(e, n); } return n; }
 
@@ -287,10 +299,13 @@ V.search = (function () {
         if (core.length === toks.length && (!types || types.has('show'))) { for (var o = 0; o < out.length; o++) if (out[o].it.t === 'show') shows.push(out[o]); }
         else shows = run(core.join(' '), { types: ['show'], groups: false }, 40).map(function (it, i) { return { s: 1000 - i, it: it }; });
         if (shows.length > 30) { shows.sort(function (a, b) { return b.s - a.s; }); shows.length = 30; }
+        // (The codes typed as the names have them: "s1e2" found nothing in "… s01e02".)
+        var etoks = toks.map(function (tk) { return EPCODE.test(tk) ? epPad(tk) : tk; }), enq = etoks.join(' ');
+        var Qe = enq === nq ? Q : { nq: enq, spq: ' ' + enq, toks: etoks, sp: etoks.map(function (t) { return ' ' + t; }), art: Q.art, alt: Q.alt, opt: Q.opt };
         shows.forEach(function (sh) {
           var eps = sh.it._eps || (S.epsByShow && S.epsByShow.get(sh.it.k)) || [];
           for (var e = 0; e < eps.length; e++) {
-            var ep = eps[e], en = epName(ep), es = scoreName(en, Q);
+            var ep = eps[e], en = epName(ep), es = scoreName(en, Qe);
             if (es) out.push({ s: es - Math.min(8, en.length / 12), n: en, it: ep });
           }
         });

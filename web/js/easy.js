@@ -54,7 +54,7 @@
     var pl = playingOn();
     b.hidden = false;
     b.href = target();
-    var label = pl.length ? V.t('Remote — {x} on {name}', { x: (pl[0].playing.n || 'playing'), name: pl[0].name }) : V.t('Use this as a remote for') + ' ' + (screens.length === 1 ? screens[0].name : V.t('another screen'));
+    var label = pl.length ? V.t('Remote — {x} on {name}', { x: (pl[0].playing.n || V.t('playing')), name: pl[0].name }) : V.t('Use this as a remote for {name}', { name: screens.length === 1 ? screens[0].name : V.t('another screen') });
     b.setAttribute('aria-label', label);
     b.title = label;
     V.$('.rb-dot', b).hidden = !pl.length;

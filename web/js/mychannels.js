@@ -44,7 +44,7 @@ V.adminTabs.mychannels = function (body) {
       (chans.length ? '<ul class="mc-list">' + chans.map(function (c) {
         var what = c.source.type === 'titles' ? V.t('{count} you picked', { count: V.plural(c.source.keys.length, 'title') }) : (c.source.type === 'category' ? V.t('Category') : c.source.type === 'genre' ? V.t('Genre') : V.t('Film series')) + ': ' + V.esc(c.source.type === 'collection' ? V.mcColName(c.source.value) : c.source.value);
         return '<li class="card-sec mc-item" data-id="' + V.esc(c.id) + '"><img class="mc-logo" alt="" src="' + V.esc(c.logo || '/api/mychannels/' + encodeURIComponent(c.id) + '/logo.svg?v=' + c.builtAt) + '"><div class="mc-b"><b>' + V.esc(c.num ? c.num + ' · ' : '') + V.esc(c.name) + '</b>' + (c.enabled ? '' : ' <span class="chip sm">' + V.t('Off') + '</span>') +
-          '<div class="dim small">' + what + ' ' + V.t('· {x} · {count} · {hours} hours before it repeats', { x: (({ order: 'in order', shuffle: 'shuffled', year: 'oldest first' })[c.order] || V.t('shuffled')), count: V.plural(c.count, 'programme'), hours: c.hours }) + '</div>' +
+          '<div class="dim small">' + what + ' ' + V.t('· {x} · {count} · {hours} hours before it repeats', { x: (({ order: V.t('in order'), shuffle: V.t('shuffled'), year: V.t('oldest first') })[c.order] || V.t('shuffled')), count: V.plural(c.count, 'programme'), hours: c.hours }) + '</div>' +
           (c.now ? '<div class="small">' + V.icon('play', 'tiny') + ' ' + V.t('Now: {now}', { now: V.esc(c.now) }) + '</div>' : '') +
           '<div class="btn-row"><button class="btn sm" data-mc-edit>' + V.icon('edit') + ' ' + V.t('Edit') + '</button><button class="btn sm" data-mc-shuffle>' + V.icon('refresh') + ' ' + (c.order === 'shuffle' ? V.t('Shuffle again') : V.t('Update')) + '</button><button class="btn sm" data-mc-onoff>' + (c.enabled ? V.t('Turn off') : V.t('Turn on')) + '</button><button class="btn sm danger" data-mc-del>' + V.icon('trash') + ' ' + V.t('Delete') + '</button></div></div></li>';
       }).join('') + '</ul>' : '<p class="dim">' + V.t('No channels yet. Press “Make a channel” to start one — a favourite category or a film series makes a good first channel.') + '</p>') +
@@ -86,7 +86,7 @@ V.mcDialog = function (c, o) {
   var picked = (src.keys || []).map(function (k) { var it = V.entry(k); return { k: k, n: it ? it.n : k }; });
   var opt = function (v, l, cur) { return '<option value="' + V.esc(v) + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + V.esc(l) + '</option>'; };
   var catSel = function (kind) {
-    return o.categories.filter(function (x) { return kind === 'any' || x.type === kind; }).map(function (x) { return opt(x.name, x.name + ' (' + (x.type === 'show' ? 'series' : 'films') + ', ' + x.n + ')', src.value); }).join('');
+    return o.categories.filter(function (x) { return kind === 'any' || x.type === kind; }).map(function (x) { return opt(x.name, x.name + ' (' + (x.type === 'show' ? V.t('series') : V.t('films')) + ', ' + x.n + ')', src.value); }).join('');
   };
   return V.dialog({
     title: c ? V.t('Edit “{name}”', { name: c.name }) : V.t('Make a channel'), wide: true,
@@ -110,7 +110,7 @@ V.mcDialog = function (c, o) {
       // (A progress note, not an error: shown plainly until the answer comes.)
       var msg = V.$('[role=alert]', d);
       msg.className = 'dim small'; msg.textContent = V.t('Working out the running order… (series’ episodes may have to be fetched)');
-      return (c ? V.put('/api/admin/mychannels/' + encodeURIComponent(c.id), b) : V.api('/api/admin/mychannels', { body: b })).then(function (r) { V.toast((c ? V.t('Saved “') : V.t('Made “')) + r.name + '” · ' + V.plural(r.count, 'programme')); return true; }, function (e) { msg.className = 'err'; msg.textContent = e.message; return false; });
+      return (c ? V.put('/api/admin/mychannels/' + encodeURIComponent(c.id), b) : V.api('/api/admin/mychannels', { body: b })).then(function (r) { V.toast((c ? V.t('Saved “{name}”', { name: r.name }) : V.t('Made “{name}”', { name: r.name })) + ' · ' + V.plural(r.count, 'programme')); return true; }, function (e) { msg.className = 'err'; msg.textContent = V.tm(e.message); return false; });
     } }],
     onOpen: function (d) {
       var f = V.$('form', d);

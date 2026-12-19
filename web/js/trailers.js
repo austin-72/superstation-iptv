@@ -21,6 +21,7 @@
   V.playTrailer = function (tr, title) {
     var id = V.ytId(tr);
     if (!id) return V.toast(V.t('There’s no trailer for this one.'), { error: true });
+    if (V.stopBannerTrailer) V.stopBannerTrailer(); // (the banner's own trailer, perhaps with its sound on, stops under this one)
     V.dialog({ title: title ? V.t('Trailer: {title}', { title: title }) : V.t('Trailer'), wide: true, cls: 'trl-dlg', body: '<div class="trl-box">' + frame(id, false, title) + '</div>' });
   };
 
@@ -32,8 +33,23 @@
     ((S.data && S.data.hidden) || []).forEach(function (k) { hidden[k] = 1; });
     var ok = function (x) { var p = S.data && S.data.progress && S.data.progress[x.k]; return !hidden[x.k] && !(p && p.w) && (x.i || x.bd); };
     var rank = function (a, b) { return (b.pp || 0) - (a.pp || 0) || (b.r || 0) - (a.r || 0) || (b.ad || 0) - (a.ad || 0); };
-    var mv = type === 'show' ? [] : (S.movies || []).filter(ok).sort(rank).slice(0, 300);
-    var sh = type === 'movie' ? [] : (S.shows || []).filter(ok).sort(rank).slice(0, 300);
+    // (The best 300 kept in order as the list is gone through, not the whole of it sorted for the first 300: a page
+    // visit used to sort 70,000 films. Same order — ties stay in catalogue order.)
+    var best = function (list) {
+      var top = [];
+      for (var j = 0; j < list.length; j++) {
+        var x = list[j], n = top.length;
+        if (n >= 300 && rank(top[n - 1], x) <= 0) continue;
+        if (!ok(x)) continue;
+        var i = n;
+        while (i > 0 && rank(top[i - 1], x) > 0) i--;
+        top.splice(i, 0, x);
+        if (top.length > 300) top.pop();
+      }
+      return top;
+    };
+    var mv = type === 'show' ? [] : best(S.movies || []);
+    var sh = type === 'movie' ? [] : best(S.shows || []);
     var out = [];
     for (var i = 0; i < Math.max(mv.length, sh.length); i++) { if (mv[i]) out.push(mv[i]); if (sh[i]) out.push(sh[i]); }
     return out;
@@ -73,7 +89,8 @@
     var show = function () {
       var f = found[cur];
       if (!f) {
-        if (ended || asked >= list.length) { vid.innerHTML = ''; info.innerHTML = V.empty(V.t('That’s all for now'), S.settings.tmdb ? V.t('No more trailers among your titles.') : V.t('Trailers come from your provider, or from TMDB once a TMDB key is added (Admin → Recommendations).')); }
+        // (Or the look-ahead gave up with none found — 120 titles without a trailer: not a spinner for ever.)
+        if (ended || asked >= list.length || !busy) { vid.innerHTML = ''; info.innerHTML = V.empty(V.t('That’s all for now'), S.settings.tmdb ? V.t('No more trailers among your titles.') : V.t('Trailers come from your provider, or from TMDB once a TMDB key is added (Admin → Recommendations).')); }
         return;
       }
       var it = f.it, mine = V.inList('list', it.k);
@@ -88,7 +105,7 @@
         '<button class="btn" data-a="sound">' + V.icon(muted ? 'mute' : 'vol') + ' ' + (muted ? V.t('Sound on') : V.t('Sound off')) + '</button></div>' +
         '<div class="trl-count dim">' + (cur + 1) + (ended && found.length ? ' ' + V.t('of {count}', { count: found.length }) : '') + '</div>';
       V.$('[data-prev]', view).disabled = cur === 0;
-      if (found.length - cur < 4) more();
+      if (found.length - cur < 4) { var mp = more(); if (mp) mp.catch(function () {}); } // (fetching ahead: a failure just means no more)
     };
     var go = function (d) {
       var n = cur + d;
@@ -96,7 +113,7 @@
       if (n >= found.length) {
         if (ended) return;
         var p = more();
-        if (p) p.then(function () { if (found.length > n) { cur = n; show(); } else show(); });
+        if (p) p.then(function () { if (found.length > n) { cur = n; show(); } else if (!V.$('.trl-frame', vid)) show(); else { var cn = V.$('.trl-count', view); if (cn && ended && found.length) cn.textContent = (cur + 1) + ' ' + V.t('of {count}', { count: found.length }); } }, function () {}); // (couldn't load more: stay on this one — and nothing more found: just the count, as drawing it again restarted this trailer)
         return;
       }
       cur = n;
@@ -112,7 +129,8 @@
       if (!f) return;
       var a = b.dataset.a;
       if (a === 'play') { if (f.it.t === 'show') V.router.go('#/title/' + encodeURIComponent(f.it.k)); else { vid.innerHTML = ''; V.play(f.it); } } // (the trailer stops: it used to carry on, with its sound, under the film)
-      else if (a === 'list') V.toggle('list', f.it.k).then(function () { show(); });
+      // (Just the button changes: drawing the page again restarted the trailer from its beginning.)
+      else if (a === 'list') V.toggle('list', f.it.k).then(function () { if (found[cur] !== f || !b.isConnected) return; var on = V.inList('list', f.it.k); b.setAttribute('aria-pressed', String(on)); b.innerHTML = V.icon(on ? 'check' : 'plus') + ' ' + V.t('My List'); });
       else if (a === 'sound') { muted = !muted; try { V.ls.set('trl.sound', muted ? '0' : '1'); } catch (x) {} show(); }
     });
     // Up and down (keys, a remote, the wheel, a swipe) move between trailers.

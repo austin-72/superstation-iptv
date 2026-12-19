@@ -117,7 +117,7 @@
     var p = this;
     if (on && why(p)) return relay(p, k);
     V.setPref(k, !!on); // (the 'prefs' event below applies it)
-    p.osd(NAMES[k] + (on ? ' ' + V.t('on') : ' ' + V.t('off')), 1200);
+    p.osd(on ? V.t('{name} on', { name: NAMES[k] }) : V.t('{name} off', { name: NAMES[k] }), 1200);
   };
   /**
    * A stream the page can't read: try this one through the server's relay (as audio sync does). The setting is only
@@ -129,7 +129,7 @@
     if (apple || S.settings.routing === 'direct-only' || !p.it || !p.url || !p.attempt || p._fxRelayFor === tried) { p.osd(why(p), 4000); return; }
     p._fxRelayFor = tried;
     var it = p.it, before = p.attempt, alt = p.alt, at0 = p.vod ? p.position : 0;
-    var what = it.t === 'live' || it.t === 'radio' ? 'channel' : 'title';
+    var what = it.t === 'live' || it.t === 'radio' ? V.t('channel') : V.t('title'); // (said inside a sentence: in the app's language)
     p._fxPending = { k: k, it: it };
     p.osd(V.t('{NAMES} needs this stream to come through the server — switching…', { NAMES: NAMES[k] }), 3000);
     p.load(it, { only: { via: 'relay', kind: '?', url: p.url }, quiet: true, alt: alt, startAt: at0, onFail: function (err) {

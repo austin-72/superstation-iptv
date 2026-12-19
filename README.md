@@ -128,7 +128,7 @@ services:
       - ./data:/data
 ```
 
-Everything the app saves is kept in `./data` (or the `iptv-data` volume). The image is built for amd64 and arm64 (a Raspberry Pi 4 or 5, an ARM NAS) each time the version number changes, and includes ffmpeg. A tag like `:2.8.0` stays on that version; `:latest` follows new ones (`docker compose pull && docker compose up -d` updates). The [`docker-compose.yml`](docker-compose.yml) in this repository has the optional extras written in: your own video folders, hardware transcoding for Intel, AMD and NVIDIA graphics, and a reverse proxy.
+Everything the app saves is kept in `./data` (or the `iptv-data` volume). The image is built for amd64 and arm64 (a Raspberry Pi 4 or 5, an ARM NAS) each time the version number changes, and includes ffmpeg. A tag like `:2.8.0` stays on that version; `:latest` follows new ones (`docker compose pull && docker compose up -d` updates). The [`docker-compose.yml`](docker-compose.yml) in this repository has the optional extras written in: your own video folders, hardware transcoding for Intel, AMD and NVIDIA graphics, and the `TRUST_PROXY` setting to use behind a reverse proxy.
 
 <details>
 <summary>Unraid, and building the image yourself</summary>
@@ -328,7 +328,7 @@ The detail of what changed and was fixed, release by release, is in [CHANGELOG.m
 - **Backups:** nightly backups (kept in `data/backups`), plus one-click backup and restore of all settings and profiles.
 - **Quick restarts:** the finished catalogue is saved (`data/catalog.snapshot`, left out of backups), so a restart puts it back in seconds instead of reading every list and putting millions of entries together again; devices that already have it don't download it again. When something it's made from changed (a list, a setting, an update), it's built again in the background while the saved one is used. Big lists are read on a separate thread and guides in the background, reading only the channels your lists use, so the server keeps answering while they load (guides over 512 MB used to be skipped and downloaded again at every start).
 - **Never a blank page:** a small front process holds the web port. While the server starts or restarts, visitors see “Back in a moment” (the page carries on by itself), and when the server stops after an update the front starts it again straight away. `NO_RESPAWN=1` turns it off.
-- **Updates without restarts:** with the app folder mounted (see `docker-compose.yml`), new web-app files are picked up and open pages reload. New server files wait until *you* restart; the server never restarts on its own unless you set `SELF_RESTART=1`.
+- **Updates without restarts:** when new files arrive in the app folder (an update `.zip` uploaded in Admin, or files copied into the folder when running from source), new web-app files are picked up and open pages reload. (In Docker the app folder is part of the image: update by pulling the new image, `docker compose pull && docker compose up -d`.) New server files wait until *you* restart; the server never restarts on its own unless you set `SELF_RESTART=1`.
 
 **More detail:** [Watching: player extras, multiview and watch parties](docs/watching.md) · [Channels, the guide, your lists and parental locks](docs/channels-and-guide.md) · [More lists, 24/7 channels and other apps (Xtream login, HDHomeRun)](docs/sources-and-other-apps.md) · [Subtitles, rows from lists, wishlist and alerts, your viewing, dashboard, speed test, error reports and automations (Home Assistant)](docs/integrations.md) · [The stream relay: direct streams without showing your address](docs/stream-relay.md)
 
@@ -399,6 +399,9 @@ Almost everything is set in the **Admin** screen and saved in `data/`. These are
 | `FFMPEG_PATH`, `FFPROBE_PATH` | `ffmpeg`, `ffprobe` | Where ffmpeg is installed if it isn't on the PATH |
 | `MAX_MEMORY_MB` | 60% of RAM (4–12 GB) | Memory limit for the server; big catalogues and guides need room |
 | `SELF_RESTART` | off | Set to `1` to let the server restart itself after an update |
+| `PUID`, `PGID` | — | Docker only: the host user and group to run as (the data folder is given to them on start-up) |
+| `NO_RESPAWN` | off | Set to `1` to run the server without the small front process (no “Back in a moment” page, and nothing starts it again after an update) |
+| `CONVERT_TMP` | the data folder's `tmp` (a temp folder in Docker) | Where conversions write their pieces while they play |
 
 ### Branding
 

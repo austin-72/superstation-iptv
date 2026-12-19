@@ -15,7 +15,7 @@ V.pairDialog = function (code) {
       if (c.replace(/[^a-z0-9]/gi, '').length < 6) { V.$('.err', d).textContent = V.t('The code has 6 letters and numbers.'); return false; }
       return V.api('/api/pair/approve', { body: { code: c, as: V.$('[name=as]:checked', d).value } }).then(function (r) {
         V.toast(V.t('Signed in {device}. Control it with the remote button at the top.', { device: r.device }), { ms: 8000, action: { label: V.t('Remote'), fn: function () { V.router.go('#/remote'); } } });
-      }, function (e) { V.$('.err', d).textContent = e.message; return false; });
+      }, function (e) { V.$('.err', d).textContent = V.tm(e.message); return false; }); // (the server's words are English)
     } }],
     onOpen: function (d) { var i = V.$('[data-code]', d); i.addEventListener('input', function () { var v = i.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); i.value = v.length > 3 ? v.slice(0, 3) + '-' + v.slice(3) : v; }); },
   });
@@ -87,6 +87,9 @@ V.remoteAsk = function (conn) {
 function remotePad(view, conn) {
   view.innerHTML = '<div class="spinner"></div>';
   V.api('/api/devices').then(function (devs) {
+    // (Left before the answer came: this page's container is gone. Opening the remote now would keep asking that
+    // screen for its state every 10 s, and put its clean-up in place of the next page's.)
+    if (!view.isConnected) return;
     var d = devs.filter(function (x) { return x.conn === conn; })[0];
     if (!d) return V.router.go('#/remote', true);
     if (d.ok !== false) return remotePadOpen(view, conn);
@@ -98,8 +101,9 @@ function remotePad(view, conn) {
     drawAsk(d.asked);
     var off = V.on('remote-answer', function (a) {
       if (a.conn !== conn) return;
-      off(); V.pageCleanup = null;
-      if (a.ok) remotePadOpen(view, conn); else drawAsk(false);
+      // (A "no" keeps listening: asked again from the button drawn back, a "yes" then still opens the remote —
+      // it used to stay on "Waiting…" for good.)
+      if (a.ok) { off(); V.pageCleanup = null; remotePadOpen(view, conn); } else drawAsk(false);
     });
     V.pageCleanup = function () { off(); };
   }).catch(V.fail);
@@ -181,8 +185,9 @@ function remotePadOpen(view, conn) {
   var hello = function () { cmd('watch'); follow(); };
   hello();
   var t = setInterval(hello, 10000);
-  V.api('/api/devices').then(function (devs) { var d = devs.filter(function (x) { return x.conn === conn; })[0]; if (d) { name = d.name; devId = d.deviceId || ''; $('.rm-dev').textContent = d.name; drawTarget(); } else V.router.go('#/remote', true); }).catch(function () {}); // (offline a moment: the page tries again)
-  V.pageCleanup = function () { clearInterval(t); off(); cmd('unwatch'); gone = true; };
+  V.api('/api/devices').then(function (devs) { if (gone) return; var d = devs.filter(function (x) { return x.conn === conn; })[0]; if (d) { name = d.name; devId = d.deviceId || ''; $('.rm-dev').textContent = d.name; drawTarget(); } else V.router.go('#/remote', true); }).catch(function () {}); // (offline a moment: the page tries again)
+  // (And a channel number still being typed: not sent to the screen after this page has been left.)
+  V.pageCleanup = function () { clearInterval(t); clearTimeout(numT); off(); cmd('unwatch'); gone = true; };
   var drawTarget = function () { var on = V.remote.target && V.remote.target.conn === conn; var b = $('[data-target]'); b.classList.toggle('primary', !!on); b.innerHTML = V.icon('cast') + (on ? ' ' + V.t('Playing things here: on') : ' ' + V.t('Pick things to play here')); };
   view.addEventListener('click', function (e) {
     var b = e.target.closest('[data-c]');
@@ -240,8 +245,9 @@ function remotePadOpen(view, conn) {
   chList('');
   $('[data-chq]').addEventListener('input', V.debounce(function (e) { chList(e.target.value.trim()); }, 150));
   var sk = $('[data-seek]');
-  sk.addEventListener('input', function () { seek = +sk.value; $('.rm-t1').textContent = V.fmtDur(seek); });
-  sk.addEventListener('change', function () { cmd('seek', { pos: seek }); setTimeout(function () { seek = null; }, 1500); });
+  var seekT = 0; // (the timer that lets the TV's position show again after a drag — cleared when a new drag starts)
+  sk.addEventListener('input', function () { clearTimeout(seekT); seek = +sk.value; $('.rm-t1').textContent = V.fmtDur(seek); });
+  sk.addEventListener('change', function () { cmd('seek', { pos: seek }); clearTimeout(seekT); seekT = setTimeout(function () { seek = null; }, 1500); });
   $('[data-vol]').addEventListener('input', V.throttle(function (e) { cmd('volume', { v: +e.target.value / 100 }); }, 150));
 }
 
@@ -287,7 +293,7 @@ V.on('remote-ask', function (d) {
   }).then(function (allow) {
     allow = allow === true;
     return V.api('/api/remote-ask/' + encodeURIComponent(d.id), { body: { allow: allow } }).then(function () {
-      if (allow) V.toast((d.from || V.t('They')) + ' ' + V.t('can now use their phone as this screen’s remote'), { ms: 8000, action: { label: V.t('Stop'), fn: function () { V.api('/api/remote-ok/stop', { method: 'POST' }).then(function () { V.toast(V.t('No other phones can control this screen now')); }).catch(V.fail); } } });
+      if (allow) V.toast(V.t('{name} can now use their phone as this screen’s remote', { name: d.from || V.t('They') }), { ms: 8000, action: { label: V.t('Stop'), fn: function () { V.api('/api/remote-ok/stop', { method: 'POST' }).then(function () { V.toast(V.t('No other phones can control this screen now')); }).catch(V.fail); } } });
     });
   }).catch(V.fail);
 });
@@ -296,6 +302,6 @@ V.on('remote-answer', function (d) {
   if (!d) return;
   var onRemote = document.body.dataset.page === 'remote';
   if (d.ok && !onRemote) V.toast((d.name || V.t('The screen')) + ' ' + V.t('allowed your phone as its remote'), { ms: 7000, action: { label: V.t('Remote'), fn: function () { V.router.go('#/remote/' + encodeURIComponent(d.conn)); } } });
-  else if (d.ok) V.toast((d.name || V.t('The screen')) + ' ' + V.t('allowed it'));
+  else if (d.ok) V.toast(V.t('{name} allowed it', { name: d.name || V.t('The screen') }));
   else V.toast((d.name || V.t('The screen')) + ' ' + V.t('didn’t allow it'), { error: true });
 });

@@ -52,7 +52,10 @@
     get: function (key) { var m = V.ls.get('avsync', {}) || {}; if (key && typeof m[key] === 'number') return m[key]; return +V.ls.get('avsyncDefault', 0) || 0; },
     set: function (key, ms) {
       var m = V.ls.get('avsync', {}) || {};
-      if (ms === (+V.ls.get('avsyncDefault', 0) || 0)) delete m[key]; else m[key] = ms;
+      // (Taken out and put back so it moves to the end: past 300 the first key goes, and that should be the one
+      // least recently used — kept in place, a channel adjusted long ago but played every day was the one dropped.)
+      delete m[key];
+      if (ms !== (+V.ls.get('avsyncDefault', 0) || 0)) m[key] = ms;
       var keys = Object.keys(m);
       if (keys.length > 300) delete m[keys[0]];
       V.ls.set('avsync', m);
@@ -106,6 +109,7 @@
   V.on('player-started', function (p) {
     var want = store.get(keyOf(p.it));
     p.avOffset = want;
+    if (want && p.it) store.set(keyOf(p.it), want); // (played: now the most recently used, see store.set)
     // (Announced only once it's really applied: not when it can't be, or while it switches to the relay.)
     if (want || p._picture || (p._delay && p._delay.delayTime.value)) p.applyAvSync(!!want);
   });
@@ -253,7 +257,8 @@
     var el = V.$('#av-cue-style') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'av-cue-style' }));
     el.textContent = '.vp .av-cues span { color: ' + (st.color || '#fff') + '; background: ' + (st.bg || 'rgba(0,0,0,0.6)') + '; text-shadow: ' + edge + '; font-family: ' + font + '; }';
   }
-  V.on('prefs', function (k) { if (k === 'subStyle') styleCues(); });
+  // (The size too: it's set on the box, only when the player is resized otherwise.)
+  V.on('prefs', function (k) { if (k === 'subStyle') { styleCues(); var p = V.player; if (p && p._picture && p._picture.size) p._picture.size(); } });
 
   // ---------------------------------------------------------------- menu
   V.avsyncMenu = function (p, main, pages) {

@@ -36,10 +36,12 @@
   var dur = function (s) {
     s = Math.round(s || 0);
     if (s < 60) return s ? s + ' s' : '0';
-    var h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+    // (Whole minutes first: 7190 s read "1 h 60 min", and 3590 s "60 min".)
+    var m = Math.round(s / 60), h = Math.floor(m / 60); m %= 60;
     return h ? h + ' h' + (m ? ' ' + m + ' min' : '') : m + ' min';
   };
-  var hours = function (s) { var h = s / 3600; return h >= 10 ? Math.round(h) + ' h' : h >= 1 ? h.toFixed(1) + ' h' : Math.round(s / 60) + ' min'; };
+  var hours = function (s) { var h = Math.round(s / 360) / 10; // (to the tenth first: 3590 s read "60 min", 35990 s "10.0 h")
+   return h >= 10 ? Math.round(h) + ' h' : h >= 1 ? h.toFixed(1) + ' h' : Math.round(s / 60) + ' min'; };
   var size = function (b) {
     if (!b) return '0';
     var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0;

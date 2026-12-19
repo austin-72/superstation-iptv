@@ -79,9 +79,14 @@
   /** Frees packets far from t (files: they can be fetched again). */
   PicTrack.prototype.forget = function (t) {
     if (!this.loader || this.bytes < 6e6) return;
+    // (The packets the picture on screen is decoded from — back to where decoding can start, as at() walks — are kept
+    // even when that start is over 2 minutes back: freeing them made at() fetch them again, and this free them again,
+    // every second.)
+    var j = this.find(t), k = j;
+    if (this.kind !== 'vobsub') while (k > 0 && !(this.ents[k].f & 2) && j - k < 300) k--;
     for (var i = 0; i < this.ents.length; i++) {
       var e = this.ents[i];
-      if (e.data && (e.t < t - 120 || e.t > t + 300)) { this.bytes -= e.data.length; e.data = null; }
+      if (e.data && (i < k || i > j) && (e.t < t - 120 || e.t > t + 300)) { this.bytes -= e.data.length; e.data = null; }
     }
     this.dec = null; this.decAt = -1;
   };
@@ -114,7 +119,7 @@
     };
     // Packets: the ones needed now and the next minute or so, in one request.
     tr.loader = function (t, from, to) {
-      if (t.busy) return;
+      if (t.busy || Date.now() < (t.retryAt || 0)) return; // (a failed fetch isn't retried ten times a second)
       var last = to, size = 0, e0 = t.ents[from];
       while (last + 1 < t.ents.length && t.ents[last + 1].t < t.ents[to].t + 60 && last - to < 80 && size < 2e6) { last++; size += t.ents[last].len; }
       var o = e0.off, n = t.ents[last].off + t.ents[last].len - o;
@@ -125,11 +130,11 @@
       x.responseType = 'arraybuffer';
       x.onload = function () {
         t.busy = false;
-        if (x.status !== 200 || !x.response) return;
+        if (x.status !== 200 || !x.response || !x.response.byteLength) { t.retryAt = Date.now() + 5000; return; }
         var buf = new Uint8Array(x.response);
         for (var q = from; q <= last; q++) { var e = t.ents[q]; if (!e.data && e.off - o + e.len <= buf.length) { e.data = buf.subarray(e.off - o, e.off - o + e.len); t.bytes += e.len; } }
       };
-      x.onerror = function () { t.busy = false; };
+      x.onerror = function () { t.busy = false; t.retryAt = Date.now() + 5000; };
       x.send();
     };
     tr.prefetch = function (now) {

@@ -21,7 +21,7 @@
     var add = V.$('#profiles [data-add]');
     if (!g || !add || S.boot.firstRun) return;
     var li = document.createElement('li');
-    li.innerHTML = '<button class="pf pf-guest" data-id="guest" aria-label="Guest — nothing you watch is saved">' + V.avatar('guest', 'xl') + '<span class="pf-n">Guest</span>' + (g.kids ? '<span class="pf-kids">Kids</span>' : '') + '</button>';
+    li.innerHTML = '<button class="pf pf-guest" data-id="guest" aria-label="' + V.t('Guest — nothing is saved') + '">' + V.avatar('guest', 'xl') + '<span class="pf-n">' + V.t('Guest') + '</span>' + (g.kids ? '<span class="pf-kids">' + V.t('Kids') + '</span>' : '') + '</button>';
     add.parentNode.parentNode.insertBefore(li, add.parentNode);
   };
 
@@ -77,7 +77,7 @@
       var box = V.$('#view .settings');
       if (!box || V.$('.guest-note', box)) return;
       V.$$('.card-sec', box).forEach(function (s) { var h = V.$('h2', s); if (h && GONE[h.getAttribute('data-h') || h.textContent.trim()]) s.remove(); }); // (data-h: the heading's English, V.secHead)
-      box.insertAdjacentHTML('afterbegin', '<p class="guest-note dim">You’re a guest: these settings last until you leave.</p>');
+      box.insertAdjacentHTML('afterbegin', '<p class="guest-note dim">' + V.t('You’re a guest: these settings last until you leave.') + '</p>');
     }, 0);
   });
 })();

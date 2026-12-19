@@ -1,7 +1,7 @@
 'use strict';
 /*
  * Tests for lib/intro.js — run with:  node test/intro.test.js
- * Generates synthetic episodes with ffmpeg in test/tmp-intro/ (removed at the end unless KEEP=1).
+ * Generates synthetic episodes with ffmpeg in a fresh temp folder (removed at the end unless KEEP=1).
  */
 const fs = require('fs');
 const path = require('path');
@@ -11,7 +11,9 @@ const {
   IntroDetector, computeFingerprint, compareFingerprints, classifyChapter, chaptersToMarkers, makeRealPower,
 } = require('../lib/intro');
 
-const TMP = path.join(__dirname, 'tmp-intro');
+// (A fresh folder per run, not a fixed one in test/: two runs at once would overwrite each other's files, and a run
+// that crashed left them in the source tree.)
+const TMP = fs.mkdtempSync(path.join(require('os').tmpdir(), 'intro-test-'));
 const SR = 22050;               // synthesis rate (ffmpeg resamples on encode)
 const INTRO_LEN = 35;
 const CREDITS_LEN = 25;
@@ -481,4 +483,8 @@ async function main() {
   console.log('\nALL PASSED');
 }
 
-main().catch((e) => { console.error('FAIL unexpected error', e); process.exit(1); });
+main().catch((e) => {
+  console.error('FAIL unexpected error', e);
+  if (!process.env.KEEP) fs.rmSync(TMP, { recursive: true, force: true });
+  process.exit(1);
+});

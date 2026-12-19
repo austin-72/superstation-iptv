@@ -41,9 +41,11 @@ test('signed stream addresses: a day long, and opened without signing in', { tim
     // And only for that session's files.
     assert.strictEqual((await api('GET', day.replace('/abc123/', '/other1/'), undefined, true)).status, 403);
     // No link for a bare prefix (it would open everyone's), none that reaches beyond its own address, and links only read.
-    for (const path of ['/api/session', '/api/session/', '/api/proxy/stalker/x', '/api/proxy/anything']) assert.strictEqual((await api('POST', '/api/cast/link', { path })).status, 400, path);
+    for (const path of ['/api/session', '/api/session/', '/api/proxy/stalker/x', '/api/proxy/anything', '/api/file', '/api/file/a/b']) assert.strictEqual((await api('POST', '/api/cast/link', { path })).status, 400, path);
     const prox = (await api('POST', '/api/cast/link', { path: '/api/proxy?d=x&s=y' })).body.url;
     assert.strictEqual((await api('GET', prox.split('/api/proxy')[0] + '/api/proxy/stalker/l/live/1', undefined, true)).status, 403);
+    // A playlist's file on this server: only for a title this profile may watch (none here).
+    assert.strictEqual((await api('POST', '/api/cast/link', { path: '/api/file/nosuchkey1?alt=-1', hours: 24 })).status, 404);
     assert.strictEqual((await api('DELETE', day.replace('/index.m3u8', ''), undefined, true)).status, 403);
   } finally {
     app.kill();

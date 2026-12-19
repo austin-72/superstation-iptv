@@ -24,7 +24,7 @@
       if (document.documentElement.contains(box)) draw(box, d);
     }).catch(function (e) {
       // (An older server without this: leave the section out.)
-      box.innerHTML = e.status === 404 ? '' : '<section class="card-sec"><h2>' + V.t('Watching at once') + '</h2><p class="err">' + esc(e.message) + '</p></section>';
+      box.innerHTML = e.status === 404 ? '' : '<section class="card-sec"><h2>' + V.t('Watching at once') + '</h2><p class="err">' + esc(V.tm(e.message)) + '</p></section>';
     });
   };
 
@@ -96,7 +96,7 @@
       for (var h = 0; h < 24; h++) {
         var g = p.grid[day][h], peak = g[0], av = g[1], full = g[2];
         var a = peak ? 0.18 + 0.82 * Math.min(1, peak / top) : 0;
-        var tip = DAYS[day] + ' ' + hourName(h) + ': ' + (peak ? V.t('up to {peak} at once, {avg} on average', { peak: peak, avg: avg(av) }) + (full ? V.t(', at the limit for') + ' ' + dur(full) : '') : 'nobody');
+        var tip = DAYS[day] + ' ' + hourName(h) + ': ' + (peak ? V.t('up to {peak} at once, {avg} on average', { peak: peak, avg: avg(av) }) + (full ? V.t(', at the limit for') + ' ' + dur(full) : '') : V.t('nobody'));
         cells += '<div class="cc-c' + (full ? ' full' : '') + '" style="' + (peak ? '--a:' + a.toFixed(2) : '') + '" title="' + esc(tip) + '" role="img" aria-label="' + esc(tip) + '"></div>';
       }
     }
@@ -115,7 +115,10 @@
     if (byDay) { var s0 = new Date(d.now - (d.days - 1) * 86400e3); s0.setHours(0, 0, 0, 0); start = s0.getTime(); }
     else start = Math.floor((d.now - d.days * 86400e3) / HOUR) * HOUR + HOUR;
     var slots = [], idx = {};
-    for (var t = start; t <= d.now; t += step) { idx[t] = slots.length; slots.push({ t: t, peak: 0, sum: 0, n: 0, full: 0, away: 0 }); }
+    // (Days by the calendar, not 24 h steps: across a clock change a step lands at 23:00 or 01:00, and every later
+    // day's hours, looked up by local midnight, found no slot and went missing from the chart.)
+    var next = function (t) { if (!byDay) return t + step; var x = new Date(t); x.setDate(x.getDate() + 1); x.setHours(0, 0, 0, 0); return x.getTime(); };
+    for (var t = start; t <= d.now; t = next(t)) { idx[t] = slots.length; slots.push({ t: t, peak: 0, sum: 0, n: 0, full: 0, away: 0 }); }
     p.hours.forEach(function (e) {
       var key = byDay ? (function () { var x = new Date(e.t); x.setHours(0, 0, 0, 0); return x.getTime(); })() : e.t;
       var s = slots[idx[key]];

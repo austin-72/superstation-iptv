@@ -13,13 +13,14 @@
     var order = V.pref('favOrder') || [];
     var pos = {};
     order.forEach(function (k, i) { pos[k] = i; });
-    return S.data.favs.map(V.entry).filter(ofType(type)).sort(function (a, b) {
-      var x = pos[a.k], y = pos[b.k];
-      if (x === undefined && y === undefined) return 0;
+    // (Ties go by their place in favs: older TV browsers' sort isn't stable past 10 items, and scrambled the unplaced ones.)
+    return S.data.favs.map(V.entry).filter(ofType(type)).map(function (c, i) { return { c: c, i: i }; }).sort(function (a, b) {
+      var x = pos[a.c.k], y = pos[b.c.k];
+      if (x === undefined && y === undefined) return a.i - b.i;
       if (x === undefined) return 1;
       if (y === undefined) return -1;
-      return x - y;
-    });
+      return x - y || a.i - b.i;
+    }).map(function (o) { return o.c; });
   };
   V.myListItems = function (id, type) {
     var l = V.myLists().filter(function (x) { return x.id === id; })[0];
@@ -56,11 +57,15 @@
   V.startGroup = function (where, remembered) {
     var p = V.pref(where === 'guide' ? 'guideStart' : 'liveStart');
     if (p && p !== '__last') {
-      var ok = p === '__fav' || p === '__recent' || (p.indexOf('__my:') === 0 ? V.myLists().some(function (l) { return '__my:' + l.id === p; }) : V.groupItems('live', p).length > 0);
+      // (Not "Recently watched" for the guide: its group menu doesn't have it, so it showed those channels under "All".)
+      var ok = p === '__fav' || (p === '__recent' && where !== 'guide') || (p.indexOf('__my:') === 0 ? V.myLists().some(function (l) { return '__my:' + l.id === p; }) : V.groupItems('live', p).length > 0);
       if (ok) return p;
     }
+    if (p === '') return ''; // ("All channels", chosen in Settings: not the last group used)
     // (A provider's category from before smarter categories were turned on: not one of the choices now.)
     if (remembered && V.smart && V.smart.on() && !(V.smart.cfg().keep) && remembered.indexOf('__') !== 0 && !V.smart.isId(remembered)) return '';
+    // (A list of yours deleted since, here or on another device: not an empty page with no group chosen.)
+    if (remembered && remembered.indexOf('__my:') === 0 && !V.myLists().some(function (l) { return '__my:' + l.id === remembered; })) return '';
     return remembered || '';
   };
 
@@ -105,8 +110,8 @@
     var lists = V.myLists();
     if (sel !== '__fav' && !lists.some(function (l) { return '__my:' + l.id === sel; })) sel = '__fav';
     var startOpts = function (pref) {
-      var cur = V.pref(pref) || '__last';
-      var opts = [['__last', V.t('Where I was last time')], ['', V.t('All channels')], ['__fav', V.t('Favourites')], ['__recent', V.t('Recently watched')]].concat(lists.map(function (l) { return ['__my:' + l.id, l.name]; })).concat(V.groupList('live').map(function (g) { return [g.name, g.label]; }));
+      var cur = V.pref(pref); if (cur == null) cur = '__last'; // ('' is "All channels")
+      var opts = [['__last', V.t('Where I was last time')], ['', V.t('All channels')], ['__fav', V.t('Favourites')]].concat(pref === 'guideStart' ? [] : [['__recent', V.t('Recently watched')]]).concat(lists.map(function (l) { return ['__my:' + l.id, l.name]; })).concat(V.groupList('live').map(function (g) { return [g.name, g.label]; }));
       return opts.map(function (o) { return '<option value="' + V.esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + V.esc(o[1]) + '</option>'; }).join('');
     };
     var keysOf = function () { if (sel === '__fav') return V.favChannels('any').map(function (c) { return c.k; }); var l = lists.filter(function (x) { return '__my:' + x.id === sel; })[0]; return l ? l.keys.slice() : []; };
@@ -204,6 +209,7 @@
       var li = e.target.closest('[data-ol] [data-k]');
       if (!dragK || !li) return;
       e.preventDefault();
+      if (li.dataset.k === dragK) { dragK = null; return; } // (dropped on itself: it stays put)
       var keys = keysOf().filter(function (k) { return k !== dragK; });
       var r = li.getBoundingClientRect();
       var at = keys.indexOf(li.dataset.k) + (e.clientY > r.top + r.height / 2 ? 1 : 0);
@@ -212,6 +218,6 @@
       setKeys(keys);
       draw();
     });
-    view.addEventListener('dragend', function () { dragK = null; });
+    view.addEventListener('dragend', function () { dragK = null; V.$$('.dragging', view).forEach(function (x) { x.classList.remove('dragging'); }); });
   });
 })();

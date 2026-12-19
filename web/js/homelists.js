@@ -8,22 +8,25 @@
   // ------------------------------------------------------------ loading the rows
   V.loadHomeLists = function (force) {
     if (!S.profile) return Promise.resolve();
-    if (HL.pid !== S.profile.id) { HL.rows = []; HL.at = 0; HL.pid = S.profile.id; syncDefs(); }
+    // (Another profile: its rows are asked for now — waiting on the last profile's answer, still on its way, left this
+    // one's Home without them until the next page drawn after it.)
+    if (HL.pid !== S.profile.id) { HL.rows = []; HL.at = 0; HL.pid = S.profile.id; HL.loading = null; syncDefs(); }
     if (!force && HL.loading) return HL.loading;
     if (!force && Date.now() - HL.at < 5 * 60e3) return Promise.resolve();
     var who = S.profile.id;
     HL.at = Date.now();
-    HL.loading = V.api('/api/homelists').then(function (r) {
+    var mine = HL.loading = V.api('/api/homelists').then(function (r) {
       if (!S.profile || S.profile.id !== who) return;
       var before = JSON.stringify(HL.rows);
       HL.rows = r.rows || [];
       HL.avail = r.available || null;
       syncDefs();
       // A list still being fetched for the first time: look again shortly.
-      if (HL.rows.some(function (x) { return x.loading; })) setTimeout(function () { V.loadHomeLists(true); }, 6000);
+      // (One look at a time: each forced load that came meanwhile — a reconnect, a new catalogue — used to start a chain of its own.)
+      if (HL.rows.some(function (x) { return x.loading; }) && !HL.again) HL.again = setTimeout(function () { HL.again = null; V.loadHomeLists(true); }, 6000);
       if (before !== JSON.stringify(HL.rows) && document.body.dataset.page === 'home' && !V.$('dialog[open]')) V.router.refresh();
-    }).catch(function () {}).then(function () { HL.loading = null; });
-    return HL.loading;
+    }).catch(function () {}).then(function () { if (HL.loading === mine) HL.loading = null; });
+    return mine;
   };
   /** The rows join the others in "Customise this page" (show / hide / order). */
   function syncDefs() {
@@ -64,7 +67,7 @@
       { label: V.t('See the whole list'), icon: 'list', fn: function () { V.router.go('#/homelist/' + encodeURIComponent(id)); } },
       { label: V.t('Move to the top'), icon: 'up', fn: function () { var o = homeOrder().filter(function (x) { return x !== id; }); o.unshift(id); S.data.home.order = o; V.saveHome(); V.router.refresh(); } },
       { label: V.t('Rename…'), icon: 'edit', fn: function () { V.prompt(V.t('Name this row'), { value: r.name, max: 80 }).then(function (n) { if (!n) return; V.put('/api/homelists/rows/' + encodeURIComponent(id), { name: n }).then(function () { V.loadHomeLists(true); }).catch(V.fail); }); } },
-      { label: V.t('Hide this row'), icon: 'eyeoff', hint: V.t('Show it again in Customise this page'), fn: function () { if (S.data.home.hidden.indexOf(id) < 0) S.data.home.hidden.push(id); V.saveHome(); V.router.refresh(); } },
+      { label: V.t('Hide this row'), icon: 'eyeoff', hint: V.t('Show it again in Customise this page'), fn: function () { var h = S.data.home; h.hidden = h.hidden || []; if (h.hidden.indexOf(id) < 0) h.hidden.push(id); V.saveHome(); V.router.refresh(); } }, // (hidden may be missing, as everywhere else that reads it guards)
       { sep: true },
       { label: V.t('Remove this row'), icon: 'trash', danger: true, fn: function () { removeRow(id); } },
     ], { align: 'left' });
@@ -78,7 +81,7 @@
       h.hidden = (h.hidden || []).filter(function (x) { return x !== id; });
       V.saveHome();
       V.toast(V.t('Row removed'));
-      if (document.body.dataset.page === 'home') V.router.refresh();
+      if (document.body.dataset.page === 'home') V.router.refresh(); else if (/^#\/homelist\//.test(location.hash)) V.router.go('#/home'); // (its own page is gone)
     }).catch(V.fail);
   }
 
@@ -127,7 +130,7 @@
             var shown = need && V.$('[data-need=' + need + ']', d);
             V.$$('[data-need]', d).forEach(function (x) { x.classList.remove('warn'); x.removeAttribute('role'); });
             if (shown) { msg.hidden = true; shown.classList.add('warn'); shown.setAttribute('role', 'alert'); V.announce(shown.textContent); return; }
-            msg.textContent = e.message; msg.hidden = false;
+            msg.textContent = V.tm(e.message); msg.hidden = false;
           }).then(function () { busy = false; if (btn) btn.disabled = false; });
         };
         V.$$('[data-hl-off]', d).forEach(function (b) { b.onclick = function () { go({ kind: 'mdblist-official', ref: b.getAttribute('data-hl-off') }, b); }; });
@@ -200,7 +203,7 @@
         '<div class="grid poster hl-grid" data-list></div>';
       var g = V.$('.hl-grid', box);
       g._items = here.map(function (x) { return x.it; });
-      g.innerHTML = list.length ? list.map(function (x) { return x.it ? V.card(x.it, { rank: x.rank }) : missCard(x); }).join('') : '<div class="empty">' + (show === 'here' ? V.t('None of these are here yet.') : V.t('Everything on this list is here.')) + '</div>';
+      g.innerHTML = list.length ? list.map(function (x, i) { return x.it ? V.card(x.it, { rank: x.rank }) : missCard(x, i); }).join('') : '<div class="empty">' + (show === 'here' ? V.t('None of these are here yet.') : show === 'missing' ? V.t('Everything on this list is here.') : V.t('This list is empty')) + '</div>';
       box.onclick = function (e) {
         var c = e.target.closest('[data-show]');
         if (c) { show = c.getAttribute('data-show'); try { history.replaceState(null, '', '#/homelist/' + encodeURIComponent(id) + (show === 'all' ? '' : '?show=' + show)); } catch (x) {} draw(L); var f = V.$('[data-show="' + show + '"]', box); if (f) f.focus(); return; }
@@ -224,12 +227,12 @@
           }).catch(undo);
         }
       };
-      function redrawMiss(el, x) { var i = el.getAttribute('data-miss'); el.outerHTML = missCard(x).replace('data-miss="i"', 'data-miss="' + i + '"'); var n = V.$('[data-miss="' + i + '"]', box); if (n) n.focus(); }
-      function missCard(x) {
-        var i = list.indexOf(x);
+      function redrawMiss(el, x) { var i = el.getAttribute('data-miss'); el.outerHTML = missCard(x, i); var n = V.$('[data-miss="' + i + '"]', box); if (n) n.focus(); }
+      // (i is the card's place in list, passed in: looking it up with list.indexOf for each card was quadratic on a long list.)
+      function missCard(x, i) {
         var w = wishFor(x);
         var label = x.n + (x.y ? ' (' + x.y + ')' : '') + V.t(', not here.') + ' ' + (V.areaOff('wishlist') ? '' : w ? V.t('On your wishlist — press to remove') : V.t('Press to add to your wishlist'));
-        return '<button class="card poster hl-miss' + (w ? ' wished' : '') + '" data-miss="' + (i < 0 ? 'i' : i) + '" aria-label="' + V.esc(label) + '" aria-pressed="' + !!w + '">' +
+        return '<button class="card poster hl-miss' + (w ? ' wished' : '') + '" data-miss="' + i + '" aria-label="' + V.esc(label) + '" aria-pressed="' + !!w + '">' +
           '<div class="card-art" style="--tint:' + V.tint(x.n) + '"><span class="rank">' + x.rank + '</span>' + (x.p ? '<img src="' + V.esc(x.p) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="' + V.esc(V.initials(x.n)) + '" data-title="' + V.esc(x.n) + '">' : '<span class="card-tt big">' + V.esc(x.n) + '</span>') +
           '<span class="badges"><span class="badge">' + V.t('Not here') + '</span></span><span class="hl-wish">' + V.icon(w ? 'check' : 'plus') + '<span>' + (w ? V.t('Wishlist') : V.t('Wishlist')) + '</span></span></div>' +
           '<div class="card-meta"><div class="card-t truncate">' + V.esc(x.n) + '</div><div class="card-s truncate">' + V.esc([x.y, x.t === 'show' ? V.t('Series') : V.t('Film')].filter(Boolean).join(' · ')) + '</div></div></button>';
@@ -337,8 +340,9 @@
       var l = r.list || [];
       if (!l.length) return;
       var open = function () { V.router.go('#/messages/alerts'); };
-      if (l.length === 1) V.toast(l[0].title + (l[0].body ? ' — ' + l[0].body : ''), { action: { label: V.t('Open'), fn: l[0].k && V.entry(l[0].k) ? function () { V.router.go(V.hrefOf(V.entry(l[0].k))); } : open }, ms: 10000 });
-      else V.toast(V.t('{count} new things for you: {map}', { count: l.length, map: l.slice(0, 3).map(function (a) { return a.title; }).join(' · ') }), { action: { label: V.t('See all'), fn: open }, ms: 12000 });
+      var nt = V.noteText(l[0]); // (in the app's language, as in New for you)
+      if (l.length === 1) V.toast(nt.title + (nt.body ? ' — ' + nt.body : ''), { action: { label: V.t('Open'), fn: l[0].k && V.entry(l[0].k) ? function () { V.router.go(V.hrefOf(V.entry(l[0].k))); } : open }, ms: 10000 });
+      else V.toast(V.t('{count} new things for you: {map}', { count: l.length, map: l.slice(0, 3).map(function (a) { return V.noteText(a).title; }).join(' · ') }), { action: { label: V.t('See all'), fn: open }, ms: 12000 });
     }).catch(function () {});
   };
   var lastPid = null;

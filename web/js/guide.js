@@ -68,9 +68,9 @@ V.route('guide', function (view, r) {
         list.forEach(function (p) {
           var l = Math.max(0, px(p.s)), rr = Math.min(width, px(p.e));
           if (rr - l < 2) return;
-          var cls = (p.e <= now ? (V.catchup.canPlay(c, p) ? 'past arch' : 'past') : p.s <= now ? 'now' : '') + (p.ph ? ' ph' : colours ? ' k-' + (V.progKind(p, c) || 'none') : '');
+          var cls = (p.e <= now ? (!p.ph && V.catchup.canPlay(c, p) ? 'past arch' : 'past') : p.s <= now ? 'now' : '') + (p.ph ? ' ph' : colours ? ' k-' + (V.progKind(p, c) || 'none') : '');
           var rem = V.hasReminder(c, p);
-          html += '<button class="gp ' + cls + '" data-r="' + i + '" style="top:' + i * ROW + 'px;left:' + l + 'px;width:' + (rr - l - 2) + 'px" data-k="' + V.esc(c.k) + '" data-s="' + p.s + '" title="' + V.esc(p.t + ' · ' + V.fmtClock(p.s) + '–' + V.fmtClock(p.e)) + '"><b class="truncate">' + (rem ? V.icon('bellf', 'tiny') : '') + V.esc(p.t) + '</b><small class="truncate">' + V.fmtClock(p.s) + (p.st ? ' · ' + V.esc(p.st) : '') + '</small></button>';
+          html += '<button class="gp ' + cls + '" data-r="' + i + '" style="top:' + i * ROW + 'px;left:' + l + 'px;width:' + (rr - l - 2) + 'px" data-k="' + V.esc(c.k) + '" data-s="' + p.s + '" data-e="' + p.e + '" title="' + V.esc(p.t + ' · ' + V.fmtClock(p.s) + '–' + V.fmtClock(p.e)) + '"><b class="truncate">' + (rem ? V.icon('bellf', 'tiny') : '') + V.esc(p.t) + '</b><small class="truncate">' + V.fmtClock(p.s) + (p.st ? ' · ' + V.esc(p.st) : '') + '</small></button>';
         });
         // The listings stop part-way through the day: say so in the empty space rather than leave it blank.
         var last = list.length ? list[list.length - 1].e : 0;
@@ -94,7 +94,17 @@ V.route('guide', function (view, r) {
     });
     drawn.forEach(function (t, i) { if (far(i)) drawn.delete(i); });
   }
-  var placeNow = function () { var n = Date.now(); nowline.hidden = n < start || n > end; nowline.style.left = px(n) + 'px'; nowline.style.height = chans.length * ROW + 'px'; };
+  var placeNow = function () {
+    var n = Date.now(); nowline.hidden = n < start || n > end; nowline.style.left = px(n) + 'px'; nowline.style.height = chans.length * ROW + 'px';
+    // With the guide left open, what's "on now" moves on: a programme that has ended stops being marked as on, and
+    // the next one is marked instead (they were only worked out when the row was drawn).
+    if (n < start || n > end + 6 * 3600e3) return;
+    V.$$('.gp[data-e]:not(.past)', canvas).forEach(function (el) {
+      var ps = +el.getAttribute('data-s'), pe = +el.getAttribute('data-e');
+      if (pe <= n) { el.classList.remove('now'); el.classList.add('past'); var c = V.entry(el.getAttribute('data-k')); if (c && !el.classList.contains('ph') && V.catchup.canPlay(c, { s: ps, e: pe }, n)) el.classList.add('arch'); }
+      else if (ps <= n) el.classList.add('now');
+    });
+  };
   placeNow();
   // A programme that began before the visible part of the guide: its title and time move along to the left edge, so
   // "World Today" doesn't read "rld Today". (Padding on just the rows on screen, once a frame: older TV browsers
@@ -149,6 +159,7 @@ V.route('guide', function (view, r) {
     var b = e.target.closest('.gp[data-s]');
     if (!b) return;
     var c = V.entry(b.dataset.k);
+    if (!c) return; // (gone in a catalogue reload since the guide was drawn)
     V.epg.range([c.k], start, end).then(function (res) { var p = (res[c.k] || []).filter(function (x) { return String(x.s) === b.dataset.s; })[0]; if (p) V.programmeDialog(c, p, chans); });
   });
   // Arrow keys move between programmes on TVs / keyboards.
@@ -200,7 +211,7 @@ V.route('guide', function (view, r) {
         { label: V.t('On later: films and sport'), icon: 'bell', fn: function () { V.router.go('#/onlater'); } },
       ]);
     };
-    V.$('[data-now]', view).onclick = function () { if (dayOff) go('d', ''); else if (typeof scrollNow === 'function') scrollNow(); }; // (the empty guide has none)
+    V.$('[data-now]', view).onclick = function () { if (dayOff) go('d', ''); else if (typeof end === 'number' && Date.now() >= end) V.router.refresh(); /* (left open past midnight: today's guide, not the end of yesterday's) */ else if (typeof scrollNow === 'function') scrollNow(); }; // (the empty guide has none)
     var lc = V.$('[data-colours]', view);
     if (lc) lc.onchange = function () { V.setPref('guideColours', lc.checked); V.router.refresh(); };
     V.$('[data-sf]', view).onsubmit = function (e) { e.preventDefault(); var q = V.$('[data-sq]', view).value.trim(); if (q) V.programmeSearch(q); };
@@ -244,7 +255,7 @@ V.programmeSearch = function (q) {
     V.dialog({
       title: V.t('Listings matching “{q}”', { q: q }), wide: true,
       body: hits.length ? '<ul class="hits">' + hits.map(function (h, i) { var c = V.entry(h.k); if (!c) return ''; var past = h.e <= now; return '<li><button class="hit" data-i="' + i + '"><span class="dim num">' + V.fmtDay(h.s) + ' ' + V.fmtClock(h.s) + '</span><b>' + V.esc(h.t) + '</b><span class="dim truncate">' + V.esc(c.n) + (past ? (V.catchup.canPlay(c, h) ? ' ' + V.t('· catch-up') : ' ' + V.t('· ended')) : h.s <= now ? ' ' + V.t('· on now') : '') + '</span></button></li>'; }).join('') + '</ul>' : '<p>' + V.t('Nothing found in the guide.') + '</p>',
-      onOpen: function (d, finish) { d.addEventListener('click', function (e) { var b = e.target.closest('[data-i]'); if (!b) return; var h = hits[+b.dataset.i]; finish(); V.programmeDialog(V.entry(h.k), h); }); },
+      onOpen: function (d, finish) { d.addEventListener('click', function (e) { var b = e.target.closest('[data-i]'); if (!b) return; var h = hits[+b.dataset.i]; finish(); var c = V.entry(h.k); if (c) V.programmeDialog(c, h); }); },
     });
   }).catch(V.fail);
 };

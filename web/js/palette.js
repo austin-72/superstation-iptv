@@ -73,10 +73,21 @@
     (function again() { if (!find() && ++n < 20) setTimeout(again, 60); })();
   }
   var ADMIN_TABS = [['overview', V.t('Overview')], ['stats', V.t('Statistics')], ['lists', V.t('Lists')], ['guides', V.t('TV guides')], ['profiles', V.t('Profiles'), 'screen time bedtime kids age limit pin'], ['content', V.t('Languages & content')], ['categories', V.t('Categories')], ['playback', V.t('Playback')], ['network', V.t('Network & proxies')], ['recs', V.t('Recommendations')], ['brand', V.t('Brand')], ['security', V.t('Security'), 'password devices'], ['mychannels', V.t('My channels')], ['outputs', V.t('Other apps')], ['integrations', V.t('Integrations'), 'subtitles'], ['api', V.t('API & automations'), 'webhooks keys'], ['apps', V.t('Backups, updates & apps')]];
+  // The kinds of thing in the catalogue, kept per catalogue (a new list, or more of it loaded): working it out walks
+  // every item (~100k), and the launcher can be opened many times between catalogue changes.
+  var typesFor = null, typesN = -1, typesSet = null;
+  function catalogueTypes() {
+    var items = S.items || [];
+    if (typesSet && typesFor === items && typesN === items.length) return typesSet;
+    var set = new Set();
+    for (var i = 0; i < items.length; i++) set.add(items[i].t);
+    typesFor = items; typesN = items.length; typesSet = set;
+    return set;
+  }
   function staticEntries() {
     var out = [];
     var page = function (id, label, href, icon, kw) { if (V.pageOff(id) || (id === 'queue' && V.areaOff('queue'))) return; out.push({ id: 'page:' + id, label: label, hint: V.t('Page'), icon: icon || 'next', kw: kw || '', run: function () { V.router.go(href); } }); };
-    var types = new Set((S.items || []).map(function (i) { return i.t; }));
+    var types = catalogueTypes();
     page('home', V.t('Home'), '#/home', 'home');
     if (types.has('live')) { page('live', V.t('Live TV'), '#/live', 'tv', 'channels'); page('guide', V.t('TV guide'), '#/guide', 'clock', 'epg listings schedule'); page('favs', V.t('Favourite channels'), '#/live?g=__fav', 'heart'); page('multiview', V.t('Multiview'), '#/multiview', 'multi', 'several channels at once'); page('onlater', V.t('On later'), '#/onlater', 'clock'); }
     if (types.has('movie')) page('movies', V.t('Movies'), '#/movies', 'film', 'films');
@@ -166,8 +177,9 @@
     V.rt.close();
     // As "Switch profile" does, then straight into the one picked (its PIN pad if it has one; cancelling it leaves
     // you on "Who's watching?").
-    V.api('/api/profiles/leave', { body: {} }).catch(function () {}).then(function () {
-      S.profile = null; S.data = null; S.items = []; S.recs = null; S.recsAt = 0; V._recsLoading = null; V._details = null; S.socialCache = null; S.extra = new Map();
+    // (A setting changed just before is saved to this profile first, not to the one switched to.)
+    V.flushPrefs().then(function () { return V.api('/api/profiles/leave', { body: {} }); }).catch(function () {}).then(function () {
+      S.profile = null; S.data = null; S.items = []; S.recs = null; S.recsAt = 0; V._recsLoading = null; V._details = null; S.socialCache = null; S.recentShares = null; S.extra = new Map();
       V.epg.clear();
       return V.api('/api/boot');
     }).then(function (b) { S.boot = b; V.showProfiles(); return V.selectProfile(id); }).catch(V.fail);
@@ -184,7 +196,7 @@
         if (!what) { V.toast(V.t('Write what happened first.'), { error: true }); return false; }
         var it = V.watch && V.watch.it;
         var sent = V.reportError && V.reportError('user', { message: V.t('Other —') + ' ' + what.slice(0, 120) }, { choice: 'other', choiceLabel: V.t('Other'), note: what.slice(0, 500), item: it ? { k: it.k, n: it.n, t: it.t } : undefined });
-        if (sent === false) { V.toast(V.t('You’ve sent several reports just now. Please try again in a few minutes.'), { error: true }); return false; }
+        if (!sent) { V.toast(V.t('You’ve sent several reports just now. Please try again in a few minutes.'), { error: true }); return false; }
         V.toast(V.t('Thanks for letting us know — your report has been sent.'));
       } }],
     });
@@ -317,6 +329,10 @@
   // A long press on the Search button: OK held on a remote, a finger held on a phone.
   var held = null;
   document.addEventListener('keydown', function (e) {
+    // (Still holding OK after the launcher opened: the key repeats into it — on its first result, or its box — and
+    // would pick that straight away. Those repeats are ignored; a fresh press is not, in case the letting go was never
+    // heard.)
+    if (held === 'done' && e.key === 'Enter') { if (e.repeat) { e.preventDefault(); e.stopPropagation(); return; } held = null; }
     var a = e.target && e.target.closest && e.target.closest('#topbar [data-nav=search]');
     if (!a || e.key !== 'Enter') return;
     e.preventDefault(); e.stopPropagation();
@@ -324,6 +340,8 @@
     held = setTimeout(function () { held = 'done'; open(); }, 600);
   }, true);
   document.addEventListener('keyup', function (e) {
+    // (OK let go once the launcher is open: focus is in it by then, not on Search, so this is where it's heard.)
+    if (held === 'done' && e.key === 'Enter') { held = null; return; }
     var a = e.target && e.target.closest && e.target.closest('#topbar [data-nav=search]');
     if (!a || e.key !== 'Enter' || !held) return;
     if (held !== 'done') { clearTimeout(held); V.router.go('#/search'); }
@@ -339,7 +357,9 @@
   document.addEventListener('touchend', function () { clearTimeout(touchT); }, { passive: true });
   document.addEventListener('touchmove', function () { clearTimeout(touchT); }, { passive: true });
   document.addEventListener('click', function (e) { if (touchFired && e.target.closest && e.target.closest('[data-nav=search]')) { touchFired = false; e.preventDefault(); e.stopPropagation(); } }, true);
-  document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('[data-nav=search]')) { e.preventDefault(); if (!touchFired) open(); } });
+  // (A long press fires contextmenu too, on Android before the 550 ms timer: that timer is cancelled, or it would open()
+  // again and close the launcher this just opened.)
+  document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('[data-nav=search]')) { e.preventDefault(); clearTimeout(touchT); if (!touchFired) open(); } });
   // A button on the Search page (phones, tablets, TVs).
   var origSearch = V.routes.search;
   V.routes.search = function (view, r) {

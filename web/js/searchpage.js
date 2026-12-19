@@ -184,7 +184,19 @@ V.route('search', function (view, r) {
       [['movie', 'films', 'movies'], ['show', 'series', 'series'], ['live', 'channels', 'live']].forEach(function (t) {
         var items = V.groupItems(t[0], d.id).filter(function (x) { return !V.inList('hidden', x.k) && inDec(x); });
         if (!items.length) return;
-        if (t[0] !== 'live') items = items.slice().sort(function (a, b) { return (b.pp || 0) - (a.pp || 0) || (b.r || 0) - (a.r || 0); });
+        // (Most popular first: only the 40 shown are kept, in the order a stable sort gives — a big category isn't sorted whole on every draw.)
+        if (t[0] !== 'live') {
+          var cmp = function (a, b) { return (b.pp || 0) - (a.pp || 0) || (b.r || 0) - (a.r || 0); }, best = [];
+          items.forEach(function (x) {
+            var n = best.length;
+            if (n >= 40 && cmp(x, best[n - 1]) >= 0) return;
+            var p = n;
+            while (p > 0 && cmp(x, best[p - 1]) < 0) p--;
+            best.splice(p, 0, x);
+            if (best.length > 40) best.pop();
+          });
+          items = best;
+        }
         add({ id: 'cat:' + d.id + ':' + t[0], title: V.smart.label(d.id, t[0]) + ' ' + t[1], items: items.slice(0, 40), more: '#/' + t[2] + '?g=' + encodeURIComponent(d.id), play: t[0] === 'live' });
       });
     });
@@ -193,7 +205,7 @@ V.route('search', function (view, r) {
     if (sel.type === 'all' && D.filtered && D.filtered.length && !sameAsNamed) add({ id: 'filt', title: D.f.label, items: D.filtered.slice(0, 60) });
     // People: a row of each one's titles, as actor and as director or creator.
     if (want('people') || sel.type === 'all' && (D.pq || D.people.length)) D.people.forEach(function (pp) {
-      var both = pp.dir.length && pp.cast.length, made = pp.role === 'creator' ? ' · created' : ' · directed';
+      var both = pp.dir.length && pp.cast.length, made = ' ' + (pp.role === 'creator' ? V.t('· created') : V.t('· directed'));
       var keep = function (it) { return !D.pplF || fitsF(it, D.pplF); };
       var mk = function (keys, label) {
         var items = keys.map(V.entry).filter(Boolean).filter(keep);
@@ -201,7 +213,7 @@ V.route('search', function (view, r) {
         if (items.length) add({ id: 'p:' + pp.name + label, title: pp.name + label + (D.pplF ? ' · ' + D.pplF.label : ''), items: items, more: V.personLink ? V.personLink(pp.name) : '' });
       };
       if (pp.dir.length) mk(pp.dir, both || pp.role !== 'cast' ? made : '');
-      if (pp.cast.length) mk(pp.cast, both ? ' · starring' : '');
+      if (pp.cast.length) mk(pp.cast, both ? ' ' + V.t('· starring') : '');
     });
     if (sel.type === 'all') add({ id: 'top', title: V.t('Top results'), items: top });
     if (sel.type === 'all' || sel.type === 'live') add({ id: 'ch', title: V.t('Channels'), items: byT.live, play: true });
@@ -222,7 +234,10 @@ V.route('search', function (view, r) {
     }
     if (!any) rows.innerHTML = D.pq ? '<div class="empty"><h2>' + (late ? V.t('Nobody called “{name}”', { name: V.esc(D.pq.name) }) : V.t('Looking for “{name}”…', { name: V.esc(D.pq.name) })) + '</h2>' + (late ? '<p>' + V.t('Check the spelling, or try just their surname.') + '</p>' : '') + '</div>'
       : '<div class="empty"><h2>' + V.t('No matches for “{q}”', { q: V.esc(D.q) }) + (sel.cat ? ' ' + V.t('in this category') : '') + '</h2><p>' + (sel.cat ? V.t('Try another category, or all of them.') : V.t('Try fewer words, check the spelling, or search for an actor or director.')) + '</p></div>';
-    if (fk || fr) { var back = (fr && fk && V.$('[data-row="' + fr + '"] [data-k="' + fk + '"]', out)) || (fk && V.$('[data-k="' + fk + '"]', out)); if (back) try { back.focus({ preventScroll: true }); } catch (e) {} }
+    // (Quoted for the selector: a row named after a person — 'p:Dwayne "The Rock" Johnson' — or a key with a quote or
+    // backslash made querySelector throw, and the rest of the drawing stopped.)
+    var cq = function (s) { return window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'); };
+    if (fk || fr) { var back = (fr && fk && V.$('[data-row="' + cq(fr) + '"] [data-k="' + cq(fk) + '"]', out)) || (fk && V.$('[data-k="' + cq(fk) + '"]', out)); if (back) try { back.focus({ preventScroll: true }); } catch (e) {} }
   };
   var fitsF = function (it, f) { return (!f.from || (it.y && it.y >= f.from && it.y <= f.to)) && (!f.genres.length || f.genres.every(function (g) { return (it.gn || []).indexOf(g) >= 0; })); };
   // A search is remembered when it's used (Enter, or opening a result) — not every half-typed word.
@@ -260,7 +275,8 @@ V.route('search', function (view, r) {
       var k = b.getAttribute('data-key'), v = input.value;
       if (k === 'close') { oskOpen(false); if (oskBtn) oskBtn.focus(); return; }
       if (k === 'go') { clearTimeout(typeT); if (input.value !== lastRun) { lastRun = input.value; run(input.value); } if (input.value.trim()) V.addSearch(input.value.trim()); oskOpen(false); var first = V.$('.sr-filters button, .search-out .card, .search-out button', view); if (first) first.focus(); return; }
-      input.value = k === 'del' ? v.slice(0, -1) : k === 'clear' ? '' : v + k;
+      // (An emoji is two code units: half of one left behind made encodeURIComponent throw in run().)
+      input.value = k === 'del' ? v.slice(0, /[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(v) ? -2 : -1) : k === 'clear' ? '' : v + k;
       runSoon();
       V.announce(input.value ? input.value : V.t('Empty'));
     };

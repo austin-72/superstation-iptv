@@ -5,15 +5,18 @@ V.similar = function (it, n) {
   var gn = new Set((it.gn || []).map(function (g) { return g.toLowerCase(); }));
   var pool = it.t === 'show' ? S.shows : S.movies;
   var scored = [];
+  // (Each genre name in lower case worked out once, not once per title: this goes over every film or series, and More
+  // like this asks for up to 12 at a time — half a second on a big catalogue.)
+  var low = Object.create(null), lang = (it.lg || [])[0];
   for (var i = 0; i < pool.length; i++) {
     var x = pool[i];
-    if (x.k === it.k || V.inList('hidden', x.k)) continue;
-    var s = 0;
-    (x.gn || []).forEach(function (g) { if (gn.has(g.toLowerCase())) s += 2; });
+    if (x.k === it.k) continue;
+    var s = 0, xg = x.gn;
+    if (xg) for (var j = 0; j < xg.length; j++) { var g = xg[j], lg = low[g]; if (lg === undefined) lg = low[g] = String(g).toLowerCase(); if (gn.has(lg)) s += 2; }
     if (x.g === it.g) s += 1.5;
     if (it.y && x.y && Math.abs(it.y - x.y) < 6) s += 0.5;
-    if ((x.lg || [])[0] === (it.lg || [])[0]) s += 0.3;
-    if (s > 1.5) scored.push([s + (x.r || 0) / 20, x]);
+    if ((x.lg || [])[0] === lang) s += 0.3;
+    if (s > 1.5 && !V.inList('hidden', x.k)) scored.push([s + (x.r || 0) / 20, x]);
   }
   scored.sort(function (a, b) { return b[0] - a[0]; });
   return scored.slice(0, n || 18).map(function (x) { return x[1]; });
@@ -120,7 +123,7 @@ V.route('title', function (view, r) {
       if (rp.ep && V.warmPlay) V.warmPlay(rp.ep);
       var pe = rp.ep ? V.progressOf(rp.ep.k) : null;
       // (It says which episode: "Play S1:E1", "Resume S2:E4".)
-      var rpl = rp.label; if (rp.ep && /^Play$/i.test(rpl)) rpl = V.t('Play {ep}', { ep: V.epLabel(rp.ep) });
+      var rpl = rp.label; if (rp.ep && rpl === V.t('Play')) rpl = V.t('Play {ep}', { ep: V.epLabel(rp.ep) });
       html += '<button class="btn primary lg tp-play" data-a="play"' + (rp.ep ? '' : ' disabled') + '>' + V.icon('play') + '<span class="tp-pl"><span>' + V.esc(rpl) + '</span>' + bar(rp.ep ? V.pctOf(rp.ep.k) : 0) + '</span></button>';
       if (V.shuffleShow && eps && eps.length > 1) html += '<button class="btn lg" data-a="shuffle">' + V.icon('shuffle') + ' ' + V.t('Shuffle') + '</button>';
       if (pe && !pe.w && pe.d && pe.p > 20) html += '<span class="tp-left">' + V.esc(V.fmtLeft(pe.d - pe.p)) + (rp.ep.et ? ' ' + V.t('in “{et}”', { et: V.esc(rp.ep.et) }) : '') + '</span>';
@@ -145,7 +148,7 @@ V.route('title', function (view, r) {
       pill('list', inList ? 'check' : 'plus', inList ? V.t('In My List') : V.t('My List'), inList) +
       pill('up', rate > 0 ? 'thumbupf' : 'thumbup', rate > 0 ? V.t('Liked') : V.t('Like'), rate > 0) +
       (isShow && V.bellButton ? V.bellButton(it, true) : '') + // (alerts for new episodes: homelists.js)
-      pill('more', 'dots', V.t('More'), undefined, ' aria-haspopup="menu" title="Not for me, download, queue, send, watch together…"' + (rate < 0 ? ' data-dot="1"' : '')) + '</div>';
+      pill('more', 'dots', V.t('More'), undefined, ' aria-haspopup="menu" title="' + V.t('Not for me, download, queue, send, watch together…') + '"' + (rate < 0 ? ' data-dot="1"' : '')) + '</div>';
     // (Drawn again — the episodes arrived, a rating — the button that had the focus keeps it: on a TV it would be lost.)
     var had = document.activeElement && V.$('.tp-acts', view).contains(document.activeElement) ? document.activeElement.getAttribute('data-a') : null;
     V.$('.tp-acts', view).innerHTML = html;
@@ -311,6 +314,8 @@ V.route('title', function (view, r) {
       }).join('');
     };
     var render = function (s) {
+      // (Worked out again each time: an episode marked watched or not from its menu moves where Play starts.)
+      rp = V.resumePoint(it, eps);
       box.innerHTML = eps.filter(function (e) { return e.s === s; }).map(function (e) {
         var pct = V.pctOf(e.k);
         var img = e.i || it.i;
@@ -334,7 +339,7 @@ V.route('title', function (view, r) {
         V.menu(b, [
           { label: V.t('Play'), icon: 'play', fn: function () { V.play(ep); } },
           p2 ? { label: V.t('Play from the start'), icon: 'restart', fn: function () { V.play(ep, { startAt: 0 }); } } : null,
-          { label: p2 && p2.w ? V.t('Mark as not watched') : V.t('Mark as watched'), icon: 'check', fn: function () { if (p2 && p2.w) { V.del('/api/history?k=' + encodeURIComponent(ep.k)).then(function () { delete S.data.progress[ep.k]; render(ep.s); }); } else { V.saveProgress(ep, ep.d || 1, ep.d || 1, true); render(ep.s); } } },
+          { label: p2 && p2.w ? V.t('Mark as not watched') : V.t('Mark as watched'), icon: 'check', fn: function () { if (p2 && p2.w) { V.del('/api/history?k=' + encodeURIComponent(ep.k)).then(function () { delete S.data.progress[ep.k]; render(ep.s); drawActs(eps); }).catch(V.fail); } else { V.saveProgress(ep, ep.d || 1, ep.d || 1, true); render(ep.s); drawActs(eps); } } },
           { label: V.t('Send to someone…'), icon: 'send', area: 'messages', fn: function () { V.shareDialog(ep); } },
           S.settings.allowDownloads || S.profile.admin ? { label: V.t('Download'), icon: 'download', fn: function () { V.downloads.start(ep); } } : null,
           { label: V.t('Watch together…'), icon: 'party', fn: function () { V.party.startDialog(ep); } },
@@ -530,6 +535,8 @@ V.fixDetails = function (it, d) {
       Object.assign(it, r.item);
       V.toast(body.none ? V.t('Details removed for everyone') : V.t('Fixed for everyone — now showing “{label}”', { label: label }));
       if (dlg && dlg._finish) dlg._finish();
+      // (TMDB's cast, logo and facts kept from before would be the old title's for five minutes.)
+      if (V.titleMoreForget) V.titleMoreForget(it.k);
       V.router.refresh();
     }).catch(V.fail);
   };

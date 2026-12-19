@@ -62,7 +62,7 @@
     var by = [];
     srcs.forEach(function (x) { (x.by || []).forEach(function (b) { if (!by.some(function (y) { return y.conn === b.conn && y.k === b.k; })) by.push(b); }); });
     var s0 = srcs[0], lim = s0.limit;
-    var allowed = (s0.name || V.t('The provider')) + ' ' + V.t('allows {x} at a time.', { x: (lim === 1 ? V.t('one stream') : lim + ' streams') });
+    var allowed = (s0.name || V.t('The provider')) + ' ' + V.t('allows {x} at a time.', { x: (lim === 1 ? V.t('one stream') : V.t('{n} streams', { n: lim })) });
     var mineHere = by.filter(function (b) { return b.mine && b.tile && b.conn === S.conn; });
     var others = by.filter(function (b) { return !(b.mine && b.tile && b.conn === S.conn); });
     var locked = srcs.every(function (x) { return x.locked; });
@@ -79,7 +79,8 @@
     return V.dialog({ title: V.t('No free connection for “{n}”', { n: it.n }), body: body, actions: acts }).then(function (v) {
       if (!v) return null;
       if (v.take) return takeOver(free).then(function () { return { alt: s0.alt }; });
-      if (v.replace !== undefined) { removeTile(v.replace, true); return report().then(function () { return { alt: s0.alt }; }); }
+      // (Drawn again: the tiles after it moved up a place, and their data-i — what a click or Remove acts on — with them.)
+      if (v.replace !== undefined) { removeTile(v.replace, true); draw(); return report().then(function () { return { alt: s0.alt }; }); }
       return null;
     });
   }
@@ -88,6 +89,7 @@
   function teardown(t) {
     t.token++;
     t.live = false;
+    t.up = false;
     clearTimeout(t.retry);
     if (t.hls) { try { t.hls.destroy(); } catch (e) {} t.hls = null; }
     if (t.mts) { try { t.mts.destroy(); } catch (e) {} t.mts = null; }
@@ -120,11 +122,12 @@
     if (i >= routes.length) return failed(t, V.t('This channel didn’t start.'));
     var r = routes[i];
     var prep = r.via === 'relay'
-      ? V.api('/api/play/relay', { body: { k: t.it.k, alt: t.alt, sniff: true } }).then(function (x) { return { kind: x.kind, url: x.url }; })
+      ? V.api('/api/play/relay', { body: { k: t.it.k, alt: t.alt, sniff: true, sign: V.signMedia() || undefined } }).then(function (x) { return { kind: x.kind, url: x.signed ? location.origin + x.signed : x.url }; }) // (a TV's own player has no sign-in: signed, as in player.js)
       : Promise.resolve({ kind: r.kind, url: r.url, native: r.native });
     prep.then(function (g) { return attach(t, token, g, r.via === 'relay' ? 25000 : 12000); }).then(function () {
       if (token !== t.token) return;
       t.tries = 0;
+      t.up = true;
       msg(t, '');
     }, function () {
       if (token !== t.token) return;
@@ -235,6 +238,12 @@
           '<div class="mv-acts"><button class="pbtn" data-act="sound" aria-label="' + V.t('Sound from this channel') + '">' + V.icon('vol') + '</button><button class="pbtn" data-act="swap" aria-label="' + V.t('Change channel') + '">' + V.icon('tv') + '</button><button class="pbtn" data-act="full" aria-label="' + V.t('Full screen') + '">' + V.icon('fs') + '</button><button class="pbtn" data-act="remove" aria-label="' + V.t('Remove') + '">' + V.icon('x') + '</button></div>';
         t.el = el;
         t.v = V.$('video', el);
+        // Played by the browser itself (native HLS — Safari, many TVs — or a plain stream): once it has started,
+        // nothing else notices it dying (attach's listeners are gone by then), so the tile froze on its last picture.
+        // (hls.js and mpegts.js streams report that themselves: see attach.)
+        var dead = function () { if (t.up && !t.hls && !t.mts && active && tiles.indexOf(t) >= 0) { t.up = false; again(t); } };
+        t.v.addEventListener('error', dead);
+        t.v.addEventListener('ended', dead);
       }
       el.className = 'mv-tile' + (on ? ' on' : '') + (lay === 'big' && on ? ' big' : '');
       el.tabIndex = 0;
@@ -295,7 +304,8 @@
     report();
     claim(it, i).then(function (c) {
       if (!active || tiles.indexOf(t) < 0) return; // (removed, or the page left, meanwhile)
-      if (!c) { start(t); return; } // (cancelled: back to what it was)
+      // (Cancelled: back to what it was — and reported again, as its connection was left out while it was asking.)
+      if (!c) { start(t); report(); return; }
       t.it = it; t.alt = c.alt; t.tries = 0;
       state.keys = tiles.map(function (x) { return x.it.k; });
       save(); draw(); start(t); report();
@@ -305,7 +315,9 @@
     if (!it || it.t !== 'live') return;
     if (tiles.some(function (t) { return t.it.k === it.k; })) return V.toast(V.t('“{n}” is already in the multiview', { n: it.n }));
     if (tiles.length >= max()) return V.toast(phone() ? V.t('A phone shows two channels at once') : V.t('Multiview shows up to {MAX_TV} channels', { MAX_TV: MAX_TV }));
-    return claim(it).then(function (c) { if (c && active) addTile(it, c.alt); });
+    // (Checked again once it has its connection: asking can take a while — a "which one to replace?" dialog — and another
+    // add meanwhile, the same channel from the Add button while ?add= was still asking, made two tiles or one too many.)
+    return claim(it).then(function (c) { if (c && active && tiles.length < max() && !tiles.some(function (t) { return t.it.k === it.k; })) addTile(it, c.alt); });
   }
 
   /** A list of channels to pick from (favourites first). */
@@ -321,8 +333,8 @@
       onOpen: function (d, finish) {
         var box = V.$('.mv-pick', d);
         var drawList = function (q) {
-          var nq = V.norm(q || '');
-          var rows = list.filter(function (c) { return !nq || V.norm(c.n).indexOf(nq) >= 0 || String(c.no) === q; }).slice(0, 300);
+          var nq = V.norm(q || ''), nn = nq ? V.normNames(list) : null, tq = String(q || '').replace(/^\s+|\s+$/g, ''); // (a number typed with a space after it — TV keyboards — still finds the channel)
+          var rows = list.filter(function (c, i) { return !nq || nn[i].indexOf(nq) >= 0 || (c.no && String(c.no) === tq); }).slice(0, 300);
           box.innerHTML = rows.map(row).join('') || '<p class="dim">' + V.t('No channels match.') + '</p>';
         };
         drawList('');
@@ -347,11 +359,12 @@
     if (!t) return;
     V.menu(anchor || t.el, [
       { header: t.it.n },
-      { label: V.t('Sound from this channel'), icon: 'vol', fn: function () { setFocus(i); } },
-      { label: V.t('Change channel'), icon: 'tv', fn: function () { pick(V.t('Change “{n}”', { n: t.it.n })).then(function (it) { if (it) swapTile(i, it); }); } },
-      { label: V.t('Full screen'), icon: 'fs', fn: function () { full(i); } },
+      // (The tile itself, not its place when the menu opened: a take-over meanwhile moves the ones after it up.)
+      { label: V.t('Sound from this channel'), icon: 'vol', fn: function () { setFocus(tiles.indexOf(t)); } },
+      { label: V.t('Change channel'), icon: 'tv', fn: function () { pick(V.t('Change “{n}”', { n: t.it.n })).then(function (it) { if (it) swapTile(tiles.indexOf(t), it); }); } },
+      { label: V.t('Full screen'), icon: 'fs', fn: function () { full(tiles.indexOf(t)); } },
       { sep: true },
-      { label: V.t('Remove'), icon: 'x', fn: function () { removeTile(i); } },
+      { label: V.t('Remove'), icon: 'x', fn: function () { removeTile(tiles.indexOf(t)); } },
     ], { align: 'left' });
   }
 
@@ -394,7 +407,7 @@
         e.stopPropagation();
         var a = b.dataset.act;
         if (a === 'sound') setFocus(i);
-        else if (a === 'swap') pick(V.t('Change “{n}”', { n: tiles[i].it.n })).then(function (it) { if (it) swapTile(i, it); });
+        else if (a === 'swap') { var sw = tiles[i]; pick(V.t('Change “{n}”', { n: sw.it.n })).then(function (it) { if (it) swapTile(tiles.indexOf(sw), it); }); } // (the same tile, even if one before it went meanwhile)
         else if (a === 'full') full(i);
         else if (a === 'remove') removeTile(i);
         else if (a === 'retry') {

@@ -18,6 +18,12 @@ test('end tags come off titles (language, cinema recordings, a dashed year)', ()
   for (const n of ['Spy Cam', 'Yellow Sub', 'Spider-Man', 'Jay-Z', 'Blade Runner 2049']) assert.strictEqual(T.tidyVod(n).n, n);
   assert.strictEqual(T.tidyVod('Act-1978', 2020).n, 'Act-1978'); // the list says 2020: 1978 is part of the name
   assert.strictEqual(T.tidyVod('Ataturk 1881-1919').n, 'Ataturk 1881-1919'); // a span
+  // A year after a plain space, then quality tags; a single-word file name; a "|" before the year.
+  assert.deepStrictEqual(t('The Batman 2022 1080p'), ['The Batman', 2022, false]);
+  assert.deepStrictEqual(t('Venom: The Last Dance 2024 WEB-DL'), ['Venom: The Last Dance', 2024, false]);
+  assert.strictEqual(t('Wonder Woman 1984 HD', 2020)[1], 0); // the list says 2020: 1984 is part of the name
+  assert.deepStrictEqual(t('Oppenheimer.2023.2160p.UHD'), ['Oppenheimer', 2023, false]);
+  assert.deepStrictEqual(t('Gladiator II | 2024'), ['Gladiator II', 2024, false]);
 });
 
 function catalog(lists, series = {}) {
@@ -79,7 +85,9 @@ test('a series on several lists: once one copy has answered, a slow provider hol
   const t0 = Date.now();
   const eps = await c.episodes(st.k);
   const ms = Date.now() - t0;
-  assert.ok(ms >= 2400 && ms < 4000, `answered after ${ms} ms`);
+  // (Not waiting for the slow copy is checked by slowDone below; the upper bound here only has to stay under its 5 s,
+  // with room for a busy machine.)
+  assert.ok(ms >= 2400 && ms < 4800, `answered after ${ms} ms`);
   assert.strictEqual(slowDone, false);
   assert.deepStrictEqual(eps.map((e) => `S${e.s}E${e.e} ${e.u}`), ['S1E1 http://b/1/1.mp4'], 'what the copy that answered has');
   // The slow copy is in the next answer — added after the one that was there: the copy an episode plays from, and the

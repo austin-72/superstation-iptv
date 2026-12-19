@@ -101,7 +101,7 @@
     } else if (this.obj[id] && !this.obj[id].px) this.obj[id].parts.push(s.subarray(4));
     else return;
     if (seq & 0x40) { var o = this.obj[id]; o.px = D.pgsRle(join(o.parts), o.w, o.h); o.parts = null; }
-    delete this.cache[id];
+    for (var ck in this.cache) if (ck.split(':')[0] === String(id)) delete this.cache[ck]; // (cached as "id:palette")
   };
   /** PGS run lengths → one palette index per pixel. */
   D.pgsRle = function (b, w, h) {

@@ -8,7 +8,7 @@
   var CATS = [
     { id: 'you', l: 'You', d: 'Your name, picture, PIN, what you like, languages', ic: 'users', h: ['Profile', 'Languages', 'Remove this profile'] },
     { id: 'look', l: 'Look', d: 'Colours, text size, TV mode', ic: 'palette', h: ['Look'] },
-    { id: 'watching', l: 'Watching', d: 'Playback, the player, subtitles, direct streaming', ic: 'play', h: ['Playback', 'Player', 'Subtitles found online', 'Direct streaming'] },
+    { id: 'watching', l: 'Watching', d: 'Playback, the player, subtitles, direct streaming', ic: 'play', h: ['Playback', 'Player', 'Subtitles found online', 'Direct streaming', 'http streams'] }, // ('http streams': settings.js V.mixedSection — it was filed under You)
     { id: 'sports', l: 'Sports', d: 'Teams and competitions you follow', ic: 'star', h: ['Teams and competitions'] },
     { id: 'notifications', l: 'Notifications', d: 'What you’re told about, and how', ic: 'bell', h: ['Notifications'] },
     { id: 'privacy', l: 'Privacy & parental', d: 'Who sees what you watch, history, limits', ic: 'shield', h: ['Privacy', 'Parental controls', 'Screen time'] },
@@ -116,6 +116,9 @@
         var again = V.$('.seg-b[data-v="' + b.dataset.v + '"]', seg); if (again) again.focus();
       });
       sel.hidden = true;
+      // (The list itself is hidden now, so focusing it did nothing — the quick launcher's "Text size", "TV mode"… went
+      // to the setting and left focus where it was: its chosen button instead.)
+      sel.focus = function (o) { var fb = V.$('.seg-b[aria-pressed="true"]', seg) || V.$('.seg-b', seg); if (fb) fb.focus(o); };
       sel.parentNode.insertBefore(seg, sel.nextSibling);
     });
     // ---- the looks: the main few, then "All looks"
@@ -139,6 +142,7 @@
     if (nm && nb) {
       nb.classList.add('st-auto');
       nm.addEventListener('change', function () { if (nm.value.trim() && nm.value.trim() !== S.profile.name) nb.click(); });
+      nm.addEventListener('blur', function () { if (!nm.value.trim()) nm.value = S.profile.name || ''; }); // (an emptied box isn't saved: show the name it still has)
     }
     // ---- languages: the ones chosen as chips, the rest behind "Add a language" (with a search); saved as you go
     // (Languages keep their Save button: saving reloads the catalogue, so it waits until you've picked them all.)

@@ -29,7 +29,8 @@
     }) },
     audio: { label: V.t('Next audio track'), run: needPlayer(function (p) { p.cycleAudio(); }) },
     sleep: { label: V.t('Sleep timer (15, 30, 60 min, off)'), run: function () {
-      var left = V.sleepLeft ? Math.ceil(V.sleepLeft() / 60000) : 0;
+      // ("End of this video" reads as 1 ms left: not a timer in the cycle, so the next press starts it at 15.)
+      var left = V.sleepLeft && V._sleepAt !== -1 ? Math.ceil(V.sleepLeft() / 60000) : 0;
       var next = 15;
       for (var i = 0; i < SLEEPS.length - 1; i++) if (left > 0 && left <= SLEEPS[i]) { next = SLEEPS[i + 1]; break; }
       V.setSleep(next);
@@ -77,10 +78,11 @@
     B('yellow', V.t('Yellow'), ['ColorF2Yellow'], [405], { vk: 'VK_YELLOW', tizen: 'ColorF2Yellow', group: 'colour', colour: '#fdd835' }),
     B('blue', V.t('Blue'), ['ColorF3Blue'], [406], { vk: 'VK_BLUE', tizen: 'ColorF3Blue', group: 'colour', colour: '#1e88e5' }),
     B('menu', V.t('Menu'), ['ContextMenu'], [93], { group: 'menu', usual: V.t('options for the highlighted poster or channel') }),
-    B('info', V.t('Info'), [V.t('Info')], [457], { vk: 'VK_INFO', tizen: V.t('Info'), group: 'menu', usual: V.t('options for the highlighted poster or channel') }),
+    // (The key's name, 'Info', is what the browser sends and what Samsung registers: never translated.)
+    B('info', V.t('Info'), ['Info'], [457], { vk: 'VK_INFO', tizen: 'Info', group: 'menu', usual: V.t('options for the highlighted poster or channel') }),
     B('playpause', V.t('Play/Pause'), ['MediaPlayPause'], [179, 10252], { tizen: 'MediaPlayPause', group: 'media', usual: V.t('play / pause') }),
-    B('play', V.t('Play'), ['MediaPlay'], [415, 250], { vk: 'VK_PLAY', tizen: 'MediaPlay', group: 'media', usual: 'play' }),
-    B('pause', V.t('Pause'), ['MediaPause'], [19], { vk: 'VK_PAUSE', tizen: 'MediaPause', group: 'media', usual: 'pause' }),
+    B('play', V.t('Play'), ['MediaPlay'], [415, 250], { vk: 'VK_PLAY', tizen: 'MediaPlay', group: 'media', usual: V.t('play') }),
+    B('pause', V.t('Pause'), ['MediaPause'], [19], { vk: 'VK_PAUSE', tizen: 'MediaPause', group: 'media', usual: V.t('pause') }),
     B('stop', V.t('Stop'), ['MediaStop'], [413, 178], { vk: 'VK_STOP', tizen: 'MediaStop', group: 'media' }),
     B('rewind', V.t('Rewind'), ['MediaRewind'], [412, 227], { vk: 'VK_REWIND', tizen: 'MediaRewind', group: 'media', usual: V.t('back a few seconds') }),
     B('ffwd', V.t('Fast forward'), ['MediaFastForward'], [417, 228], { vk: 'VK_FAST_FWD', tizen: 'MediaFastForward', group: 'media', usual: V.t('forward a few seconds') }),
@@ -212,7 +214,9 @@
           var b = buttonOf(e);
           var nav = /^Arrow|^Enter$|^Tab$/.test(e.key);
           if (!nav) { e.preventDefault(); e.stopPropagation(); }
-          last = b;
+          // (Not on the arrows or OK: they're how a remote reaches "Change what it does", and they'd forget the
+          // button just pressed — OK on that action then said "Press a button first".)
+          if (!nav) last = b;
           var code = V.t('key “{x}”, code', { x: (e.key || '?') }) + ' ' + (e.keyCode || e.which || 0) + (e.code ? ', ' + e.code : '');
           out.innerHTML = b ? '<b class="km-name">' + (b.colour ? '<i class="km-dot" style="background:' + b.colour + '"></i>' : '') + (b.group === 'number' || b.group === 'spare' ? V.esc(b.label) : V.t('{label} button', { label: V.esc(b.label) })) + '</b><span>' + V.t('Does now: <b>{esc}</b>', { esc: V.esc(V.actionLabel(mapping()[b.id]) === V.t('Usual') ? b.usual.charAt(0).toUpperCase() + b.usual.slice(1) : V.actionLabel(mapping()[b.id])) }) + '</span><small class="dim">' + V.esc(code) + '</small>'
             : '<b class="km-name">' + V.esc(nav ? V.t('That one moves around the app') : V.t('Not one this app can change')) + '</b><small class="dim">' + V.esc(code) + '</small>';

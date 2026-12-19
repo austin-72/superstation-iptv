@@ -102,7 +102,7 @@
       var box = V.$('.os-list', body);
       if (!box) return;
       // (A source that couldn't search — SubDL with a bad key, or one that's down — is said, not left out silently.)
-      var warn = (r.warnings || []).length ? '<p class="dim small os-warn">' + r.warnings.map(V.esc).join('<br>') + '</p>' : '';
+      var warn = (r.warnings || []).length ? '<p class="dim small os-warn">' + r.warnings.map(function (w) { return V.esc(V.tm(w)); }).join('<br>') + '</p>' : '';
       if (!r.list.length) { box.innerHTML = '<p>' + V.t('Nothing found for “{n}” in your languages.', { n: V.esc(it.n) }) + '</p>' + warn; return; }
       var left = osLeft(r.quota);
       var anyCostly = r.list.some(function (x) { return x.costly; });
@@ -141,7 +141,7 @@
     if (!m) return V.t('Subtitles checked against the sound: in time');
     if (m.speed) return V.t('Subtitles re-timed to this copy’s speed');
     var s = Math.abs(m.secs);
-    return V.t('Subtitles moved {x} s {x2} to match the sound', { x: (s >= 10 ? Math.round(s) : s.toFixed(1)), x2: (m.secs > 0 ? 'later' : 'earlier') });
+    return V.t('Subtitles moved {x} s {x2} to match the sound', { x: (s >= 10 ? Math.round(s) : s.toFixed(1)), x2: (m.secs > 0 ? V.t('later') : V.t('earlier')) });
   };
 
   // ------------------------------------------------------------ subtitles made from the film's sound (lib/subgen.js)
@@ -153,7 +153,7 @@
   V.subGenPanel = function (p, box) {
     var it = p.it, timer = null, gone = false;
     if (!S.settings.subGen || !it || (it.t !== 'movie' && it.t !== 'episode')) return null;
-    var mins = function (s) { return s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round((s % 3600) / 60) + ' min' : Math.round(s / 60) + ' min'; };
+    var mins = function (s) { var m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }; // (rounded first: 7170 s said "1 h 60 min")
     var draw = function (r) {
       if (gone) return;
       clearTimeout(timer);
@@ -216,6 +216,8 @@
    * downloads a day) once it's been watched for 3 minutes — so channel-surfing and quick peeks don't use them up.
    */
   V.on('playing', function (it) {
+    // (A new title: the at-most-two swaps, the auto-fetched mark and the retry are this title's, not the last one's.)
+    if (V.player) { V.player._extSwaps = 0; V.player._extAuto = null; V.player._subsAgain = null; }
     if (!it || (it.t !== 'movie' && it.t !== 'episode') || !(S.settings.subtitles || S.settings.opensubtitles) || !V.pref('autoFetchSubs')) return;
     var p = V.player, tok = p.token;
     var still = function () { return p.token === tok && V.watch.it === it; };
@@ -351,8 +353,8 @@
   var verdict = function (m) {
     if (!m) return { t: V.t('No result'), c: 'err' };
     if (m >= 25) return { t: V.t('Great — fine even for 4K'), c: 'ok' };
-    if (m >= 12) return { t: 'Good for HD (1080p); may struggle with 4K', c: 'ok' };
-    if (m >= 6) return { t: 'Fine for HD 720p; 1080p may stutter', c: '' };
+    if (m >= 12) return { t: V.t('Good for HD (1080p); may struggle with 4K'), c: 'ok' };
+    if (m >= 6) return { t: V.t('Fine for HD 720p; 1080p may stutter'), c: '' };
     if (m >= 3) return { t: V.t('Enough for standard definition'), c: 'warn' };
     return { t: V.t('Too slow for smooth video'), c: 'err' };
   };
@@ -446,7 +448,7 @@
           row('prov', V.t('From {name} (straight to this device)', { name: t.name }), out.prov + ' ' + V.t('Mbit/s · first byte after {ttfb} ms', { ttfb: x.ttfb }));
         }, function () {
           return V.api('/api/speedtest/provider', { body: { list: id } }).then(function (r) {
-            if (!r.ok) { row('prov', V.t('From {name}', { name: t.name }), V.esc(V.tm(r.error) || 'failed')); return; }
+            if (!r.ok) { row('prov', V.t('From {name}', { name: t.name }), V.esc(V.tm(r.error) || V.t('failed'))); return; }
             out.prov = r.mbps;
             out.provByServer = true;
             row('prov', V.t('From {name} (measured by the server)', { name: t.name }), r.mbps + ' ' + V.t('Mbit/s · first byte after {ttfb} ms', { ttfb: r.ttfb }));
@@ -483,7 +485,7 @@
     if (!s || !s.route) return '';
     if ((s.route === 'direct' || s.route === 'browser') && s.sr) return s.route === 'browser' ? V.t('Converted in the browser · through the stream relay') : V.t('Direct · through the stream relay');
     var t = ROUTE[s.route] || s.route;
-    if (s.route === 'convert' && s.mode) t += ' (' + (s.mode === 'transcode' ? 'transcoding' : 'repackaging') + ')';
+    if (s.route === 'convert' && s.mode) t += ' (' + (s.mode === 'transcode' ? V.t('transcoding') : V.t('repackaging')) + ')';
     if (WHY[s.why]) t += ' — ' + WHY[s.why];
     return t;
   };
@@ -497,7 +499,7 @@
     var cls = bad ? 'bad' : days !== null && days <= 14 ? 'warn' : a.error && !a.checkedAt ? 'warn' : 'ok';
     var bits = [];
     if (a.expires) bits.push((days < 0 ? V.t('expired') + ' ' : V.t('expires') + ' ') + new Date(a.expires).toLocaleDateString(V.locale, { day: 'numeric', month: 'short', year: 'numeric' }) + (days >= 0 ? ' (' + V.plural(days, 'day') + ')' : ''));
-    if (a.trial) bits.push('trial');
+    if (a.trial) bits.push(V.t('trial'));
     if (a.active !== '' && a.active !== undefined) bits.push(V.t('provider says {active} in use', { active: a.active }));
     if (a.checkedAt) bits.push(V.t('checked {checkedAt}', { checkedAt: V.fmtAgo(a.checkedAt) }));
     var note = bits.join(' · ');
@@ -511,11 +513,11 @@
       '<div class="pv-who"><div><b>' + V.esc(r.profile) + '</b> · ' + (r.hidden ? '<span class="dim">' + V.t('(private)') + '</span>' : V.esc(r.n)) + ' <span class="dim">' + V.t('on {device} ·', { device: V.esc(r.device) }) + ' ' + V.fmtAgo(r.at) + '</span></div>' +
       (s ? '<div class="aw-stats small"><span class="aw-h ' + r.health + '">' + (r.health === 'good' ? V.t('Smooth') : r.health === 'fair' ? V.t('Some trouble') : V.t('Struggling')) + '</span>' + chips.map(function (x) { return '<span>' + V.esc(x) + '</span>'; }).join('') + '</div>' : '<div class="dim small">' + V.t('Waiting for the first report…') + '</div>') + '</div>' +
       // (Removing someone: not a device at your own address — that would shut you out too.)
-      (r.ip && !r.you ? '<button class="btn sm pv-kick" data-kick="' + V.esc(r.conn) + '" aria-label="' + V.t('Remove {esc}', { esc: V.esc(r.profile + ' on ' + r.device) }) + '">' + V.icon('shield') + ' ' + V.t('Remove') + '</button>' : '') + '</li>';
+      (r.ip && !r.you ? '<button class="btn sm pv-kick" data-kick="' + V.esc(r.conn) + '" aria-label="' + V.t('Remove {esc}', { esc: V.esc(V.t('{a} on {b}', { a: r.profile, b: r.device })) }) + '">' + V.icon('shield') + ' ' + V.t('Remove') + '</button>' : '') + '</li>';
   };
   // How long someone's kept off (Remove): minutes; 0 = until let back in.
-  var KICK_FOR = [[10, '10 minutes'], [60, '1 hour'], [360, '6 hours'], [1440, '1 day'], [10080, '1 week'], [43200, '30 days'], [0, V.t('Until I let them back in')], [-1, V.t('Another length…')]];
-  var UNITS = [[1, 'minutes'], [60, 'hours'], [1440, 'days'], [10080, 'weeks']];
+  var KICK_FOR = [[10, V.t('10 minutes')], [60, V.t('1 hour')], [360, V.t('6 hours')], [1440, V.t('1 day')], [10080, V.t('1 week')], [43200, V.t('30 days')], [0, V.t('Until I let them back in')], [-1, V.t('Another length…')]];
+  var UNITS = [[1, V.t('minutes')], [60, V.t('hours')], [1440, V.t('days')], [10080, V.t('weeks')]];
   /** Remove a viewer: the length, a reason they'll see, signing the device out too. → a promise, settled when done. */
   var kickDialog = function (r) {
     var body = '<p>' + V.t('What <b>{profile}</b> is watching on <b>{device}</b> stops, and their address (<code>{ip}</code>) is turned away — any page, any device there — for as long as you choose.', { profile: V.esc(r.profile), device: V.esc(r.device), ip: V.esc(r.ip) }) + '</p>' +
@@ -614,7 +616,8 @@
       if (c && !c.disabled) {
         c.disabled = true;
         c.innerHTML = '<span class="spinner sm"></span> ' + V.t('Checking…');
-        V.api('/api/admin/accounts/check', { method: 'POST' }).then(function () { sec._html = ''; draw(); }).catch(V.fail);
+        // (Failed: draw again too, or the button stayed "Checking", disabled, until something else changed.)
+        V.api('/api/admin/accounts/check', { method: 'POST' }).then(function () { sec._html = ''; draw(); }).catch(function (x) { sec._html = ''; V.fail(x); });
       }
     };
     draw();
@@ -669,7 +672,7 @@
         });
         body.addEventListener('click', function (e) {
           var b = e.target.closest('[data-subgen-again]');
-          if (b) { b.disabled = true; V.api('/api/admin/subgen?again=1').then(function (g) { drawGen(g); V.toast(g.available ? V.t('Found it') : V.t('Still not found')); }).catch(V.fail); }
+          if (b) { b.disabled = true; V.api('/api/admin/subgen?again=1').then(function (g) { drawGen(g); V.toast(g.available ? V.t('Found it') : V.t('Still not found')); }).catch(function (x) { b.disabled = false; V.fail(x); }); }
         });
       }
       body.onclick = function (e) {
@@ -693,7 +696,7 @@
           V.api('/api/admin/integrations/subtitles/test', { method: 'POST' }).then(function (r) {
             box.innerHTML = '<ul class="simple">' + Object.keys(NAMES).map(function (k) {
               var x = r[k] || {};
-              var msg = !x.on ? '<span class="dim">' + V.t('off') + '</span>' : !x.ok ? '<span class="err">' + V.esc(V.tm(x.error) || 'failed') + '</span>' :
+              var msg = !x.on ? '<span class="dim">' + V.t('off') + '</span>' : !x.ok ? '<span class="err">' + V.esc(V.tm(x.error) || V.t('failed')) + '</span>' :
                 V.icon('check', 'tiny ok') + ' ' + V.t('works') + (k === 'gestdown' ? ' ' + V.t('(episodes only)') : x.found !== undefined ? ' ' + V.t('— {count} for The Matrix', { count: V.plural(x.found, 'result') }) : '');
               return '<li><b>' + NAMES[k] + '</b>: ' + msg + '</li>';
             }).join('') + '</ul>';
@@ -760,7 +763,7 @@
           var hid = b.dataset.htest;
           once(b, function () {
             return V.api('/api/admin/webhooks/' + encodeURIComponent(hid) + '/test', { method: 'POST' }).then(function (d) {
-              V.toast(d.ok ? V.t('Delivered (HTTP {status})', { status: d.status }) : V.t('Not delivered:') + ' ' + (d.status ? 'HTTP ' + d.status : d.error), d.ok ? {} : { error: true });
+              V.toast(d.ok ? V.t('Delivered (HTTP {status})', { status: d.status }) : V.t('Not delivered:') + ' ' + (d.status ? 'HTTP ' + d.status : V.tm(d.error)), d.ok ? {} : { error: true });
               setTimeout(function () { reload('[data-htest="' + hid + '"]'); }, 300);
             });
           });

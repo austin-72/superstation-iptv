@@ -12,7 +12,7 @@ test('conversions’ pieces: the data folder outside Docker, the container’s o
   try {
     delete process.env.CONVERT_TMP;
     const got = convTmpDir(data);
-    if (fs.existsSync('/.dockerenv')) assert.strictEqual(got, path.join(os.tmpdir(), 'superstation-conv'));
+    if (fs.existsSync('/.dockerenv') || fs.existsSync('/run/.containerenv')) assert.strictEqual(got, path.join(os.tmpdir(), 'superstation-conv'));
     else assert.strictEqual(got, path.join(data, 'tmp'));
     process.env.CONVERT_TMP = path.join(data, 'elsewhere');
     assert.strictEqual(convTmpDir(data), path.join(data, 'elsewhere'));

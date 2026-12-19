@@ -20,7 +20,9 @@
     var data = null, items = [], sel = mem.sel, last = -1;
     var groups = [];
     var load = function (more) {
-      if (!more) { st.from = 0; items = []; }
+      // (last: the row a shift-click selects from. Its index means nothing in the new list, and past its end the
+      // shift-click threw on items[x].k after a filter that leaves fewer channels.)
+      if (!more) { st.from = 0; items = []; last = -1; }
       var qs = ['q', 'list', 'g', 'show', 'type'].map(function (k) { return k + '=' + encodeURIComponent(st[k]); }).join('&') + '&from=' + st.from + '&n=200';
       return V.api('/api/admin/channels?' + qs).then(function (r) {
         if (!body.isConnected) return; // (the page was drawn again meanwhile)
@@ -128,7 +130,12 @@
       if (e.shiftKey && last >= 0) { var a = Math.min(last, i), b = Math.max(last, i); for (var x = a; x <= b; x++) { if (on) sel.add(items[x].k); else sel.delete(items[x].k); } }
       else if (on) sel.add(li.dataset.k); else sel.delete(li.dataset.k);
       last = i;
-      draw();
+      // Only the ticks, the rows' highlight and the selection bar change: redrawing the whole page (every row and
+      // logo) for each click was slow with a few hundred channels on screen.
+      V.$$('.ce-list > li', body).forEach(function (r) { var on2 = sel.has(r.dataset.k), cb = V.$('[data-pick]', r); r.classList.toggle('sel', on2); if (cb) cb.checked = on2; });
+      var bar = V.$('.ce-bulk', body);
+      if (bar) { bar.hidden = !sel.size; V.$('b', bar).innerHTML = V.t('{count} selected', { count: V.plural(sel.size, 'channel') }); }
+      mem.at = Date.now();
     });
     body.addEventListener('focusin', function (e) { var r = e.target.closest && e.target.closest('[data-k]'); if (r) mem.focus = [r.dataset.k, e.target.getAttribute('data-mv') || (e.target.hasAttribute('data-edit') ? 'edit' : '')]; });
     // Desktop: drag a channel to a new place in its category.
@@ -139,6 +146,7 @@
       var li = e.target.closest('.ce-row[draggable]');
       if (!dragK || !li) return;
       e.preventDefault();
+      if (li.dataset.k === dragK) { dragK = null; return; } // (dropped on itself: indexOf -1 put it first or next to last)
       var list = items.filter(function (x) { return !x.hidden && x.k !== dragK; });
       var r = li.getBoundingClientRect();
       var at = list.map(function (x) { return x.k; }).indexOf(li.dataset.k) + (e.clientY > r.top + r.height / 2 ? 1 : 0);
@@ -146,7 +154,7 @@
       dragK = null;
       V.api('/api/admin/channels/bulk', { body: { action: 'order', keys: list.map(function (x) { return x.k; }) } }).then(function () { load(); }).catch(V.fail);
     });
-    body.addEventListener('dragend', function () { dragK = null; });
+    body.addEventListener('dragend', function () { dragK = null; V.$$('.dragging', body).forEach(function (x) { x.classList.remove('dragging'); }); });
   };
 
   /** One channel's settings. Resolves to the updated channel, 'reload' (it will reappear after a rebuild) or null. */
@@ -165,11 +173,13 @@
       '<label class="field"><span>' + V.t('Time offset for this channel') + '</span><select class="input" data-v="off">' + offOpts(st.off) + '</select></label><div class="ce-peek small" data-peek></div></div>' +
       '<h3>' + V.t('More') + '</h3><label class="check adm-only"><input type="checkbox" data-v="lock"' + (c.locked ? ' checked' : '') + '><span>' + V.t('Locked (asks for the parental PIN)') + '</span></label>' +
       '<label class="check"><input type="checkbox" data-v="hide"' + (c.hidden ? ' checked' : '') + '><span>' + V.t('Hidden from everyone') + '</span></label></div>';
+    var peekSeq = 0;
     var peek = function (d) {
-      var id = st.eo || c.epg;
+      var id = st.eo || c.epg, my = ++peekSeq;
       var box = V.$('[data-peek]', d);
       if (!id) { box.innerHTML = ''; return; }
-      V.api('/api/admin/guide-peek?id=' + encodeURIComponent(id) + '&off=' + st.off).then(function (r) { box.innerHTML = '<span class="dim">' + V.t('Now and next with this offset:') + '</span> ' + peekHtml(r.peek); }).catch(function () {});
+      // (Only the answer for the latest offset or guide channel: an older one arriving last showed the wrong times.)
+      V.api('/api/admin/guide-peek?id=' + encodeURIComponent(id) + '&off=' + st.off).then(function (r) { if (my !== peekSeq) return; box.innerHTML = '<span class="dim">' + V.t('Now and next with this offset:') + '</span> ' + peekHtml(r.peek); }).catch(function () {});
     };
     return V.dialog({
       title: V.t('Edit channel'), wide: true, body: body,
@@ -230,9 +240,11 @@
       body: '<p class="dim">' + V.t('For “{n}”. Search by name or guide id; what’s on now is shown to help.', { n: V.esc(c.n) }) + '</p><input class="input" type="search" data-gq value="' + V.esc((c.n0 || c.n).replace(/\b(HD|FHD|UHD|4K|SD)\b/gi, '').trim()) + '" aria-label="' + V.t('Search guide channels') + '" autofocus><ul class="ce-gl"><li class="spinner"></li></ul>',
       actions: [{ label: V.t('Cancel'), value: null }],
       onOpen: function (d, finish) {
+        var seq = 0;
         var run = function () {
-          var q = V.$('[data-gq]', d).value.trim();
+          var q = V.$('[data-gq]', d).value.trim(), my = ++seq;
           V.api('/api/admin/guide-channels?q=' + encodeURIComponent(q) + '&off=' + (off || 0)).then(function (hits) {
+            if (my !== seq) return; // (typed more since: an older, slower answer mustn't replace the newer one)
             V.$('.ce-gl', d).innerHTML = hits.length ? hits.map(function (h) { return '<li><button class="ce-gi" data-id="' + V.esc(h.id) + '">' + V.art(h.icon, h.name, 'art sm') + '<span class="ce-main"><b class="truncate">' + V.esc(h.name) + '</b><small class="dim truncate">' + V.esc(h.id) + '</small><small class="truncate">' + peekHtml(h.peek.slice(0, 2)) + '</small></span></button></li>'; }).join('') : '<li class="dim">' + V.t('No guide channels match.') + '</li>';
           }).catch(V.fail);
         };
@@ -263,7 +275,7 @@
       body.addEventListener('change', function (e) {
         if (!e.target.hasAttribute('data-goff')) return;
         var li = e.target.closest('[data-id]');
-        V.put('/api/admin/guides/' + li.dataset.id + '/offset', { hours: +e.target.value }).then(function (x) { V.toast(x.hours ? V.t('This guide’s times move') + ' ' + fmtOff(x.hours) : V.t('Offset removed')); V.epg.clear(); V.epg.load(); }).catch(V.fail);
+        V.put('/api/admin/guides/' + encodeURIComponent(li.dataset.id) + '/offset', { hours: +e.target.value }).then(function (x) { V.toast(x.hours ? V.t('This guide’s times move') + ' ' + fmtOff(x.hours) : V.t('Offset removed')); V.epg.clear(); V.epg.load(); }).catch(V.fail);
       });
     }).catch(function () {});
   };

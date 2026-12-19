@@ -7,7 +7,7 @@
 V.secHead = function (title) { return '<h2 data-h="' + V.esc(title) + '">' + V.esc(V.t(title)) + '</h2>'; };
 
 V.route('settings', function (view) {
-  var pr = S.profile, pf = S.data.prefs;
+  var pr = S.profile, pf = S.data.prefs, interestSeq = 0; // (interestSeq: the latest interests save, see below)
   var langs = Array.isArray(pr.langs) ? pr.langs : null;
   var unknown = typeof pr.unknownLang === 'boolean' ? pr.unknownLang : S.settings.showUnknownLang;
   var defNames = (S.settings.defaultLangs || []).map(V.langName).join(', ') || V.t('all languages');
@@ -15,10 +15,18 @@ V.route('settings', function (view) {
   var sw = function (k, label, hint) { return '<label class="switch"><input type="checkbox" data-pref="' + k + '"' + (pf[k] ? ' checked' : '') + '><span class="sw"></span><span><b>' + label + '</b>' + (hint ? '<small>' + hint + '</small>' : '') + '</span></label>'; };
   // The app's own language, on this device (lib/i18n.js): shown when there is more than English to choose from.
   var uiLangs = S.boot.uiLangs || [], uiLang = V.langChosen();
+  // (Drawn by these so a change of TV mode or Data saver can redraw them in place — they kept the old wording.)
+  var phoneTv = function () { return V.tvMode
+    ? '<p class="dim">' + V.t('Control this TV from your phone: play, pause, skip, channels, subtitles and volume, and pick things on the phone to play here.') + '</p><div class="btn-row"><button class="btn primary" data-a="phoneremote">' + V.icon('remote') + ' ' + V.t('Use your phone as a remote') + '</button></div>'
+    : '<p class="dim">' + V.t('Use this device as the remote for a TV or computer that has the app open: play, pause, skip, channels, subtitles and volume. Sign a TV in by typing the code it shows (no typing passwords with the TV remote).') + '</p><div class="btn-row"><a class="btn primary" href="#/remote">' + V.icon('remote') + ' ' + V.t('Use this as a remote') + '</a><button class="btn" data-a="pair">' + V.icon('tv') + ' ' + V.t('Sign in a TV') + '</button></div>'; };
+  // (The look that's applied: with "a choice of looks" off, a theme no longer offered is drawn as Midnight — mark that.)
+  var thOn = pf.theme;
+  if (thOn !== 'auto' && V.areaOff && V.areaOff('themes') && V.BASIC_THEMES.indexOf(thOn) < 0) thOn = 'midnight';
+  var awayNote = function () { return (pf.dataSaver === 'away' ? V.t('“Away” is when this device reaches the server from outside the home network, or says it’s on mobile data — right now: <b>{state}</b>.', { state: V.dataSaver() ? V.t('away, saving') : V.t('at home, not saving') }) : V.t('“Away” is when this device reaches the server from outside the home network, or says it’s on mobile data.')); };
   view.innerHTML = V.pageHead(V.t('Settings')) + '<div class="settings">' +
     '<section class="card-sec">' + V.secHead('Profile') + '<div class="prof-row"><button class="pf-av-btn" data-a="avatar" aria-label="' + V.t('Change picture') + '">' + V.avatar(pr.avatar, 'xl') + '<span class="pf-av-edit">' + V.icon('edit') + '</span></button><div class="grow">' +
     '<label class="field"><span>' + V.t('Name') + '</span><div class="inline"><input class="input" data-name value="' + V.esc(pr.name) + '" maxlength="24"><button class="btn" data-a="name">' + V.t('Save') + '</button></div></label>' +
-    '<div class="btn-row"><button class="btn" data-a="pin">' + V.icon('lock') + ' ' + (pr.hasPin ? V.t('Change PIN') : V.t('Add a PIN')) + '</button>' + (pr.hasPin && !pr.admin ? '<button class="btn" data-a="nopin">' + V.t('Remove PIN') + '</button>' : '') + '</div>' +
+    '<div class="btn-row"><button class="btn" data-a="pin">' + V.icon('lock') + ' ' + (pr.hasPin ? V.t('Change PIN') : V.t('Add a PIN')) + '</button>' + (pr.hasPin && !pr.admin && !pr.manager ? '<button class="btn" data-a="nopin">' + V.t('Remove PIN') + '</button>' : '') + '</div>' +
     (pr.kids ? '<p class="note">' + V.icon('shield') + ' ' + V.t('This is a kids profile. The admin decides what it can watch.') + '</p>' : '') + '</div></div>' +
     '<h3>' + V.t('What you like') + '</h3><div class="chips">' + V.INTERESTS.map(function (g) { return '<label class="chip-check"><input type="checkbox" data-interest value="' + g + '"' + ((pr.interests || []).indexOf(g) >= 0 ? ' checked' : '') + '><span>' + V.t(g) + '</span></label>'; }).join('') + '</div></section>' +
 
@@ -27,7 +35,7 @@ V.route('settings', function (view) {
     '<div class="lang-pick"' + (langs ? '' : ' hidden') + '>' + V.langChecks(langs || S.settings.defaultLangs) + '</div>' +
     '<label class="check"><input type="checkbox" data-unknown' + (unknown ? ' checked' : '') + '><span>' + V.t('Also show things whose language isn’t known') + '</span></label><button class="btn primary" data-a="langs">' + V.t('Save languages') + '</button></section>' +
 
-    '<section class="card-sec">' + V.secHead('Look') + '<div class="themes">' + V.themeList().map(function (t) { return '<button class="theme' + (t.id === pf.theme ? ' on' : '') + '" data-theme="' + t.id + '" aria-pressed="' + (t.id === pf.theme) + '">' + V.themePreview(t) + '<span>' + V.esc(V.t(t.name)) + '</span></button>'; }).join('') + '<button class="theme' + (pf.theme === 'auto' ? ' on' : '') + '" data-theme="auto" aria-pressed="' + (pf.theme === 'auto') + '"><div class="tp auto-tp"></div><span>' + V.t('Match my device') + '</span></button></div>' +
+    '<section class="card-sec">' + V.secHead('Look') + '<div class="themes">' + V.themeList().map(function (t) { return '<button class="theme' + (t.id === thOn ? ' on' : '') + '" data-theme="' + t.id + '" aria-pressed="' + (t.id === thOn) + '">' + V.themePreview(t) + '<span>' + V.esc(V.t(t.name)) + '</span></button>'; }).join('') + '<button class="theme' + (pf.theme === 'auto' ? ' on' : '') + '" data-theme="auto" aria-pressed="' + (pf.theme === 'auto') + '"><div class="tp auto-tp"></div><span>' + V.t('Match my device') + '</span></button></div>' +
     '<div class="grid2"><label class="field"><span>' + V.t('Text size') + '</span><select class="input" data-pref-sel="uiScale">' + [[0.9, V.t('Small')], [1, V.t('Normal')], [1.15, V.t('Large')], [1.3, V.t('Extra large')], [1.5, V.t('Huge')]].map(function (o) { return '<option value="' + o[0] + '"' + (+pf.uiScale === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
     '<label class="field"><span>' + V.t('TV mode (big, remote-friendly)') + '</span><select class="input" data-pref-sel="tvMode">' + [['auto', V.t('Automatic')], ['on', V.t('On')], ['off', V.t('Off')]].map(function (o) { return '<option value="' + o[0] + '"' + (pf.tvMode === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>' +
     '<label class="switch"><input type="checkbox" data-pref="movingBg"' + (V.movingBg() ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Moving background') + '</b><small>' + V.t('Soft colours drifting slowly behind the posters') + (V.lite() ? ' ' + V.t('(off on this device unless you turn it on: it can slow it down)') : '') + '</small></span></label>' +
@@ -43,13 +51,11 @@ V.route('settings', function (view) {
     '<label class="field"><span>' + V.t('Subtitle language') + '</span><select class="input" data-pref-sel="subLang">' + langOpts(pf.subLang) + '</select></label></div>' +
     '<label class="field"><span>' + V.t('Subtitles') + '</span><select class="input" data-pref-sel="subsMode">' + [['off', V.t('Off unless I turn them on')], ['foreign', V.t('On when what I hear isn’t one of my languages')], ['always', V.t('Always on (when there are some in my language)')]].map(function (o) { var cur = pf.subsMode || (pf.subsDefault ? 'always' : 'off'); return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
     sw('stillWatching', V.t('Ask “Are you still watching?”'), V.t('After 3 episodes in a row, or 4 hours of live TV, with nobody touching anything — so a forgotten TV doesn’t keep the connection busy')) +
-    '<label class="field"><span>' + V.t('Data saver') + '</span><select class="input" data-pref-sel="dataSaver">' + [['off', V.t('Off')], ['on', V.t('Always on')], ['away', V.t('Only when I’m away from home')]].map(function (o) { var cur = pf.dataSaver === true || pf.dataSaver === 'on' ? 'on' : pf.dataSaver === 'away' ? 'away' : 'off'; return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select><small class="dim">' + V.t('Uses less data: streams that come in several sizes are held to 480p, less is loaded ahead, and anything the server has to convert anyway is made smaller. It never converts something that plays as it is.') + ' ' + (pf.dataSaver === 'away' ? V.t('“Away” is when this device reaches the server from outside the home network, or says it’s on mobile data — right now: <b>{state}</b>.', { state: V.dataSaver() ? V.t('away, saving') : V.t('at home, not saving') }) : V.t('“Away” is when this device reaches the server from outside the home network, or says it’s on mobile data.')) + '</small></label>' +
+    '<label class="field"><span>' + V.t('Data saver') + '</span><select class="input" data-pref-sel="dataSaver">' + [['off', V.t('Off')], ['on', V.t('Always on')], ['away', V.t('Only when I’m away from home')]].map(function (o) { var cur = pf.dataSaver === true || pf.dataSaver === 'on' ? 'on' : pf.dataSaver === 'away' ? 'away' : 'off'; return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select><small class="dim">' + V.t('Uses less data: streams that come in several sizes are held to 480p, less is loaded ahead, and anything the server has to convert anyway is made smaller. It never converts something that plays as it is.') + ' <span data-awaynote>' + awayNote() + '</span></small></label>' +
     '<button class="btn" data-a="substyle">' + V.icon('cc') + ' ' + V.t('Subtitle style…') + '</button></section>' +
     (V.playerPrefsHtml ? V.playerPrefsHtml() : '') +
 
-    (V.tvMode
-      ? '<section class="card-sec">' + V.secHead('Phone and TV') + '<p class="dim">' + V.t('Control this TV from your phone: play, pause, skip, channels, subtitles and volume, and pick things on the phone to play here.') + '</p><div class="btn-row"><button class="btn primary" data-a="phoneremote">' + V.icon('remote') + ' ' + V.t('Use your phone as a remote') + '</button></div></section>'
-      : '<section class="card-sec">' + V.secHead('Phone and TV') + '<p class="dim">' + V.t('Use this device as the remote for a TV or computer that has the app open: play, pause, skip, channels, subtitles and volume. Sign a TV in by typing the code it shows (no typing passwords with the TV remote).') + '</p><div class="btn-row"><a class="btn primary" href="#/remote">' + V.icon('remote') + ' ' + V.t('Use this as a remote') + '</a><button class="btn" data-a="pair">' + V.icon('tv') + ' ' + V.t('Sign in a TV') + '</button></div></section>') +
+    '<section class="card-sec">' + V.secHead('Phone and TV') + phoneTv() + '</section>' +
     '<section class="card-sec">' + V.secHead('Notifications') + sw('newEpisodeAlerts', V.t('New episodes'), V.t('Of series in My List, that you’ve been watching, or that you follow with the bell on their page')) + sw('wishlistAlerts', V.t('Wishlist arrivals'), V.t('When something on your wishlist arrives')) +
     '<p class="dim small">' + V.t('Alerts also wait in Messages → New for you.') + '</p>' +
     (window.Notification ? '<button class="btn" data-a="notif">' + V.icon('bell') + ' ' + (Notification.permission === 'granted' ? V.t('Notifications on this device are on') : Notification.permission === 'denied' ? V.t('Notifications are blocked in this browser') : V.t('Also notify me when the app isn’t open')) + '</button>' : '') + '</section>' +
@@ -65,7 +71,7 @@ V.route('settings', function (view) {
     (V.followSettingsHtml && !V.areaOff('follow') ? V.followSettingsHtml() : '') + // Teams and competitions (follow.js)
     (V.settingsExtra ? V.settingsExtra() : '') + // subtitles found online, connection test (integrations.js)
 
-    (!pr.admin ? '<section class="card-sec danger-zone">' + V.secHead('Remove this profile') + '<p class="dim">' + V.t('Deletes your history, lists and settings.') + '</p><button class="btn danger" data-a="delete">' + V.t('Remove my profile') + '</button></section>' : '') +
+    (!pr.admin && !pr.kids ? '<section class="card-sec danger-zone">' + V.secHead('Remove this profile') + '<p class="dim">' + V.t('Deletes your history, lists and settings.') + '</p><button class="btn danger" data-a="delete">' + V.t('Remove my profile') + '</button></section>' : '') +
     '<p class="dim small center">' + V.esc((S.settings.brand || {}).name) + ' · ' + V.t('version {version}', { version: V.esc(S.settings.version) }) + '</p>' +
     (S.settings.tmdb ? '<p class="dim small center tmdb-credit">' + V.t('Data and images from {tmdb}.', { tmdb: V.TMDB_LOGO }) + '<br>' + V.t('This product uses the TMDB API but is not endorsed or certified by TMDB.') + '</p>' : '') + '</div>';
 
@@ -97,9 +103,12 @@ V.route('settings', function (view) {
     // (The light catalogue: this device only. Loaded again straight away the new way.)
     if (t.hasAttribute('data-litecat')) { try { V.ls.set('catLite', t.checked ? '1' : '0'); V.ls.set('catLoads', '0'); } catch (x) {} V.toast(t.checked ? V.t('Light catalogue on — loading it now.') : V.t('Full catalogue — loading it now.')); V.loadCatalog(true).then(function () { V.renderShell(); }).catch(V.fail); return; }
     if (t.dataset.pref) { V.setPref(t.dataset.pref, t.checked); if (t.dataset.pref === 'reduceMotion' || t.dataset.pref === 'movingBg') V.applyLook(); }
-    else if (t.dataset.prefSel) { var v = t.value; if (t.dataset.prefSel === 'uiScale') v = +v; if (t.dataset.prefSel === 'dataSaver') v = v === 'on' ? true : v === 'away' ? 'away' : false; V.setPref(t.dataset.prefSel, v); V.applyLook(); }
+    else if (t.dataset.prefSel) { var v = t.value; if (t.dataset.prefSel === 'uiScale') v = +v; if (t.dataset.prefSel === 'dataSaver') v = v === 'on' ? true : v === 'away' ? 'away' : false; V.setPref(t.dataset.prefSel, v); V.applyLook();
+      if (t.dataset.prefSel === 'dataSaver') { var an = V.$('[data-awaynote]', view); if (an) an.innerHTML = awayNote(); }
+      if (t.dataset.prefSel === 'tvMode') { var ph = V.$('h2[data-h="Phone and TV"]', view); if (ph) { while (ph.nextSibling) ph.parentNode.removeChild(ph.nextSibling); ph.insertAdjacentHTML('afterend', phoneTv()); } }
+    }
     else if (t.name === 'lmode') V.$('.lang-pick', view).hidden = t.value !== 'own';
-    else if (t.dataset.interest !== undefined) V.put('/api/me', { interests: V.$$('[data-interest]:checked', view).map(function (x) { return x.value; }) }).then(function (p) { if (p && p.id) S.profile = p; }).catch(V.fail); // (kept, so the page shows them when opened again)
+    else if (t.dataset.interest !== undefined) { var iq = ++interestSeq; V.put('/api/me', { interests: V.$$('[data-interest]:checked', view).map(function (x) { return x.value; }) }).then(function (p) { if (iq === interestSeq && p && p.id) S.profile = p; }).catch(V.fail); } // (only the latest answer: they can come back out of order) // (kept, so the page shows them when opened again)
   });
   view.addEventListener('click', function (e) {
     var th = e.target.closest('button[data-theme]'); // (the page itself carries data-theme too)
@@ -127,8 +136,8 @@ V.route('settings', function (view) {
     }
     else if (a === 'substyle') V.subtitleStyleDialog();
     else if (a === 'devname') { var n = V.$('[data-devname]', view).value.trim(); if (n) { V.ls.set('deviceName', n); V.device.name = n; V.rt.connect(); V.toast(V.t('Device name saved')); } else { V.toast(V.t('Type a name for this device first'), { error: true }); V.$('[data-devname]', view).focus(); } }
-    else if (a === 'notif') { var done = function () { V.router.refresh(); }; try { var rp = Notification.requestPermission(done); if (rp && rp.then) rp.then(done, done); } catch (e1) { done(); } }
-    else if (a === 'install' && V.installPrompt) { V.installPrompt.prompt(); V.installPrompt = null; }
+    else if (a === 'notif') { var asked = false, done = function () { if (asked) return; asked = true; V.router.refresh(); }; /* (a browser can answer both ways: drawn once) */ try { var rp = Notification.requestPermission(done); if (rp && rp.then) rp.then(done, done); } catch (e1) { done(); } }
+    else if (a === 'install' && V.installPrompt) { V.installPrompt.prompt(); V.installPrompt = null; b.remove(); } // (its prompt can be used only once: the button went on doing nothing)
     else if (a === 'keys') V.shortcutsHelp();
     else if (a === 'pair') V.pairDialog();
     else if (a === 'phoneremote' && V.phoneRemoteDialog) V.phoneRemoteDialog();

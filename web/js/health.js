@@ -20,9 +20,10 @@
       var row = el.closest('[data-k]'), k = row.dataset.k, has = V.$('.dn-badge', el);
       if (V.isDown(k) && !has) el.insertAdjacentHTML('beforeend', V.downMark({ k: k }));
       else if (!V.isDown(k) && has) has.parentNode.removeChild(has);
-      var lab = row.getAttribute('aria-label') || '';
-      if (V.isDown(k) && lab.indexOf('(may be down)') < 0) row.setAttribute('aria-label', lab + ' ' + V.t('(may be down)'));
-      else if (!V.isDown(k)) row.setAttribute('aria-label', lab.replace(' (may be down)', ''));
+      // (The words in the app's language: an English-only check added them again on every refresh in other languages.)
+      var lab = row.getAttribute('aria-label') || '', mayBe = V.t('(may be down)');
+      if (V.isDown(k) && lab.indexOf(mayBe) < 0) row.setAttribute('aria-label', lab + ' ' + mayBe);
+      else if (!V.isDown(k)) row.setAttribute('aria-label', lab.replace(' ' + mayBe, ''));
     });
   };
   var load = function () {
@@ -49,7 +50,7 @@
   var bars = function (p) {
     var max = 1;
     p.days.forEach(function (d) { max = Math.max(max, d.ok + d.fail); });
-    var label = p.days.map(function (d, i) { return (6 - i === 0 ? 'today' : V.t('{n} days ago', { n: (6 - i) })) + V.t(': {ok} worked, {fail} failed', { ok: d.ok, fail: d.fail }); }).join('; ');
+    var label = p.days.map(function (d, i) { return (6 - i === 0 ? V.t('today') : V.t('{n} days ago', { n: (6 - i) })) + V.t(': {ok} worked, {fail} failed', { ok: d.ok, fail: d.fail }); }).join('; ');
     return '<span class="hl-bars" role="img" aria-label="' + V.t('Last 7 days —') + ' ' + esc(label) + '">' + p.days.map(function (d) {
       var t = d.ok + d.fail, h = t ? Math.max(12, Math.round(t / max * 100)) : 0;
       return '<span class="hl-bar" title="' + V.t('{ok} worked, {fail} failed', { ok: d.ok, fail: d.fail }) + '"><i style="height:' + h + '%"><b style="height:' + (t ? Math.round(d.fail / t * 100) : 0) + '%"></b></i></span>';
@@ -66,7 +67,7 @@
       (p.checkable ? (running ? '<button class="btn sm" data-stop>' + V.icon('x') + ' ' + V.t('Stop checking') + '</button>' : '<button class="btn sm" data-check>' + V.icon('pulse') + ' ' + V.t('Check now') + '</button>') : '') + '</div>' +
       '<div class="hl-pb">' + bars(p) + '<div class="hl-pt small"><div>' + line + '</div>' +
       (p.failingNow ? '<div>' + V.t('{count} failing now', { count: V.plural(p.failingNow, 'channel') }) + (p.state !== 'down' && p.lastOk ? ' <span class="dim">' + V.t('— the provider itself works') + '</span>' : '') + '</div>' : '') +
-      '<div class="dim">' + (p.lastOk ? V.t('Last worked {lastOk}', { lastOk: V.fmtAgo(p.lastOk) }) : V.t('No success recorded')) + (p.lastFail ? ' ' + V.t('· last failure') + ' ' + V.fmtAgo(p.lastFail) + (p.lastErr ? ': “' + esc(p.lastErr) + '”' : '') : '') + '</div></div></div>' +
+      '<div class="dim">' + (p.lastOk ? V.t('Last worked {lastOk}', { lastOk: V.fmtAgo(p.lastOk) }) : V.t('No success recorded')) + (p.lastFail ? ' ' + V.t('· last failure') + ' ' + V.fmtAgo(p.lastFail) + (p.lastErr ? ': “' + esc(V.tm(p.lastErr)) + '”' : '') : '') + '</div></div></div>' +
       (p.checkable ? '<div class="small dim">' + V.plural(p.channels, 'live channel') + ' ' + V.t('· {checked} checked in the last day', { checked: p.checked }) + (est.copies ? ' ' + V.t('· a full check takes about') + ' ' + dur(est.seconds) + (A.opts.on && est.nights > 1 ? ' ' + V.t('({nights} nights)', { nights: est.nights }) : '') : '') + (p.limit === 1 ? ' ' + V.t('· one stream at a time') : p.limit === null ? ' ' + V.t('· stream limit unknown') : '') + '</div>' : '<div class="small dim">' + V.t('This kind of list isn’t checked in the background; plays still count.') + '</div>') +
       (running && job ? '<div class="small hl-run">' + (p.current ? '<span class="spinner sm"></span> ' : '') + now + ' <span class="dim">' + V.t('· {n} of {total} done, {fail} failed', { n: job.n, total: job.total, fail: job.fail }) + '</span></div>' : now ? '<div class="small hl-run">' + now + '</div>' : job && job.done ? '<div class="small dim">' + V.t('Last “Check now” {x} {done}: {n} checked, {fail} failed.', { x: (job.stopped ? V.t('stopped') : V.t('finished')), done: V.fmtAgo(job.done), n: job.n, fail: job.fail }) + '</div>' : '') +
       (p.checkable ? '<label class="check small adm-only"><input type="checkbox" data-gentle' + (p.gentle ? ' checked' : '') + '><span>' + V.t('Check gently') + ' <span class="dim">' + V.t('(for providers that count each check as a sign-in): one check every 45 seconds, at most 120 a night') + '</span></span></label>' : '') + '</li>';
@@ -97,10 +98,13 @@
       return V.api('/api/admin/health?' + qs()).then(function (r) {
         // (An older answer arriving after a newer one — typing in the search — mustn't draw over it.)
         if (!body.isConnected || mine !== seq) return;
+        // (A provider picked before that's been removed since: its option is gone, so the filter showed "Every provider"
+        // while still asking for that one — "Nothing matches", and picking "Every provider" again changed nothing.)
+        if (mem.list && !r.providers.some(function (p) { return p.id === mem.list; })) { mem.list = ''; return load(); }
         A = r; draw();
         clearTimeout(timer);
         if (r.providers.some(function (p) { return (p.job && !p.job.done) || p.current; })) timer = setTimeout(load, 3000);
-      }).catch(function (e) { if (body.isConnected && mine === seq) body.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+      }).catch(function (e) { if (body.isConnected && mine === seq) body.innerHTML = '<p class="err">' + esc(V.tm(e.message)) + '</p>'; });
     };
     var draw = function () {
       var o = A.opts, sm = A.summary;

@@ -4,5 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const files = fs.readdirSync(__dirname).filter((f) => f.endsWith('.test.js')).sort().map((f) => path.join(__dirname, f));
-const r = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit' });
+// One file at a time, as in CI: many of them start a server and time things, and side by side they starve each other
+// and fail at random.
+const r = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...files], { stdio: 'inherit' });
 process.exit(r.status === null ? 1 : r.status);

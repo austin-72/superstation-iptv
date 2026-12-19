@@ -141,7 +141,7 @@ V.adminTabs.overview = function (body, A) {
   if (V.adminWatching) V.adminWatching(V.$('[data-watching]', body)); // live: quality, route, connections (integrations.js)
   body.onclick = function (e) {
     var b = e.target.closest('[data-stop]'); if (b) { b.disabled = true; V.del('/api/admin/sessions/' + b.dataset.stop).then(function () { V.router.refresh(); }).catch(function (x) { b.disabled = false; V.fail(x); }); }
-    if (e.target.closest('[data-sg-hide]')) V.adminSave({ setupDone: true }, V.t('Put away — the setup guide is in Admin → Security whenever you want it')).then(function () { V.router.refresh(); });
+    if (e.target.closest('[data-sg-hide]')) V.adminSave({ setupDone: true }, V.t('Put away — the setup guide is in Admin → Security whenever you want it')).then(function () { V.router.refresh(); }).catch(function () {}); // (adminSave has shown the error)
   };
 };
 /** "EVESTV · active · expires 30 Oct 2027 (364 days) · 1 connection · in use by Mom (Living Room TV)" */
@@ -157,7 +157,7 @@ V.adminAccountLine = function (l) {
 /** A list's live channels, series and films with duplicates combined, and how many only this list has. */
 V.listUniqLine = function (u) {
   if (!u) return '';
-  var parts = [['live', V.t('live channel'), V.t('live channels')], ['show', 'series', 'series'], ['movie', 'film', 'films']].filter(function (x) { return u[x[0]] && u[x[0]][0]; });
+  var parts = [['live', V.t('live channel'), V.t('live channels')], ['show', V.t('series'), V.t('series')], ['movie', V.t('film'), V.t('films')]].filter(function (x) { return u[x[0]] && u[x[0]][0]; });
   if (!parts.length) return '';
   var n = function (v, one, many) { return Number(v).toLocaleString() + ' ' + (v === 1 ? one : many); };
   return '<div class="al-s small dim al-uniq">' + parts.map(function (x) { var c = u[x[0]]; return n(c[0], x[1], x[2]) + ' <span title="' + V.t('Not in any other list') + '">' + V.t('({c} only here)', { c: Number(c[1]).toLocaleString() }) + '</span>'; }).join(' · ') + '</div>';
@@ -174,7 +174,7 @@ V.adminTabs.lists = function (body, A) {
         var s = l.status || {};
         var px = l.proxy === 'none' ? V.t('no proxy') : l.proxy ? ((A.settings.proxies || []).filter(function (x) { return x.id === l.proxy; })[0] || {}).name : '';
         var info = (l.type === 'xtream' || (l.type === 'stalker' && l.account) ? (l.account ? V.adminAccountLine(l) : '') : V.listInfo && V.listInfo(l) ? V.listInfo(l) : l.type === 'folder' ? V.esc((l.folders || []).join(', ')) : l.type === 'url' ? V.esc(l.url) : V.t('Uploaded file')) + (px ? '<div>' + V.icon('globe', 'tiny') + ' ' + V.t('Proxy: {px}', { px: V.esc(px) }) + '</div>' : '');
-        return '<li class="' + (l.enabled ? '' : 'off') + '" data-id="' + l.id + '"><div class="al-h"><span class="al-type">' + ({ url: 'Playlist', file: V.t('File'), xtream: 'Xtream', folder: V.t('Folder'), stalker: V.t('Portal'), mediaserver: ({ jellyfin: 'Jellyfin', emby: 'Emby', plex: 'Plex' })[l.kind] || V.t('Library') }[l.type]) + '</span><b>' + V.esc(l.name) + '</b>' + (s.format ? '<span class="chip sm">' + V.esc(V.tm(s.format)) + '</span>' : '') + '<span class="sp"></span>' +
+        return '<li class="' + (l.enabled ? '' : 'off') + '" data-id="' + l.id + '"><div class="al-h"><span class="al-type">' + ({ url: V.t('Playlist'), file: V.t('File'), xtream: 'Xtream', folder: V.t('Folder'), stalker: V.t('Portal'), mediaserver: ({ jellyfin: 'Jellyfin', emby: 'Emby', plex: 'Plex' })[l.kind] || V.t('Library') }[l.type]) + '</span><b>' + V.esc(l.name) + '</b>' + (s.format ? '<span class="chip sm">' + V.esc(V.tm(s.format)) + '</span>' : '') + '<span class="sp"></span>' +
           '<button class="icon-btn" data-up aria-label="' + V.t('Move up') + '"' + (i ? '' : ' disabled') + '>' + V.icon('up') + '</button><button class="icon-btn" data-down aria-label="' + V.t('Move down') + '"' + (i < A.lists.length - 1 ? '' : ' disabled') + '>' + V.icon('down') + '</button>' +
           '<label class="switch sm"><input type="checkbox" data-en' + (l.enabled ? ' checked' : '') + '><span class="sw"></span><span class="sr-only">' + V.t('Enabled') + '</span></label>' + (l.type !== 'folder' ? '<button class="icon-btn" data-ct aria-label="' + V.t('Test how many streams play at once') + '" title="' + V.t('Test how many streams play at once') + '">' + V.icon('pulse') + '</button>' : '') + '<button class="icon-btn" data-ref aria-label="' + V.t('Refresh now') + '"' + (l.refreshing ? ' disabled' : '') + '>' + V.icon('refresh') + '</button><button class="icon-btn" data-edit aria-label="' + V.t('Edit') + '">' + V.icon('edit') + '</button><button class="icon-btn" data-del aria-label="' + V.t('Delete') + '">' + V.icon('trash') + '</button></div>' +
           '<div class="al-b dim small">' + info + '</div><div class="al-s small">' + (l.refreshing ? '<span class="spinner sm"></span> ' + V.t('Refreshing…') : s.ok ? V.icon('check', 'tiny ok') + ' ' + V.plural(s.count || 0, 'item') + ' ' + V.t('· updated {at}', { at: V.fmtAgo(s.at) }) : s.error ? '<span class="err">' + V.icon('x', 'tiny') + ' ' + V.esc(V.tm(s.error)) + '</span>' + (s.count ? ' <span class="dim">' + V.t('(using the saved copy)') + '</span>' : '') : '') +
@@ -199,7 +199,7 @@ V.adminTabs.lists = function (body, A) {
     if (!b) return;
     if (b.hasAttribute('data-ct')) { V.connTestDialog(l).then(reload); return; }
     if (b.hasAttribute('data-ref')) { b.disabled = true; V.api('/api/admin/lists/' + id + '/refresh', { method: 'POST' }).then(function (r) { var bad = r && !r.running && r.status && r.status.ok === false; // (it used to say "Refreshed" for a refresh that failed)
-      V.toast(r && r.running ? V.t('Still refreshing in the background — this list shows the result when it’s done') : bad ? V.t('Couldn’t refresh: {x} — the saved copy is still used.', { x: (r.status.error || V.t('unknown error')) }) : V.t('Refreshed'), { ms: r && r.running ? 6000 : bad ? 9000 : 3000, error: !!bad }); reload(); }).catch(function (x) { V.fail(x); reload(); }); }
+      V.toast(r && r.running ? V.t('Still refreshing in the background — this list shows the result when it’s done') : bad ? V.t('Couldn’t refresh: {x} — the saved copy is still used.', { x: V.tm(r.status.error || V.t('unknown error')) }) : V.t('Refreshed'), { ms: r && r.running ? 6000 : bad ? 9000 : 3000, error: !!bad }); reload(); }).catch(function (x) { V.fail(x); reload(); }); }
     else if (b.hasAttribute('data-del')) V.confirm(V.t('Remove “{name}”? Its channels and videos disappear for everyone.', { name: l.name }), { ok: V.t('Remove'), danger: true }).then(function (ok) { if (ok) V.del('/api/admin/lists/' + id).then(reload).catch(V.fail); });
     else if (b.hasAttribute('data-edit')) V.editListDialog(l).then(function (ok) { if (ok) reload(); });
     else if (b.hasAttribute('data-up') || b.hasAttribute('data-down')) {
@@ -225,6 +225,7 @@ var CT_KINDS = [['live', V.t('Live TV')], ['show', V.t('TV shows')], ['movie', V
 V.connTestCount = function (r, already) {
   if (!r || !(r.max >= 1)) return '—';
   if (!r.limited) return V.t('{max} or more', { max: r.max });
+  if (r.already != null) already = r.already; // (saved per kind: a later test of other kinds may have had another number playing)
   return already ? V.t('{max} more ({x} in all)', { max: r.max, x: (r.max + already) }) : String(r.max);
 };
 /** "Plays at once: Live TV 2 · TV shows 2 · Movies 6 or more" */
@@ -286,7 +287,7 @@ V.connTestDialog = function (l) {
           el.innerHTML = K && K.state !== 'done' ? V.esc(txt) : txt;
           row.classList.toggle('busy', !!(K && ['running', 'finding', 'pausing'].indexOf(K.state) >= 0));
         });
-        V.$('.ct-foot', d).textContent = running ? V.t('Testing… you can close this; the test keeps going.') : job && job.endedAt ? V.t('Finished {endedAt}.', { endedAt: V.fmtAgo(job.endedAt) }) + (job.error ? ' ' + job.error : '') : saved ? V.t('Last tested {at}.', { at: V.fmtAgo(saved.at) }) : '';
+        V.$('.ct-foot', d).textContent = running ? V.t('Testing… you can close this; the test keeps going.') : job && job.endedAt ? V.t('Finished {endedAt}.', { endedAt: V.fmtAgo(job.endedAt) }) + (job.error ? ' ' + V.tm(job.error) : '') : saved ? V.t('Last tested {at}.', { at: V.fmtAgo(saved.at) }) : '';
         var log = job ? job.log : [];
         var ol = V.$('.ct-log ol', d);
         if (ol.children.length !== log.length) ol.innerHTML = log.map(function (x) { return '<li><span class="dim">' + V.fmtClock(x.at) + '</span> ' + V.esc(V.tm(x.text)) + '</li>'; }).join('');
@@ -326,9 +327,9 @@ V.addSdDialog = function () {
       if (!l) { err.textContent = V.t('Choose a lineup.'); return false; }
       err.textContent = V.t('Fetching the listings… a big lineup can take a few minutes.');
       return V.api('/api/admin/guides', { body: { name: V.t('Schedules Direct: {name}', { name: l.name }), sd: { username: c.username, password: c.password, lineup: l.id } } }).then(function (g) {
-        V.toast(g.status && g.status.ok ? V.t('Guide added · {x} stations', { x: (g.status.channels || 0) }) : V.t('Guide added, but:') + ' ' + ((g.status && g.status.error) || V.t('it didn’t load')), { error: !(g.status && g.status.ok), ms: 8000 });
+        V.toast(g.status && g.status.ok ? V.t('Guide added · {x} stations', { x: (g.status.channels || 0) }) : V.t('Guide added, but:') + ' ' + V.tm((g.status && g.status.error) || V.t('it didn’t load')), { error: !(g.status && g.status.ok), ms: 8000 });
         return true;
-      }, function (e) { err.textContent = e.message; return false; });
+      }, function (e) { err.textContent = V.tm(e.message); return false; });
     } }],
     onOpen: function (d) {
       V.$('form', d).onsubmit = function (e) { e.preventDefault(); };
@@ -343,7 +344,7 @@ V.addSdDialog = function () {
           sel.innerHTML = lineups.map(function (l) { return '<option value="' + V.esc(l.id) + '">' + V.esc(l.name + (l.location ? ' · ' + l.location : '') + (l.transport ? ' (' + l.transport + ')' : '')) + '</option>'; }).join('');
           V.$('[data-sd-pick]', d).hidden = !lineups.length;
           if (lineups.length) sel.focus();
-        }).catch(function (e) { err.textContent = e.message; }).then(function () { b.disabled = false; });
+        }).catch(function (e) { err.textContent = V.tm(e.message); }).then(function () { b.disabled = false; });
       };
     },
   });
@@ -366,7 +367,7 @@ V.addListDialog = function () {
       var mode = V.$('.tab.on', d).dataset.m;
       var f = V.$('form', d);
       var fd = new FormData(f);
-      var common = { name: fd.get('name'), lang: fd.get('lang'), refreshHours: +fd.get('refreshHours'), ua: fd.get('ua'), useGuide: !!fd.get('useGuide') };
+      var common = { name: fd.get('name'), lang: fd.get('lang'), refreshHours: String(fd.get('refreshHours') || '').trim() === '' ? '' : +fd.get('refreshHours'), ua: fd.get('ua'), useGuide: !!fd.get('useGuide') };
       V.$('.err', d).textContent = V.t('Loading the list… big lists can take a minute.');
       var p;
       if (mode === 'file') {
@@ -381,7 +382,7 @@ V.addListDialog = function () {
         if (V.addListBody) V.addListBody(mode, fd, b, d);
         p = V.api('/api/admin/lists', { body: b });
       }
-      return p.then(function (l) { V.toast(V.t('Added “{name}” ·', { name: l.name }) + ' ' + V.plural((l.status && l.status.count) || 0, 'item')); return true; }, function (e) { V.$('.err', d).textContent = e.message; return false; });
+      return p.then(function (l) { V.toast(V.t('Added “{name}” ·', { name: l.name }) + ' ' + V.plural((l.status && l.status.count) || 0, 'item')); return true; }, function (e) { V.$('.err', d).textContent = V.tm(e.message); return false; });
     } }],
     onOpen: function (d) {
       d.addEventListener('click', function (e) {
@@ -450,12 +451,12 @@ V.adminTabs.guides = function (body, A) {
     '<div class="grid2 small-grid"><label class="field"><span>' + V.t('Days of listings to keep ahead') + '</span><input class="input" type="number" min="1" max="21" data-s="epgDays" value="' + A.settings.epgDays + '"></label><label class="field"><span>' + V.t('Days to keep in the past (for catch-up)') + '</span><input class="input" type="number" min="0" max="14" data-s="epgPastDays" value="' + A.settings.epgPastDays + '"></label><label class="field"><span>' + V.t('Refresh every (hours)') + '</span><input class="input" type="number" min="1" max="168" data-s="epgRefreshHours" value="' + A.settings.epgRefreshHours + '"></label></div>' +
     (A.guides.length ? '<ul class="adm-list">' + A.guides.map(function (g) { var s = g.status || {}; return '<li class="' + (g.enabled ? '' : 'off') + '" data-id="' + g.id + '"><div class="al-h"><b>' + V.esc(g.name) + '</b>' + (g.auto ? '<span class="chip sm">' + V.t('from a list') + '</span>' : '') + '<span class="sp"></span><label class="switch sm"><input type="checkbox" data-en aria-label="' + V.t('Use {name}', { name: V.esc(g.name) }) + '"' + (g.enabled ? ' checked' : '') + '><span class="sw"></span></label><button class="icon-btn" data-ref aria-label="' + V.t('Refresh') + '">' + V.icon('refresh') + '</button>' + (g.auto ? '' : '<button class="icon-btn" data-del aria-label="' + V.t('Delete') + '">' + V.icon('trash') + '</button>') + '</div><div class="al-b dim small">' + V.esc(g.sd ? V.t('Schedules Direct · lineup {url} · account {user}', { url: g.url.slice(3), user: g.sd.user }) : g.url.replace(/(password=)[^&]+/, '$1•••')) + '</div><div class="al-s small">' + (s.ok ? V.icon('check', 'tiny ok') + ' ' + (s.channels || 0) + ' ' + V.t('channels · {x} programmes ·', { x: (s.programmes || 0).toLocaleString() }) + ' ' + V.fmtAgo(s.at) : s.error ? '<span class="err">' + V.esc(V.tm(s.error)) + '</span>' : V.t('Not loaded yet')) + '</div></li>'; }).join('') + '</ul>' : V.empty(V.t('No guides'), V.t('Add an XMLTV address (.xml or .xml.gz).')));
   body.onchange = function (e) {
-    if (e.target.dataset.s) { var k = e.target.dataset.s, n = V.adminNum(e.target, S.admin.settings[k]); if (n === null) return; var p = {}; p[k] = n; V.adminSave(p).catch(function () {}); }
+    if (e.target.dataset.s) { var k = e.target.dataset.s, n = V.adminNum(e.target, S.admin.settings[k]); if (n === null) return; var p = {}; p[k] = n; var inp = e.target; V.adminSave(p).then(function (s) { if (s && s[k] !== undefined) inp.value = s[k]; }).catch(function () {}); } // (the value the server kept: it holds a number to its range, so 50 days ahead is saved as 21)
     if (e.target.hasAttribute('data-en')) V.put('/api/admin/guides/' + e.target.closest('[data-id]').dataset.id, { enabled: e.target.checked }).then(function () { V.router.refresh(); }).catch(function (x) { V.fail(x); V.router.refresh(); });
   };
   body.onclick = function (e) {
     if (e.target.closest('[data-add-sd]')) return V.addSdDialog().then(function (ok) { if (ok) V.router.refresh(); });
-    if (e.target.closest('[data-add]')) return V.prompt(V.t('Guide address (XMLTV)'), { placeholder: 'https://…/guide.xml.gz' }).then(function (u) { if (u) { V.toast(V.t('Loading the guide…')); V.api('/api/admin/guides', { body: { url: u } }).then(function (g) { V.toast(g.status && g.status.ok ? V.t('Guide loaded') : V.t('Guide added, but:') + ' ' + ((g.status && g.status.error) || V.t('not loaded'))); V.router.refresh(); }).catch(V.fail); } });
+    if (e.target.closest('[data-add]')) return V.prompt(V.t('Guide address (XMLTV)'), { placeholder: 'https://…/guide.xml.gz' }).then(function (u) { if (u) { V.toast(V.t('Loading the guide…')); V.api('/api/admin/guides', { body: { url: u } }).then(function (g) { V.toast(g.status && g.status.ok ? V.t('Guide loaded') : V.t('Guide added, but:') + ' ' + V.tm((g.status && g.status.error) || V.t('not loaded'))); V.router.refresh(); }).catch(V.fail); } });
     var li = e.target.closest('[data-id]');
     if (!li) return;
     var rb = e.target.closest('[data-ref]');
@@ -536,19 +537,26 @@ V.adminTabs.profiles = function (body, A) {
       var gp = {};
       gp[t.dataset.guest] = t.type === 'checkbox' ? t.checked : t.value;
       if (t.dataset.guest === 'guestProfile') V.$('.adm-guest', body).hidden = !t.checked;
-      V.adminSave(gp).then(function (ns) { if (ns) Object.assign(A.settings, gp); }).catch(function () {});
+      // (Not saved — adminSave has said so: the control goes back to what is saved, as the other switches here do.)
+      V.adminSave(gp).then(function (ns) { if (ns) Object.assign(A.settings, gp); }).catch(function () {
+        var was = A.settings[t.dataset.guest];
+        if (t.type === 'checkbox') t.checked = !!was; else t.value = was || '';
+        if (t.dataset.guest === 'guestProfile') V.$('.adm-guest', body).hidden = !was;
+      });
     } else if (t.hasAttribute('data-mgr')) {
       var mOn = t.checked, mp = byId(li.dataset.id);
       V.put('/api/admin/profiles/' + li.dataset.id, { manager: mOn }).then(function () {
         if (mp) { mp.manager = mOn; V.$('[data-chips]', li).innerHTML = profChips(mp); }
-        V.toast(mOn ? (mp ? mp.name : V.t('They')) + ' ' + V.t('is now a manager') : (mp ? mp.name : V.t('They')) + ' ' + V.t('is no longer a manager'));
+        var mn = { name: mp ? mp.name : V.t('They') };
+        V.toast(mOn ? V.t('{name} is now a manager', mn) : V.t('{name} is no longer a manager', mn));
       }).catch(function (err) { t.checked = !mOn; V.fail(err); });
     } else if (t.hasAttribute('data-pri')) {
       // Saved straight away (it isn't one of the limits).
       var on = t.checked, p = byId(li.dataset.id);
       V.put('/api/admin/profiles/' + li.dataset.id, { priority: on }).then(function () {
         if (p) { p.priority = on; V.$('[data-chips]', li).innerHTML = profChips(p); }
-        V.toast(on ? (p ? p.name : V.t('They')) + ' ' + V.t('now has priority') : (p ? p.name : V.t('They')) + ' ' + V.t('is a standard viewer again'));
+        var pn = { name: p ? p.name : V.t('They') };
+        V.toast(on ? V.t('{name} now has priority', pn) : V.t('{name} is a standard viewer again', pn));
       }).catch(function (err) { t.checked = !on; V.fail(err); });
     } else if (t.hasAttribute('data-adm-adult')) {
       // The admin's own adult groups: saved straight away.
@@ -650,21 +658,21 @@ V.adminTabs.content = function (body, A) {
     adultNote(g.adult);
     var hidden = new Set(s.hiddenGroups || []);
     var langs = Object.keys(g.langs).sort(function (a, b) { return g.langs[b] - g.langs[a]; });
-    V.$('.lang-stats', body).innerHTML = V.t('In your lists: {map}', { map: langs.slice(0, 20).map(function (l) { return (l === '?' ? 'unknown' : V.esc(V.langName(l))) + ' ' + g.langs[l].toLocaleString(); }).join(' · ') });
+    V.$('.lang-stats', body).innerHTML = V.t('In your lists: {map}', { map: langs.slice(0, 20).map(function (l) { return (l === '?' ? V.t('unknown') : V.esc(V.langName(l))) + ' ' + g.langs[l].toLocaleString(); }).join(' · ') });
     var draw = function (q) {
       var nq = V.norm(q);
       V.$('.groups-adm', body).innerHTML = g.groups.filter(function (x) { return !nq || V.norm(x.name).indexOf(nq) >= 0; }).slice(0, 800).map(function (x) {
         var t = Object.keys(x.types).map(function (k) { return x.types[k] + ' ' + (V.TYPE_NAMES[k] || k).toLowerCase(); }).join(', ');
         var l = Object.keys(x.langs).sort(function (a, b) { return x.langs[b] - x.langs[a]; }).slice(0, 2).map(function (c) { return c === '?' ? '?' : c.toUpperCase(); }).join('/');
-        return '<label class="check"><input type="checkbox" value="' + V.esc(x.name) + '"' + (hidden.has(x.name) ? ' checked' : '') + '><span>' + V.esc(x.name) + ' <small class="dim">' + V.esc(t || 'hidden') + (l ? ' · ' + l : '') + '</small></span></label>';
+        return '<label class="check"><input type="checkbox" value="' + V.esc(x.name) + '"' + (hidden.has(x.name) ? ' checked' : '') + '><span>' + V.esc(x.name) + ' <small class="dim">' + V.esc(t || V.t('hidden')) + (l ? ' · ' + l : '') + '</small></span></label>';
       }).join('');
     };
     draw('');
     V.$('[data-gf]', body).addEventListener('input', V.debounce(function (e) { draw(e.target.value); }, 150));
     body.addEventListener('change', function (e) { if (e.target.closest('.groups-adm')) { if (e.target.checked) hidden.add(e.target.value); else hidden.delete(e.target.value); } });
-    V.$('[data-save-g]', body).onclick = function () { V.adminSave({ hiddenGroups: Array.from(hidden) }, V.t('Saved — the catalogue is being rebuilt')); };
+    V.$('[data-save-g]', body).onclick = function () { V.adminSave({ hiddenGroups: Array.from(hidden) }, V.t('Saved — the catalogue is being rebuilt')).catch(function () {}); };
   }).catch(function (e) { var gb = V.$('.groups-adm', body); if (gb) gb.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; V.$('[data-save-g]', body).disabled = true; }); // (not a spinner forever, nor a Save that does nothing)
-  V.$('[data-save-l]', body).onclick = function () { V.adminSave({ defaultLangs: V.$$('.lang-pick input:checked', body).map(function (x) { return x.value; }), showUnknownLang: V.$('[data-unknown]', body).checked, tmdbLangs: V.$('[data-tmdblang]', body).checked }, V.t('Saved — everyone using the default sees the change (a language nobody had before takes a few minutes to appear)')); };
+  V.$('[data-save-l]', body).onclick = function () { V.adminSave({ defaultLangs: V.$$('.lang-pick input:checked', body).map(function (x) { return x.value; }), showUnknownLang: V.$('[data-unknown]', body).checked, tmdbLangs: V.$('[data-tmdblang]', body).checked }, V.t('Saved — everyone using the default sees the change (a language nobody had before takes a few minutes to appear)')).catch(function () {}); };
 };
 
 /**
@@ -722,7 +730,7 @@ V.adminTabs.playback = function (body, A) {
     if (!pb) return;
     var off = {};
     if (pb.dataset.areas === 'simple') AREA_SW.forEach(function (x) { if (!x[3]) off[x[0]] = true; });
-    areasSave(off, { allowDownloads: pb.dataset.areas !== 'simple', allowParties: pb.dataset.areas !== 'simple' }, pb.dataset.areas === 'simple' ? V.t('Simple: the extras are off for everyone') : V.t('Everything is switched on'));
+    areasSave(off, { allowDownloads: pb.dataset.areas !== 'simple', allowParties: pb.dataset.areas !== 'simple' }, pb.dataset.areas === 'simple' ? V.t('Simple: the extras are off for everyone') : V.t('Everything is switched on')).catch(function () {});
   });
   body.onchange = function (e) {
     var t = e.target, p = {};
@@ -739,8 +747,16 @@ V.adminTabs.playback = function (body, A) {
     else if (t.dataset.b) p[t.dataset.b] = t.checked;
     else return;
     V.adminSave(p).then(function (saved) {
+      if (t.dataset.s && t.type === 'number' && saved && saved[t.dataset.s] !== undefined) t.value = saved[t.dataset.s]; // (the number as kept: held to its range)
       if ('hwaccel' in p) { st.hwCheck = saved && saved._hwCheck; var n = V.$('[data-hwnote]', body); if (n) n.outerHTML = hwNote(S.admin.settings, st); }
-      if (p.routing || t.dataset.b) S.settings = Object.assign(S.settings, { routing: p.routing || S.settings.routing }, 'smartFailover' in p ? { smartFailover: p.smartFailover } : {}, 'phoneDock' in p ? { phoneDock: p.phoneDock } : {}); });
+      if (p.routing || t.dataset.b) S.settings = Object.assign(S.settings, { routing: p.routing || S.settings.routing }, 'smartFailover' in p ? { smartFailover: p.smartFailover } : {}, 'phoneDock' in p ? { phoneDock: p.phoneDock } : {}); })
+      // (Not saved — already said: the control goes back to what is saved.)
+      .catch(function () {
+        var cur = S.admin.settings;
+        if (t.dataset.b) t.checked = !t.checked;
+        else if (t.name === 'routing') { var r = V.$('input[name="routing"][value="' + cur.routing + '"]', body); if (r) r.checked = true; }
+        else if (t.dataset.s && cur[t.dataset.s] !== undefined) t.value = cur[t.dataset.s];
+      });
   };
 };
 
@@ -790,7 +806,7 @@ V.adminTabs.recs = function (body, A) {
     '<section class="card-sec"><h2>' + V.t('How recommendations work') + '</h2><p class="dim">' + V.t('Each profile’s picks are worked out on the server and saved on disk. They use what the profile watched (more weight for finished and recent things), thumbs up/down, My List and chosen interests; TMDB’s related titles; actors and directors you keep watching; titles several of your favourites point to; and what others in the household watch. Titles that keep being shown without being opened make way for new ones, and rows are re-ranked for variety.') + '</p></section>';
   body.onclick = function (e) {
     if (V.mdblistClick(e, body)) return;
-    if (e.target.closest('[data-save]')) V.adminSave({ tmdbKey: V.$('[data-key]', body).value }).then(function () { V.router.refresh(); });
+    if (e.target.closest('[data-save]')) V.adminSave({ tmdbKey: V.$('[data-key]', body).value }).then(function () { V.router.refresh(); }).catch(function () {});
     if (e.target.closest('[data-test]')) V.api('/api/admin/tmdb/test', { method: 'POST' }).then(function (j) { V.toast(j.ok ? V.t('TMDB works') : 'TMDB: ' + j.error, { error: !j.ok }); }).catch(V.fail);
   };
   var mdbLib = V.$('[data-mdb-lib]', body);
@@ -897,17 +913,17 @@ V.tmdbFixesPanel = function (box, s) {
         .then(function () { V.toast(V.t('Back to the match it had — kept as picked by hand')); load(); }).catch(function (er) { u.disabled = false; V.fail(er); load(); });
     }
     if (e.target.closest('[data-tfx-run]')) V.api('/api/admin/tmdb/fixes', { method: 'POST' }).then(load).catch(V.fail);
-    if (e.target.closest('[data-tfx-stop]')) V.del('/api/admin/tmdb/fixes').then(load);
+    if (e.target.closest('[data-tfx-stop]')) V.del('/api/admin/tmdb/fixes').then(load).catch(V.fail);
     if (e.target.closest('[data-tfx-more]')) { more = true; draw(); }
     if (e.target.closest('[data-tfx-srun]')) V.api('/api/admin/tmdb/survey', { method: 'POST' }).then(load).catch(V.fail);
-    if (e.target.closest('[data-tfx-sstop]')) V.del('/api/admin/tmdb/survey').then(load);
+    if (e.target.closest('[data-tfx-sstop]')) V.del('/api/admin/tmdb/survey').then(load).catch(V.fail);
   });
   box.addEventListener('change', function (e) {
     var t = e.target;
     if (t.hasAttribute('data-tfx-tol')) {
       var n = Math.min(10, Math.max(1, Math.round(+t.value || 2)));
       t.value = n;
-      return V.adminSave({ lengthTolerance: n }, V.t('Saved')).then(function () { info.tol = n; });
+      return V.adminSave({ lengthTolerance: n }, V.t('Saved')).then(function () { info.tol = n; }).catch(function () { t.value = info.tol || 2; });
     }
     if (t.hasAttribute('data-tfx-sonce')) return V.adminSave({ copySurveyAtOnce: t.checked }, V.t('Saved')).then(function () { info.survey.atOnce = t.checked; }).catch(function () { t.checked = !t.checked; });
     if (t.hasAttribute('data-tfx-survey')) return V.adminSave({ copySurvey: t.checked }, V.t('Saved')).then(function () { info.survey.on = t.checked; }).catch(function () { t.checked = !t.checked; });
@@ -954,7 +970,7 @@ V.tmdbExtrasPanel = function (box) {
         if (ok) V.api('/api/admin/tmdb/extras', { body: { mode: mode } }).then(function (r) { if (r.nothing) V.toast(V.t('No titles have details yet')); load(); }).catch(V.fail);
       });
     }
-    if (e.target.closest('[data-tx-stop]')) V.del('/api/admin/tmdb/extras').then(load);
+    if (e.target.closest('[data-tx-stop]')) V.del('/api/admin/tmdb/extras').then(load).catch(V.fail);
   });
   load();
   var prevCleanup = V.pageCleanup;
@@ -978,10 +994,10 @@ V.tmdbPeoplePanel = function (box) {
       if (r.building || a) timer = setTimeout(load, 3000);
     }).catch(function (e) { box.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
   };
-  box.addEventListener('change', function (e) { var t = e.target.closest('[data-pp-on]'); if (t) V.adminSave({ peopleAhead: t.checked }, V.t('Saved')).then(function () { if (!t.checked) V.del('/api/admin/people').then(load); else load(); }); });
+  box.addEventListener('change', function (e) { var t = e.target.closest('[data-pp-on]'); if (t) V.adminSave({ peopleAhead: t.checked }, V.t('Saved')).then(function () { if (!t.checked) V.del('/api/admin/people').then(load).catch(V.fail); else load(); }, function () { t.checked = !t.checked; }); });
   box.addEventListener('click', function (e) {
     if (e.target.closest('[data-pp-go]')) V.api('/api/admin/people', { body: {} }).then(function () { setTimeout(load, 500); }).catch(V.fail);
-    if (e.target.closest('[data-pp-stop]')) V.del('/api/admin/people').then(load);
+    if (e.target.closest('[data-pp-stop]')) V.del('/api/admin/people').then(load).catch(V.fail);
   });
   load();
   var prev = V.pageCleanup;
@@ -1023,7 +1039,7 @@ V.tmdbEpisodesPanel = function (box) {
       if (m === 'all') V.confirm(V.t('Fetch episode details for all {shows} series with details? That’s one request per season — it takes a while, and everything keeps working meanwhile.', { shows: Number(info.counts.shows).toLocaleString() }), { ok: V.t('Fetch them') }).then(function (ok) { if (ok) go(); });
       else go();
     }
-    if (e.target.closest('[data-te-stop]')) V.del('/api/admin/tmdb/episodes').then(load);
+    if (e.target.closest('[data-te-stop]')) V.del('/api/admin/tmdb/episodes').then(load).catch(V.fail);
   });
   box.addEventListener('change', function (e) { if (e.target.closest('.tf-glist')) { if (e.target.checked) picked.add(e.target.value); else picked.delete(e.target.value); var gb = V.$('[data-te=groups]', box); gb.disabled = !picked.size; gb.textContent = V.t('Fetch') + ' ' + (picked.size ? V.plural(picked.size, 'category', 'categories') : V.t('selected')); } });
   box.addEventListener('input', V.debounce(function (e) { if (e.target.matches('[data-te-filter]')) { groupF = e.target.value; draw(); var inp = V.$('[data-te-filter]', box); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } }, 200));
@@ -1072,7 +1088,7 @@ V.tmdbFetchPanel = function (box) {
       if (mode === 'all') V.confirm(V.t('Fetch details again for all {titles} movies and series? At about 7 a second this takes a while; everything keeps working meanwhile.', { titles: info.counts.titles.toLocaleString() }), { ok: V.t('Update everything') }).then(function (ok) { if (ok) go(); });
       else go();
     }
-    if (e.target.closest('[data-tf-stop]')) V.del('/api/admin/tmdb/enrich').then(load);
+    if (e.target.closest('[data-tf-stop]')) V.del('/api/admin/tmdb/enrich').then(load).catch(V.fail);
   });
   box.addEventListener('change', function (e) { if (e.target.closest('.tf-glist')) { if (e.target.checked) picked.add(e.target.value); else picked.delete(e.target.value); var gb = V.$('[data-tf=groups]', box); gb.disabled = !picked.size; gb.textContent = V.t('Fetch') + ' ' + (picked.size ? V.plural(picked.size, 'category', 'categories') : V.t('selected')); } });
   box.addEventListener('input', V.debounce(function (e) { if (e.target.matches('[data-tf-filter]')) { groupF = e.target.value; draw(); var inp = V.$('[data-tf-filter]', box); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } }, 200));
@@ -1180,7 +1196,7 @@ V.adminTabs.network = function (body, A) {
     else if (e.target.closest('[data-relay-save]')) V.adminSave({ relay: { url: V.$('[data-relay-url]', body).value.trim(), all: V.$('[data-relay-all]', body).checked, proxy: V.$('[data-relay-proxy]', body).value } }, V.t('Saved')).then(function (r) { st = r; redraw(['data-direct']); }).catch(function () {});
     else if (e.target.closest('[data-relay-off]')) V.confirm(V.t('Stop using the stream relay? Direct streams go straight to the providers again.'), { ok: V.t('Stop using it') }).then(function (ok) { if (ok) V.adminSave({ relay: { url: '' } }, V.t('The stream relay is off')).then(function (r) { st = r; redraw(['data-direct']); }).catch(function () {}); });
     else if (e.target.closest('[data-relay-new]')) V.confirm(V.t('Make a new secret? The relay stops working until you give it the new one.'), { ok: V.t('Make a new secret'), danger: true }).then(function (ok) { if (ok) V.adminSave({ relay: { newSecret: true } }, V.t('New secret made — copy it to the relay')).then(function (r) { st = r; redraw(['data-relay-url', 'data-direct']); }).catch(function () {}); });
-    else if (e.target.closest('[data-relay-copy]')) V.api('/api/admin/relay/secret').then(function (r) { V.copy(r.secret, 'Secret copied — paste it into the relay’s RELAY_SECRET'); }).catch(V.fail);
+    else if (e.target.closest('[data-relay-copy]')) V.api('/api/admin/relay/secret').then(function (r) { V.copy(r.secret, V.t('Secret copied — paste it into the relay’s RELAY_SECRET')); }).catch(V.fail);
     else if (e.target.closest('[data-relay-test]')) { var rr = V.$('[data-relay-res]', body); rr.textContent = V.t('Testing…'); V.api('/api/admin/relay/test', { method: 'POST' }).then(function (r) { rr.innerHTML = r.ok ? V.icon('check', 'tiny ok') + ' ' + V.t('The relay works ({ms} ms{x}{x2})', { ms: r.ms, x: (r.streams ? V.t(', {count} playing through it', { count: V.plural(r.streams, 'stream') }) : ''), x2: (r.films ? V.t(', {count} on its disk', { count: V.plural(r.films, 'film') }) : '') }) + (r.outdated ? ' <span class="warn">' + V.t('It runs version {version}; this server has {latest}.', { version: V.esc(String(r.version)), latest: V.esc(r.latest) }) + '</span> <button class="btn sm primary" data-relay-update>' + V.t('Update the relay') + '</button>' : '') +
         // Its proxies: what providers will see.
         (!r.proxies && r.ownIp ? '<br>' + V.icon('info', 'tiny') + ' ' + V.t('Providers see the relay’s address: {ownIp}', { ownIp: V.esc(r.ownIp) }) + ' <span class="dim">' + V.t('(through a VPN: the VPN’s)') + '</span>' : '') +
@@ -1274,7 +1290,7 @@ V.adminTabs.brand = function (body, A) {
   });
   body.onclick = function (e) {
     if (e.target.closest('[data-clear]')) { logo = ''; V.$('[data-logo]', body).value = ''; prev(); }
-    if (e.target.closest('[data-save]')) V.adminSave({ brand: { name: V.$('[data-name]', body).value, logo: logo, accent: V.$('[data-use-accent]', body).checked ? V.$('[data-accent]', body).value : '' } }).then(function (s) { S.settings.brand = s.brand; V.renderShell(); V.applyBrand(); });
+    if (e.target.closest('[data-save]')) V.adminSave({ brand: { name: V.$('[data-name]', body).value, logo: logo, accent: V.$('[data-use-accent]', body).checked ? V.$('[data-accent]', body).value : '' } }).then(function (s) { S.settings.brand = s.brand; V.renderShell(); V.applyBrand(); }).catch(function () {});
   };
 };
 
@@ -1300,8 +1316,8 @@ V.adminTabs.security = function (body, A) {
       if (a !== c) return V.toast(V.t('The passwords don’t match'), { error: true });
       V.api('/api/admin/password', { body: { next: a } }).then(function () { V.toast(V.t('Password changed. Other devices were signed out.')); V.router.refresh(); }).catch(V.fail);
     }
-    if (b.dataset.a === 'hosts') V.adminSave({ allowedHosts: V.$('[data-hosts]', body).value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean) });
-    if (b.dataset.a === 'tz' || b.dataset.a === 'tzmine') V.adminSave({ timeZone: b.dataset.a === 'tzmine' ? V.browserTz() : V.$('[data-tz]', body).value.trim() }, V.t('Time zone saved')).then(function () { V.router.refresh(); });
+    if (b.dataset.a === 'hosts') V.adminSave({ allowedHosts: V.$('[data-hosts]', body).value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean) }).catch(function () {});
+    if (b.dataset.a === 'tz' || b.dataset.a === 'tzmine') V.adminSave({ timeZone: b.dataset.a === 'tzmine' ? V.browserTz() : V.$('[data-tz]', body).value.trim() }, V.t('Time zone saved')).then(function () { V.router.refresh(); }).catch(function () {});
   };
 };
 
@@ -1316,17 +1332,21 @@ V.adminTabs.apps = function (body, A) {
     '<ul class="simple backups"><li class="dim">' + V.t('Loading…') + '</li></ul>' +
     '<div class="btn-row"><button class="btn primary" data-bnow>' + V.icon('plus') + ' ' + V.t('Make a backup now') + '</button><a class="btn" href="/api/admin/backup">' + V.icon('download') + ' ' + V.t('Download a fresh backup') + '</a><label class="btn">' + V.icon('upload') + ' ' + V.t('Restore from a file') + '<input type="file" accept=".gz,.json" data-restore hidden></label></div></section>' +
     '<section class="card-sec"><h2>' + V.t('Updates') + '</h2><div class="upd dim">' + V.t('Loading…') + '</div>' +
-    '<p class="dim small">' + V.t('Upload the app’s .zip (the GitHub copy) and it replaces the program files only — your settings (defaults.json, docker-compose.yml) and data are never touched.') + '</p><label class="btn">' + V.icon('upload') + ' ' + V.t('Update from a .zip') + '<input type="file" accept=".zip" data-update hidden></label></section>';
+    '<div data-upd-zip><p class="dim small">' + V.t('Upload the app’s .zip (the GitHub copy) and it replaces the program files only — your settings (defaults.json, docker-compose.yml) and data are never touched.') + '</p><label class="btn">' + V.icon('upload') + ' ' + V.t('Update from a .zip') + '<input type="file" accept=".zip" data-update hidden></label></div></section>';
   var loadBackups = function () {
     V.api('/api/admin/backups').then(function (r) {
-      V.$('.backups', body).innerHTML = (r.making ? '<li class="dim">' + V.icon('archive', 'tiny') + ' <b>' + V.esc(r.making.replace(/^backup-|\.json\.gz$/g, '').replace(/-manual-(\d\d)(\d\d)/, ' (made by hand at $1:$2)')) + '</b> ' + V.t('· being made…') + '</li>' : '') + (r.list.length ? r.list.map(function (b) { return '<li>' + V.icon('archive', 'tiny') + ' <b>' + V.esc(b.name.replace(/^backup-|\.json\.gz$/g, '').replace(/-manual-(\d\d)(\d\d)/, ' (made by hand at $1:$2)')) + '</b> <span class="dim">· ' + V.fmtSize(b.size) + '</span> <a class="btn sm" href="/api/admin/backups/' + encodeURIComponent(b.name) + '">' + V.t('Download') + '</a> <button class="btn sm" data-brestore="' + V.esc(b.name) + '">' + V.t('Restore') + '</button> <button class="icon-btn sm" data-bdel="' + V.esc(b.name) + '" aria-label="' + V.t('Delete') + '">' + V.icon('trash') + '</button></li>'; }).join('') : (r.making ? '' : '<li class="dim">' + V.t('No backups yet — the first nightly one is made after 3 am.') + '</li>'));
+      V.$('.backups', body).innerHTML = (r.making ? '<li class="dim">' + V.icon('archive', 'tiny') + ' <b>' + V.esc(r.making.replace(/^backup-|\.json\.gz$/g, '').replace(/-manual-(\d\d)(\d\d)/, function (m, h, mi) { return ' ' + V.t('(made by hand at {time})', { time: h + ':' + mi }); })) + '</b> ' + V.t('· being made…') + '</li>' : '') + (r.list.length ? r.list.map(function (b) { return '<li>' + V.icon('archive', 'tiny') + ' <b>' + V.esc(b.name.replace(/^backup-|\.json\.gz$/g, '').replace(/-manual-(\d\d)(\d\d)/, function (m, h, mi) { return ' ' + V.t('(made by hand at {time})', { time: h + ':' + mi }); })) + '</b> <span class="dim">· ' + V.fmtSize(b.size) + '</span> <a class="btn sm" href="/api/admin/backups/' + encodeURIComponent(b.name) + '">' + V.t('Download') + '</a> <button class="btn sm" data-brestore="' + V.esc(b.name) + '">' + V.t('Restore') + '</button> <button class="icon-btn sm" data-bdel="' + V.esc(b.name) + '" aria-label="' + V.t('Delete') + '">' + V.icon('trash') + '</button></li>'; }).join('') : (r.making ? '' : '<li class="dim">' + V.t('No backups yet — the first nightly one is made after 3 am.') + '</li>'));
     }).catch(function (e) { var ul = V.$('.backups', body); if (ul) ul.innerHTML = '<li class="err">' + V.esc(V.tm(e.message)) + '</li>'; }); // (not "Loading…" forever)
   };
   var loadUpdate = function () {
     V.api('/api/admin/update').then(function (u) {
       V.$('.upd', body).innerHTML = '<p>' + V.t('Running version <b>{version}</b>{x} · started {started}.', { version: V.esc(u.version), x: (u.onDisk && u.onDisk !== u.version ? ' ' + V.t('· version <b>{onDisk}</b> is on disk', { onDisk: V.esc(u.onDisk) }) : ''), started: V.fmtAgo(u.started) }) + '</p>' +
         (u.pending ? '<p class="note">' + V.icon('refresh') + ' ' + V.t('New code found — restarting as soon as nobody is watching through the server.') + '</p>' : u.needsRestart ? '<p class="note warn">' + V.icon('refresh') + ' ' + V.t('New server code is on disk. It takes effect when you restart the server{x}.', { x: (u.docker ? ' ' + V.t('(<code>docker compose restart</code>)') : '') }) + '</p>' : '') +
-        '<p class="small">' + (u.autoRestart ? V.t('New program files dropped into the app folder are picked up automatically: the web app reloads on its own, and the server restarts itself when nobody is watching through it.') : V.t('New web-app files are picked up automatically. New server files wait until you restart the server — it never restarts on its own.')) + '</p>';
+        '<p class="small">' + (u.autoRestart ? V.t('New program files dropped into the app folder are picked up automatically: the web app reloads on its own, and the server restarts itself when nobody is watching through it.') : V.t('New web-app files are picked up automatically. New server files wait until you restart the server — it never restarts on its own.')) + '</p>' +
+        // (The server can't write its own program folder — the Docker image's belongs to root — so a zip would only fail.)
+        (u.writable === false ? '<p class="note">' + V.icon('info') + ' ' + (u.docker ? V.t('In Docker, update by pulling the new image (<code>docker compose pull</code>, then <code>docker compose up -d</code>).') : V.t('This server can’t write to its own program folder, so it can’t be updated from a .zip here.')) + '</p>' : '');
+      var zip = V.$('[data-upd-zip]', body);
+      if (zip) zip.hidden = u.writable === false;
     }).catch(function () {});
   };
   loadBackups(); loadUpdate();
@@ -1351,7 +1371,7 @@ V.adminTabs.apps = function (body, A) {
     if (br) V.confirm(V.t('Replace everything on this server with the backup from {brestore}?', { brestore: br.dataset.brestore }), { ok: V.t('Restore'), danger: true }).then(function (ok) { return ok ? adminPin(V.t('restore this backup')) : null; }).then(function (pin) { if (pin) V.api('/api/admin/backups/' + encodeURIComponent(br.dataset.brestore) + '/restore', { method: 'POST', headers: { 'X-Admin-Pin': pin } }).then(function () { V.toast(V.t('Restored. The server is restarting…')); setTimeout(function () { location.reload(); }, 6000); }).catch(V.fail); });
     var bd = e.target.closest('[data-bdel]');
     if (bd) V.confirm(V.t('Delete the backup {bdel}?', { bdel: bd.dataset.bdel }), { ok: V.t('Delete'), danger: true }).then(function (ok) { if (ok) V.del('/api/admin/backups/' + encodeURIComponent(bd.dataset.bdel)).then(loadBackups).catch(V.fail); });
-    if (e.target.closest('[data-newkey]')) V.confirm(V.t('Make a new key? Apps using the old addresses stop working.'), { ok: V.t('New key'), danger: true }).then(function (ok) { if (ok) V.adminSave({ newExportKey: true }).then(function () { V.router.refresh(); }); });
+    if (e.target.closest('[data-newkey]')) V.confirm(V.t('Make a new key? Apps using the old addresses stop working.'), { ok: V.t('New key'), danger: true }).then(function (ok) { if (ok) V.adminSave({ newExportKey: true }).then(function () { V.router.refresh(); }).catch(function () {}); });
   };
   body.onchange = function (e) {
     // (An emptied field would save 0 = no nightly backups at all.)
@@ -1370,6 +1390,7 @@ V.adminTabs.apps = function (body, A) {
     if (e.target.dataset.restore === undefined) return;
     var f = e.target.files[0];
     if (!f) return;
+    e.target.value = ''; // (else picking the same file again, after saying no, does nothing)
     V.confirm(V.t('Replace everything on this server with “{name}”?', { name: f.name }), { ok: V.t('Restore'), danger: true }).then(function (ok) {
       if (!ok) return;
       adminPin(V.t('restore this backup')).then(function (pin) {

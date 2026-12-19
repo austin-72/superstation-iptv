@@ -157,3 +157,18 @@ test('MDBList’s own lists as ready-made rows: films or series, in their order 
   assert.strictEqual(row.row.name, 'Trending films');
   await assert.rejects(hl.addRow('p1', { kind: 'mdblist-official', ref: 'trending:people' }), /isn’t one of MDBList’s lists/);
 });
+
+test('MDBList down (5xx, no answer): title pages don’t ask again for a few minutes; the admin’s test still asks', async () => {
+  let n = 0, next = () => res(503, {});
+  const m = new MdbList({ dataDir: tmp(), getKey: () => 'k', fetch: async () => { n++; return next(); } });
+  await assert.rejects(m.media('movie', 1), /HTTP 503/);
+  await assert.rejects(m.media('movie', 2), /isn’t answering/);
+  assert.strictEqual(n, 1, 'not asked again straight away');
+  assert.strictEqual(m.used(), 1, 'no requests of the day spent on it');
+  next = () => { throw new Error('timeout'); };
+  await m.test();
+  assert.strictEqual(n, 2);
+  m.downUntil = Date.now() - 1; next = () => res(200, { ratings: [{ source: 'imdb', value: 7 }] });
+  assert.strictEqual((await m.media('movie', 3)).ratings[0].value, 7, 'asked again once the wait is over');
+  assert.strictEqual(m.downUntil, 0);
+});

@@ -53,7 +53,9 @@ V.codecs = (function () {
     if (ok('video/webm; codecs="vp9"')) c.push('vp9');
     return c;
   };
-  f.forget = function () { c = null; };
+  // (V._caps — what /api/play/sources is told — is made from this list: made again too, or the server went on being
+  // told this device plays HEVC for the rest of the visit, and kept putting the HEVC copy that shows no picture first.)
+  f.forget = function () { c = null; V._caps = null; };
   return f;
 })();
 
@@ -164,7 +166,7 @@ V.convCaps = function (a) {
 V.signMedia = function () { return /PlayStation/i.test(navigator.userAgent) || !!(V.device && V.device.tv); };
 /** A stream address this device's player can open: signed (see signMedia) when it's one of this server's. */
 V.mediaUrl = function (url) {
-  if (!V.signMedia() || !/^\/api\/(session|proxy|local)\b/.test(url || '')) return Promise.resolve(url);
+  if (!V.signMedia() || !/^\/api\/(session|proxy|local|file)\b/.test(url || '')) return Promise.resolve(url);
   return V.api('/api/cast/link', { body: { path: url, hours: 24 } }).then(function (r) { return location.origin + r.url; }, function () { return url; });
 };
 
@@ -286,15 +288,32 @@ PP.load = function (it, opts) {
   opts = opts || {};
   var self = this;
   var token = ++this.token;
-  if (!opts.quiet) { this._extKeep = null; this.audioTrack = undefined; this._saveProgress(); this._accountWatched(); this._inHistory = false; this.reconnects = 0; this._watchStart = Date.now(); this._watched = 0; this._forced = !!opts.force; this._statFlush(); this._statSig = null; this._statId = null; this._fileTracks = null; this._fileSub = -1; }
+  if (!opts.quiet) { this._extKeep = null; this.audioTrack = undefined; this._saveProgress(); this._accountWatched(); this._inHistory = false; this.reconnects = 0; this._watchStart = Date.now(); this._watched = 0; this._forced = !!opts.force; this._statFlush(); this._statSig = null; this._statId = null; this._fileTracks = null; this._fileSub = -1; this._subsOff = false; }
   this._triedDirect = false;
   this._failedWith = null;
   this._loadAt = opts.startAt || 0; // (where this load starts: a backup stream tried after it fails starts there too)
   if (!opts.quiet) { this._downWaits = 0; this._earlyEnds = 0; this._attemptLog = []; this._everStarted = false; this._startedAlt = null; this._relayHoldSince = 0; this._clickAt = V._clickAt && Date.now() - V._clickAt < 120000 ? V._clickAt : Date.now(); V._clickAt = 0; this._hidAt = V.hiddenMs(); this._startTimed = false; }
   if (V.crumb) V.crumb('player', (opts.quiet ? 'reload ' : 'play ') + it.t + ' “' + it.n + '”' + (opts.force ? ' (force ' + opts.force + ')' : '') + (opts.alt !== undefined ? ' (backup ' + opts.alt + ')' : '') + (opts.startAt ? ' at ' + Math.round(opts.startAt) + ' s' : ''));
-  if (!opts.quiet) this._picRetried = this._picConverted = false;
+  // (And the count of "stopped" pictures (see _badPicture): it's for this playback's switches only. Kept for the page's
+  // life, a real stopped picture in the morning and another on the same channel in the evening turned the check off
+  // for two months.)
+  if (!opts.quiet) { this._picRetried = this._picConverted = false; V._stillHits = null; }
   if (opts.alt === undefined && !opts.quiet) { this.alt = -1; this._altsLeft = S.settings && it.a ? it.a.map(function (x, i) { return i; }) : []; var okAlts = V.sourcesKnown ? V.sourcesKnown(it.k) : null; if (okAlts) this._altsLeft = this._altsLeft.filter(function (a) { return okAlts.indexOf(a) >= 0; }); this._triedAlts = []; this._raced = null; this._fmt = {}; this._raceDone = false; this._racing = null; this._connLimit = 0; this._copyAt = Date.now(); }
-  else if (opts.alt !== undefined && opts.alt !== this.alt) this._copyAt = Date.now(); // (another copy: its own time to start — see _statStart)
+  else if (opts.alt !== undefined && opts.alt !== this.alt) {
+    this._copyAt = Date.now(); // (another copy: its own time to start — see _statStart)
+    // (The tracks read from the last copy's file aren't this one's: a copy played straight from its provider never
+    // reads its own, and the Subtitles menu went on listing the old copy's — fetched by number from this copy's file.)
+    this._fileTracks = null;
+  }
+  // A copy chosen in Source: it isn't one still to try any more, and the one that was playing until now is (first).
+  // (Left as they were, a chosen copy that didn't start was tried a second time, and the copy that had been playing
+  // fine never was.)
+  if (!opts.quiet && opts.alt !== undefined && opts.alt !== this.alt && this._altsLeft) {
+    var chosen = opts.alt, was = this.started ? this.alt : null;
+    this._altsLeft = this._altsLeft.filter(function (a) { return a !== chosen && a !== was; });
+    if (was !== null) this._altsLeft.unshift(was);
+    if (this._triedAlts) this._triedAlts = this._triedAlts.filter(function (a) { return a !== chosen && a !== was; });
+  }
   // Smart failover: a copy that's slow to start (6 s) — the others are looked at meanwhile, so if it fails the next
   // one is a copy that works right now.
   clearTimeout(this._raceT); clearTimeout(this._stallT);
@@ -307,7 +326,7 @@ PP.load = function (it, opts) {
       self._race(true).then(function (r) {
         // This copy's provider isn't answering and another copy works: go there now, not after every way of playing
         // this one has timed out.
-        if (rtok !== self.token || self.started) return;
+        if (rtok !== self.token || self.started || self._askedTok === rtok) return;
         if (self._raceSaysSwitch(r)) {
           if (V.crumb) V.crumb('player', 'copy ' + (self.alt + 2) + ' isn’t answering: switching now');
           return self._failed(new Error(V.en('The provider isn’t answering for this copy.')));
@@ -340,6 +359,9 @@ PP.load = function (it, opts) {
     V.sourcesOf(it, false).then(function (r) { if (selfL.it && selfL.it.k === kL) selfL._srcLook = { k: kL, r: r }; }, function () {});
   }
   this.started = false;
+  // (Another title, or this one started again: where it was last saved belongs to the one before. Left as it was, a
+  // film that didn't start had "Try again" start it where the previous film had got to — 40 minutes into a new film.)
+  if (!opts.quiet) this._lastPos = opts.startAt || 0;
   this.markers = null;
   // (A video file's chapters, read with its tracks — _loadExtras — for the Chapters menu and the seek bar's notches.)
   if (!this._chapters || this._chapters.k !== it.k) this._chapters = null;
@@ -445,7 +467,10 @@ PP.load = function (it, opts) {
     self._failed(best || new Error(V.en('This couldn’t be played.')));
   };
   return (pickSource ? this._sources(it, token, opts) : Promise.resolve(true)).then(function (go) {
-    if (!go || token !== self.token) return;
+    if (token !== self.token) return;
+    // (It asked the viewer something instead — "Take over?", "Play straight from the provider?", "Not available": the
+    // quick-switch timers above mustn't go on to start another copy behind that question, 2 to 9 seconds later.)
+    if (!go) { self._askedTok = token; clearTimeout(self._raceT); clearTimeout(self._stallT); return; }
     return (opts.only ? Promise.resolve([opts.only]) : opts.plan ? Promise.resolve(opts.plan.slice()) : self._plan(it, opts.force).then(function (p0) { return opts.quiet || opts.alt !== undefined || token !== self.token ? p0 : self._directCopy(it, opts.force, p0); })).then(function (p) {
       // (Another title started while this one was being looked up: nothing more to do here.)
       if (token !== self.token) return;
@@ -606,7 +631,7 @@ PP._useSources = function (r, it, token, opts) {
       var free = by.filter(function (b) { return b.mine || !b.priority; });
       var who = locked ? by[0] : free[0] || by[0];
       var lim = srcs[0].limit;
-      var where = (srcs[0].name || V.t('The provider')) + ' ' + V.t('allows {x} at a time', { x: (lim === 1 ? V.t('one stream') : lim + ' streams') }) + (srcs.length > 1 ? V.t(', and every copy of this is on a busy provider.') : '.');
+      var where = (srcs[0].name || V.t('The provider')) + ' ' + V.t('allows {x} at a time', { x: (lim === 1 ? V.t('one stream') : V.t('{n} streams', { n: lim })) }) + (srcs.length > 1 ? V.t(', and every copy of this is on a busy provider.') : '.');
       if (locked) {
         var pri = by.filter(function (b) { return b.priority && !b.mine; }).map(function (b) { return b.name; }).filter(function (n, i, a) { return n && a.indexOf(n) === i; });
         this._msg({
@@ -879,6 +904,8 @@ PP._planGuess = function (it, url, g, hasHeaders, mixed, routing, sessions, plan
     if (direct) plan.push({ via: 'direct', kind: 'dash', url: url });
     if (routing !== 'direct-only') plan.push({ via: 'relay', kind: 'dash', url: url });
     if (!it.dr && routing !== 'direct-only') plan = plan.concat(sessions);
+    // (Nothing this browser may try: say why, as below, not just "couldn't be played".)
+    if (!plan.length && routing === 'direct-only') throw new Error(hasHeaders ? V.en('This channel needs special headers that browsers can’t send. Ask the admin to allow playback through the server.') : mixed ? V.en('This page is https but the stream is plain http, which browsers block. Ask the admin to allow playback through the server.') : V.en('Browsers can’t play this format directly. Ask the admin to allow playback through the server.'));
     return plan;
   }
   // No file extension: ask the server what it is (it reads only the first bytes), then connect directly.
@@ -1026,7 +1053,7 @@ PP._attempt = function (a, token, startAt) {
     var cleanup0 = cleanup;
     cleanup = function () { clearTimeout(swapT); cleanup0(); };
     var ok0 = ok;
-    ok = function () { if (!done && a.via === 'session' && self._hlsWay) V.ls.set('hlsWay', self._hlsWay); ok0(); };
+    ok = function () { if (!done && a.via === 'session' && !a.native && self._hlsWay) V.ls.set('hlsWay', self._hlsWay); ok0(); };
     v.addEventListener('playing', ok);
     v.removeEventListener('playing', ok0);
     self._failNow = fail;
@@ -1042,7 +1069,8 @@ PP._hasVideoTrack = function (a) {
   if (this.shaka) return this.shaka.getVariantTracks().some(function (t) { return t.videoCodec; });
   var v = this.video;
   if (v.videoTracks) return v.videoTracks.length > 0;
-  if (typeof v.webkitVideoDecodedByteCount === 'number') return v.webkitVideoDecodedByteCount > 0 || this.it.t !== 'radio';
+  // (Chrome can't tell "no video track" from "video not decoded": an audio file address — .mp3, .aac… — has none.)
+  if (typeof v.webkitVideoDecodedByteCount === 'number') return v.webkitVideoDecodedByteCount > 0 || (this.it.t !== 'radio' && !/\.(mp3|aac|m4a|oga|ogg|opus|flac|wav)(\?|#|$)/i.test((a && a.url) || v.currentSrc || ''));
   return this.it.t === 'movie' || this.it.t === 'episode';
 };
 
@@ -1114,7 +1142,7 @@ PP._attach = function (a, token, startAt, over) {
       if (s.signed) { go.url = location.origin + s.signed; return go; }
       return V.mediaUrl(go.url).then(function (u) { go.url = u; return go; });
     });
-  } else if (go.url && /^\/api\/local\//.test(go.url)) {
+  } else if (go.url && /^\/api\/(local|file)\//.test(go.url)) {
     prep = V.mediaUrl(go.url).then(function (u) { go.url = u; return go; });
   }
   return prep.then(function (g) { if (g && !gone()) return self._attachMedia(a, token, startAt, g.kind, g.url, gone); });
@@ -1151,7 +1179,7 @@ PP._sessionBody = function (a, startAt) {
  * Not needed in the end (this way started): ended at once.
  */
 PP._warmSession = function (a, startAt) {
-  if (this._warmS || !S.settings.ffmpeg) return;
+  if (this._warmS || !(S.settings && S.settings.ffmpeg)) return;
   var ri = this.reachInfo || {};
   var shared = ri.relay && this.vod;
   if (!shared && this._connLimit && this._connLimit < 2) return;
@@ -1291,9 +1319,12 @@ PP._attachTs = function (url) {
     };
     if (V.tune) V.tune.mts(mcfg, this);
     var p = mpegts.createPlayer({ type: 'mpegts', isLive: !this.vod, url: new URL(url, location.href).href }, mcfg);
-    p.on(mpegts.Events.ERROR, function (type, detail, info) { if (V.crumb) V.crumb('player', 'mpegts ' + type + '/' + detail); self2._fatal(V.techErr(self2._mtsErr(type, detail, info), { mpegts: type + '/' + detail, http: info && info.code, msg: info && info.msg })); });
-    p.on(mpegts.Events.LOADING_COMPLETE, function () { if (!self2.vod && self2.started) self2._fatal(new Error(V.en('The stream ended.'))); });
+    this.mts = p; // (before load: the guards below compare against it)
+    // (Only the current one: an old, replaced player's late events mustn't fail or end the playback after it.)
+    p.on(mpegts.Events.ERROR, function (type, detail, info) { if (self2.mts !== p) return; if (V.crumb) V.crumb('player', 'mpegts ' + type + '/' + detail); self2._fatal(V.techErr(self2._mtsErr(type, detail, info), { mpegts: type + '/' + detail, http: info && info.code, msg: info && info.msg })); });
+    p.on(mpegts.Events.LOADING_COMPLETE, function () { if (self2.mts !== p) return; if (!self2.vod && self2.started) self2._fatal(new Error(V.en('The stream ended.'))); });
     p.on(mpegts.Events.MEDIA_INFO, function (mi) {
+      if (self2.mts !== p) return;
       self2._menuRefresh();
       var MS = window.ManagedMediaSource || window.MediaSource;
       var bad = [mi && mi.videoCodec ? 'video/mp4;codecs="' + mi.videoCodec + '"' : null, mi && mi.audioCodec ? 'audio/mp4;codecs="' + mi.audioCodec + '"' : null].filter(function (t) { try { return t && MS && !MS.isTypeSupported(t); } catch (e) { return false; } });
@@ -1301,7 +1332,6 @@ PP._attachTs = function (url) {
     });
     p.attachMediaElement(v);
     p.load();
-    this.mts = p;
   }
   this._play();
 };
@@ -1357,7 +1387,8 @@ PP._shakaLoad = function (sp, url, rel, bufGoal, viaServer, token) {
     });
   }
   var self = this;
-  sp.addEventListener('error', function (ev) { var d = ev.detail || {}; self._fatal(V.techErr(self._shakaErr(ev.detail), { shaka: d.code, category: d.category, severity: d.severity })); });
+  // (Only the current player's, and only errors shaka gave up on: RECOVERABLE (severity 1) ones it retries itself.)
+  sp.addEventListener('error', function (ev) { var d = ev.detail || {}; if (self.shaka !== sp || d.severity === 1) return; self._fatal(V.techErr(self._shakaErr(ev.detail), { shaka: d.code, category: d.category, severity: d.severity })); });
   sp.addEventListener('trackschanged', function () { self._pickLangs(); self._menuRefresh(); });
   sp.addEventListener('variantchanged', function () { self._menuRefresh(); });
   return sp.load(url, this.vod && rel > 0 ? rel : undefined).then(function () {
@@ -1465,6 +1496,10 @@ PP._mediaErr = function () {
 PP._fatal = function (err) {
   if (this._failNow) { this._failNow(err); return; }
   if (!this.it) return;
+  // (A reconnect is already on its way for this playback: the same broken stream often says so twice — mpegts.js's
+  // "loading complete", then the video's "ended" as the last of it plays out. The second used up the reconnect count,
+  // and with other copies it gave up on this one at once, cancelling the reconnect.)
+  if (this._reconnFor === this.token) return;
   // Through the stream relay, while the server can't be reached (restarting): the relay doesn't need it, so keep
   // reconnecting to the same relay address (good for 12 hours) instead of giving up or asking the server for another.
   // (Only when the server was reachable before and isn't now; at most 5 minutes; a retry that fails comes back here.)
@@ -1474,6 +1509,7 @@ PP._fatal = function (err) {
     if (Date.now() - this._relayHoldSince < 5 * 60e3) {
       var it0 = this.it, tok0 = this.token, me0 = this, pos0 = this.vod ? this.position || this._lastPos || 0 : 0;
       this._msg({ spin: true, title: V.t('Reconnecting…') });
+      this._reconnFor = tok0;
       setTimeout(function () { if (tok0 === me0.token) me0.load(it0, { quiet: true, only: a0, alt: me0.alt, startAt: pos0 || undefined, onFail: function (e) { me0._fatal(e); } }); }, 3000);
       return;
     }
@@ -1486,6 +1522,7 @@ PP._fatal = function (err) {
     var it = this.it, tok = this.token, a = this.attempt;
     this._msg({ spin: true, title: V.t('Reconnecting…') });
     var me = this;
+    this._reconnFor = tok;
     setTimeout(function () { if (tok === me.token) me.load(it, { quiet: true, only: a, alt: me.alt }); }, 1500 * this.reconnects);
     return;
   }
@@ -1494,6 +1531,7 @@ PP._fatal = function (err) {
     var pos = this.position, it2 = this.it, tok2 = this.token, a2 = this.attempt;
     this._msg({ spin: true, title: V.t('Reconnecting…') });
     var me2 = this;
+    this._reconnFor = tok2;
     setTimeout(function () { if (tok2 === me2.token) me2.load(it2, { quiet: true, only: a2, alt: me2.alt, startAt: pos }); }, 1500 * this.reconnects);
     return;
   }
@@ -1565,6 +1603,10 @@ PP._failed = function (err) {
     this._raceDone = true;
     if ((this._triedAlts || []).indexOf(this.alt) < 0) (this._triedAlts || (this._triedAlts = [])).push(this.alt);
     this._step(V.t('Finding a copy that works'), V.t('Checking all {x} copies at once', { x: ((this.it.a || []).length + 1) }));
+    // (A film that was playing — "Try another copy", a black picture, reconnects run out: where it had got to is kept
+    // now, before the video is emptied. Below, a started film's backup starts at this.position, which by then read 0, so
+    // the next copy began at the start of the film.)
+    if (this.vod && this.started) { this._saveProgress(); this._loadAt = this.position; this.started = false; }
     this._teardownMedia();
     return this._race().then(function (r) {
       if (tk !== me0.token) return;
@@ -1599,14 +1641,15 @@ PP._afterStart = function () {
   var tkR = this.token, meR = this;
   setTimeout(function () { if (meR.token === tkR && meR.started) meR.reconnects = 0; }, 30000);
   this._everStarted = true;
+  this._downWaits = 0; // (playing again: a later server restart gets its full wait for the server too, not what's left)
   this._startedAlt = this.alt;
   this._msg(null);
   if (!this.el.classList.contains('idle')) this._idleArm(true); // (started: the controls go a few seconds from now)
   var vod = this.vod;
   var lb = V.$('[data-a=golive]', this.host);
   lb.hidden = vod && this.it.t !== 'catchup';
-  if (this.it.t === 'catchup') { lb.textContent = V.t('Back to live'); lb.classList.add('behind'); }
-  else lb.textContent = V.t('Live');
+  if (this.it.t === 'catchup') { tkText(lb, V.t('Back to live')); lb.classList.add('behind'); }
+  else tkText(lb, V.t('Live'));
   this.el.classList.toggle('is-live', !vod);
   this._menuRefresh();
   if (this.boost !== 1) this.setBoost(this.boost, true);
@@ -1714,7 +1757,10 @@ PP._badPicture = function (why) {
     hits[it.k] = (hits[it.k] || 0) + 1;
     if (hits[it.k] > 1) { V.ls.set('noStillCheck', Date.now()); if (V.crumb) V.crumb('player', 'frame counter unreliable here: "stopped picture" check off'); this._watchPicture(); return; }
   }
-  var err = new Error(V.t('The stream played with {why}.', { why: why }));
+  // (The error's message in English, as the others are — it goes into the play stats and error reports — and said in
+  // the viewer's language where it's shown, V.tm: {WHY} is translated there too.)
+  var whyEn = ['no picture', 'a black picture', 'a picture that has stopped'].filter(function (x) { return V.t(x) === why; })[0] || why;
+  var err = new Error(V.en('The stream played with {WHY}.', { WHY: whyEn }));
   var a = this.attempt || {};
   var canConvert = S.settings.ffmpeg && !(a.via === 'session' && a.mode === 'transcode') && !this._picConverted;
   var at0 = this.vod ? this.position : 0;
@@ -1819,7 +1865,7 @@ PP._checkSound = function () {
   setTimeout(function () {
     if (tok !== self.token || v.paused || v.muted || v.currentTime - t0 < 1.5) return;
     if (v.webkitAudioDecodedByteCount === 0 && !(v.audioTracks && v.audioTracks.length === 0)) {
-      if (a.mkv) V.ls.set('mkvSoundFail', (V.ls.get('mkvSoundFail', 0) || 0) + 1);
+      if (a.mkv) { V.ls.set('mkvSoundFail', (V.ls.get('mkvSoundFail', 0) || 0) + 1); V._caps = null; } // (caps.mkv comes from the count)
       var here = self.reachInfo && self.reachInfo.mse && V.mbSupported();
       self.osd(here ? V.t('No sound from this file — converting it in this browser…') : V.t('No sound from this file — converting on the server…'), 2500);
       self.load(self.it, { force: here ? 'browser' : 'remux', startAt: self.position, quiet: true, alt: self.alt });
@@ -1977,7 +2023,7 @@ PP._stepHint = function () {
   if (secs < 10) return '';
   // (The provider answered quickly when asked: it's this way of playing it that's slow, not the provider.)
   var me = this._raced && this._raced.order ? this._raced.order.filter(function (e) { return e.alt === this.alt; }, this)[0] : null;
-  if (me && me.ok && me.ms < 2500) return 'The provider is answering quickly; this way of playing it is what’s slow. The next way is tried shortly.';
+  if (me && me.ok && me.ms < 2500) return V.t('The provider is answering quickly; this way of playing it is what’s slow. The next way is tried shortly.');
   var more = this._altsLeft && this._altsLeft.length;
   if (more) return V.t('Slow to answer. If another copy answers faster, it switches to it by itself.');
   if (secs > 25) return V.t('This provider is very slow right now. It keeps trying, then moves on to another way of playing it.');
@@ -2092,6 +2138,16 @@ PP._teardown = function () {
 
 PP.stop = function () {
   this.token++;
+  // Closed while in picture-in-picture: the little window stayed open, empty, over everything.
+  try {
+    if (document.pictureInPictureElement && document.pictureInPictureElement === this.video) document.exitPictureInPicture().catch(function () {});
+    else if (this.video.webkitPresentationMode === 'picture-in-picture' && this.video.webkitSetPresentationMode) this.video.webkitSetPresentationMode('inline');
+  } catch (e) {}
+  // The lock screen and media keys: not still showing (and working) what was closed.
+  if ('mediaSession' in navigator) {
+    try { navigator.mediaSession.metadata = null; } catch (e) {}
+    ['play', 'pause', 'seekbackward', 'seekforward', 'nexttrack'].forEach(function (a) { try { navigator.mediaSession.setActionHandler(a, null); } catch (e) {} });
+  }
   this._dropWarm(); // (a conversion got ready on the side: not left running on the server)
   this._teardown();
   this.it = null;
@@ -2166,7 +2222,7 @@ PP.goLive = function () {
   if (this.hls && this.hls.liveSyncPosition) v.currentTime = this.hls.liveSyncPosition;
   else if (this.shaka && this.shaka.isLive()) this.shaka.goToLive();
   else if (v.seekable.length) v.currentTime = v.seekable.end(v.seekable.length - 1) - 2;
-  v.play().catch(function () {});
+  var pl = v.play(); if (pl && pl.catch) pl.catch(function () {}); // (older TVs: play() gives no promise)
 };
 Object.defineProperty(PP, 'behindLive', { configurable: true, get: function () {
   if (this.vod) return 0;
@@ -2202,7 +2258,7 @@ PP.togglePlay = function () {
   if (!this.started && this._failedWith && this.it && !V.$('.vp-msg', this.host).hidden) { this.load(this.it, { startAt: this.vod ? this._lastPos || 0 : 0 }); return; }
   if (!this.started) return;
   var v = this.video;
-  if (v.paused) v.play().catch(function () {}); else v.pause();
+  if (v.paused) { var pl = v.play(); if (pl && pl.catch) pl.catch(function () {}); } else v.pause(); // (older TVs: play() gives no promise — the throw skipped onUserAction)
   if (this.onUserAction) this.onUserAction(v.paused ? 'pause' : 'play');
 };
 PP.toggleMute = function (force) {
@@ -2218,7 +2274,7 @@ PP.toggleFullscreen = function () {
   var d = document;
   if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
   var el = this.el;
-  if (el.requestFullscreen) el.requestFullscreen().then(function () { try { if (screen.orientation && screen.orientation.lock && V.device.touch) screen.orientation.lock('landscape').catch(function () {}); } catch (e) {} }).catch(function () {});
+  if (el.requestFullscreen) { var fp = el.requestFullscreen(); if (fp && fp.then) fp.then(function () { try { if (screen.orientation && screen.orientation.lock && V.device.touch) screen.orientation.lock('landscape').catch(function () {}); } catch (e) {} }).catch(function () {}); } // (older browsers/TVs: no promise)
   else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
   else if (this.video.webkitEnterFullscreen) {
     // iPhone: only the video itself goes full screen, and only once it has loaded enough to know its size.
@@ -2243,7 +2299,7 @@ PP.togglePip = function () {
   }
   else if (v.webkitSetPresentationMode) { try { v.webkitSetPresentationMode(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture'); } catch (e) { this.osd(V.t('Picture-in-picture isn’t available for this stream on this device'), 2500); } }
 };
-PP.setRate = function (r) { this.video.playbackRate = r; V.setPref('speed', r); this.osd(V.t('Speed') + ' ' + (r === 1 ? 'normal' : r + '×'), 1000); if (this.onUserAction) this.onUserAction('rate'); };
+PP.setRate = function (r) { this.video.playbackRate = r; V.setPref('speed', r); this.osd(V.t('Speed') + ' ' + (r === 1 ? V.t('normal') : r + '×'), 1000); if (this.onUserAction) this.onUserAction('rate'); };
 PP.step = function (dir) { var v = this.video; if (!this.vod) return; v.pause(); v.currentTime = Math.max(0, v.currentTime + dir / 25); };
 
 /** Can this browser process sound at all (Web Audio)? */
@@ -2391,26 +2447,33 @@ PP._levelLabel = function (l) { if (!l) return ''; var h = l.height ? l.height +
    * Subtitles on? 'always', 'off', or 'foreign': only when what you hear isn't one of your languages.
    * (Older setting: "turn subtitles on automatically".)
    */
+// (Two language codes for the same language: files mostly say "ger", "dut", "chi", "cze", "gre" — not starting with
+// "de", "nl", "zh", "cs", "el" — so a German profile had German audio taken as foreign and never got German subtitles.)
+var sameLang = function (a, b) {
+  a = String(a || '').toLowerCase(); b = String(b || '').toLowerCase();
+  if (!a || !b) return false;
+  return a.slice(0, 2) === b.slice(0, 2) || V.langName(a) === V.langName(b);
+};
 PP._subsWanted = function (audioLang) {
   var mode = V.pref('subsMode') || (V.pref('subsDefault') ? 'always' : 'off');
   if (mode === 'always') return true;
   if (mode !== 'foreign') return false;
-  var mine = ((S.profile && S.profile.langs) || S.settings.defaultLangs || []).concat([V.pref('audioLang') || '']).filter(Boolean).map(function (x) { return String(x).slice(0, 2).toLowerCase(); });
-  var heard = String(audioLang || (this.it && this.it.lg && this.it.lg[0]) || '').slice(0, 2).toLowerCase();
-  return !!heard && heard !== 'mu' && heard !== 'un' && mine.indexOf(heard) < 0;
+  var mine = ((S.profile && S.profile.langs) || S.settings.defaultLangs || []).concat([V.pref('audioLang') || '']).filter(Boolean);
+  var heard = String(audioLang || (this.it && this.it.lg && this.it.lg[0]) || '').toLowerCase();
+  return !!heard && heard.slice(0, 2) !== 'mu' && heard.slice(0, 2) !== 'un' && !mine.some(function (x) { return sameLang(x, heard); });
 };
   /** Picks audio/subtitle tracks matching the profile's preferred languages. */
 PP._pickLangs = function () {
   var al = (V.pref('audioLang') || '').toLowerCase(), sl = (V.pref('subLang') || '').toLowerCase();
   var heard = '';
-  if (this.hls && this.hls.audioTracks && this.hls.audioTracks.length && al) { var at = this.hls.audioTracks.filter(function (t) { return (t.lang || '').toLowerCase().indexOf(al.slice(0, 2)) === 0; })[0]; heard = at ? at.lang : ''; }
+  if (this.hls && this.hls.audioTracks && this.hls.audioTracks.length && al) { var at = this.hls.audioTracks.filter(function (t) { return sameLang(t.lang, al); })[0]; heard = at ? at.lang : ''; }
   if (this.hls && !heard && this.hls.audioTracks && this.hls.audioTracks[this.hls.audioTrack]) heard = this.hls.audioTracks[this.hls.audioTrack].lang || '';
   var on = this._subsWanted(heard);
   if (!sl) sl = ((S.profile && S.profile.langs) || S.settings.defaultLangs || ['en'])[0] || '';
   // Native video with several audio tracks (Safari, some TVs).
   var vt = this.video.audioTracks;
-  if (al && vt && vt.length > 1) { for (var q = 0; q < vt.length; q++) { var lang = (vt[q].language || '').toLowerCase(); if (lang && lang.indexOf(al.slice(0, 2)) === 0) { for (var z = 0; z < vt.length; z++) vt[z].enabled = z === q; break; } } }
-  var m = function (lang) { lang = String(lang || '').toLowerCase(); return function (x) { return x && (lang === x || lang.indexOf(x) === 0 || (V.langName(x) || '').toLowerCase() === lang); }; };
+  if (al && vt && vt.length > 1) { for (var q = 0; q < vt.length; q++) { var lang = (vt[q].language || '').toLowerCase(); if (lang && sameLang(lang, al)) { for (var z = 0; z < vt.length; z++) vt[z].enabled = z === q; break; } } }
+  var m = function (lang) { lang = String(lang || '').toLowerCase(); return function (x) { return x && (lang === x || lang.indexOf(x) === 0 || (V.langName(x) || '').toLowerCase() === lang || sameLang(lang, x)); }; }; // (sameLang: a track marked "ger" for a "de" preference — see above)
   if (this.hls) {
     if (al && this.hls.audioTracks.length > 1) { var ai = this.hls.audioTracks.findIndex(function (t) { return m(t.lang || t.name)(al); }); if (ai >= 0 && ai !== this.hls.audioTrack) this.hls.audioTrack = ai; }
     if (on && sl && this.hls.subtitleTracks.length && this.hls.subtitleTrack < 0) { var si = this.hls.subtitleTracks.findIndex(function (t) { return m(t.lang || t.name)(sl); }); if (si >= 0) { this.hls.subtitleTrack = si; this.hls.subtitleDisplay = true; } }
@@ -2430,7 +2493,7 @@ PP._loadExtras = function () {
     var me = this;
     // (Converting in this browser: it already knows the sound tracks; the server only looks for subtitles.)
     if (this.mb) this._fileTracks = { audio: this.mb.audioTracks || [], subs: [] };
-    V.api('/api/probe/' + encodeURIComponent(it.k) + '?alt=' + this.alt).then(function (p) { if (tok === me.token) { me._setChapters(it, p.chapters); me._fileTracks = { audio: me.mb ? me.mb.audioTracks || [] : p.audio || [], subs: (p.subs || []).filter(function (s) { return s.text || (s.pic && V.picdec); }) }; me._menuRefresh(); me._resumeSubs(); } }).catch(function () {});
+    V.api('/api/probe/' + encodeURIComponent(it.k) + '?alt=' + this.alt).then(function (p) { if (tok === me.token) { me._setChapters(it, p.chapters); me._fileTracks = { audio: me.mb ? me.mb.audioTracks || [] : p.audio || [], subs: (p.subs || []).filter(function (s) { return s.text || (s.pic && V.picdec); }) }; me._menuRefresh(); if (!(me._extKeep && me._extKeep.k === it.k)) me._resumeSubs(); } }).catch(function () {}); // (an online subtitle put back below: not replaced by a file track — fileSub removes every <track>)
   } else if (this.mb) this._fileTracks = { audio: this.mb.audioTracks || [], subs: [] };
   // (Subtitles fetched online that were on: on again — a reload takes every subtitle off the video, and a conversion
   // that started somewhere else needs their times moved by the new amount.)
@@ -2451,10 +2514,12 @@ PP._resumeSubs = function () {
 PP._autoSubs = function () {
   var sl = (V.pref('subLang') || ((S.profile && S.profile.langs) || S.settings.defaultLangs || ['en'])[0] || '').toLowerCase();
   if (!this._fileTracks) return;
+  // (The viewer picked Off for this title: a reconnect's _resumeSubs used to turn them back on.)
+  if (this._subsOff) return;
   var cur = (this._fileTracks.audio || [])[this.audioTrack || 0];
   if (!this._subsWanted(cur && cur.lang)) return;
   var subs = this._fileTracks.subs;
-  var s = subs.filter(function (x) { return !sl || String(x.lang).toLowerCase().indexOf(sl.slice(0, 2)) === 0; }).sort(function (a, b) { return (a.forced ? 1 : 0) - (b.forced ? 1 : 0); })[0];
+  var s = subs.filter(function (x) { return !sl || sameLang(x.lang, sl); }).sort(function (a, b) { return (a.forced ? 1 : 0) - (b.forced ? 1 : 0); })[0];
   if (s && this._fileSub !== s.i) this.fileSub(s.i);
 };
   /** Turns on a subtitle track read from the file by the server. */
@@ -2462,6 +2527,8 @@ PP.fileSub = function (i) {
   var v = this.video;
   V.$$('track', v).forEach(function (t) { t.remove(); });
   for (var j = 0; j < v.textTracks.length; j++) v.textTracks[j].mode = 'disabled';
+  // (The last pick's 50 ms timer, still to run, turned its own track on as well as this one.)
+  if (this._subT) { clearTimeout(this._subT); this._subT = null; }
   this._fileSub = i;
   if (i < 0) return this._menuRefresh();
   var s = (this._fileTracks.subs || []).filter(function (x) { return x.i === i; })[0];
@@ -2475,7 +2542,8 @@ PP.fileSub = function (i) {
   tr.default = true;
   v.appendChild(tr);
   this.osd(V.t('Loading subtitles…'), 1500);
-  setTimeout(function () { for (var j = 0; j < v.textTracks.length; j++) v.textTracks[j].mode = v.textTracks[j].label === tr.label ? 'showing' : 'disabled'; }, 50);
+  var me = this;
+  this._subT = setTimeout(function () { me._subT = null; for (var j = 0; j < v.textTracks.length; j++) v.textTracks[j].mode = v.textTracks[j].label === tr.label ? 'showing' : 'disabled'; }, 50);
   this._menuRefresh();
 };
   /** Switches to another audio track in the file (restarts the conversion at the same spot). */
@@ -2527,7 +2595,7 @@ PP._tracks = function () {
   if (hs.length) out.subs = { value: hls.subtitleTrack >= 0 ? hs[hls.subtitleTrack].name || hs[hls.subtitleTrack].lang : V.t('Off'), items: [{ label: V.t('Off'), on: hls.subtitleTrack < 0, fn: function () { hls.subtitleTrack = -1; } }].concat(hs.map(function (t, i) { return { label: t.name || V.langName(t.lang) || V.t('Track {x}', { x: (i + 1) }), on: hls.subtitleTrack === i, fn: function () { hls.subtitleTrack = i; hls.subtitleDisplay = true; } }; })) };
   var ft = this._fileTracks;
   if (ft && ft.subs.length && !out.subs) {
-    out.subs = { value: this._fileSub >= 0 ? V.t('On') : V.t('Off'), items: [{ label: V.t('Off'), on: !(this._fileSub >= 0), fn: function () { self.fileSub(-1); } }].concat(ft.subs.map(function (s) { return { label: (s.title || V.langName(s.lang) || V.t('Track {x}', { x: (s.i + 1) })) + (s.forced ? ' ' + V.t('(forced)') : ''), on: self._fileSub === s.i, fn: function () { self.fileSub(s.i); } }; })) };
+    out.subs = { value: this._fileSub >= 0 ? V.t('On') : V.t('Off'), items: [{ label: V.t('Off'), on: !(this._fileSub >= 0), fn: function () { self._subsOff = true; self.fileSub(-1); } }].concat(ft.subs.map(function (s) { return { label: (s.title || V.langName(s.lang) || V.t('Track {x}', { x: (s.i + 1) })) + (s.forced ? ' ' + V.t('(forced)') : ''), on: self._fileSub === s.i, fn: function () { self._subsOff = false; self.fileSub(s.i); } }; })) };
   } else if (!out.subs && v.textTracks.length) {
     var tt = Array.prototype.slice.call(v.textTracks);
     out.subs = { value: (tt.filter(function (t) { return t.mode === 'showing'; })[0] || {}).label || V.t('Off'), items: [{ label: V.t('Off'), on: tt.every(function (t) { return t.mode !== 'showing'; }), fn: function () { tt.forEach(function (t) { t.mode = 'disabled'; }); } }].concat(tt.map(function (t, i) { return { label: t.label || V.langName(t.language) || V.t('Track {x}', { x: (i + 1) }), on: t.mode === 'showing', fn: function () { tt.forEach(function (x) { x.mode = x === t ? 'showing' : 'disabled'; }); } }; })) };
@@ -2755,7 +2823,7 @@ PP._statsTick = function () {
   }
   if (this.mts) { var mi = this.mts.mediaInfo || {}, st = this.mts.statisticsInfo || {}; rows.push([V.t('Codecs'), [mi.videoCodec, mi.audioCodec].filter(Boolean).join(', ') || '–']); rows.push([V.t('Download'), st.speed ? V.fmtBits(st.speed * 8 * 1024) : '–']); }
   if (this.shaka) { var s2 = this.shaka.getStats(); var act = this.shaka.getVariantTracks().filter(function (t) { return t.active; })[0] || {}; rows.push([V.t('Codecs'), [act.videoCodec, act.audioCodec].filter(Boolean).join(', ') || '–']); rows.push([V.t('Bitrate'), V.fmtBits(s2.streamBandwidth)]); rows.push([V.t('Bandwidth'), V.fmtBits(s2.estimatedBandwidth)]); }
-  if (this.sessionInfo) rows.push([V.t('Source'), [this.sessionInfo.vcodec, this.sessionInfo.height ? this.sessionInfo.height + 'p' : '', this.sessionInfo.mode === 'remux' ? (this.sessionInfo.seg === 'fmp4' ? V.t('passed on in MP4 pieces') : V.t('passed on')) : this.sessionInfo.mode === 'transcode' ? (this.sessionInfo.tone ? V.t('converted, HDR brought down') : 'converted') : '', this.sessionInfo.noSound ? V.t('no sound ({noSound})', { noSound: this.sessionInfo.noSound }) : ''].filter(Boolean).join(' · ') || '–']);
+  if (this.sessionInfo) rows.push([V.t('Source'), [this.sessionInfo.vcodec, this.sessionInfo.height ? this.sessionInfo.height + 'p' : '', this.sessionInfo.mode === 'remux' ? (this.sessionInfo.seg === 'fmp4' ? V.t('passed on in MP4 pieces') : V.t('passed on')) : this.sessionInfo.mode === 'transcode' ? (this.sessionInfo.tone ? V.t('converted, HDR brought down') : V.t('converted')) : '', this.sessionInfo.noSound ? V.t('no sound ({noSound})', { noSound: this.sessionInfo.noSound }) : ''].filter(Boolean).join(' · ') || '–']);
   var b = v.buffered, ahead = 0;
   for (var i = 0; i < b.length; i++) if (b.start(i) <= v.currentTime + 0.5 && b.end(i) > v.currentTime) ahead = b.end(i) - v.currentTime;
   rows.push([V.t('Buffer'), ahead.toFixed(1) + ' s']);
@@ -2794,7 +2862,8 @@ PP._volUi = function () {
   var vol = V.$('.vol', this.host);
   if (vol) { vol.value = v.muted ? 0 : v.volume; vol.style.setProperty('--p', (v.muted ? 0 : v.volume) * 100 + '%'); }
   V.$('[data-a=mute]', this.host).innerHTML = V.icon(v.muted || v.volume === 0 ? 'mute' : 'vol');
-  V.ls.set('volume', v.volume);
+  // (Not the sleep timer's fade: closed or reloaded part-way through it, the next video started nearly silent.)
+  if (!V._sleepVol) V.ls.set('volume', v.volume);
   if (!this._autoMuted) V.ls.set('muted', v.muted);
 };
 
@@ -2832,50 +2901,61 @@ PP._chapterNow = function () {
   return at;
 };
 
+// (Called on every "timeupdate" — four times a second — and once a second besides. On a slow TV each write to the
+// page, even of the same text, costs a style and layout pass: only what changed is written, and the elements are
+// looked up once. They're never replaced — playerlayout.js only moves them.)
+var tkText = function (el, s) { if (el._tx !== s) { el._tx = s; el.textContent = s; } };
+var tkCss = function (el, k, val) { var c = el._css || (el._css = {}); if (c[k] !== val) { c[k] = val; el.style[k] = val; } };
+var tkAttr = function (el, k, val) { var c = el._at || (el._at = {}); val = String(val); if (c[k] !== val) { c[k] = val; el.setAttribute(k, val); } };
+PP._tickEls = function () {
+  if (this._tEls) return this._tEls;
+  var h = this.host, seek = V.$('.vp-seek', h);
+  return (this._tEls = { t1: V.$('.vp-t1', h), t2: V.$('.vp-t2', h), seek: seek, fill: V.$('.fill', seek), knob: V.$('.knob', seek), buf: V.$('.buf', seek), lb: V.$('[data-a=golive]', h) });
+};
 PP._tick = function () {
   var v = this.video;
-  var t1 = V.$('.vp-t1', this.host), t2 = V.$('.vp-t2', this.host), seek = V.$('.vp-seek', this.host);
-  if (!this.started) { t1.textContent = ''; t2.textContent = ''; return; }
+  var E = this._tickEls(), t1 = E.t1, t2 = E.t2, seek = E.seek;
+  if (!this.started) { tkText(t1, ''); tkText(t2, ''); return; }
   // (Live: the programme line and its bar moved on every quarter minute.)
   if (this.it && (this.it.t === 'live' || this.it.t === 'radio') && Date.now() - (this._ptAt || 0) > 15000) this._titles();
   if (this.vod) {
     var pos = this.position, tot = this.duration;
-    t1.textContent = V.fmtDur(pos);
+    tkText(t1, V.fmtDur(pos));
     // Time left, or (a tap on it switches, and it's remembered) the time it ends — at the speed it's playing.
     var left = Math.max(0, tot - pos);
-    t2.textContent = !tot ? '' : V.pref('timeEnds') ? V.t('Ends {clock}', { clock: V.fmtClock(Date.now() + left / (v.playbackRate || 1) * 1000) }) : '−' + V.fmtDur(left);
-    seek.hidden = !tot;
+    tkText(t2, !tot ? '' : V.pref('timeEnds') ? V.t('Ends {clock}', { clock: V.fmtClock(Date.now() + left / (v.playbackRate || 1) * 1000) }) : '−' + V.fmtDur(left));
+    if (seek.hidden !== !tot) seek.hidden = !tot;
     if (tot) {
       var f = V.clamp(pos / tot, 0, 1);
       if (!seek.classList.contains('drag')) { // (being dragged: it shows where it will go, not where it is)
-        V.$('.fill', seek).style.width = f * 100 + '%';
-        V.$('.knob', seek).style.left = f * 100 + '%';
+        tkCss(E.fill, 'width', f * 100 + '%');
+        tkCss(E.knob, 'left', f * 100 + '%');
       }
-      seek.setAttribute('aria-valuenow', Math.round(pos));
-      seek.setAttribute('aria-valuemax', Math.round(tot));
-      seek.setAttribute('aria-valuetext', V.fmtDur(pos) + ' of ' + V.fmtDur(tot));
+      tkAttr(seek, 'aria-valuenow', Math.round(pos));
+      tkAttr(seek, 'aria-valuemax', Math.round(tot));
+      tkAttr(seek, 'aria-valuetext', V.t('{pos} of {total}', { pos: V.fmtDur(pos), total: V.fmtDur(tot) }));
       var b = v.buffered;
-      if (b.length) V.$('.buf', seek).style.width = Math.min(100, ((this.base + b.end(b.length - 1)) / tot) * 100) + '%';
-      if (!V.$('.mk', seek) && (this.markers || (this._chapters && this.it && this._chapters.k === this.it.k))) this._drawMarks();
+      if (b.length) tkCss(E.buf, 'width', Math.min(100, ((this.base + b.end(b.length - 1)) / tot) * 100) + '%');
+      if (((this.markers && (this.markers.intro || this.markers.credits)) || (this._chapters && this.it && this._chapters.k === this.it.k)) && !V.$('.mk', seek)) this._drawMarks(); // (not for a title with no intro/credits marked: the server answers { intro: null, credits: null } — truthy — and the empty bar was rebuilt on every tick)
     }
     if (this.onTick) this.onTick(pos, tot);
     return;
   }
   var behind = this.behindLive;
-  var lb = V.$('[data-a=golive]', this.host);
-  lb.classList.toggle('behind', behind > 12);
-  lb.textContent = behind > 12 ? V.t('Go live') : V.t('Live');
-  t1.textContent = behind > 12 ? '−' + V.fmtDur(behind) : '';
-  t2.textContent = '';
+  var lb = E.lb;
+  if (lb.classList.contains('behind') !== behind > 12) lb.classList.toggle('behind', behind > 12);
+  tkText(lb, behind > 12 ? V.t('Go live') : V.t('Live'));
+  tkText(t1, behind > 12 ? '−' + V.fmtDur(behind) : '');
+  tkText(t2, '');
   var w = this.liveWindow;
-  seek.hidden = !w;
+  if (seek.hidden !== !w) seek.hidden = !w;
   if (w) {
     var f2 = (v.currentTime - w.start) / (w.end - w.start);
     if (!seek.classList.contains('drag')) { // (being dragged: it shows where it will go)
-      V.$('.fill', seek).style.width = V.clamp(f2, 0, 1) * 100 + '%';
-      V.$('.knob', seek).style.left = V.clamp(f2, 0, 1) * 100 + '%';
+      tkCss(E.fill, 'width', V.clamp(f2, 0, 1) * 100 + '%');
+      tkCss(E.knob, 'left', V.clamp(f2, 0, 1) * 100 + '%');
     }
-    V.$('.buf', seek).style.width = '100%';
+    tkCss(E.buf, 'width', '100%');
   }
   if (this.onTick) this.onTick(0, 0);
 };
@@ -2946,7 +3026,7 @@ PP._bindVideo = function (v) {
     var dEnd = self.duration, pEnd = self.position;
     if (self.vod && dEnd && isFinite(dEnd) && dEnd - pEnd > Math.max(30, dEnd * 0.05) && (self._earlyEnds = (self._earlyEnds || 0) + 1) <= 3) {
       if (V.crumb) V.crumb('player', 'ended early at ' + Math.round(pEnd) + ' of ' + Math.round(dEnd) + ' s');
-      return self._fatal(new Error('The video stopped before its end.'));
+      return self._fatal(new Error(V.en('The video stopped before its end.')));
     }
     if (self.vod) { self._saveProgress(true); self._wakeLock(false); if (self.onEnded) self.onEnded(self); } // (it's over: the screen may sleep again)
     else self._fatal(new Error(V.en('The stream ended.')));
@@ -3018,7 +3098,10 @@ PP._bind = function () {
       else if (Date.now() - self._progAt > 20000) { self._progAt = Date.now(); if (V.crumb) V.crumb('player', 'frozen without a stall: reconnecting'); self._fatal(new Error(V.en('The stream stopped.'))); }
     } else self._progAt = Date.now();
   }, 1000);
-  window.addEventListener('online', function () { if (self.it && self.started && (self.video.readyState < 3 || self._stallAt)) self._fatal(new Error('Network came back')); });
+  // (The browser lets go of the screen lock whenever the page is hidden — another tab, the phone's home screen. Back
+  // while it's still playing: take it again, or the screen went to sleep in the middle of the film.)
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && self.started && self.it && !self.video.paused) self._wakeLock(true); });
+  window.addEventListener('online', function () { if (self.it && self.started && (self.video.readyState < 3 || self._stallAt)) self._fatal(new Error(V.en('Network came back'))); });
   var fsChange = function () { var fs = (document.fullscreenElement || document.webkitFullscreenElement) === self.el; self.el.classList.toggle('fs', fs); V.$('[data-a=fs]', h).innerHTML = V.icon(fs ? 'fsx' : 'fs'); };
   document.addEventListener('fullscreenchange', fsChange);
   document.addEventListener('webkitfullscreenchange', fsChange);
@@ -3038,7 +3121,11 @@ PP._bind = function () {
     var g = self._frameStep || 10;
     var src = '/api/frame/' + encodeURIComponent(self.it.k) + '?t=' + Math.round(t / g) * g + '&w=240';
     var k0 = self.it.k;
-    tipImg.onload = function () { tipImg.hidden = false; self._frameFails = 0; };
+    tipImg.onload = function () {
+      // (A 1×1 picture: the server was busy taking others — no preview here, and it's asked for again next time.)
+      if (tipImg.naturalWidth < 2) { tipImg.hidden = true; tipImg.onerror = null; tipImg.removeAttribute('src'); return; }
+      tipImg.hidden = false; self._frameFails = 0;
+    };
     tipImg.onerror = function () { tipImg.hidden = true; self._frameFails = (self._frameFails || 0) + 1; if (self._frameFails >= 2) self._noFrames = k0; };
     if (tipImg.getAttribute('src') !== src) tipImg.src = src;
   }, 180);
@@ -3052,10 +3139,11 @@ PP._bind = function () {
     var sp = span(), r = seek.getBoundingClientRect();
     var f = sp[1] > sp[0] ? V.clamp((t - sp[0]) / (sp[1] - sp[0]), 0, 1) : 0;
     V.$('.fill', seek).style.width = f * 100 + '%'; V.$('.knob', seek).style.left = f * 100 + '%';
+    V.$('.fill', seek)._css = V.$('.knob', seek)._css = seek._at = null; // (written here, not by _tick: it writes them again after)
     tip.style.left = V.clamp(f * r.width, 60, Math.max(60, r.width - 60)) + 'px';
     var d = t - (self.vod ? self.position : self.video.currentTime), by = Math.abs(d) >= 1 ? ' (' + (d > 0 ? '+' : '−') + V.fmtDur(Math.abs(d)) + ')' : '';
     tipT.textContent = (self.vod ? V.fmtDur(t) + by : '−' + V.fmtDur(sp[1] - t)) + (note ? ' · ' + note : '');
-    seek.setAttribute('aria-valuetext', self.vod ? V.fmtDur(t) + ' of ' + V.fmtDur(sp[1]) : V.fmtDur(sp[1] - t) + ' behind live');
+    seek.setAttribute('aria-valuetext', self.vod ? V.t('{pos} of {total}', { pos: V.fmtDur(t), total: V.fmtDur(sp[1]) }) : V.t('{x} behind live', { x: V.fmtDur(sp[1] - t) }));
   };
   var frameAt = function (t) { self._frameStep = fine < 1 ? 2 : 10; frameReq(t); };
   seek.addEventListener('pointermove', function (e) {
@@ -3066,7 +3154,7 @@ PP._bind = function () {
       cur = V.clamp(cur + (e.clientX - lastX) / r.width * (sp[1] - sp[0]) * fine, sp[0], sp[1]);
       lastX = e.clientX;
       seek.classList.toggle('fine', fine < 1);
-      show(cur, fine === 1 ? '' : fine === 0.5 ? 'fine ½' : fine === 0.25 ? 'fine ¼' : 'fine ⅒');
+      show(cur, fine === 1 ? '' : V.t('fine') + ' ' + (fine === 0.5 ? '½' : fine === 0.25 ? '¼' : '⅒'));
       frameAt(cur);
       return;
     }
@@ -3174,7 +3262,9 @@ PP._idleArm = function (sticky) {
   var self = this;
   clearTimeout(this._idleT);
   this._idleT = setTimeout(function () {
-    if (self.el.classList.contains('idle') || !document.body.contains(self.el)) return; // (hidden already, or closed)
+    // (Hidden already, or closed. The player stays in the page when closed, so "closed" is nothing loaded: otherwise
+    // the "still starting" hold below looked again every few seconds for as long as the page was open.)
+    if (self.el.classList.contains('idle') || !document.body.contains(self.el) || !self.it) return;
     if (self.video.paused && self.started) return; // (paused: they stay, until it plays again)
     var menu = V.$('.vp-menu', self.host), side = V.$('.vp-side', self.host);
     var hold = V.$('.vp-seek.drag', self.host) || (menu && !menu.hidden) || (side && !side.hidden) || !self.started ||
@@ -3189,19 +3279,25 @@ V._sleepAt = 0;
 V.sleepLeft = function () { return V._sleepAt === -1 ? 1 : V._sleepAt ? Math.max(0, V._sleepAt - Date.now()) : 0; };
 V.setSleep = function (min) {
   clearTimeout(V._sleepT);
+  // (Changed or turned off in the last 30 seconds, while the sound was fading: the sound back as it was, and the fade
+  // stopped. It used to stay at whatever the fade had got down to — or, for "End of this video", the fade went on and
+  // paused it anyway.)
+  clearInterval(V._sleepFade);
+  if (V._sleepVol) { if (V._sleepVol.p.video) V._sleepVol.p.video.volume = V._sleepVol.v; V._sleepVol = null; }
   if (min === -1) { V._sleepAt = -1; V.toast(V.t('Stopping at the end of this video')); return; }
   V._sleepAt = min ? Date.now() + min * 60000 : 0;
-  clearInterval(V._sleepFade);
   if (min) {
     // The last 30 seconds fade out, then it pauses — and a while later stops, freeing the provider connection.
     V._sleepT = setTimeout(function () {
       var p = V.player; if (!p) return;
       var v0 = p.video.volume, steps = 30;
+      V._sleepVol = { p: p, v: v0 };
       V._sleepFade = setInterval(function () {
         steps--;
         p.video.volume = Math.max(0, v0 * steps / 30);
         if (steps > 0) return;
         clearInterval(V._sleepFade);
+        V._sleepVol = null;
         V._sleepAt = 0;
         p.video.pause();
         p.video.volume = v0;

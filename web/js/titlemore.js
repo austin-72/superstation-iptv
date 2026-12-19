@@ -52,6 +52,8 @@
     if (keys.length > 40) delete cache[keys[0]];
     return p;
   };
+  /** Forget what was fetched for a title (its details were just corrected). */
+  V.titleMoreForget = function (k) { delete cache[k]; };
 
   /** A title's basics (/api/item): fetched ahead (below), then its page has them at once. take: the page itself —
    *  what was fetched ahead is used once (a page opened again, after a fix to its details say, asks afresh). */

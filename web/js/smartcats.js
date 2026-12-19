@@ -259,7 +259,10 @@
         if (!def) return;
         var pool = V.groupItems('movie', h).concat(V.groupItems('show', h)).filter(function (x) { return !V.inList('hidden', x.k); });
         pool.sort(function (a, b) { return (b.pp || 0) - (a.pp || 0) || (b.r || 0) - (a.r || 0); });
-        if (pool.length >= 3) add({ id: 'holiday:' + h, title: V.t('{n} picks', { n: def.n }), items: pool.slice(0, 40), more: '#/movies?g=' + encodeURIComponent(h) });
+        if (pool.length < 3) return;
+        var row = pool.slice(0, 40), shows = row.filter(function (x) { return x.t === 'show'; }).length;
+        // ("See all" goes to Series when most of the row is series, rather than to a Movies page that has only the few films.)
+        add({ id: 'holiday:' + h, title: V.t('{n} picks', { n: V.smart.label(h) }), items: row, more: (shows * 2 > row.length ? '#/series?g=' : '#/movies?g=') + encodeURIComponent(h) });
       });
       return;
     }

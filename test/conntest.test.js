@@ -57,7 +57,7 @@ test('finds the limit whether the provider refuses, sends a message, or cuts the
     assert.match(live.why, /403/);
     assert.strictEqual(live.steps[0].ok, false, 'the dead first channel was tried first…');
     assert.strictEqual(live.steps[1].ok, true, '…and another one was used instead');
-    assert.deepStrictEqual(r.saved.live, { max: 2, limited: true, how: 'refused', why: live.why });
+    assert.deepStrictEqual(r.saved.live, { max: 2, limited: true, how: 'refused', why: live.why, already: 0 });
 
     r = await run(base, 'msg', 1, ['movie']);
     assert.strictEqual(r.job.kinds[0].max, 1);

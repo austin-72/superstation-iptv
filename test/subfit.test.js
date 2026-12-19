@@ -86,6 +86,9 @@ test('what a listing is, read from its name and comment (the tick-boxes lose to 
   assert.strictEqual(d({ name: 'Film', fps: 25 }).fps, 25);
   assert.strictEqual(d({ name: 'Breaking Bad, SEASON 2 1080p x265 [23.976 FPS]' }).fps, 23.976);
   assert.strictEqual(d({ name: 'Crash.2004.DC.1080p.BluRay.x265-YAWNTiC_eng' }).cut, 'Director’s cut');
+  assert.strictEqual(d({ name: 'Aliens.1986.Directors.Cut.1080p' }).cut, 'Director’s cut'); // (capital D)
+  assert.strictEqual(d({ name: 'DC.League.of.Super-Pets.2022.1080p.WEB-DL' }).cut, ''); // a title, not a cut
+  assert.strictEqual(d({ name: 'Spider-Man.Across.the.Spider-Verse.2023.1080p.HDTC' }).src, 'cam');
   assert.strictEqual(d({ name: 'Film.2009.Extended.1080p.BluRay.DTS.x264' }).cut, 'Extended cut');
   assert.strictEqual(d({ name: 'Film.2009.German.DL.1080p.BluRay.x264-QRC', comment: 'This subtitle is for the German retail version (1.5min longer than the US version!)' }).cut, 'German cut');
   assert.strictEqual(d({ name: 'Film.2009.1080p.DTS.x264' }).cut, '', 'DTS is not a director’s cut');

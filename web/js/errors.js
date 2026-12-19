@@ -180,8 +180,9 @@
         if (userSent.length >= 5 || !message) return false;
         userSent.push(t0);
       }
-      if (!message || message === 'Script error.' && !err.stack) return; // (another site's script: nothing to go on)
-      if (/AbortError|ResizeObserver loop|The play\(\) request was interrupted|NotAllowedError: play\(\) failed/i.test((err.name || '') + ': ' + message)) return;
+      if (!message || message === 'Script error.' && !err.stack) return false; // (another site's script: nothing to go on)
+      // (Not a viewer's own report: their words may well say "AbortError" — it's still sent.)
+      if (!mine && /AbortError|ResizeObserver loop|The play\(\) request was interrupted|NotAllowedError: play\(\) failed/i.test((err.name || '') + ': ' + message)) return false;
       var stack = clip(scrub(err.stack || ''), 12000);
       var top = (/(app\.js[^\s)]*:\d+:\d+)/.exec(stack) || [])[1] || (err.source ? err.source.line : '');
       var fp = kind + '|' + message.replace(/\d+/g, '#').slice(0, 160) + '|' + String(top).replace(/\?v=[\w-]+/, '');
@@ -217,7 +218,8 @@
     // (keepalive requests are limited to 64 KB: drop the breadcrumbs of a big batch when leaving the page)
     if (leaving && body.length > 60000) { batch.forEach(function (r) { r.crumbs = r.crumbs.slice(-15); r.ctx.player = r.ctx.player ? { item: r.ctx.player.item, route: r.ctx.player.route } : undefined; }); body = JSON.stringify({ reports: batch }); }
     var send = rawFetch ? function (u, o) { return rawFetch.call(window, u, o); } : null;
-    var failed = function () { save(batch.concat(queue)); };
+    // (Only this batch: the rest of the queue is still sent by the next flush. Added to what's already saved.)
+    var failed = function () { var old = []; try { old = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) {} save(old.concat(batch)); };
     if (send) {
       send('/api/client-errors', { method: 'POST', headers: { 'X-App': '1', 'Content-Type': 'application/json' }, body: body, keepalive: leaving && body.length < 64000, credentials: 'same-origin' })
         .then(function (r) { if (r.status >= 500 || r.status === 0) failed(); }, failed);

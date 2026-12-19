@@ -8,7 +8,10 @@
 
   D.load = function () {
     if (!S.profile) return Promise.resolve(null);
-    return V.api('/api/dvr').then(function (s) { D.state = s; V.emit('dvr-state', s); return s; }).catch(function () { return null; });
+    // (Which profile it's for, kept on every load: the 'me' handler below loads again only when the profile changed.
+    // Set only there, it was lost on each other load, and every refresh of the profile then fetched it again.)
+    var pid = S.profile.id;
+    return V.api('/api/dvr').then(function (s) { if (s) s.pid = pid; D.state = s; V.emit('dvr-state', s); return s; }).catch(function () { return null; });
   };
   /** May this profile record right now (and can the server)? */
   D.can = function () { return !!(D.state && D.state.can && D.state.ffmpeg); };
@@ -21,9 +24,10 @@
     for (var i = 0; i < recs.length; i++) { var r = recs[i]; if (r.k === c.k && !r.who && Math.abs(r.s - p.s) < MIN && r.state !== 'failed') return r; }
     return null;
   };
+  // (Not one in its end padding: that programme is over, and "Record this" is for the one on now — lib/routes-p12.js.)
   D.recordingNow = function (c) {
     var recs = (D.state && D.state.recs) || [], now = Date.now();
-    for (var i = 0; i < recs.length; i++) { var r = recs[i]; if (r.k === c.k && !r.who && (r.state === 'recording' || r.state === 'waiting') && r.s <= now) return r; }
+    for (var i = 0; i < recs.length; i++) { var r = recs[i]; if (r.k === c.k && !r.who && (r.state === 'recording' || r.state === 'waiting') && r.s <= now && r.e > now) return r; }
     return null;
   };
   var when = function (r) { return V.fmtDay(r.s) + ' ' + V.fmtClock(r.s) + '–' + V.fmtClock(r.e); };
@@ -209,11 +213,11 @@
   };
 
   // ------------------------------------------------------------ staying current
-  V.on('me', function () { if (!D.state || D.state.pid !== (S.profile && S.profile.id)) D.load().then(function (s) { if (s) s.pid = S.profile.id; }); });
+  V.on('me', function () { if (!D.state || D.state.pid !== (S.profile && S.profile.id)) D.load(); });
   V.on('rt:connected', function () { D.load(); });
   V.on('dvr', function (d) {
     D.load();
-    if (d.what === 'done') V.toast(V.t('Recorded “{t}”', { t: d.t }), { action: { label: V.t('Play'), fn: function () { var r = (D.state.recs || []).filter(function (x) { return x.id === d.id; })[0]; if (r) D.play(r); } } });
-    else if (d.what === 'failed') V.toast(V.t('Couldn’t record “{t}”', { t: d.t }) + (d.err ? ': ' + d.err : ''), { error: true, ms: 9000 });
+    if (d.what === 'done') V.toast(V.t('Recorded “{t}”', { t: d.t }), { action: { label: V.t('Play'), fn: function () { var r = ((D.state && D.state.recs) || []).filter(function (x) { return x.id === d.id; })[0]; if (r) D.play(r); } } });
+    else if (d.what === 'failed') V.toast(V.t('Couldn’t record “{t}”', { t: d.t }) + (d.err ? ': ' + V.tm(d.err) : ''), { error: true, ms: 9000 });
   });
 })();

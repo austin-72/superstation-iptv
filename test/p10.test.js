@@ -174,8 +174,9 @@ test('viewing: daily totals, streaks, periods and a year in review', () => {
   assert.strictEqual(wk.series.length, 7);
   const yr = v.summary('p1', 'year');
   assert.strictEqual(yr.series.length, 12);
-  // Last year: nothing, but it still answers.
-  const r = v.review('p1', new Date().getFullYear() - 1);
+  // A year with nothing in it still answers. (The year before last: in the first days of January the history seeded
+  // above, 2 and 3 days back, falls in last year.)
+  const r = v.review('p1', new Date().getFullYear() - 2);
   assert.strictEqual(r.total.s, 0);
   assert.strictEqual(r.months.length, 12);
   const rt = v.review('p1', new Date().getFullYear());

@@ -54,7 +54,7 @@ V._selectProfile = function (id, pin) {
   }, function (e) {
     if (e.status === 401 && p && p.hasPin) return V.pinPad(p).then(function (pin2) { if (pin2 !== null) return V._selectProfile(id, pin2); });
     // (Wrong PIN: said once, in the pad — not also in a toast underneath it.)
-    if (e.status === 403 || e.status === 429) { if (p && p.hasPin) return V.pinPad(p, e.message).then(function (pin3) { if (pin3 !== null) return V._selectProfile(id, pin3); }); V.toast(V.t(e.message), { error: true }); return; }
+    if (e.status === 403 || e.status === 429) { if (p && p.hasPin) return V.pinPad(p, e.message).then(function (pin3) { if (pin3 !== null) return V._selectProfile(id, pin3); }); V.toast(V.tm(e.message), { error: true }); return; }
     V.fail(e);
   });
 };
@@ -64,7 +64,7 @@ V.pinPad = function (p, error) {
   return V.dialog({
     title: V.t('Enter the PIN for {name}', { name: p.name }), cls: 'pin-dlg',
     body: '<div class="pin-av">' + V.avatar(p.avatar, 'lg') + '</div><div class="pin-dots" aria-live="polite"></div>' + (error ? '<p class="err center">' + V.esc(V.t(error)) + '</p>' : '') + // (the server's words, in the app's language when its file has them)
-      '<input class="pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN" autofocus>' +
+      '<input class="pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="' + V.t('PIN') + '" autofocus>' +
       '<label class="check pin-remember"><input type="checkbox" data-remember' + (V.ls.get('pinRemember', true) ? ' checked' : '') + '><span>' + V.t('Remember on this device') + '</span></label>' +
       '<div class="pin-keys">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 'del', 0, 'ok'].map(function (k) { return '<button class="pin-k' + (k === 'ok' ? ' primary' : '') + '" data-k="' + k + '" aria-label="' + (k === 'del' ? V.t('Delete') : k === 'ok' ? V.t('OK') : k) + '">' + (k === 'del' ? V.icon('back') : k === 'ok' ? V.icon('check') : k) + '</button>'; }).join('') + '</div>',
     onOpen: function (d, finish) {
@@ -153,7 +153,7 @@ V.profileForm = function (host, o) {
         if (o.onDone) o.onDone(p);
         V.showProfiles();
       });
-    }).catch(function (err) { V.$('.err', f).textContent = V.t(err.message); btn.disabled = false; });
+    }).catch(function (err) { V.$('.err', f).textContent = V.tm(err.message); btn.disabled = false; });
   };
 };
 
@@ -178,8 +178,9 @@ V.leaveProfile = function (lock) {
   // The page's own clean-up too (multiview tiles would otherwise keep streaming behind "Who's watching?").
   if (V.pageCleanup) { try { V.pageCleanup(); } catch (e) {} V.pageCleanup = null; }
   V.rt.close();
-  V.api('/api/profiles/leave', { body: { lock: !!lock } }).catch(function () {}).then(function () {
-    S.profile = null; S.data = null; S.items = []; S.recs = null; S.recsAt = 0; V._recsLoading = null; V._details = null; S.socialCache = null; S.extra = new Map();
+  // (A setting changed just before is saved to this profile first, not to the next one picked.)
+  V.flushPrefs().then(function () { return V.api('/api/profiles/leave', { body: { lock: !!lock } }); }).catch(function () {}).then(function () {
+    S.profile = null; S.data = null; S.items = []; S.recs = null; S.recsAt = 0; V._recsLoading = null; V._details = null; S.socialCache = null; S.recentShares = null; S.extra = new Map();
     V.epg.clear();
     return V.api('/api/boot');
   }).then(function (b) { S.boot = b; V.applyTheme(V.ls.get('theme', 'midnight')); V.showProfiles(); });

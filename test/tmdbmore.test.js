@@ -160,7 +160,7 @@ test('what is saved is given at once; older than a day, it is asked for again be
   const { Tmdb } = require('../lib/tmdb');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmdbsoft-'));
   let hits = 0, tagline = 'First';
-  const srv = http.createServer((req, res) => { hits++; setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ id: 603, title: 'The Matrix', tagline })); }, 150); });
+  const srv = http.createServer((req, res) => { hits++; setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ id: 603, title: 'The Matrix', tagline })); }, 400); });
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
   try {
     const t = new Tmdb({ dataDir: dir, getKey: () => 'k', base: `http://127.0.0.1:${srv.address().port}` });
@@ -171,17 +171,19 @@ test('what is saved is given at once; older than a day, it is asked for again be
     assert.deepStrictEqual(await more.saved({ k: 'nope' }), { have: false, bytes: 0, unmatched: true });
     assert.strictEqual((await more.title(it)).tagline, 'First'); // (nothing saved: TMDB is waited for)
     assert.strictEqual(hits, 1);
-    await wait(50);
+    // (Saved just after it is given: waited for, not a fixed 50 ms, which a busy machine can overrun.)
+    for (let i = 0; i < 40 && !(await more.saved(it)).have; i++) await wait(50);
     assert.strictEqual((await more.saved(it)).have, true);
     tagline = 'Second';
     assert.strictEqual((await more.title(it)).tagline, 'First');
     assert.strictEqual(hits, 1, 'within a day: from what is saved, nothing asked');
-    // Two days old: still given at once (TMDB takes 150 ms here), and asked for again behind it — once.
+    // Two days old: still given at once (TMDB takes 400 ms here, well apart from the 300 ms allowed so a busy machine
+    // doesn't fail it), and asked for again behind it — once.
     const r = more.titleReq(t.map.data.m.x), old = new Date(Date.now() - 2 * 86400e3);
     fs.utimesSync(t.cacheFile(r.p, r.params), old, old);
     const t0 = Date.now();
     const [a, b] = await Promise.all([more.title(it), more.title(it)]);
-    assert.ok(a.tagline === 'First' && b.tagline === 'First' && Date.now() - t0 < 120, `${Date.now() - t0} ms`);
+    assert.ok(a.tagline === 'First' && b.tagline === 'First' && Date.now() - t0 < 300, `${Date.now() - t0} ms`);
     for (let i = 0; i < 40 && (await more.title(it)).tagline !== 'Second'; i++) await wait(50);
     assert.strictEqual((await more.title(it)).tagline, 'Second', 'next time: the new answer');
     assert.strictEqual(hits, 2);

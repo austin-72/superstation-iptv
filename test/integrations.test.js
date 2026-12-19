@@ -24,6 +24,11 @@ test('SRT becomes WebVTT', () => {
   assert.match(v, /00:01:00\.000 --> 00:01:02\.000\nBye/);
   assert.doesNotMatch(v, /\n1\n|\n2\n/, 'cue numbers dropped');
   assert.strictEqual(srtToVtt('WEBVTT\n\n00:00.000 --> 00:01.000\nx'), 'WEBVTT\n\n00:00.000 --> 00:01.000\nx\n');
+  // No blank lines between cues: the next cue's number isn't shown as a line of text; a line that is just a number
+  // (with no timing line after it) stays as text.
+  const tight = srtToVtt('1\n00:00:01,000 --> 00:00:02,000\nHello\n2\n00:00:03,000 --> 00:00:04,000\nThe answer is\n42\n\n3\n00:00:05,000 --> 00:00:06,000\n7\n8\n4\n00:00:07,000 --> 00:00:08,000\nBye');
+  assert.strictEqual(tight, 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n\n00:00:03.000 --> 00:00:04.000\nThe answer is\n42\n\n00:00:05.000 --> 00:00:06.000\n7\n8\n\n00:00:07.000 --> 00:00:08.000\nBye\n');
+  assert.strictEqual(srtToVtt('00:00:01,000 --> 00:00:02,000\nA\n00:00:03,000 --> 00:00:04,000\nB'), 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA\n\n00:00:03.000 --> 00:00:04.000\nB\n', 'no numbers and no blank lines');
   const s = shiftVtt('WEBVTT\n\n00:00:05.000 --> 00:00:07.500\nA\n\n00:01:00.000 --> 00:01:02.000\nB', -10);
   assert.doesNotMatch(s, /\nA/);
   assert.match(s, /00:00:50\.000 --> 00:00:52\.000\nB/);
@@ -52,6 +57,14 @@ test('OpenSubtitles: search order, one download per file, quota message', async 
     assert.strictEqual(m.state.lastAuth, 'Bearer jwt', 'signed in to the account for more downloads');
     await os1.download(3);
     assert.strictEqual(m.state.osDownloads, 1, 'cached on disk');
+    // Two asks for the same file at once share one download (each costs one of the few allowed a day).
+    m.state.osQuota = 5;
+    const [a, b] = await Promise.all([os1.download(4), os1.download(4)]);
+    assert.strictEqual(a, b);
+    assert.strictEqual(m.state.osDownloads, 2, 'one download for two asks at once');
+    assert.strictEqual(os1.downloading.size, 0);
+    fs.unlinkSync(a);
+    m.state.osQuota = 0;
     await assert.rejects(os1.download(2), (e) => e.status === 429 && /used up/.test(e.message));
     // The cache stays within its limits.
     for (let i = 10; i < 15; i++) fs.writeFileSync(os1.file(i), 'WEBVTT\n' + 'x'.repeat(1000));
@@ -184,6 +197,11 @@ test('API keys: shown once, stored hashed, scoped, slowed down when guessed', ()
   for (let i = 0; i < 10; i++) k.verify('Bearer wrong' + i, '6.6.6.6');
   assert.throws(() => k.verify(`Bearer ${key}`, '6.6.6.6'), (e) => e.status === 429);
   assert.ok(k.verify(`Bearer ${key}`, '1.2.3.4'), 'other addresses unaffected');
+  // (Slips more than an hour apart aren't added up: the tenth over weeks doesn't lock the address out.)
+  for (let i = 0; i < 9; i++) k.verify('Bearer slip' + i, '7.7.7.7');
+  k.fails.get('7.7.7.7').at -= 3600e3 + 1;
+  k.verify('Bearer slip9', '7.7.7.7');
+  assert.ok(k.verify(`Bearer ${key}`, '7.7.7.7'), 'not locked out by old slips');
   assert.throws(() => k.create({ name: 'x', scope: 'root' }));
   k.revoke(id);
   assert.strictEqual(k.verify(`Bearer ${key}`, '1.2.3.4'), null);

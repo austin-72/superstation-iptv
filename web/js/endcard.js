@@ -113,7 +113,9 @@
       else if (w === 'episodes') { V.openSide('episodes'); }
       else if (w === 'page') { V.setMini(true); V.router.go(V.hrefOf(show)); }
     };
-    b.onchange = function (e) { if (e.target.hasAttribute('data-ve-auto')) { V.setAutoplay(e.target.checked); tick(); } };
+    // (Switched on: a countdown again even after "Not now" — o.noAuto kept it off for good. The interval starts over,
+    // so the next second isn't cut short: tick() counts one down itself.)
+    b.onchange = function (e) { if (e.target.hasAttribute('data-ve-auto')) { V.setAutoplay(e.target.checked); if (e.target.checked) o.noAuto = false; clearInterval(timer); timer = setInterval(tick, 1000); tick(); } };
     focusFirst(b);
   };
 

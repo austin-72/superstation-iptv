@@ -61,9 +61,10 @@ V.route('mine', function (view, r) {
       var h = function (sec) { return sec >= 3600 ? (sec / 3600).toFixed(sec >= 36000 ? 0 : 1) + ' h' : Math.round(sec / 60) + ' min'; };
       var kinds = [['movie', V.t('Films')], ['episode', V.t('Series')], ['live', V.t('Live TV')], ['other', V.t('Other')]].filter(function (k) { return sum(days, k[0]) > 0; });
       body.innerHTML = '<section class="card-sec week"><h2>' + (tot ? h(tot) + ' ' + V.t('watched in the last 7 days') : V.t('Nothing watched in the last 7 days')) + '</h2>' +
-        (before ? '<p class="dim">' + (tot >= before ? h(tot - before) + ' ' + V.t('more') : h(before - tot) + ' ' + V.t('less')) + ' ' + V.t('than the week before.') + '</p>' : '') +
+        (before ? '<p class="dim">' + (Math.abs(tot - before) < 30 ? V.t('About the same as the week before') + '.' : (tot >= before ? h(tot - before) + ' ' + V.t('more') : h(before - tot) + ' ' + V.t('less')) + ' ' + V.t('than the week before.')) + '</p>' : '') +
         '<div class="week-bars" role="img" aria-label="' + V.t('Time watched per day') + '">' + days.map(function (d) {
-          var dt = new Date(d.day + 'T12:00:00');
+          // (Built from its parts, not parsed: ES5 browsers read 'YYYY-MM-DDT12:00:00' as UTC — the next day east of UTC+12.)
+          var dp = d.day.split('-'), dt = new Date(+dp[0], +dp[1] - 1, +dp[2], 12);
           return '<div class="wb"><span class="wb-v num">' + (d.s ? h(d.s) : '') + '</span><span class="wb-bar"><i style="height:' + Math.round(d.s / max * 100) + '%"></i></span><span class="wb-d">' + dt.toLocaleDateString(V.locale, { weekday: 'short' }) + '</span></div>';
         }).join('') + '</div>' +
         (kinds.length ? '<p>' + kinds.map(function (k) { return '<span class="chip">' + k[1] + ': ' + h(sum(days, k[0])) + '</span>'; }).join(' ') + '</p>' : '') +
@@ -81,6 +82,7 @@ V.route('mine', function (view, r) {
       var b = e.target.closest('[data-bm]'); if (!b) return;
       var id = b.closest('[data-id]').dataset.id;
       var bm = S.data.bookmarks.filter(function (x) { return x.id === id; })[0];
+      if (!bm) { V.router.refresh(); return; } // (deleted on another device since this was drawn: bm.k threw)
       var it = V.entry(bm.k);
       if (b.dataset.bm === 'play') V.play(it, { startAt: bm.t });
       else if (b.dataset.bm === 'note') V.prompt(V.t('Note'), { value: bm.note, max: 500 }).then(function (n) { if (n !== null) { V.editBookmark(id, n); V.router.refresh(); } });
@@ -147,7 +149,7 @@ V.route('mine', function (view, r) {
       var b = e.target.closest('[data-h]'); if (!b) return;
       var h = hist[+b.closest('[data-i]').dataset.i];
       if (b.dataset.h === 'play') { var e2 = V.entry(h.k); if (e2) V.play(e2); else if (h.sk && S.byKey.get(h.sk)) V.router.go(V.hrefOf(S.byKey.get(h.sk))); }
-      else V.del('/api/history?k=' + encodeURIComponent(h.k)).then(function () { S.data.history = S.data.history.filter(function (x) { return x.k !== h.k; }); delete S.data.progress[h.k]; V.router.refresh(); }).catch(V.fail);
+      else V.del('/api/history?k=' + encodeURIComponent(h.k)).then(function () { S.data.history = S.data.history.filter(function (x) { return x.k !== h.k && x.sk !== h.k; }); delete S.data.progress[h.k]; Object.keys(S.data.progress).forEach(function (x) { if (S.data.progress[x] && S.data.progress[x].sk === h.k) delete S.data.progress[x]; }); V.router.refresh(); }).catch(V.fail);
     });
   }
 });

@@ -29,7 +29,8 @@
     if (!s || s.ask || s.answered) return st;
     var was = st;
     st = s; gotAt = Date.now(); pid = S.profile ? S.profile.id : '';
-    if (!limited()) { warned = {}; draw(); return st; }
+    // (The limit taken away — the rule switched off while "That's all for today" was up: that screen goes too.)
+    if (!limited()) { warned = {}; closeEnd(); draw(); return st; }
     // Warnings: 5 and 1 minute(s) left (again after more time was given).
     if (s.left !== null && !s.blocked) {
       if (s.left > 5) warned = {};
@@ -161,7 +162,13 @@
     if (S.profile && !S.profile.admin) apply(d);
   });
   // A new profile, or back after a while: ask how things stand.
-  V.on('me', function () { if (S.profile && (S.profile.id !== pid || Date.now() - gotAt > 60e3)) { if (S.profile.id !== pid) { st = null; warned = {}; } load(); } });
+  var mePid = '';
+  V.on('me', function () {
+    // (The admin's "X asks for more time" pop-ups stayed on screen for the next profile — a child's own included,
+    // whose "Give" then failed. The new profile, if it can answer, gets them again from rt:connected.)
+    if (S.profile && S.profile.id !== mePid) { mePid = S.profile.id; Object.keys(asks).forEach(closeAsk); }
+    if (S.profile && (S.profile.id !== pid || Date.now() - gotAt > 60e3)) { if (S.profile.id !== pid) { st = null; warned = {}; } load(); }
+  });
   V.on('rt:connected', function () {
     load();
     // The admin: requests that came in while this device was closed.
@@ -205,8 +212,11 @@
     setTimeout(function () { t.remove(); }, 250);
   }
   function answer(id, ok, minutes) {
-    return V.api('/api/admin/screentime/requests/' + encodeURIComponent(id), { body: { ok: ok, minutes: minutes } }).then(function () {
-      V.toast(ok ? V.t('Done — {fmtMin} more today.', { fmtMin: fmtMin(minutes) }) : V.t('Answered: not today.'));
+    return V.api('/api/admin/screentime/requests/' + encodeURIComponent(id), { body: { ok: ok, minutes: minutes } }).then(function (x) {
+      // (Already answered the other way on another device — its pop-up hadn't closed yet — or expired: the server leaves it as it
+      // was, so "Done — 30 min more" when nothing was given, or "not today" when it was, isn't said.)
+      var r = x && x.request, other = r && r.status && r.status !== (ok ? 'approved' : 'declined');
+      V.toast(other ? V.t('That request isn’t waiting any more (answered on another device, or too old).') : ok ? V.t('Done — {fmtMin} more today.', { fmtMin: fmtMin(minutes) }) : V.t('Answered: not today.'));
       if (/^#\/admin\/(profiles|manage)/.test(location.hash) || (location.hash === '#/admin' && !S.profile.admin)) V.router.refresh();
     });
   }
@@ -249,9 +259,12 @@
     return '<select class="input" data-st-tz><option value="">' + V.t('The server’s ({server})', { server: V.esc(server) }) + '</option>' + list.map(function (z) { return '<option value="' + V.esc(z) + '"' + (z === cur ? ' selected' : '') + '>' + V.esc(z.replace(/_/g, ' ')) + '</option>'; }).join('') + '</select>';
   };
   function stBox(p, x, tz) {
+    // (The last days' dates are read by hand: 'YYYY-MM-DDT12:00:00' is an Invalid Date on old TV browsers, where
+    // DAYS[NaN].slice threw and the whole screen time box was lost, and read as UTC by ES5-era ones — the day before
+    // or after east of UTC+12.)
     var r = x.rule || { on: false, mode: 'week', days: [], tz: '' };
     var s = x.state || {};
-    var week = (x.week || []).map(function (w) { var d = new Date(w.day + 'T12:00:00'); return '<span class="st-wk"><b>' + V.esc(DAYS[d.getDay()].slice(0, 3)) + '</b> ' + fmtMin(w.min) + '</span>'; }).join('');
+    var week = (x.week || []).map(function (w) { var p = String(w.day).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2], 12); return '<span class="st-wk"><b>' + V.esc((DAYS[d.getDay()] || '').slice(0, 3)) + '</b> ' + fmtMin(w.min) + '</span>'; }).join('');
     var reqs = (x.requests || []).map(function (q) { return '<div class="st-req" data-req="' + V.esc(q.id) + '">' + V.icon('bell') + '<span>' + V.t('Asked for <b>{fmtMin}</b> more', { fmtMin: fmtMin(q.minutes) }) + (q.note ? ' — “' + V.esc(q.note) + '”' : '') + '</span><button class="btn sm primary" data-st-yes="' + q.minutes + '">' + V.t('Give') + ' ' + fmtMin(q.minutes) + '</button><button class="btn sm" data-st-no>' + V.t('Not today') + '</button></div>'; }).join('');
     return '<details class="st-box"' + (reqs ? ' open' : '') + '><summary><span>' + V.icon('clock') + ' ' + V.t('Screen time') + '</span><small class="dim st-sum">' + V.esc(summary(x)) + '</small>' + (reqs ? ' <span class="chip sm warn">' + V.t('Asked for more time') + '</span>' : '') + '</summary>' +
       reqs +

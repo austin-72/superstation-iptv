@@ -44,7 +44,7 @@ V.rightNow = (function () {
     if (!it && x && x.sk) return { n: (V.entry(x.sk) || {}).n || x.n, sub: (x.s != null ? 'S' + x.s + ':E' + x.e : '') + (x.et ? ' · ' + x.et : '') };
     if (!it) return { n: x ? x.n : '', sub: '' };
     if (it.t === 'episode') return { n: (V.showOf(it) || {}).n || it.n, sub: V.epLabel(it) + (it.et ? ' · ' + it.et : '') };
-    if (it.t === 'live' || it.t === 'radio') { var nn = V.epg.nowNext(it); return { n: it.n, sub: nn.now ? nn.now.t : '' }; }
+    if (it.t === 'live' || it.t === 'radio') { var nn = V.epg.nowNext(it); return { n: it.n, sub: nn.now && !nn.now.ph ? nn.now.t : '' }; } // (a placeholder block isn't a programme)
     return { n: it.n, sub: it.y ? String(it.y) : '' };
   }
 
@@ -55,7 +55,9 @@ V.rightNow = (function () {
     var take = function (c) { if (c && c.t === 'live' && !got[c.k] && chans.length < want) { got[c.k] = 1; chans.push(c); } };
     (S.data.favs || []).map(V.entry).forEach(take);
     V.recentChannels().forEach(take);
-    for (var i = 0, looked = 0; chans.length < want && i < S.live.length && looked < 60; i++) { if (V.epg.nowNext(S.live[i]).now) { looked++; take(S.live[i]); } }
+    // (Channels without listings skipped cheaply first: when none has listings, looked never reached 60 and every
+    // channel's placeholder blocks were made, each minute.)
+    for (var i = 0, looked = 0; chans.length < want && i < S.live.length && looked < 60; i++) { if (V.epg.has && !V.epg.has(S.live[i])) continue; var nw = V.epg.nowNext(S.live[i]).now; if (nw && !nw.ph) { looked++; take(S.live[i]); } }
     for (var j = 0; chans.length < want && j < S.live.length; j++) take(S.live[j]);
     return chans;
   }
@@ -99,7 +101,7 @@ V.rightNow = (function () {
     if (rems.length) {
       var r0 = rems[0], ch = V.entry(r0.k), on = r0.s <= now + 60e3, more = rems.length - 1;
       var sub = ch.n + (more ? ' ' + V.t('· {more} more later', { more: more }) : '');
-      out.push({ id: 'rem', sum: rems.length === 1 ? '1 reminder' : V.t('{count} reminders', { count: rems.length }), html: on ?
+      out.push({ id: 'rem', sum: rems.length === 1 ? V.t('1 reminder') : V.t('{count} reminders', { count: rems.length }), html: on ?
         '<div class="rn-row">' + V.icon('bellf', 'rn-i warn') + '<span class="rn-tx"><b>' + V.t('{t} is on now', { t: V.esc(r0.t) }) + '</b><small>' + V.esc(sub) + '</small></span><button class="btn sm primary" data-rn-play="' + V.esc(ch.k) + '">' + V.t('Watch') + '</button></div>' :
         '<a class="rn-row rn-link" href="#/onlater">' + V.icon('bellf', 'rn-i warn') + '<span class="rn-tx"><b>' + V.t('{t} starts {when}', { t: V.esc(r0.t), when: V.esc(when(r0.s)) }) + '</b><small>' + V.esc(sub) + '</small></span></a>' });
     }
@@ -109,7 +111,7 @@ V.rightNow = (function () {
       var chans = nowChannels(strip ? 8 : out.length ? 2 : 3); // (three when they're all there is to show; a row on Home: eight)
       if (chans.length) {
         out.push({ id: 'now', sum: '', html: (strip ? '' : '<div class="rn-h"><h3>' + V.t('On now') + '</h3><a href="#/guide">' + V.t('Guide') + '</a></div>') + chans.map(function (c) {
-          var nn = V.epg.nowNext(c), left = nn.now ? V.fmtLeft((nn.now.e - now) / 1000) : '';
+          var nn = V.epg.nowNext(c); if (nn.now && nn.now.ph) nn = { now: null, next: null }; var left = nn.now ? V.fmtLeft((nn.now.e - now) / 1000) : '';
           // (In the row: how far through the programme is, as a bar.)
           var pct = nn.now && nn.now.e > nn.now.s ? Math.max(0, Math.min(100, Math.round((now - nn.now.s) / (nn.now.e - nn.now.s) * 100))) : 0;
           return '<button class="rn-row rn-ch" data-rn-play="' + V.esc(c.k) + '"><span class="rn-logo">' + (c.i ? '<img src="' + V.esc(c.i) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : V.icon('tv')) + '</span><span class="rn-tx"><b>' + V.esc(nn.now ? nn.now.t : c.n) + '</b><small>' + V.esc(nn.now ? c.n : c.g || '') + '</small></span>' + (left ? '<span class="rn-left">' + V.esc(left) + '</span>' : '') + (strip && pct ? '<span class="rn-pg"><i style="width:' + pct + '%"></i></span>' : '') + '</button>';

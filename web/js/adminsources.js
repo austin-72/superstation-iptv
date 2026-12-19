@@ -103,7 +103,7 @@ V.adminTabs.outputs = function (body, A) {
       '<label class="check"><input type="checkbox" data-o="hdhr"' + (O.hdhr.enabled ? ' checked' : '') + '><span>' + V.t('Turn on the tuner') + '</span></label>' +
       (O.hdhr.enabled ? '<div class="grid2"><label class="field"><span>' + V.t('Tuners (streams at once)') + '</span><input class="input" type="number" min="1" max="8" data-o="tuners" value="' + O.hdhr.tuners + '"></label>' +
         '<label class="field"><span>' + V.t('Channels as seen by') + '</span><select class="input" data-o="profile">' + O.profiles.map(function (p) { return '<option value="' + V.esc(p.id) + '"' + ((O.hdhr.profile || '') === p.id || (!O.hdhr.profile && p.admin) ? ' selected' : '') + '>' + V.esc(p.name) + '</option>'; }).join('') + '</select></label></div>' +
-        copyRow('Tuner address (Plex: Live TV &amp; DVR → Set up → enter it by hand; Jellyfin: Live TV → Tuner devices → HDHomeRun)', base) +
+        copyRow(V.t('Tuner address (Plex: Live TV &amp; DVR → Set up → enter it by hand; Jellyfin: Live TV → Tuner devices → HDHomeRun)'), base) +
         copyRow(V.t('TV guide for it (XMLTV)'), base + '/hdhr/epg.xml') +
         '<p class="dim small">' + V.t('The tuner never uses more of a provider’s connections than it allows, counting everyone watching here.') + '</p>' : '') +
       '</section>' +

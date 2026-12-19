@@ -45,7 +45,7 @@
     var st = d.event === 'onStateChange' ? d.info : d.event === 'infoDelivery' && d.info && typeof d.info.playerState === 'number' ? d.info.playerState : null;
     if (d.event === 'onError') { stop(); return; }
     if (st === 1) {
-      if (!c.hero.classList.contains('trl-on')) { c.hero.classList.add('trl-on'); var b = V.$('.hero-snd', c.hero); if (b) b.hidden = false; }
+      if (!c.hero.classList.contains('trl-on')) { c.hero.classList.add('trl-on'); var b = V.$('.hero-snd', c.hero); if (b) b.hidden = false; if (c.off) post(c, 'pauseVideo'); }
     } else if (st === 0) { endedAt[c.k] = Date.now(); stop(); }
   });
   // (Fills the banner like its picture does: 16:9 scaled to cover, a little larger so YouTube's edges don't show.)
@@ -84,7 +84,8 @@
         c.frame.addEventListener('load', function () { post(c, 'listening'); setTimeout(function () { if (cur === c) post(c, 'listening'); }, 1500); });
         // Off the screen (scrolled down to the rows), it pauses; back on, it carries on.
         if (window.IntersectionObserver) {
-          c.io = new IntersectionObserver(function (es) { var e = es[es.length - 1]; if (cur === c && c.hero.classList.contains('trl-on')) post(c, e.intersectionRatio > 0.3 ? 'playVideo' : 'pauseVideo'); }, { threshold: [0, 0.3, 0.6] });
+          // (c.off is kept even before it plays: coming back to the page, or starting while scrolled away, it stays paused.)
+          c.io = new IntersectionObserver(function (es) { var e = es[es.length - 1]; c.off = !(e.intersectionRatio > 0.3); if (cur === c && c.hero.classList.contains('trl-on')) post(c, c.off ? 'pauseVideo' : 'playVideo'); }, { threshold: [0, 0.3, 0.6] });
           c.io.observe(hero);
         }
         // The sound button (shown while it plays): muted to start with, as streaming services do.
@@ -108,7 +109,7 @@
   // (Something starts playing, the page changes or goes to the background: the trailer stops.)
   V.on('playing', stop);
   V.on('route', function (r) { if (!r || r.name !== 'home') stop(); });
-  document.addEventListener('visibilitychange', function () { if (document.hidden && cur) post(cur, 'pauseVideo'); else if (cur && cur.hero.classList.contains('trl-on')) post(cur, 'playVideo'); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden && cur) post(cur, 'pauseVideo'); else if (cur && !cur.off && cur.hero.classList.contains('trl-on')) post(cur, 'playVideo'); });
 
   // ---------------------------------------------------------------- the idle screen
   /** Minutes of nothing pressed before it comes up (0: never). Automatic: 10 on a TV, never elsewhere. */
@@ -124,16 +125,28 @@
     if (V.watch && V.watch.it) return true; // (a player is open, even paused or small: it has its own screen)
     if (V.$('dialog[open]')) return true;
     var pg = document.body.dataset.page || '';
-    return /^(setup|login|profiles|admin)$/.test(pg);
+    // (The Trailers page plays trailers with their sound: an idle screen over it left one playing underneath.)
+    return /^(setup|login|profiles|admin|trailers)$/.test(pg);
   };
   // The pictures: the films and series here that are popular worldwide and not hidden or finished, a few dozen,
   // in a shuffled order. On the light catalogue (TVs) titles come without their big picture: fetched one ahead.
   var poolOf = function () {
     var hidden = {};
     ((S.data && S.data.hidden) || []).forEach(function (k) { hidden[k] = 1; });
-    var all = (S.movies || []).concat(S.shows || []).filter(function (x) { return !hidden[x.k] && (x.bd || x.i) && !(S.data.progress && S.data.progress[x.k] && S.data.progress[x.k].w); });
-    all.sort(function (a, b) { return (b.pp || 0) - (a.pp || 0) || (b.r || 0) - (a.r || 0); });
-    var top = all.slice(0, 80);
+    // (Only the best 80 are kept, in the order a stable sort gives — not a copy and sort of the whole catalogue.)
+    var cmp = function (a, b) { return (b.pp || 0) - (a.pp || 0) || (b.r || 0) - (a.r || 0); };
+    var top = [];
+    var consider = function (x) {
+      var n = top.length;
+      if (n >= 80 && cmp(x, top[n - 1]) >= 0) return;
+      if (!(!hidden[x.k] && (x.bd || x.i) && !(S.data.progress && S.data.progress[x.k] && S.data.progress[x.k].w))) return;
+      var p = n;
+      while (p > 0 && cmp(x, top[p - 1]) < 0) p--;
+      top.splice(p, 0, x);
+      if (top.length > 80) top.pop();
+    };
+    (S.movies || []).forEach(consider);
+    (S.shows || []).forEach(consider);
     for (var i = top.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = top[i]; top[i] = top[j]; top[j] = t; }
     return top;
   };
@@ -217,7 +230,9 @@
     if (open && s.shown && V.hrefOf) V.router.go(V.hrefOf(s.shown));
   };
   V.closeIdleScreen = function () { closeIdle(false); };
+  var armedAt = 0;
   var arm = function () {
+    armedAt = Date.now();
     clearTimeout(idleT);
     var m = V.idleMinutes();
     if (!m) return;
@@ -231,7 +246,7 @@
       var ok = e.type === 'keydown' && (e.key === 'Enter' || e.keyCode === 13) && V.tvMode;
       try { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } catch (x) {}
       closeIdle(ok);
-    }
+    } else if ((e.type === 'pointermove' || e.type === 'wheel') && Date.now() - armedAt < 1000) return; // (a moving mouse sends dozens a second: a new timer each time is needless work on a slow TV — a second late is nothing in minutes)
     arm();
   };
   ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart'].forEach(function (t) { window.addEventListener(t, act, { capture: true, passive: t !== 'keydown' && t !== 'pointerdown' }); });

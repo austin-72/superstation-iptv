@@ -27,5 +27,9 @@
 .cc-gd { color: var(--dim); align-self: center; }
 .cc-gh { color: var(--faint); white-space: nowrap; overflow: visible; font-variant-numeric: tabular-nums; height: 1.1rem; }
 .cc-c { height: 18px; border-radius: 3px; background: var(--card); position: relative; }
+/* (Older TV browsers without color-mix() drop the declaration, and the generated fallback can't simplify a calc()
+   percentage, so every busy hour looked empty there: give them the plain colour, shaded by --a, first.) */
+.cc-c[style*="--a"] { background: #3987e5; background: var(--st-1); }
+@supports not (background: color-mix(in srgb, red, blue)) { .cc-c[style*="--a"] { opacity: var(--a); } }
 .cc-c[style*="--a"] { background: color-mix(in srgb, var(--st-1) calc(var(--a) * 100%), var(--card)); }
 .cc-c.full { box-shadow: inset 0 0 0 2px var(--st-2); }

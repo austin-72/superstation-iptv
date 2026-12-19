@@ -155,6 +155,8 @@
               if (!cv.isValid || lostSound) throw new Error(V.en('This file can’t be converted in the browser.'));
               ctl.done = cv.execute().then(function () {
                 if (stopped) return;
+                // (A clip shorter than 2 seconds never gets past the first-data check: it's all in, so it has started.)
+                if (firstData) { firstData(); firstData = null; }
                 return idle().then(function () { if (ms.readyState === 'open') ms.endOfStream(); });
               }, function (e) {
                 if (stopped) return;

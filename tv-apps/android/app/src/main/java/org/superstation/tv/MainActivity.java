@@ -98,9 +98,9 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (saved != null) {
-            web.restoreState(saved);
-        } else {
+        // (restoreState gives null when there was nothing to restore, e.g. the app was closed by the system while
+        // the address was being asked for the first time: then start afresh rather than show an empty black screen.)
+        if (saved == null || web.restoreState(saved) == null) {
             String url = prefs().getString(KEY_SERVER, "");
             if (url.isEmpty()) askAddress(null); else web.loadUrl(url);
         }

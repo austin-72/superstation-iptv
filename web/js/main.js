@@ -28,6 +28,12 @@ V._enterApp = function () {
   // Just after the server (re)starts, the catalogue takes a moment: say so instead of a bare spinner.
   var slow = setTimeout(function () { V.loadMsg(V.t('Getting the channels and films ready…')); }, 2500);
   return V.refreshMe().then(function () {
+    // Another profile than the one this page last showed (Switch profile): it starts on Home, not on the page the last
+    // one left open — Admin ("Admin only"), someone's message thread, a title a kids profile can't see. (The same
+    // profile back after its PIN was asked again carries on where it was, and so does a link opened meanwhile.)
+    // Without a hashchange: nothing is drawn yet.
+    if (V._shownPid && V._shownPid !== S.profile.id && location.hash === V.router.current && location.hash !== '#/home') { try { history.replaceState(null, '', '#/home'); } catch (e) {} }
+    V._shownPid = S.profile.id;
     V.applyTheme(S.data.prefs.theme || 'midnight');
     V.ls.set('theme', S.data.prefs.theme || 'midnight');
     V.applyLook();
@@ -51,12 +57,12 @@ V._enterApp = function () {
     if (V.startupPlay) V.startupPlay();
     // Episodes in your progress/history that aren't loaded yet (Xtream series): fetch, then re-draw the rows they belong in.
     // A new profile with nothing watched yet: ask what it likes (once).
-    if (!S.data.prefs.onboarded && !S.data.history.length && !Object.keys(S.data.ratings).length && !S.profile.kids) setTimeout(V.onboard, 1200);
+    if (!S.data.prefs.onboarded && !S.data.history.length && !Object.keys(S.data.ratings).length && !S.profile.kids) { var onbFor = S.profile.id; setTimeout(function () { if (S.profile && S.profile.id === onbFor) V.onboard(); }, 1200); }
     // The admin hears about provider accounts running out (once a day per device).
     if (S.alerts && S.alerts.length && V.ls.get('alertDay', '') !== new Date().toDateString()) {
       V.ls.set('alertDay', new Date().toDateString());
       var a = S.alerts[0];
-      V.toast(a.kind === 'expiry' ? a.list + (a.days < 0 ? ' ' + V.t('has expired') : ' ' + V.t('expires in {count}', { count: V.plural(a.days, 'day') })) : a.list + V.t(': account {status}', { status: a.status }), { error: true, ms: 12000, action: { label: V.t('Details'), fn: function () { V.router.go('#/admin'); } } });
+      V.toast(a.kind === 'expiry' ? (a.days < 0 ? V.t('{list} has expired', { list: a.list }) : V.t('{list} expires in {count}', { list: a.list, count: V.plural(a.days, 'day') })) : V.t('{list}: account {status}', { list: a.list, status: a.status }), { error: true, ms: 12000, action: { label: V.t('Details'), fn: function () { V.router.go('#/admin'); } } });
     }
     V.drawRemoteBar();
     V.warmEpisodes().then(function (changed) {
@@ -83,7 +89,7 @@ V.offerResume = function () {
   // (Not what was just playing on this very device — the page reloaded after an update, or the profile was switched.)
   if (V.ls.session('playedHere') === cw.it.k) return;
   // (Home's banner is already offering it: "Continue watching … Resume".)
-  if (document.body.dataset.page === 'home' && V.$('.hero [data-hero=play]') && /Resume/.test(V.$('.hero [data-hero=play]').textContent)) return;
+  if (document.body.dataset.page === 'home' && V.$('.hero [data-hero=play]') && V.$('.hero [data-hero=play]').textContent.indexOf(V.t('Resume')) >= 0) return; // (in the app's language: /Resume/ never matched "Reprendre")
   var sig = cw.it.k + '|' + Math.round(p.p);
   if (V.ls.session('resumeOffered') === sig) return;
   V.ls.session('resumeOffered', sig);

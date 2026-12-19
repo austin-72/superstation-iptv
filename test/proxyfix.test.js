@@ -218,3 +218,29 @@ for (const profileOk of [false, true]) {
     } finally { srv.close(); }
   });
 }
+
+test('relay: a provider answering HTML/SVG never runs as a page of this site; playlists and media keep their types', async () => {
+  const bodies = {
+    '/page': ['text/html; charset=utf-8', '<script>alert(1)</script>'],
+    '/pic.svg': ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
+    '/seg.ts': ['video/mp2t', 'G' + 'x'.repeat(400)],
+    '/subs.vtt': ['text/vtt', 'WEBVTT\n\n'],
+    '/live.m3u8': ['audio/mpegurl', '#EXTM3U\n#EXTINF:4,\nseg.ts\n'],
+  };
+  const prov = http.createServer((req, res) => { const b = bodies[req.url]; res.writeHead(200, { 'Content-Type': b[0] }); res.end(b[1]); });
+  const up = await listen(prov);
+  const proxy = new Proxy(() => ({ userAgent: 'x' }));
+  const { srv, base } = await relayApp(proxy);
+  try {
+    const get = async (p) => { const r = await fetch(base + proxy.sign(up + p)); await r.text(); return r.headers; };
+    for (const p of ['/page', '/pic.svg']) {
+      const h = await get(p);
+      assert.strictEqual(h.get('content-type'), 'application/octet-stream', p);
+      assert.match(h.get('content-security-policy'), /sandbox/);
+      assert.strictEqual(h.get('x-content-type-options'), 'nosniff');
+    }
+    assert.strictEqual((await get('/seg.ts')).get('content-type'), 'video/mp2t');
+    assert.strictEqual((await get('/subs.vtt')).get('content-type'), 'text/vtt');
+    assert.strictEqual((await get('/live.m3u8')).get('content-type'), 'application/vnd.apple.mpegurl');
+  } finally { srv.close(); prov.close(); }
+});

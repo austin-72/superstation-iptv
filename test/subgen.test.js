@@ -137,9 +137,13 @@ test('a job: the film’s sound, the words, a WebVTT file kept — one at a time
     assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'data', 'gen-subs')).filter((n) => !/\.(vtt|json)$/.test(n)), [], 'the sound it worked from is gone');
 
     // No sound; nothing said; a provider with no connection free (it waits, then gives up); deleted.
+    g.keepFailedMs = 1500;
     g.start({ k: 'movie:mute', name: 'Mute', input: mute, local: true, pid: 'p1' });
     assert.ok(await until(() => g.status('movie:mute').state === 'failed'));
     assert.match(g.status('movie:mute').err, /^It has no sound to make subtitles from\.$/);
+    // (A failure is forgotten after a while, not kept in memory until the server restarts.)
+    assert.ok(await until(() => g.status('movie:mute').state === 'none', 5000));
+    g.keepFailedMs = 6 * 3600e3;
     g.model = silent;
     g.start({ k: 'movie:quiet', name: 'Quiet', input: film, local: true, pid: 'p1' });
     assert.ok(await until(() => g.status('movie:quiet').state === 'failed'));

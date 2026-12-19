@@ -26,8 +26,10 @@
   var chipFocus = ''; // (the chip just pressed: it keeps the focus when the page is drawn again)
   var load = function (kinds) {
     var key = kinds.join(',');
-    if (cache && cache.key === key && Date.now() - cache.at < 5 * 60e3) return Promise.resolve(cache.v);
-    return V.api('/api/onlater?h=48&kinds=' + encodeURIComponent(key)).then(function (v) { cache = { key: key, at: Date.now(), v: v }; return v; });
+    // (And whose: switching profile doesn't reload the page, and the server's list is made from that profile's channels.)
+    var ck = (S.profile && S.profile.id || '') + '|' + key;
+    if (cache && cache.key === ck && Date.now() - cache.at < 5 * 60e3) return Promise.resolve(cache.v);
+    return V.api('/api/onlater?h=48&kinds=' + encodeURIComponent(key)).then(function (v) { cache = { key: ck, at: Date.now(), v: v }; return v; });
   };
   // Favourite channels first when the same programme is on several.
   var pick = function (x) {

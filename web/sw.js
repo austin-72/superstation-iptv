@@ -3,7 +3,11 @@
 const CACHE = 'app-__VERSION__';
 const SHELL = ['/', '/app.js', '/app.css', '/early.js', '/vendor/hls.min.js', '/vendor/mpegts.js', '/brand-icon.svg', '/manifest.webmanifest'];
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(SHELL.map((u) => fetch(u, { credentials: 'same-origin' }).then((r) => (r.ok && !r.redirected ? c.put(u, r) : null)).catch(() => null)))).then(() => self.skipWaiting()));
+  // (Only the app's own page as '/' — signed out, '/' is the sign-in page — and, for a file that can't be had now, the copy
+  // the previous version kept: activate deletes that cache, and the app would no longer open offline.)
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(SHELL.map((u) => fetch(u, { credentials: 'same-origin' })
+    .then((r) => (r.ok && !r.redirected && (u !== '/' || r.headers.get('X-Page') === 'app') ? r : null)).catch(() => null)
+    .then((r) => r || caches.match(u).then((m) => (m && (u !== '/' || m.headers.get('X-Page') === 'app') ? m : null))).then((r) => (r ? c.put(u, r) : null)).catch(() => null)))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -15,9 +19,10 @@ self.addEventListener('fetch', (e) => {
   if (!SHELL.includes(key) && !u.pathname.startsWith('/vendor/') && !u.pathname.startsWith('/lang/')) return; // (/lang/: the app's texts in another language)
   // Network first (so updates arrive), the saved copy when offline.
   e.respondWith(fetch(e.request).then((r) => {
-    if (r.ok && !r.redirected && (e.request.mode !== 'navigate' || r.headers.get('X-Page') === 'app')) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(key, copy)); }
+    if (r.ok && !r.redirected && (key !== '/' || r.headers.get('X-Page') === 'app')) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(key, copy)); }
     return r;
-  }).catch(() => caches.match(key).then((r) => r || caches.match('/'))));
+  // (The app's page stands in only for a page: a script or language file not saved here isn't answered with HTML.)
+  }).catch(() => caches.match(key).then((r) => r || (e.request.mode === 'navigate' ? caches.match('/') : Response.error()))));
 });
 
 // Tapping a notification (e.g. a new episode) opens the app there.

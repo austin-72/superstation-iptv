@@ -65,3 +65,37 @@ a.rt-chip:hover, a.rt-chip:focus-visible { border-color: rgba(255,255,255,.6); }
 .hl-ready-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .35rem 1rem; margin-top: .5rem; }
 .hl-ready-r { display: flex; align-items: center; gap: .4rem; }
 .hl-ready-r span { flex: 1; min-width: 0; }
+
+/* ---- Layout fixes (3.0.7). */
+/* (Live TV on a phone: the row rule above, from p28, comes after pages.css's narrow-screen one and undid it, so
+   rows kept five columns with "next" hidden — the heart fell into a 0-wide column and stuck out past the screen.) */
+@media (max-width: 760px) { .chr { grid-template-columns: 2rem 3.6rem minmax(0, 1fr) auto; } }
+/* (Customise your home page: the spacer after each row's name took half the free room, so on a phone names like
+   "Sent to you" wrapped onto two lines beside an empty gap. The name already grows to push the arrows right.) */
+.rows-edit li > .sp { display: none; }
+/* (Settings → Look: a button centres what's in it, so a look whose name wraps onto two lines had its picture pushed
+   up out of line with the rest of the row. Top-aligned, every picture lines up.) */
+.theme { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; }
+/* (A TV with a light look — Daylight, Paper and the rest: the remote's focus ring and the white "you're here" fill
+   were white on a near-white page, so you couldn't see where you were. In the text colour instead, with a gap in the
+   page colour so it shows round dark buttons too. The player keeps its own white: it sets --text to white.) */
+html.tv.theme-light :focus { outline-color: var(--text); }
+html.tv.theme-light .btn:focus, html.tv.theme-light .icon-btn:focus, html.tv.theme-light .chip:focus, html.tv.theme-light .grp:focus,
+html.tv.theme-light .chr:focus, html.tv.theme-light .tab:focus, html.tv.theme-light .adm-l:focus, html.tv.theme-light .seg-b:focus,
+html.tv.theme-light .conv:focus, html.tv.theme-light .conv-face:focus, html.tv.theme-light .rn.rn-strip .rn-ch:focus,
+html.tv.theme-light .rn.rn-strip .rn-guide:focus, html.tv.theme-light .route-card:focus-within { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--text); }
+html.tv.theme-light .chip-check input:focus + span, html.tv.theme-light .switch input:focus + .sw { outline-color: var(--text); }
+html.tv.theme-light .mainnav a:focus, html.tv.theme-light #topbar .icon-btn:focus, html.tv.theme-light #topbar .me-btn:focus,
+html.tv.theme-light .st-n:focus, html.tv.theme-light .osk-k:focus, html.tv.theme-light .lib-az button:focus,
+html.tv.theme-light .pc:focus, html.tv.theme-light .tp-pill:focus { background: var(--text); color: var(--bg); border-color: var(--text); box-shadow: none; }
+html.tv.theme-light .pf:focus .avatar { box-shadow: 0 0 0 4px var(--text); }
+html.tv.theme-light .pf:focus .pf-n { color: var(--text); }
+/* (A title's facts: each piece was kept on one line, so a film in many languages that also has a note — the
+   languages piece is then not the last one — ran off the side of a phone. A wrapping row already keeps a piece whole
+   when it fits; one longer than the line now wraps inside it instead of sticking out.) */
+.hero-meta > .hm-i, .tp-meta > .hm-i, .pp-facts > .hm-i { white-space: normal; max-width: 100%; }
+/* (A TV with a light look, the focus rings the list above missed: a white ring on a near-white page round a card's
+   picture, a source in Admin → Sources and the "On later" and "Follow" cards.) */
+html.tv.theme-light .card:focus .card-art { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--text), 0 12px 40px rgba(0,0,0,.3); }
+html.tv.theme-light .src-row:focus, html.tv.theme-light .ev-card:focus, html.tv.theme-light .ol-card:focus,
+html.tv.theme-light .ol-b:focus, html.tv.theme-light .fol-mine .x:focus { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--text); }

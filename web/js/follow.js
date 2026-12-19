@@ -10,12 +10,23 @@
   var getConf = function (force) {
     var who = S.profile && S.profile.id;
     if (!force && conf && conf.pid === who && Date.now() - confAt < 60e3) return Promise.resolve(conf);
-    if (confP) return confP;
-    confP = V.api('/api/follow').then(function (c) { c.pid = who; conf = c; confAt = Date.now(); return c; }).then(function (c) { confP = null; return c; }, function (e) { confP = null; throw e; });
+    // (Another profile's answer still on its way isn't this one's: its teams were drawn as this profile's.)
+    if (confP && confP.pid === who) return confP;
+    var mine = confP = V.api('/api/follow').then(function (c) { c.pid = who; if (who === (S.profile && S.profile.id)) { conf = c; confAt = Date.now(); } return c; }).then(function (c) { if (confP === mine) confP = null; return c; }, function (e) { if (confP === mine) confP = null; throw e; });
+    confP.pid = who;
     return confP;
   };
   var setConf = function (c) { c.pid = S.profile && S.profile.id; conf = c; confAt = Date.now(); evCache = null; };
-  var nk = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); };
+  // (The same as the server's (lib/follow.js): "Arsenal FC", "Brighton & Hove", "Atlético" are the names it follows as
+  // "Arsenal", "Brighton and Hove", "Atletico" — compared differently here, the chip showed not followed after following.)
+  var DROP = { fc: 1, afc: 1, cf: 1, sc: 1, fk: 1, sk: 1, the: 1, hd: 1, club: 1, ud: 1, cd: 1 };
+  var NKTR = { '\u00df': 'ss', '\u00f8': 'o', '\u00e6': 'ae', '\u0153': 'oe', '\u0142': 'l', '\u0111': 'd', '\u00fe': 'th', '\u0131': 'i', '\u00f0': 'd' };
+  var nk = function (s) {
+    // (Letters with no accent to take off — "Bodø", "Straße", "Łódź" — spelt out first, as V.norm and the server do.)
+    s = String(s || '').toLowerCase().replace(/[\u00df\u00f8\u00e6\u0153\u0142\u0111\u00fe\u0131\u00f0]/g, function (c) { return NKTR[c]; });
+    if (s.normalize) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return s.replace(/&/g, ' and ').replace(/['\u2019.]/g, '').replace(/[^a-z0-9+]+/g, ' ').split(' ').filter(function (w) { return w && !Object.prototype.hasOwnProperty.call(DROP, w); }).join(' ');
+  };
   var follows = function (kind, n) { var list = conf ? conf[kind === 'comp' ? 'comps' : 'teams'] : []; return list.some(function (x) { return nk(x) === nk(n); }); };
   var toggle = function (kind, n, on) {
     return V.api('/api/follow/toggle', { body: { kind: kind, n: n, on: on } }).then(function (c) {
@@ -90,8 +101,8 @@
   var card = function (x, i) {
     var c = chanOf(x);
     if (!c) return '';
-    var sub = (x.lg ? V.tm(x.lg) + ' · ' : '') + c.n + (x.also ? ' ' + V.t('· also on {also}', { also: x.also }) : '');
-    var label = (x.live ? V.t('Watch') + ' ' : '') + x.t + ', ' + (x.live ? V.t('live now') : when(x)) + ' on ' + c.n;
+    var sub = (x.lg ? V.tm(x.lg) + ' · ' : '') + c.n + (x.also ? ' ' + V.t('· also on {count}', { count: V.plural(x.also, 'channel') }) : '');
+    var label = (x.live ? V.t('Watch') + ' ' : '') + x.t + ', ' + V.t('{a} on {b}', { a: (x.live ? V.t('live now') : when(x)), b: c.n });
     return '<button class="ol-card k-sport ev-card' + (x.live ? ' live' : '') + '" data-ev="' + i + '" aria-label="' + V.esc(label) + '">' +
       '<span class="ol-when">' + (x.live ? '<b class="ev-live">' + V.t('Live') + '</b>' : V.esc(when(x))) + '</span><b class="clamp2">' + V.esc(short(x)) + '</b>' +
       '<span class="ol-ch">' + V.art(c.i, c.n, 'art sm') + '<small class="truncate">' + V.esc(sub) + '</small></span>' +
@@ -195,7 +206,7 @@
         '<label class="switch"><input type="checkbox" data-swc' + (conf.sw ? ' checked' : '') + (conf.auto ? '' : ' disabled') + '><span class="sw"></span><span><b>' + V.t('Switch channel automatically') + '</b><small>' + V.t('When one of those games starts, change to it after a 10-second countdown (you can cancel).') + '</small></span></label>';
     };
     var drawSug = function () {
-      sugBox.innerHTML = sug.length ? sug.map(function (o, i) { var on = follows(o.kind, o.n); return '<button class="chip fol-chip" data-s="' + i + '" aria-pressed="' + on + '">' + V.icon(on ? 'starf' : 'star') + '<span>' + V.esc(o.n) + '</span><small>' + [o.kind === 'comp' ? 'competition' : '', o.c ? V.plural(o.c, 'game') : ''].filter(Boolean).join(' · ') + '</small></button>'; }).join('') : '<p class="dim">' + (input.value.trim() ? V.t('Nothing like that in the guide right now.') + (input.value.trim().length > 1 ? ' <button class="btn sm" data-add>' + V.t('Follow “{value}” anyway', { value: V.esc(input.value.trim()) }) + '</button>' : '') : V.t('No sport in the guide right now.')) + '</p>';
+      sugBox.innerHTML = sug.length ? sug.map(function (o, i) { var on = follows(o.kind, o.n); return '<button class="chip fol-chip" data-s="' + i + '" aria-pressed="' + on + '">' + V.icon(on ? 'starf' : 'star') + '<span>' + V.esc(o.n) + '</span><small>' + [o.kind === 'comp' ? V.t('competition') : '', o.c ? V.plural(o.c, 'game') : ''].filter(Boolean).join(' · ') + '</small></button>'; }).join('') : '<p class="dim">' + (input.value.trim() ? V.t('Nothing like that in the guide right now.') + (input.value.trim().length > 1 ? ' <button class="btn sm" data-add>' + V.t('Follow “{value}” anyway', { value: V.esc(input.value.trim()) }) + '</button>' : '') : V.t('No sport in the guide right now.')) + '</p>';
     };
     var ask = function () {
       var q = input.value.trim();

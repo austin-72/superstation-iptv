@@ -10,11 +10,14 @@ V.catchup = function () {
     return String(n).padStart(l, '0');
   };
 
+  // (One formatter per time zone, made once: making one is slow, and the guide asks canPlay → build → parts for
+  // every past programme it draws.)
+  var fmts = {};
   /** Date parts in UTC, or in a named time zone (Xtream servers use their own local time). */
   function parts(ms, tz) {
     if (tz) {
       try {
-        var f = new Intl.DateTimeFormat('en-GB', {
+        var f = fmts[tz] || (fmts[tz] = new Intl.DateTimeFormat('en-GB', {
           timeZone: tz,
           year: 'numeric',
           month: '2-digit',
@@ -23,7 +26,7 @@ V.catchup = function () {
           minute: '2-digit',
           second: '2-digit',
           hourCycle: 'h23'
-        });
+        }));
         var o;
         if (f.formatToParts) {
           o = Object.fromEntries(f.formatToParts(new Date(ms)).map(function (p) {

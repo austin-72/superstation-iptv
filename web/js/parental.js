@@ -11,6 +11,9 @@ V.parental = (function () {
     return false;
   };
   var isOpen = function () { return until > Date.now(); };
+  // The server's "until" in this device's time: TVs and set-top boxes often have a clock that's off by hours, and a
+  // clock ahead of the server's by 30 minutes counted a fresh unlock as over at once (the PIN was asked every time).
+  var local = function (r) { return r.until && r.now ? Date.now() + (r.until - r.now) : (r.until || 0); };
 
   // Once unlocked: fetch the locked items' addresses and listings and fill them in (and again after each catalogue load).
   function fill() {
@@ -23,7 +26,7 @@ V.parental = (function () {
       return V.api('/api/parental/items?keys=' + c.map(encodeURIComponent).join(',')).then(function (r) {
         r.items.forEach(function (x) { var it = V.entry(x.k); if (!it) return; ['u', 'a', 'h', 'E'].forEach(function (f) { if (x[f] !== undefined) it[f] = x[f]; }); });
         V.epg.inject(r.guide);
-        if (r.until) until = r.until;
+        if (r.until) until = local(r);
       });
     })).then(function () { V.emit('parental'); });
   }
@@ -53,10 +56,10 @@ V.parental = (function () {
     if (!pin) { err.hidden = false; err.textContent = V.t('Enter the PIN first.'); V.$('[data-pin]', d).focus(); return Promise.resolve(false); }
     d._busy = true;
     return V.api('/api/parental/unlock', { body: { pin: pin } }).then(function (r) {
-      until = r.until;
+      until = local(r);
       schedule();
       return fill().then(function () { return true; }, function (e) { d._busy = false; throw e; });
-    }, function (e) { d._busy = false; err.hidden = false; err.textContent = e.message; V.$('[data-pin]', d).value = ''; V.$('[data-pin]', d).focus(); return false; });
+    }, function (e) { d._busy = false; err.hidden = false; err.textContent = V.tm(e.message); V.$('[data-pin]', d).value = ''; V.$('[data-pin]', d).focus(); return false; });
   }
 
   // Playing something locked asks for the PIN first.
@@ -74,7 +77,7 @@ V.parental = (function () {
   V.on('catalog', function () {
     // (Once per profile: is this device still unlocked from before a reload?)
     var pid = S.profile ? S.profile.id : '';
-    if (pid && checked !== pid) { checked = pid; until = 0; V.api('/api/parental').then(function (r) { if (r.until) { until = r.until; schedule(); fill(); } }).catch(function () {}); return; }
+    if (pid && checked !== pid) { checked = pid; until = 0; V.api('/api/parental').then(function (r) { if (r.until) { until = local(r); schedule(); fill(); } }).catch(function () {}); return; }
     if (isOpen()) fill();
   });
   guard('play'); guard('playCatchup');

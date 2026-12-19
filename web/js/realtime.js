@@ -59,7 +59,9 @@ V.rt = (function () {
       }
     };
   }
-  function close() { if (es) { try { es.close(); } catch (e) {} es = null; } S.conn = null; }
+  // (A reconnect still waiting goes too: leaving the profile closes the connection, and a retry firing before the
+  // server has let go of that profile would open one for it again that nothing ever closes.)
+  function close() { clearTimeout(timer); if (es) { try { es.close(); } catch (e) {} es = null; } S.conn = null; }
 
   var lastPresence = '';
   return {
@@ -86,7 +88,9 @@ V.refreshMe = function () {
     S.profile = j.profile;
     var prefs = S.data ? S.data.prefs : null;
     S.data = j.data;
-    if (prefs) S.data.prefs = Object.assign({}, j.data.prefs);
+    // (A change made here in the last moment and not sent yet stays: otherwise the setting jumped back, on screen and
+    // for everything reading it, until the page was loaded again.)
+    if (prefs) S.data.prefs = Object.assign({}, j.data.prefs, V.unsentPrefs ? V.unsentPrefs() : {});
     S.settings = j.settings;
     S.unread = j.unread;
     S.away = !!j.away; // (reached from outside the home network: data saver "when I'm away")
@@ -174,15 +178,21 @@ V.net = (function () {
   window.addEventListener('online', function () {
     if (!shownAt) return;
     // (The live connection may have stayed up through a short drop.)
-    if (V.rt.open()) hide(); else show(V.t('Reconnecting…'), false);
+    // (No profile open — "Who's watching?": there's no live connection to wait for, and the note stayed for good.)
+    if (V.rt.open() || !S.profile) hide(); else show(V.t('Reconnecting…'), false);
   });
   return {
     down: check,
     up: function () {
       var wasDown = !!shownAt;
       hide();
+      // (The catalogue on screen is the copy kept here, used because the server couldn't be reached when the page
+      // opened: fetched again now, and drawn again — also when the server was back before the note above showed.)
+      var offline = S.offlineCatalog;
+      S.offlineCatalog = false;
+      if (offline) V.emit('catalog-stale', {});
       // Missed catalogue changes while away: fetch them (only what changed).
-      if (wasDown && V.loadCatalog) V.loadCatalog().catch(function () {});
+      else if (wasDown && V.loadCatalog) V.loadCatalog().catch(function () {});
     },
   };
 })();

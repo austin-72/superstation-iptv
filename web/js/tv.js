@@ -128,6 +128,13 @@
     var dir = { ArrowRight: 'right', ArrowLeft: 'left', ArrowDown: 'down', ArrowUp: 'up' }[k];
     var t = document.activeElement;
     var back = e.keyCode === 10009 || e.keyCode === 461 || k === 'BrowserBack' || k === 'GoBack';
+    // (Back held down: one press. Its repeats would close a menu and then go back a page as well, go back several
+    // pages, or — at Home in a TV app — count as the second press and leave the app.)
+    if (back && e.repeat) {
+      var plr = V.$('#player-layer');
+      if (!(plr && !plr.hidden && !plr.classList.contains('mini'))) e.preventDefault();
+      return;
+    }
     // Back on a remote closes an open menu or dialog first (browsers only do that for Escape).
     if (back && V.$('.popmenu')) { e.preventDefault(); V.closeMenus(); return; }
     if (back && V.$('dialog[open]')) {
@@ -158,8 +165,8 @@
       }
       return;
     }
-    if (k === '/' && !t.closest('input, textarea, select, [contenteditable]') && S.profile && V.$('#player-layer').hidden !== false) { e.preventDefault(); V.router.go('#/search'); return; }
-    if (k === '/' && !t.closest('input, textarea, select') && S.profile && V.watch && V.watch.mini) { e.preventDefault(); V.router.go('#/search'); return; }
+    if (k === '/' && !(t && t.closest && t.closest('input, textarea, select, [contenteditable]')) && S.profile && V.$('#player-layer').hidden !== false) { e.preventDefault(); V.router.go('#/search'); return; }
+    if (k === '/' && !(t && t.closest && t.closest('input, textarea, select')) && S.profile && V.watch && V.watch.mini) { e.preventDefault(); V.router.go('#/search'); return; }
     // The remote's menu / info key (or the keyboard's menu key) on a poster or channel: its options (My List, hide…).
     if ((k === 'ContextMenu' || k === 'Info' || e.keyCode === 93 || e.keyCode === 457) && t && t.closest && t.closest('a.card') && V.itemMenu) {
       var card = t.closest('a.card'), ent = V.entry(card.dataset.k);
@@ -190,7 +197,8 @@
       e.preventDefault();
       var items = V.$$('.mi', t.closest('.vp-menu'));
       var i = items.indexOf(t);
-      var n = items[(i + (dir === 'down' ? 1 : -1) + items.length) % items.length];
+      // (Focus on the menu itself, not an item: Down goes to the first, Up to the last.)
+      var n = i < 0 ? items[dir === 'down' ? 0 : items.length - 1] : items[(i + (dir === 'down' ? 1 : -1) + items.length) % items.length];
       if (n) n.focus();
       return;
     }

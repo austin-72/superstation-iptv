@@ -72,7 +72,7 @@
         if (st) V.put('/api/admin/errors/' + id, { status: st.dataset.status }).then(function () { V.toast(st.dataset.status === 'fixed' ? V.t('Marked fixed — it reopens if it happens again on a newer version') : V.t('Reopened')); draw(page); }).catch(V.fail);
         if (e.target.closest('[data-del]')) V.confirm(V.t('Delete this report? Its details can’t be brought back.'), { ok: V.t('Delete'), danger: true }).then(function (yes) { if (yes) V.del('/api/admin/errors/' + id).then(function () { draw(page); }).catch(V.fail); });
       };
-    }).catch(function (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+    }).catch(function (e) { box.innerHTML = '<p class="err">' + esc(V.tm(e.message)) + '</p>'; });
   };
 
   var draw = function (body) {
@@ -80,14 +80,16 @@
     V.api('/api/admin/errors').then(function (R) {
       var all = R.issues;
       var open = all.filter(function (x) { return x.status === 'open'; }), fixed = all.filter(function (x) { return x.status === 'fixed'; });
-      var list = (state.show === 'open' ? open : state.show === 'fixed' ? fixed : all).filter(function (x) { return !state.kind || x.kind === state.kind; });
       var kinds = {}; all.forEach(function (x) { kinds[x.kind] = (kinds[x.kind] || 0) + 1; });
+      // (A kind chosen before that has no reports left — cleared, deleted: its picker can be gone, leaving "Nothing here" for good.)
+      if (state.kind && !kinds[state.kind]) state.kind = '';
+      var list = (state.show === 'open' ? open : state.show === 'fixed' ? fixed : all).filter(function (x) { return !state.kind || x.kind === state.kind; });
       body.innerHTML = '<section class="card-sec"><div class="sec-h"><h2>' + V.t('Error reports') + '</h2><a class="btn sm adm-only" href="/api/admin/errors-report.txt" download>' + V.icon('download') + ' ' + V.t('Download open ones (.txt)') + '</a></div>' +
         '<p class="dim">' + V.t('When something goes wrong on a device — a bug in the app, a title that won’t play, a page that freezes — the device tells the server, with what’s needed to fix it: the error and the line of code, the device and browser, what was playing and how, and what happened just before. Server errors are here too. Passwords, PINs and stream logins are never included. The same list is kept in <code>error-reports.txt</code> in the data folder.') + '</p>' +
         '<label class="switch adm-only"><input type="checkbox" data-on' + (R.on ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Collect error reports') + '</b><small>' + V.t('From every device, automatically') + '</small></span></label></section>' +
         '<div class="chips" role="group" aria-label="' + V.t('Show') + '">' +
         [['open', V.t('Open'), open.length], ['fixed', V.t('Fixed'), fixed.length], ['all', V.t('All'), all.length]].map(function (c) { return '<button class="chip' + (state.show === c[0] ? ' on' : '') + '" data-show="' + c[0] + '" aria-pressed="' + (state.show === c[0]) + '">' + c[1] + ' <small>' + c[2] + '</small></button>'; }).join('') +
-        (Object.keys(kinds).length > 1 ? '<select class="input sm er-kind" aria-label="' + V.t('Kind') + '"><option value="">' + V.t('Every kind') + '</option>' + Object.keys(kinds).map(function (k) { return '<option value="' + k + '"' + (state.kind === k ? ' selected' : '') + '>' + esc(R.kinds[k] || k) + ' (' + kinds[k] + ')</option>'; }).join('') + '</select>' : '') +
+        (Object.keys(kinds).length > 1 ? '<select class="input sm er-kind" aria-label="' + V.t('Kind') + '"><option value="">' + V.t('Every kind') + '</option>' + Object.keys(kinds).map(function (k) { return '<option value="' + k + '"' + (state.kind === k ? ' selected' : '') + '>' + esc(V.tm(R.kinds[k] || k)) + ' (' + kinds[k] + ')</option>'; }).join('') + '</select>' : '') +
         '</div>' +
         (list.length ? '<div class="er-list">' + list.map(function (x) {
           var devs = Object.keys(x.devices || {}).length;
@@ -112,7 +114,7 @@
         var cl = e.target.closest('[data-clear]');
         if (cl) V.confirm(cl.dataset.clear === 'all' ? V.t('Delete every error report?') : V.t('Delete the ones marked fixed?'), { ok: V.t('Delete'), danger: true }).then(function (ok) { if (ok) V.del('/api/admin/errors/' + cl.dataset.clear).then(function () { draw(body); }).catch(V.fail); });
       };
-    }).catch(function (e) { body.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+    }).catch(function (e) { body.innerHTML = '<p class="err">' + esc(V.tm(e.message)) + '</p>'; });
   };
   V.adminTabs.errors = function (body) { body.innerHTML = '<div class="spinner"></div>'; draw(body); };
 })();

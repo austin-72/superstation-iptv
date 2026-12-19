@@ -5,19 +5,21 @@
   var KEY = 'server';
   var $ = function (id) { return document.getElementById(id); };
   var ask = $('ask'), wait = $('wait'), addr = $('addr'), err = $('err'), go = $('go');
-  var timer = null, going = false;
+  var timer = null, going = false, tries = 0;
   var saved = function () { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
   var save = function (v) { try { localStorage.setItem(KEY, v); } catch (e) {} };
 
   /** "192.168.1.20:8080" → "http://192.168.1.20:8080"; '' when it isn't an address. */
   function tidy(v) {
-    v = String(v || '').replace(/^\s+|\s+$/g, '').replace(/\/+$/, '');
+    // (What's after ? or # is dropped: an address copied from a browser's bar ends in #/home, and the server's icon is
+    // looked for after it, which would then never be found.)
+    v = String(v || '').replace(/^\s+|\s+$/g, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
     if (!v) return '';
     if (!/^https?:\/\//i.test(v)) v = 'http://' + v;
     return /^https?:\/\/[^\s\/?#]+(\/[^\s]*)?$/i.test(v) ? v : '';
   }
   function showAsk(message) {
-    clearTimeout(timer); going = false;
+    clearTimeout(timer); going = false; tries++; // (a check still under way no longer counts)
     wait.hidden = true; ask.hidden = false;
     addr.value = addr.value || saved();
     err.textContent = message || '';
@@ -33,10 +35,13 @@
     img.src = url + '/icon.svg?t=' + Date.now();
   }
   function open(url) {
-    if (going) return;
+    // A new address while the last one is still being looked for replaces it (the old answer is then ignored, so it
+    // can't open the address the person just corrected).
+    var mine = ++tries;
     going = true;
     err.textContent = 'Looking for it…';
-    reachable(url, function () { save(url); location.replace(url + '/'); }, function () {
+    reachable(url, function () { if (mine !== tries) return; save(url); location.replace(url + '/'); }, function () {
+      if (mine !== tries) return;
       showAsk('Nothing answered at ' + url + '. Check the address, and that this TV is on the same network as the server (or that the address works from outside).');
     });
   }
@@ -46,7 +51,8 @@
     open(url);
   }
   go.onclick = submit;
-  addr.onkeydown = function (e) { if (e.keyCode === 13) { e.preventDefault(); submit(); } };
+  // (65376: Done on Samsung's on-screen keyboard.)
+  addr.onkeydown = function (e) { if (e.keyCode === 13 || e.keyCode === 65376) { e.preventDefault(); submit(); } };
   document.addEventListener('keydown', function (e) {
     // Up while it says "Opening…": change the address instead.
     if (!wait.hidden && (e.keyCode === 38 || e.key === 'ArrowUp')) { e.preventDefault(); showAsk(''); return; }

@@ -37,7 +37,7 @@
     o = o || {};
     var max = Math.max.apply(null, vals.concat([1]));
     return '<div class="vw-bars' + (o.cls ? ' ' + o.cls : '') + '" role="list" aria-label="' + V.esc(o.label || '') + '">' + vals.map(function (v, i) {
-      var tip = (o.full ? o.full[i] : labels[i]) + ': ' + (v ? hm(v) : 'nothing');
+      var tip = (o.full ? o.full[i] : labels[i]) + ': ' + (v ? hm(v) : V.t('nothing'));
       return '<div class="vw-bar' + (o.mark === i ? ' mark' : '') + (i > vals.length / 2 ? ' r' : '') + '" role="listitem" tabindex="' + (o.focus ? '0' : '-1') + '" aria-label="' + V.esc(tip) + '"><span class="vw-tip">' + V.esc(tip) + '</span><i style="height:' + (v ? Math.max(3, Math.round((v / max) * 100)) : 0) + '%"></i><small>' + V.esc(labels[i]) + '</small></div>';
     }).join('') + '</div>';
   };
@@ -74,10 +74,13 @@
       var slot = V.$('.vw-review', view);
       if (best && slot) slot.outerHTML = '<a class="btn" href="#/review/' + best + '">' + V.icon('sparkle') + ' ' + V.t('Your {best} in review', { best: best }) + '</a>';
     }).catch(function () {});
+    // (from and to are midnights by the server's clock: half a day in, they're the right dates here too, whatever this
+    // device's time zone — and the week's last day stays Sunday when a clock change makes it 23 hours long.)
     var label = function (d) {
-      if (period === 'year') return String(new Date(d.from).getFullYear());
-      if (period === 'month') { var m = new Date(d.from); return MONTHS[m.getMonth()] + ' ' + m.getFullYear(); }
-      return (offset === 0 ? V.t('This week ·') + ' ' : offset === 1 ? V.t('Last week ·') + ' ' : '') + shortDay(new Date(d.from)) + ' – ' + shortDay(new Date(d.to - 86400e3));
+      var a = new Date(d.from + 43200e3), z = new Date(d.to - 43200e3);
+      if (period === 'year') return String(a.getFullYear());
+      if (period === 'month') return MONTHS[a.getMonth()] + ' ' + a.getFullYear();
+      return (offset === 0 ? V.t('This week ·') + ' ' : offset === 1 ? V.t('Last week ·') + ' ' : '') + shortDay(a) + ' – ' + shortDay(z);
     };
     if (house) {
       V.api('/api/admin/viewing?period=' + period + '&offset=' + offset).then(function (d) {
@@ -117,7 +120,7 @@
         topList(V.t('Top series'), d.shows, per(what, V.t('No series this week.'), V.t('No series this month.'), V.t('No series this year.'))) + topList(V.t('Top films'), d.films, per(what, V.t('No films this week.'), V.t('No films this month.'), V.t('No films this year.'))) + topList(V.t('Top channels'), d.channels, per(what, V.t('No live TV this week.'), V.t('No live TV this month.'), V.t('No live TV this year.'))) +
         '<section class="card-sec vw-top"><h2>' + V.t('Top genres') + '</h2>' + (d.genres.length ? '<div class="chips">' + d.genres.map(function (g) { return '<span class="chip">' + V.esc(g.g) + ' <small>' + hm(g.s) + '</small></span>'; }).join('') + '</div>' : '<p class="dim">' + V.t('Genres show up once titles have them (TMDB adds them).') + '</p>') + '</section>' +
         '</div>' +
-        '<section class="card-sec"><h2>' + V.t('When you watch') + '</h2>' + (d.bestDay >= 0 ? '<p>' + V.t('Mostly on <b>{DAYS}s</b>, {partOfDay} (busiest hour: <b>{hourName}</b>).', { DAYS: DAYS[d.bestDay], partOfDay: partOfDay(d.bestHour), hourName: hourName(d.bestHour) }) + '</p>' : '<p class="dim">' + V.t('Not enough yet.') + '</p>') +
+        '<section class="card-sec"><h2>' + V.t('When you watch') + '</h2>' + (d.bestDay >= 0 ? '<p>' + (d.bestHour >= 0 ? V.t('Mostly on <b>{DAYS}s</b>, {partOfDay} (busiest hour: <b>{hourName}</b>).', { DAYS: DAYS[d.bestDay], partOfDay: partOfDay(d.bestHour), hourName: hourName(d.bestHour) }) : V.t('Mostly on <b>{DAYS}s</b>.', { DAYS: DAYS[d.bestDay] })) + '</p>' : '<p class="dim">' + V.t('Not enough yet.') + '</p>') +
         '<div class="vw-when2"><div><h3 class="small dim">' + V.t('By day of the week') + '</h3>' + bars(d.week, DAYS.map(function (x) { return x.slice(0, 2); }), { full: DAYS, mark: d.bestDay, cls: 'sm', label: V.t('By day of the week') }) + '</div>' +
         '<div><h3 class="small dim">' + V.t('By hour') + '</h3>' + bars(d.hours, d.hours.map(function (x, i) { return i % 6 ? '' : String(i); }), { full: d.hours.map(function (x, i) { return hourName(i); }), mark: d.bestHour, cls: 'sm hours', label: V.t('By hour of the day') }) + '</div></div></section>' +
         '<p class="dim small center">' + V.t('Counted from what this profile plays here{x}. Paused history isn’t counted.', { x: (d.firstDay ? V.t(', since {dayOf}', { dayOf: dayOf(d.firstDay).toLocaleDateString(V.locale, { day: 'numeric', month: 'long', year: 'numeric' }) }) : '') }) + '</p>';

@@ -77,3 +77,18 @@ test('typos: the whole name still counts — every word typed in it, a letter or
   assert.strictEqual(find('20')[0], 'twenty', 'a title of exactly that name before channel 20');
   assert.ok(find('20').includes('disc'), 'and the channel');
 });
+
+test('an episode code typed short finds the episode ("s1e2", "1x02", "s2" are S01E02 and season 2)', () => {
+  const eps = [];
+  for (let s = 1; s <= 2; s++) for (let e = 1; e <= 3; e++) eps.push({ k: 'bb' + s + e, t: 'episode', sk: 'bb', n: 'Breaking Bad S0' + s + 'E0' + e });
+  const V = { on() { return () => {}; }, emit() {}, idle() {}, now: () => Date.now(), smart: null };
+  const S = { items: [{ k: 'bb', t: 'show', n: 'Breaking Bad' }].concat(eps), data: { progress: {}, hidden: [] }, epsByShow: new Map([['bb', eps]]) };
+  const ctx = vm.createContext({ V, S, Map, Set, Float64Array, Date, Math, String, Array });
+  vm.runInContext(NORM + '\n' + SRC, ctx);
+  V.search.buildNow();
+  const find = (q) => Array.from(V.search.find(q, { episodes: true }), (it) => it.k).filter((k) => k !== 'bb');
+  assert.deepStrictEqual(find('breaking bad s01e02'), ['bb12']);
+  assert.deepStrictEqual(find('breaking bad s1e2'), ['bb12']);
+  assert.deepStrictEqual(find('breaking bad 1x02'), ['bb12']);
+  assert.deepStrictEqual(find('breaking bad s2').sort(), ['bb21', 'bb22', 'bb23']);
+});

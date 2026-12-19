@@ -372,3 +372,23 @@ test('channel health and guide finder on the real server', { timeout: 120000 }, 
     await m.close();
   }
 });
+
+test('iptv-org: one download for everyone asking at once; one stopped by its caller doesn’t stop the others', async () => {
+  const m = await mock.start();
+  const old = process.env.IPTVORG_API_BASE;
+  process.env.IPTVORG_API_BASE = m.iptvBase;
+  try {
+    const db = new PublicDb({ dataDir: tmp('pdbs-'), fetch });
+    const [a, b] = await Promise.all([db.iptvorg(), db.iptvorg()]);
+    assert.strictEqual(a, b);
+    const chHits = () => Object.keys(m.hits).filter((k) => /channels\.json$/.test(k)).reduce((n, k) => n + m.hits[k], 0);
+    assert.strictEqual(chHits(), 1);
+    const db2 = new PublicDb({ dataDir: tmp('pdbs-'), fetch });
+    const ac = new AbortController();
+    const stopped = db2.iptvorg({ signal: ac.signal });
+    const other = db2.iptvorg();
+    ac.abort();
+    await assert.rejects(stopped);
+    assert.ok((await other).ch.length > 3000);
+  } finally { process.env.IPTVORG_API_BASE = old; if (old === undefined) delete process.env.IPTVORG_API_BASE; await m.close(); }
+});

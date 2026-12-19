@@ -51,8 +51,29 @@ V.hash = function (str, seed) {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 };
 V.norm = function (s) {
-  return String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9Ѐ-ӿ؀-ۿ぀-ヿ一-鿿가-힯]+/g, ' ').trim();
+  // (Letters that have no accent to take off — "Søren", "Straße", "Łódź" — spelt out first, or they were dropped:
+  // "soren" never found Søren. The same letters as the server's snorm. And older TV browsers have no normalize().)
+  s = String(s || '').toLowerCase();
+  if (/[^\x00-\x7f]/.test(s)) {
+    var tr = { '\u00df': 'ss', '\u00f8': 'o', '\u00e6': 'ae', '\u0153': 'oe', '\u0142': 'l', '\u0111': 'd', '\u00fe': 'th', '\u0131': 'i', '\u00f0': 'd' };
+    s = s.replace(/[\u00df\u00f8\u00e6\u0153\u0142\u0111\u00fe\u0131\u00f0]/g, function (c) { return tr[c]; });
+    if (s.normalize) s = s.normalize('NFKD');
+  }
+  return s.replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9Ѐ-ӿ؀-ۿ぀-ヿ一-鿿가-힯]+/g, ' ').trim();
 };
+/** V.norm of each item's name, in the list's order: kept for the last few lists (by identity — catalogue updates
+ *  replace the arrays), so a channel filter typed into doesn't normalise every name again on each key press. */
+V.normNames = (function () {
+  var memo = [];
+  return function (list) {
+    for (var i = 0; i < memo.length; i++) if (memo[i].src === list && memo[i].n === list.length) return memo[i].a;
+    var a = new Array(list.length);
+    for (var j = 0; j < list.length; j++) a[j] = V.norm(list[j] && list[j].n);
+    memo.unshift({ src: list, n: list.length, a: a });
+    if (memo.length > 3) memo.length = 3;
+    return a;
+  };
+})();
 
 // ---------- formatting
 /** "3 days": the count and its word. In another language the entry is the one for '{n} day' (see V.tn, i18n.js). */
@@ -126,7 +147,7 @@ V.idb = (function () {
     return dbp;
   }
   function op(store, mode, fn) {
-    return db().then(function (d) { return new Promise(function (res, rej) { var tx = d.transaction(store, mode); var r = fn(tx.objectStore(store)); tx.oncomplete = function () { res(r && r.result); }; tx.onerror = function () { rej(tx.error); }; }); });
+    return db().then(function (d) { return new Promise(function (res, rej) { var tx = d.transaction(store, mode); var r = fn(tx.objectStore(store)); tx.oncomplete = function () { res(r && r.result); }; tx.onerror = function () { rej(tx.error); }; tx.onabort = function () { rej(tx.error || new Error('aborted')); }; }); });
   }
   return {
     get: function (k, store) { return op(store || 'kv', 'readonly', function (s) { return s.get(k); }).catch(function () { return undefined; }); },
@@ -267,7 +288,7 @@ V.dialog = function (o) {
       if (done) return; done = true; try { d.close(); } catch (e) {} d.remove(); if (veil) veil.remove(); if (escKey) document.removeEventListener('keydown', escKey, true);
       var a = document.activeElement;
       if ((!a || a === document.body) && before && before !== document.body && before.focus && document.documentElement.contains(before)) { try { before.focus({ preventScroll: true }); } catch (e) {} }
-      if (o.onClose) o.onClose(v); resolve(v);
+      if (o.onClose) { try { o.onClose(v); } catch (e) { console.error(e); } } resolve(v); // (a page's onClose that throws mustn't leave whoever waits on the dialog hanging)
     };
     (o.actions || []).forEach(function (a) {
       var btn = document.createElement('button');
