@@ -42,7 +42,7 @@ const os = require('os');
 const pathMod = require('path');
 const vm = require('vm');
 
-const VERSION = '8';
+const VERSION = '9';
 const SECRET = process.env.RELAY_SECRET || '';
 const PORT = Number(process.env.PORT) || 8090;
 const PROXY_PORT = Number(process.env.PROXY_PORT) || 0;
@@ -58,10 +58,15 @@ const log = (...a) => console.log(new Date().toISOString().replace('T', ' ').sli
 // address or login.
 const KEY = crypto.createHash('sha256').update('relay-key:' + SECRET).digest();
 const sigOf = (token) => crypto.createHmac('sha256', SECRET).update(token).digest('base64url').slice(0, 32);
+// (The same address each time for the same thing: the number each is sealed with is made from what's in it, not at
+// random. A live playlist is fetched again every few seconds, and every piece and key still in it came back under a new
+// name each time — a protected channel's key was fetched again for every piece, a request to the provider each, and a
+// console's or TV's own player may take a renamed piece for a new one: a playlist's lines aren't meant to change.)
 function seal(o) {
-  const iv = crypto.randomBytes(12);
+  const text = JSON.stringify(o);
+  const iv = crypto.createHmac('sha256', KEY).update('seal:' + text).digest().subarray(0, 12);
   const c = crypto.createCipheriv('aes-256-gcm', KEY, iv);
-  const body = Buffer.concat([c.update(JSON.stringify(o), 'utf8'), c.final()]);
+  const body = Buffer.concat([c.update(text, 'utf8'), c.final()]);
   return Buffer.concat([iv, body, c.getAuthTag()]).toString('base64url');
 }
 function open(token) {
@@ -195,8 +200,11 @@ async function proxyOk(proxyUrl) {
 }
 
 // ---------------------------------------------------------------- fetching from the provider
-function get(url, { method = 'GET', headers = {}, hops = 0, proxy = '' } = {}) {
+// signal: the viewer has gone: the request is dropped at once, not when the provider answers (up to 20 s later) — it
+// held one of the account's connections meanwhile, and the channel they had zapped to was refused.
+function get(url, { method = 'GET', headers = {}, hops = 0, proxy = '', signal = null, again = false } = {}) {
   return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) return reject(new Error('The viewer left'));
     let u;
     try { u = new URL(url); } catch { return reject(new Error('bad address')); }
     // (Through a proxy the provider is looked up and reached by the proxy, so only a literal private address is refused.)
@@ -236,14 +244,21 @@ function get(url, { method = 'GET', headers = {}, hops = 0, proxy = '' } = {}) {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 6) {
           res.resume();
           const next = new URL(res.headers.location, u).href;
-          return get(next, { method, headers, hops: hops + 1, proxy }).then(resolve, reject);
+          return get(next, { method, headers, hops: hops + 1, proxy, signal }).then(resolve, reject);
         }
         res.finalUrl = u.href;
         resolve(res);
       } catch (e) { res.resume(); reject(Object.assign(e instanceof Error ? e : new Error(String(e)), { status: 502 })); } } // (a bad redirect)
       function finish(req) {
         req.on('timeout', () => req.destroy(new Error('The provider didn’t answer in time')));
-        req.on('error', (e) => reject(proxy ? Object.assign(new Error((e && e.message) || 'The proxy failed'), { status: 502 }) : e));
+        const gone = () => req.destroy(new Error('The viewer left'));
+        if (signal) { if (signal.aborted) gone(); else { signal.addEventListener('abort', gone, { once: true }); req.once('close', () => signal.removeEventListener('abort', gone)); } }
+        req.on('error', (e) => {
+          // (A connection kept open from the last request that the provider closed just as this one was sent — between
+          // two pieces of a channel: nothing is wrong, so asked once more on a new one, not answered with a failure.)
+          if (req.reusedSocket && !again && !req.res && /^(ECONNRESET|EPIPE)$/.test(e.code || '') && !(signal && signal.aborted)) return get(url, { method, headers, hops, proxy, signal, again: true }).then(resolve, reject);
+          reject(proxy ? Object.assign(new Error((e && e.message) || 'The proxy failed'), { status: 502 }) : e);
+        });
         req.end();
       }
       // (A header the request can't carry, and the like: an answer, not a promise that never settles.)
@@ -276,11 +291,16 @@ async function relay(req, res, o) {
   const headers = { 'User-Agent': 'VLC/3.0.21 LibVLC/3.0.21', Accept: '*/*', ...(o.h || {}) };
   if (req.headers.range) headers.Range = req.headers.range;
   let up;
-  try { up = await get(o.u, { method: req.method === 'HEAD' ? 'HEAD' : 'GET', headers, proxy: o.p || '' }); } catch (e) {
+  const left = new AbortController();
+  const gone = () => left.abort();
+  res.on('close', gone);
+  if (makeWay(o.u)) await new Promise((ok) => setTimeout(ok, SEEN));
+  try { up = await get(o.u, { method: req.method === 'HEAD' ? 'HEAD' : 'GET', headers, proxy: o.p || '', signal: left.signal }); } catch (e) {
     if (res.destroyed || res.writableEnded) return;
     res.writeHead(e.status || 502, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end(e.message || 'The provider couldn’t be reached');
   }
+  finally { res.off('close', gone); } // (from here on, the answer itself is let go of)
   // The viewer left (zapped away) while the provider was answering: let go of the provider at once.
   if (res.destroyed || req.destroyed) { up.destroy(); return; }
   res.on('close', () => { if (!res.writableFinished) up.destroy(); });
@@ -322,8 +342,14 @@ async function relay(req, res, o) {
     up.on('error', () => res.destroy());
     return;
   }
+  if (req.method === 'HEAD') {
+    const h = headersOut();
+    // (A playlist is sent rewritten, and longer: its own length would cut it short for a player that asks first.)
+    if (/mpegurl/i.test(ct) || (/\.m3u8?(\?|$)/i.test(up.finalUrl) && !/^(video|audio)\//i.test(ct))) { delete h['content-length']; delete h['accept-ranges']; }
+    res.writeHead(up.statusCode, h);
+    up.resume(); return res.end();
+  }
   res.writeHead(up.statusCode, headersOut());
-  if (req.method === 'HEAD') { up.resume(); return res.end(); }
   active.add(up);
   up.pipe(res);
   const done = () => { active.delete(up); up.destroy(); };
@@ -345,6 +371,7 @@ const AHEAD = Number(process.env.RELAY_AHEAD_S) || 600;  // the aim: 10 minutes 
 const BACK = Number(process.env.RELAY_BACK_S) || 600;    // what's kept behind the viewer: 10 minutes at most
 const MIN_RUN = Number(process.env.RELAY_MIN_RUN_MS) || 20000; // a download keeps its connection this long before another film may take it
 const SWAP = Number(process.env.RELAY_SWAP_S) || 240;    // …and gives it up early to a viewer this much further behind
+const SEEN = 150;                       // ms before an account's last free connection is used again (the provider must see the old one go)
 const GUESS_LEN = 6600;                // a film's length when the server doesn't know it (1 h 50)
 const SETTLED = Number(process.env.RELAY_STRAIN_AFTER_MS) || 20000; // (waiting just after starting or seeking isn't struggling)
 // ---- what the admin chose (Admin → Stream relay → Films and episodes): sent by the server, kept on this disk
@@ -540,7 +567,11 @@ class Whole {
     this.starting = true;
     try {
       from = Math.floor(from / CHUNK) * CHUNK;
-      const up = await get(this.o.u, { headers: { ...this.headers(), Range: `bytes=${from}-` }, proxy: this.o.p || '' });
+      // (After another film on the same login: its download, unread now, stops first, and the provider gets a moment to
+      // see it go. Refused, this film was only passed on — not kept here, so each jump in it went to the provider.)
+      if (makeWay(this.o.u) || Date.now() - (freedAt.get(this.acct) || 0) < SEEN) await new Promise((ok) => setTimeout(ok, SEEN));
+      this.first = new AbortController();
+      const up = await get(this.o.u, { headers: { ...this.headers(), Range: `bytes=${from}-` }, proxy: this.o.p || '', signal: this.first.signal });
       const ct = up.headers['content-type'] || '';
       let total = 0;
       if (up.statusCode === 206) { const m = /\/(\d+)\s*$/.exec(up.headers['content-range'] || ''), st = /^\s*bytes\s+(\d+)-/i.exec(up.headers['content-range'] || ''); total = m && st && Number(st[1]) === from ? Number(m[1]) : 0; } // (not where it was asked: not kept whole)
@@ -618,13 +649,13 @@ class Whole {
     if (CFG.idle < 0) { if (this.done) this.closeFds(); else if (!this.run) this.next(); return; }
     this.idleTimer = setTimeout(() => { if (!this.readers.size) { if (this.run) this.stopRun(); this.closeFds(); } }, CFG.idle);
   }
-  stopRun() { if (this.run) { this.run.stop = true; try { this.run.up.destroy(); } catch {} this.run = null; } this.holdSince = 0; kick(); }
+  stopRun() { if (this.run) { freedAt.set(this.acct, Date.now()); this.run.stop = true; try { this.run.up.destroy(); } catch {} this.run = null; } this.holdSince = 0; kick(); }
   endRun(r, broken) {
     r.stop = true; try { r.up.destroy(); } catch {}
     if (this.run === r) this.run = null;
     if (this.missingFrom(this.floor) < 0) return this.complete();
     if (broken && this.errors > 4) return this.fail(new Error('The provider keeps dropping the connection'));
-    const later = broken ? Math.min(5000, 500 * this.errors) : 0;
+    const later = broken ? Math.min(5000, 500 * this.errors) : lastOne(this.acct, 1) ? SEEN : 0;
     this.retryAt = Date.now() + later;
     // (Another film of this account is waiting for a connection: the scheduler decides who has it next.)
     if (!broken && budgetOf(this.acct) && othersWaiting(this)) { this.holdSince = 0; return kick(); }
@@ -662,7 +693,14 @@ class Whole {
     this.wantAt = -1;
     const behind = this.readers.size ? Math.min(...[...this.readers].map((x) => x.pos)) : this.floor;
     let i = this.missingFrom(behind);
-    if (i < 0) i = this.missingFrom(Math.min(this.floor, behind));
+    if (i < 0) {
+      // (Nobody needs what's still missing yet. A player that has just begun — it reads the film's index at the end, then
+      // goes to where it's to start — is about to say where it wants to be: going back to the beginning in between was a
+      // connection opened for nothing, and on an account of one the provider refused the one that mattered. The
+      // scheduler asks again every second.)
+      if ([...this.readers].some((x) => Date.now() - x.t0 < 1500)) return;
+      i = this.missingFrom(Math.min(this.floor, behind));
+    }
     if (i < 0) return this.complete();
     this.done = false;
     this.startAt(i * CHUNK);
@@ -670,12 +708,19 @@ class Whole {
   startAt(from) {
     if (!this.ranges) from = 0;
     if (!this.holdSince) this.holdSince = Date.now();
+    // (Moving the account's only connection: the provider needs a moment to see the old one go, or it refuses the new.)
+    // (And after another film on the same login, whose download nobody reads any more: that one stops first — it went on,
+    // and the provider refused this one until the server's word came, half a minute later.)
+    const moved = !!this.run, pause = makeWay(this.o.u, this) || (moved && lastOne(this.acct, 0)) || Date.now() - (freedAt.get(this.acct) || 0) < SEEN ? SEEN : 0;
     if (this.run) { this.run.stop = true; try { this.run.up.destroy(); } catch {} this.run = null; }
     this.done = false;
-    const r = { stop: false };
-    this.run = { from, at: from, written: from, t0: Date.now(), up: { destroy() { r.stop = true; } } }; // a placeholder while connecting
+    const left = new AbortController(); // (moved again, or stopped, while the provider is still silent: let go of at once)
+    this.run = { from, at: from, written: from, t0: Date.now(), up: { destroy() { left.abort(); } } }; // a placeholder while connecting
     const ph = this.run;
-    get(this.o.u, { headers: { ...this.headers(), Range: `bytes=${from}-` }, proxy: this.o.p || '' }).then((up) => {
+    // (Refused or failed: the next try is for the same place when someone is waiting there — it went back to filling the
+    // film from the start instead, and the viewer's place had to be asked for all over again.)
+    const missed = () => { this.run = null; this.errors++; if ([...this.readers].some((x) => Math.floor(x.pos / CHUNK) * CHUNK === from)) this.wantAt = from; this.endRun({ up: { destroy() {} }, stop: false }, true); };
+    (pause ? new Promise((ok) => setTimeout(ok, pause)) : Promise.resolve()).then(() => get(this.o.u, { headers: { ...this.headers(), Range: `bytes=${from}-` }, proxy: this.o.p || '', signal: left.signal })).then((up) => {
       if (this.run !== ph) return up.destroy();
       // The same film, or nothing: a "too many connections" page or a placeholder video must not land in the file.
       const ct = up.headers['content-type'] || '';
@@ -684,12 +729,12 @@ class Whole {
       // place in the film: refused like any other wrong answer.)
       const st = /^\s*bytes\s+(\d+)-/i.exec(up.headers['content-range'] || '');
       const same = !/mpegurl|text\/|json|html/i.test(ct) && (up.statusCode === 206 ? m && Number(m[1]) === this.size && st && Number(st[1]) === from : up.statusCode === 200 && Number(up.headers['content-length']) === this.size);
-      if (!same) { up.destroy(); this.run = null; this.errors++; return this.endRun({ up: { destroy() {} }, stop: false }, true); }
+      if (!same) { if (moved && up.statusCode >= 400) tight.set(this.acct, Date.now()); up.destroy(); return missed(); }
       // The provider ignored the range (it sends the whole film from the start): carry on that way.
       if (from && up.statusCode !== 206) { this.ranges = false; from = 0; }
       this.attach(up, from);
       this.run.t0 = ph.t0;
-    }, () => { if (this.run === ph) { this.run = null; this.errors++; this.endRun({ up: { destroy() {} }, stop: false }, true); } });
+    }, () => { if (this.run === ph) missed(); });
   }
   /** A reader needs byte p: if it isn't here and the download won't reach it soon, move the download there. */
   need(p) {
@@ -703,11 +748,15 @@ class Whole {
     // other's download — each move is a new connection to the provider.
     if (r && (r.written - r.from < NEAR && Date.now() - (r.t0 || 0) < 4000) && [...this.readers].some((x) => x.pos >= r.from && x.pos <= r.at + NEAR)) return;
     this.done = false;
+    // (The last connection has only just ended: the next goes here, in a moment.)
+    if (!r && this.settling()) { this.wantAt = Math.floor(p / CHUNK) * CHUNK; return; }
     // No connection of its own right now (another film of this account has it): the scheduler decides.
     if (!r && !mayStart(this)) { this.wantAt = Math.floor(p / CHUNK) * CHUNK; return kick(); }
     this.startAt(Math.floor(p / CHUNK) * CHUNK);
   }
-  addReader(x) { this.readers.add(x); this.lastUse = Date.now(); clearTimeout(this.idleTimer); if (!this.run) this.next(); kick(); }
+  /** Between one connection and the next, when the provider allows no more than one at a time (see endRun). */
+  settling() { const t = this.retryAt - Date.now(); return t > 0 && t <= SEEN; }
+  addReader(x) { this.readers.add(x); this.lastUse = Date.now(); clearTimeout(this.idleTimer); if (!this.run && !this.settling()) this.next(); kick(); }
   dropReader(x) {
     if (!this.readers.delete(x)) return;
     this.lastUse = Date.now();
@@ -748,8 +797,32 @@ function mayStart(w) {
   if (w.parked) return false;
   return runningIn(w.acct, w) < n;
 }
+// Accounts that refused a connection opened as another was let go of: when (the server hasn't said how many they allow).
+const tight = new Map();
+const freedAt = new Map(); // account → when a film's download on it was last stopped to make way
+/** Does this account have no connection to spare, `more` counted beside those running? */
+const lastOne = (a, more) => { const n = budgetOf(a); return n ? runningIn(a) + more >= n : Date.now() - (tight.get(a) || 0) < 3600e3; };
 let kicked = false;
 function kick() { if (kicked) return; kicked = true; setImmediate(() => { kicked = false; schedule(); }); }
+/** Whose login an Xtream address is: the provider and the username and password in it ('' = not one). */
+const loginOf = (u) => { const m = /^(https?:\/\/[^/]+\/)(?:(?:live|movie|series|timeshift)\/)?([^/?]+\/[^/?]+)\/(?:[^/?]+\/)*[^/?]+$/i.exec(String(u).split('?')[0]); return m ? m[1].toLowerCase() + m[2] : ''; };
+/**
+ * Something else is wanted with this login — a channel, after a film: a film's download nobody is reading any more
+ * stops now (true: one did). It went on until the server said so, seconds later, and an account that allows one
+ * connection refused the channel meanwhile. (The film carries on where it was when someone reads it again.)
+ */
+function makeWay(u, self) {
+  if (CFG.idle < 0) return false; // (the admin chose to finish them)
+  const me = loginOf(u);
+  let any = false;
+  if (me) for (const w of wholes.values()) {
+    if (w === self || !w.run || w.readers.size || w.asking > 0 || loginOf(w.o.u) !== me) continue;
+    const n = budgetOf(w.acct);
+    if (n && runningIn(w.acct) < n) continue; // (room for both)
+    w.stopRun(); any = true;
+  }
+  return any;
+}
 /** Hands this film the connection (its first, or another film's). */
 function resume(w) {
   w.parked = false;
@@ -951,7 +1024,13 @@ async function whole(req, res, o) {
   // (Waiting for a connection of its own: a viewer who gives up meanwhile no longer counts.)
   w.asking++;
   let gone = false;
-  const left = () => { if (!gone) { gone = true; w.asking--; kick(); } };
+  const left = () => {
+    if (gone) return;
+    gone = true; w.asking--; kick();
+    // (The viewer went while the provider was still silent — up to 20 s: its connection is let go of, unless the film
+    // is asked for again within a second, as players do.)
+    if (w.asking <= 0 && w.starting && !w.size) setTimeout(() => { if (w.asking <= 0 && !w.size && w.first) w.first.abort(); }, 1000).unref();
+  };
   res.on('close', left);
   let ok;
   try { ok = await w.ready; } finally { left(); }
@@ -968,6 +1047,9 @@ async function whole(req, res, o) {
   if (m) head['Content-Range'] = `bytes ${a}-${b}/${size}`;
   res.writeHead(m ? 206 : 200, head);
   if (req.method === 'HEAD') { w.armIdle(); return res.end(); }
+  // (Said at once, not with the first bytes: ffmpeg keeps its old request open until the new one is answered, and that
+  // old one — a reader at the start of the film — kept the download there for 4 seconds more, at each of its jumps.)
+  res.flushHeaders();
   const reader = { pos: a, t0: Date.now(), waitSince: 0 };
   w.addReader(reader);
   res.on('close', () => w.dropReader(reader));

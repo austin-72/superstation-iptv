@@ -72,7 +72,9 @@
         // Which sound track: the one asked for, else the viewer's language, else the file's main one.
         ctl.audioTracks = all.map(function (t, i) { return { i: i, lang: t.languageCode && t.languageCode !== 'und' ? t.languageCode : '', title: t.name || '', codec: t.codec || '', channels: t.numberOfChannels || 0 }; });
         if (opts.audioTrack >= 0 && all[opts.audioTrack]) at = all[opts.audioTrack];
-        else if (opts.lang && all.length > 1) { var want = String(opts.lang).slice(0, 2).toLowerCase(); for (var ti = 0; ti < all.length; ti++) if (String(all[ti].languageCode || '').slice(0, 2).toLowerCase() === want) { at = all[ti]; break; } }
+        // (Files mostly say "ger", "dut", "spa": the first two letters aren't those of "de", "nl", "es" — the viewer's
+        // language was there and the file's main track, in another one, played. As player.js sameLang. 3.0.9)
+        else if (opts.lang && all.length > 1) { var want = String(opts.lang).slice(0, 2).toLowerCase(), same = function (c) { c = String(c || '').toLowerCase(); return !!c && c !== 'und' && (c.slice(0, 2) === want || V.langName(c) === V.langName(want)); }; for (var ti = 0; ti < all.length; ti++) if (same(all[ti].languageCode)) { at = all[ti]; break; } }
         ctl.audioTrack = at ? all.indexOf(at) : -1;
         return Promise.all([
           vt ? vt.getCodecParameterString() : null, at ? at.getCodecParameterString() : null,
@@ -90,7 +92,9 @@
           }
           if (at) {
             if (ap && mse('audio/mp4; codecs="' + ap + '"')) info.audioWay = 'copy';
-            else if (aDec && aEnc) { audioOpt = { codec: aEnc, numberOfChannels: 2 }; info.audioWay = 'convert'; }
+            // (Opus — a browser that can't make AAC: Firefox, Chrome on Linux — only at 48 kHz: at a file's own 44.1 kHz the
+            // browser refused what it had just made, and the start was lost to it, 1 to 9 s. 3.0.9)
+            else if (aDec && aEnc) { audioOpt = aEnc === 'opus' ? { codec: aEnc, numberOfChannels: 2, sampleRate: 48000 } : { codec: aEnc, numberOfChannels: 2 }; info.audioWay = 'convert'; }
             else throw new Error(V.en('This file’s sound ({codec}) can’t be decoded in a browser.', { codec: at.codec }));
           }
           if (dead()) { ctl.stop(); throw new Error('stopped'); }

@@ -24,7 +24,7 @@
       // A list still being fetched for the first time: look again shortly.
       // (One look at a time: each forced load that came meanwhile — a reconnect, a new catalogue — used to start a chain of its own.)
       if (HL.rows.some(function (x) { return x.loading; }) && !HL.again) HL.again = setTimeout(function () { HL.again = null; V.loadHomeLists(true); }, 6000);
-      if (before !== JSON.stringify(HL.rows) && document.body.dataset.page === 'home' && !V.$('dialog[open]')) V.router.refresh();
+      if (before !== JSON.stringify(HL.rows) && document.body.dataset.page === 'home') V.redraw();
     }).catch(function () {}).then(function () { if (HL.loading === mine) HL.loading = null; });
     return mine;
   };

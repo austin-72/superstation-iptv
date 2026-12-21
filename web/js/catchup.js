@@ -118,6 +118,9 @@ V.catchup = function () {
       var m = url.match(/^(https?:\/\/.+?)\/live\/([^/]+)\/([^/]+)\/(\d+)(?:\.(\w+))?(\?.*)?$/) || url.match(/^(https?:\/\/[^/]+)\/([^/]+)\/([^/]+)\/(\d+)(?:\.(\w+))?(\?.*)?$/);
       if (!m) return null;
       var p = parts(start, c.tz);
+      // (These addresses go by the minute: the archive starts at the last whole one — see entryFor — and is asked for
+      // up to the end from there.)
+      dur += s % 60;
       return m[1] + "/timeshift/" + m[2] + "/" + m[3] + "/" + Math.ceil(dur / 60) + "/" + p.Y + "-" + p.m + "-" + p.d + ":" + p.H + "-" + p.M + "/" + m[4] + ".ts";
     }
     if (type === 'flussonic' || type === 'flussonic-hls' || type === 'flussonic-ts' || type === 'fs') {
@@ -174,7 +177,7 @@ V.catchup = function () {
       return true;
     }
     V.play(ce, {
-      startAt: 0
+      startAt: ce.from
     });
     return true;
   }
@@ -210,6 +213,10 @@ V.catchup = function () {
       var cut = p.e > Date.now() ? Date.now() : 0;
       var url = build(e, start, Math.min(end, cut || end));
       if (!url) return null;
+      // Xtream archives start on a whole minute: what comes begins up to 59 seconds before the point asked for. The
+      // player is told so, and moves up to it (from: where to start). (It took it for the point asked for: skipping
+      // 30 seconds ahead of what had loaded could play the same minute again, with the clock saying otherwise.)
+      var early = /^(xc|xtream)$/.test(e.cu.type) ? Math.floor(start / 1000) % 60 : 0;
       return Object.assign({}, e, {
         k: e.k,
         u: url,
@@ -217,7 +224,8 @@ V.catchup = function () {
         t: 'catchup',
         catchupOf: e.k,
         prog: p,
-        startOffset: offset,
+        startOffset: offset - early,
+        from: offset,
         cutAt: cut || undefined,
         n: "" + p.t,
         channelName: e.n,

@@ -39,7 +39,7 @@ V.route('play', function (view, r) {
 
 // ---------------------------------------------------------------- remote control
 V.remote = V.remote || { watchers: {} };
-V.remote.target = V.ls.session('remoteTarget') || null; // { conn, name } while "play on the TV" is on
+V.remote.target = V.ls.session('remoteTarget') || null; // { conn, name, dev (that screen's device) } while "play on the TV" is on
 
 V.route('remote', function (view, r) {
   var conn = r.args[0];
@@ -91,7 +91,10 @@ function remotePad(view, conn) {
     // screen for its state every 10 s, and put its clean-up in place of the next page's.)
     if (!view.isConnected) return;
     var d = devs.filter(function (x) { return x.conn === conn; })[0];
-    if (!d) return V.router.go('#/remote', true);
+    if (!d) {
+      var tg = V.remote.target;
+      return (tg && tg.conn === conn ? V.findTarget() : Promise.resolve(false)).then(function (found) { if (view.isConnected) V.router.go(found ? '#/remote/' + encodeURIComponent(V.remote.target.conn) : '#/remote', true); });
+    }
     if (d.ok !== false) return remotePadOpen(view, conn);
     var drawAsk = function (asked) {
       view.innerHTML = V.pageHead(V.t('Remote')) + '<div class="rm-asking">' + V.empty(d.name + (d.profile ? ' (' + d.profile + ')' : ''), asked ? V.t('Waiting for them to allow it on that screen…') : V.t('This is someone else’s screen. They need to allow your phone to be its remote.'), asked ? '' : '<button class="btn primary" data-ask>' + V.icon('remote') + ' ' + V.t('Ask to connect') + '</button>') + '</div>';
@@ -185,7 +188,7 @@ function remotePadOpen(view, conn) {
   var hello = function () { cmd('watch'); follow(); };
   hello();
   var t = setInterval(hello, 10000);
-  V.api('/api/devices').then(function (devs) { if (gone) return; var d = devs.filter(function (x) { return x.conn === conn; })[0]; if (d) { name = d.name; devId = d.deviceId || ''; $('.rm-dev').textContent = d.name; drawTarget(); } else V.router.go('#/remote', true); }).catch(function () {}); // (offline a moment: the page tries again)
+  V.api('/api/devices').then(function (devs) { if (gone) return; var d = devs.filter(function (x) { return x.conn === conn; })[0]; if (d) { name = d.name; devId = d.deviceId || ''; var tg = V.remote.target; if (tg && tg.dev && tg.dev === devId && tg.conn !== conn) V.setRemoteTarget({ conn: conn, name: tg.name, dev: devId }); $('.rm-dev').textContent = d.name; drawTarget(); } else V.router.go('#/remote', true); }).catch(function () {}); // (offline a moment: the page tries again)
   // (And a channel number still being typed: not sent to the screen after this page has been left.)
   V.pageCleanup = function () { clearInterval(t); clearTimeout(numT); off(); cmd('unwatch'); gone = true; };
   var drawTarget = function () { var on = V.remote.target && V.remote.target.conn === conn; var b = $('[data-target]'); b.classList.toggle('primary', !!on); b.innerHTML = V.icon('cast') + (on ? ' ' + V.t('Playing things here: on') : ' ' + V.t('Pick things to play here')); };
@@ -218,7 +221,7 @@ function remotePadOpen(view, conn) {
     }
     if (e.target.closest('[data-sleep]')) return V.menu(e.target.closest('[data-sleep]'), [0, 15, 30, 45, 60, 90].map(function (m) { return { label: m ? V.t('{m} minutes', { m: m }) : V.t('Off'), fn: function () { cmd('sleep', { min: m }); } }; }));
     if (e.target.closest('[data-target]')) {
-      if (V.remote.target && V.remote.target.conn === conn) V.setRemoteTarget(null); else { V.setRemoteTarget({ conn: conn, name: name || V.t('the TV') }); V.toast(V.t('Now anything you press Play on here plays on {x}.', { x: (name || V.t('the TV')) }), { ms: 6000 }); }
+      if (V.remote.target && V.remote.target.conn === conn) V.setRemoteTarget(null); else { V.setRemoteTarget({ conn: conn, name: name || V.t('the TV'), dev: devId }); V.toast(V.t('Now anything you press Play on here plays on {x}.', { x: (name || V.t('the TV')) }), { ms: 6000 }); }
       drawTarget();
       return;
     }
@@ -266,15 +269,32 @@ V.drawRemoteBar = function () {
   bar.innerHTML = V.icon('cast') + '<span class="truncate">' + V.t('Playing on <b>{name}</b>', { name: V.esc(t.name) }) + '</span><a class="btn sm" href="#/remote/' + encodeURIComponent(t.conn) + '">' + V.icon('remote') + ' ' + V.t('Remote') + '</a><button class="icon-btn" data-off aria-label="' + V.t('Play here instead') + '">' + V.icon('x') + '</button>';
   V.$('[data-off]', bar).onclick = function () { V.setRemoteTarget(null); V.toast(V.t('Playing on this device again')); };
 };
+/** The screen being played on has a new connection (its page reloaded, its network blinked, the server restarted): go on with that one. → true when found. */
+V.findTarget = function () {
+  var t = V.remote.target;
+  if (!t || !t.dev) return Promise.resolve(false);
+  return V.api('/api/devices').then(function (devs) {
+    var d = devs.filter(function (x) { return x.ok !== false && x.deviceId === t.dev && x.conn !== S.conn && x.conn !== t.conn; })[0];
+    if (!d || V.remote.target !== t) return false;
+    V.setRemoteTarget({ conn: d.conn, name: t.name, dev: t.dev });
+    return true;
+  }).catch(function () { return false; });
+};
 /** Called by V.play: true when it was sent to the TV instead. */
-V.playOnTarget = function (it, opts) {
+V.playOnTarget = function (it, opts, again) {
   var t = V.remote.target;
   if (!t || (opts && opts.here)) return false;
   var k = it.t === 'catchup' ? it.catchupOf : it.k;
   V.api('/api/devices/' + encodeURIComponent(t.conn) + '/command', { body: { cmd: 'play', k: k, pos: opts && opts.startAt } }).then(function () {
     V.toast(V.t('Playing “{n}” on {name}', { n: it.n, name: t.name }), { action: { label: V.t('Remote'), fn: function () { V.router.go('#/remote/' + encodeURIComponent(t.conn)); } } });
   }).catch(function (e) {
-    if (e.status === 404) { V.setRemoteTarget(null); V.toast(V.t('{name} isn’t connected any more — playing here.', { name: t.name })); V.play(it, Object.assign({}, opts, { here: true })); } else V.fail(e);
+    if (e.status !== 404) return V.fail(e);
+    // (3.0.9: after a restart of the server, or of the TV's page, every Play on the phone played on the phone instead —
+    // with the TV there, on its new connection.)
+    return (again ? Promise.resolve(false) : V.findTarget()).then(function (found) {
+      if (found) return V.playOnTarget(it, opts, true);
+      V.setRemoteTarget(null); V.toast(V.t('{name} isn’t connected any more — playing here.', { name: t.name })); V.play(it, Object.assign({}, opts, { here: true }));
+    });
   });
   return true;
 };

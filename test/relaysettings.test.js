@@ -91,7 +91,7 @@ test('settings reach the relay only signed, are kept on its disk, and survive a 
     const t = await testRelay(r.base, SECRET, fetch);
     assert.strictEqual(t.cfg, want, 'still the same after a restart');
     assert.strictEqual(t.disk.limit, 30e9);
-    assert.strictEqual(String(t.version), '8');
+    assert.strictEqual(String(t.version), '9');
   } finally { await r.stop(); fs.rmSync(cache, { recursive: true, force: true }); }
 });
 

@@ -57,7 +57,7 @@ V.rightNow = (function () {
     V.recentChannels().forEach(take);
     // (Channels without listings skipped cheaply first: when none has listings, looked never reached 60 and every
     // channel's placeholder blocks were made, each minute.)
-    for (var i = 0, looked = 0; chans.length < want && i < S.live.length && looked < 60; i++) { if (V.epg.has && !V.epg.has(S.live[i])) continue; var nw = V.epg.nowNext(S.live[i]).now; if (nw && !nw.ph) { looked++; take(S.live[i]); } }
+    for (var i = 0, looked = V.epg.any && !V.epg.any() ? 60 : 0; chans.length < want && i < S.live.length && looked < 60; i++) { if (V.epg.has && !V.epg.has(S.live[i])) continue; var nw = V.epg.nowNext(S.live[i]).now; if (nw && !nw.ph) { looked++; take(S.live[i]); } }
     for (var j = 0; chans.length < want && j < S.live.length; j++) take(S.live[j]);
     return chans;
   }

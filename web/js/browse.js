@@ -20,8 +20,29 @@ var azSort = function (items, desc) {
   for (var j = 0; j < ix.length; j++) out[j] = items[ix[j]];
   return out;
 };
+/**
+ * Highest first by a whole number each title carries (when it was added, its year), ties as they were: the number and
+ * the title's place packed into one, sorted as plain numbers. Comparing the titles themselves reads that number from
+ * them a million and more times, and no two titles are made alike (some have a year, a rating, a picture…), which is
+ * slow to read: opening All movies held a TV up for half a second. Null when a value doesn't fit: the usual way.
+ */
+var numSort = function (items, field) {
+  var n = items.length, P = 2097152; // (2^21 places and 2^32 values: 53 bits, what a number holds exactly)
+  if (n < 500 || n > P || typeof Float64Array === 'undefined' || !Float64Array.prototype.sort) return null;
+  var ks = new Float64Array(n), out = new Array(n);
+  for (var i = 0; i < n; i++) {
+    var v = items[i][field] || 0;
+    if (typeof v !== 'number' || v < 0 || v >= 4294967296 || v !== Math.floor(v)) return null;
+    ks[i] = (4294967295 - v) * P + i;
+  }
+  ks.sort();
+  for (var j = 0; j < n; j++) out[j] = items[ks[j] % P];
+  return out;
+};
 V.sortItems = function (items, sort) {
   if (sort === 'az' || sort === 'za') return azSort(items, sort === 'za');
+  var fast = sort === 'new' ? numSort(items, 'ad') : sort === 'year' ? numSort(items, 'y') : null;
+  if (fast) return fast;
   var a = items.slice();
   if (sort === 'new') a.sort(function (x, y) { return (y.ad || 0) - (x.ad || 0); });
   else if (sort === 'year') a.sort(function (x, y) { return (y.y || 0) - (x.y || 0); });
@@ -83,7 +104,7 @@ var LETTERS = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
 function vodPage(view, r, type, title) {
   var all = type === 'movie' ? S.movies : S.shows;
-  var noun = type === 'movie' ? 'movies' : 'series', noun1 = type === 'movie' ? 'movie' : 'series';
+  var noun = (type === 'movie' ? V.t('Movies') : V.t('Series')).toLowerCase(), noun1 = type === 'movie' ? 'movie' : 'series', nounN = type === 'movie' ? 'movies' : 'series'; // (noun: in the app's language — "All movies", "No series are…")
   var g = r.q.get('g') || '';
   var genre = r.q.get('genre') || '';
   // (With smarter categories a genre is one of their genre categories — "g:comedy" — so a filter, the Genres list and a
@@ -116,9 +137,10 @@ function vodPage(view, r, type, title) {
   // (Suggested: a chart's own order, and For you's; with smarter categories, what's popular worldwide first; otherwise A–Z.)
   var sortBy = sort === 'default' ? (chart || mineCur ? 'rank' : g || genre ? (smart ? 'pop' : 'az') : 'new') : sort;
   var base = mineCur ? mineCur.items() : g ? V.groupItems(type, g) : genre ? (sGenre ? V.groupItems(type, genre) : (S.genres.get(genre) || []).filter(function (x) { return x.t === type; })) : all;
-  var sorted = mineCur ? (sortBy === 'rank' ? base : V.sortItems(base, sortBy)) : V.browseMemo('sort|' + type + '|' + g + '|' + genre + '|' + sortBy + (chart ? '|' + V.smart.trendAt() : ''), function () { return sortBy === 'rank' ? base : V.sortItems(base, sortBy); });
+  // (The page of rows shows none of these in order: it's not sorted for that — a third of a second on a TV, for nothing.)
+  var sorted = landing ? base : mineCur ? (sortBy === 'rank' ? base : V.sortItems(base, sortBy)) : V.browseMemo('sort|' + type + '|' + g + '|' + genre + '|' + sortBy + (chart ? '|' + V.smart.trendAt() : ''), function () { return sortBy === 'rank' ? base : V.sortItems(base, sortBy); });
   var inCat = sorted.filter(function (x) { return !hidden.has(x.k) && (!g || mineCur || V.inGroup(x, g)); });
-  var items = inCat.filter(function (x) { return genreOk(x) && decOk(x) && (!minR || (x.r || 0) >= minR) && lenOk(x); });
+  var items = !genre && !dec && !minR && !maxLen ? inCat : inCat.filter(function (x) { return genreOk(x) && decOk(x) && (!minR || (x.r || 0) >= minR) && lenOk(x); });
   if (chart && V.smart) V.smart.loadTrend();
   if (g === '__recs' && !S.recs && V.loadRecs) V.loadRecs().then(function () { if (S.recs && document.body.dataset.page === r.name && new URLSearchParams(location.hash.split('?')[1] || '').get('g') === '__recs') V.router.refresh(); });
   var setQ = function (k, v) { var q = new URLSearchParams(r.q); if (v) q.set(k, v); else q.delete(k); V.router.go('#/' + r.name + (q.toString() ? '?' + q : ''), true); };
@@ -205,7 +227,7 @@ function vodPage(view, r, type, title) {
   view.innerHTML = '<div class="lib" data-type="' + type + '">' +
     '<nav class="lib-side groups" aria-label="' + V.t('{title} categories', { title: V.esc(title) }) + '"><label class="lib-find">' + V.icon('search') + '<input type="search" class="input" data-cat-find placeholder="' + V.t('Find a category') + '" aria-label="' + V.t('Find a category') + '"></label><div class="lib-list">' + rail + '</div></nav>' +
     '<div class="lib-main">' +
-    '<header class="lib-h"><h1>' + V.esc(landing ? title : label) + '</h1><span class="lib-count dim">' + (landing ? V.plural(all.length, noun1, noun) : filtered ? V.t('{count} of {count2}', { count: items.length.toLocaleString(), count2: V.plural(inCat.length, noun1, noun) }) : V.plural(items.length, noun1, noun)) + '</span></header>' + catBtn +
+    '<header class="lib-h"><h1>' + V.esc(landing ? title : label) + '</h1><span class="lib-count dim">' + (landing ? V.plural(all.length, noun1, nounN) : filtered ? V.t('{count} of {count2}', { count: items.length.toLocaleString(), count2: V.plural(inCat.length, noun1, nounN) }) : V.plural(items.length, noun1, nounN)) + '</span></header>' + catBtn +
     '<div class="lib-tools">' + chips.map(function (c) { return '<button type="button" class="chip on lib-chip" data-unf="' + c[0] + '" aria-label="' + V.t('Remove filter: {c}', { c: V.esc(c[1]) }) + '">' + V.esc(c[1]) + V.icon('x') + '</button>'; }).join('') +
     '<button type="button" class="chip lib-addf" data-addf>' + V.icon('plus') + ' ' + V.t('Filter') + '</button>' + (filtered ? '<button type="button" class="linkish" data-clear-f>' + V.t('Clear filters') + '</button>' : '') + '<span class="sp"></span>' +
     '<label class="lib-sort"><span aria-hidden="true">' + V.t('Sort') + '</span><select class="input" data-f="sort" aria-label="' + V.t('Sort') + '">' + SORTS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === sort ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
@@ -300,9 +322,11 @@ function vodPage(view, r, type, title) {
       var b = e.target.closest('[data-az]');
       if (!b) return;
       var i = firstAt[b.dataset.az];
-      if (grid._upTo) grid._upTo(i + 20);
-      var card = grid.children[i];
-      if (card) { card.scrollIntoView({ block: 'start', behavior: V.reduceMotion && V.reduceMotion() ? 'auto' : 'smooth' }); card.focus({ preventScroll: true }); }
+      var there = grid._at(i);
+      grid._around(i);
+      var card = grid._at(i);
+      // (Far away, it's gone to at once: a smooth scroll over tens of thousands of films drew them all on the way.)
+      if (card) { card.scrollIntoView({ block: 'start', behavior: !there || V.reduceMotion && V.reduceMotion() ? 'auto' : 'smooth' }); card.focus({ preventScroll: true }); }
     };
   }
 }
@@ -327,7 +351,7 @@ function landingRows(host, type, title, noun, mine, groups, hrefG, allHref, hidd
   });
   var newest = V.topN([type === 'movie' ? S.movies : S.shows], 40, function (x) { return x.ad && ok(x) ? x.ad : 0; });
   if (newest.length) out.push({ title: V.t('New here'), items: newest, more: allHref.replace('all=1', 'all=1&sort=new') });
-  host.innerHTML = '<div class="rows lib-rows"></div><div class="lib-allbtn"><a class="btn" href="' + allHref + '">' + V.icon('stack') + ' ' + V.t('All') + ' ' + V.esc(noun) + '</a></div>';
+  host.innerHTML = '<div class="rows lib-rows"></div><div class="lib-allbtn"><a class="btn" href="' + allHref + '">' + V.icon('stack') + ' ' + V.t('All {noun}', { noun: noun }) + '</a></div>';
   var rows = V.$('.rows', host);
   out.forEach(function (o, i) { var el = V.row({ id: 'lib' + i, title: o.title, items: o.items, more: o.more, extra: '<a class="row-more" href="' + o.more + '">' + V.t('See all') + ' ' + V.icon('next') + '</a>' }); if (el) rows.appendChild(el); });
   if (!rows.children.length) rows.innerHTML = V.empty(V.t('Nothing here yet'), V.t('No {noun} are in the lists yet.', { noun: noun }));
@@ -377,20 +401,28 @@ function channelsPage(view, r, type) {
   var curIo = null;
   var render = function (items) {
     box._items = items;
-    var n = 0;
+    var st = { from: 0, n: 0 };
     box.innerHTML = '';
+    var html = function (a, b) { var h = ''; for (; a < b; a++) h += V.channelRow(items[a]); return h; };
     var more = function () {
-      var html = '';
-      for (var end = Math.min(items.length, n + (n ? 80 : 40)); n < end; n++) html += V.channelRow(items[n]);
-      box.insertAdjacentHTML('beforeend', html);
+      var end = Math.min(items.length, st.n + (st.n ? 80 : 40));
+      box.insertAdjacentHTML('beforeend', html(st.n, end));
+      st.n = end;
     };
     more();
     if (!items.length) box.innerHTML = V.empty(g === '__fav' ? V.t('No favourites yet') : V.t('No channels here'), g === '__fav' ? V.t('Use the heart on a channel to add it.') : g.indexOf('__my:') === 0 ? V.t('Add channels to this list in “Your lists”.') : '');
     box.onscroll = null;
-    var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting && n < items.length) { more(); io.unobserve(es[0].target); var last = box.lastElementChild; if (last) io.observe(last); } }, { rootMargin: '800px' });
-    if (box.lastElementChild && n < items.length) io.observe(box.lastElementChild);
+    var io = new IntersectionObserver(function (es) { if (es[es.length - 1].isIntersecting && st.n < items.length) { more(); io.disconnect(); var last = box.lastElementChild; if (last) io.observe(last); } }, { rootMargin: '800px' });
+    if (box.lastElementChild && st.n < items.length) io.observe(box.lastElementChild);
     if (curIo) curIo.disconnect();
     curIo = io;
+    // (Drawn down to channel i: Back to the list, or the list drawn again, where it was — V.router.)
+    box._upTo = function (i) {
+      while (st.n <= i && st.n < items.length) more();
+      io.disconnect();
+      if (st.n < items.length && box.lastElementChild) io.observe(box.lastElementChild);
+    };
+    V.farList(box, st, { len: items.length, html: html, more: more });
   };
   render(list);
   var pickG = function (v) { V.ls.set('livegroup.' + type, v); V.router.go('#/' + r.name + '?g=' + encodeURIComponent(v), true); };
@@ -435,7 +467,7 @@ function channelsPage(view, r, type) {
     clearTimeout(infoT);
     infoT = setTimeout(function () { var c = V.entry(k); if (c && info.isConnected) { info.innerHTML = V.channelInfo(c); info.hidden = false; } }, 180);
   };
-  box.addEventListener('focusin', function (e) { var row = e.target.closest('.chr'); if (row) showInfo(row.dataset.k); });
+  box.addEventListener('focusin', function (e) { var row = e.target.closest('.chr'); if (row) { showInfo(row.dataset.k); box._near(row); } });
   box.addEventListener('mouseover', function (e) { var row = e.target.closest('.chr'); if (row) showInfo(row.dataset.k); });
   if (info) {
     info.addEventListener('click', function (e) {
@@ -514,8 +546,14 @@ V.route('channel', function (view, r) {
   if (!c.E) { sched.innerHTML = '<p class="dim">' + (c.es === 'none' ? V.t('No event right now.') : c.ev ? V.eventLabel(c) + ' ' + V.t('· the channel’s name doesn’t say when it starts.') : V.t('No guide information for this channel.') + ' <button class="link" data-why>' + V.t('Why?') + '</button>') + '</p>'; return; }
   var now = Date.now();
   var from = now - (canCU ? Math.min(7, (c.cu && c.cu.days) || 7) : 0.25) * 86400e3;
-  V.epg.range([c.k], from, now + 3 * 86400e3).then(function (res) {
+  var schedule = function () { V.epg.range([c.k], from, now + 3 * 86400e3).then(function (res) {
     var list = res[c.k] || [];
+    // (Couldn't be had just now: say that, and try again — not "No guide information for this channel".)
+    if (res.failed && !list.length) {
+      sched.innerHTML = '<p class="dim">' + V.t('Can’t reach the server.') + ' <button class="btn sm" data-again>' + V.t('Try again') + '</button></p>';
+      V.$('[data-again]', sched).onclick = function () { sched.innerHTML = '<div class="spinner"></div>'; schedule(); };
+      return;
+    }
     var days = {};
     list.forEach(function (p) { var d = V.fmtDay(p.s); (days[d] = days[d] || []).push(p); });
     sched.innerHTML = Object.keys(days).map(function (d) {
@@ -538,11 +576,21 @@ V.route('channel', function (view, r) {
       else if (b.dataset.p === 'rem') { var on = V.toggleReminder(c, p); b.innerHTML = V.icon(on ? 'bellf' : 'bell'); b.setAttribute('aria-pressed', on); }
       else if (b.dataset.p === 'dvr') V.dvr.progClick(c, p, b);
     };
-  });
+  }); };
+  schedule();
 });
 
 // ---------------------------------------------------------------- reminders
 V.hasReminder = function (c, p) { return S.data.reminders.some(function (r) { return r.k === c.k && r.s === p.s; }); };
+/** The bell on this programme's tile in the guide: shown, or not. */
+function remBells(c, p, show) {
+  V.$$('.gp[data-s="' + p.s + '"]').forEach(function (el) {
+    if (el.dataset.k !== c.k) return;
+    var b = V.$('b', el), bell = b && V.$('.tiny', b);
+    if (!show && bell) bell.parentNode.removeChild(bell);
+    else if (show && b && !bell) b.insertAdjacentHTML('afterbegin', V.icon('bellf', 'tiny'));
+  });
+}
 V.toggleReminder = function (c, p) {
   var on = V.hasReminder(c, p);
   if (on) S.data.reminders = S.data.reminders.filter(function (r) { return !(r.k === c.k && r.s === p.s); });
@@ -551,14 +599,19 @@ V.toggleReminder = function (c, p) {
     if (window.Notification && Notification.permission === 'default') { try { var np = Notification.requestPermission(function () {}); if (np && np.catch) np.catch(function () {}); } catch (e0) {} } // (older browsers: a callback, no promise)
     V.toast(V.t('I’ll remind you when “{t}” starts', { t: p.t }));
   }
-  V.api('/api/reminders', { body: on ? { remove: { k: c.k, s: p.s } } : { add: { k: c.k, s: p.s, e: p.e, t: p.t } } }).catch(V.fail);
-  // (The guide's tile for it shows the bell — or not — straight away, wherever the reminder was set from.)
-  V.$$('.gp[data-s="' + p.s + '"]').forEach(function (el) {
-    if (el.dataset.k !== c.k) return;
-    var b = V.$('b', el), bell = b && V.$('.tiny', b);
-    if (on && bell) bell.parentNode.removeChild(bell);
-    else if (!on && b && !bell) b.insertAdjacentHTML('afterbegin', V.icon('bellf', 'tiny'));
+  V.api('/api/reminders', { body: on ? { remove: { k: c.k, s: p.s } } : { add: { k: c.k, s: p.s, e: p.e, t: p.t } } }).catch(function (e) {
+    // (Not saved: as it was — it said "I’ll remind you" and showed the bell, and was gone at the next reload.)
+    V.fail(e);
+    if (!S.data) return;
+    var is = V.hasReminder(c, p);
+    if (on && !is) S.data.reminders.push({ k: c.k, s: p.s, e: p.e || p.s + 3600e3, t: p.t });
+    else if (!on && is) S.data.reminders = S.data.reminders.filter(function (r) { return !(r.k === c.k && r.s === p.s); });
+    else return;
+    remBells(c, p, on);
+    V.emit('reminders');
   });
+  // (The guide's tile for it shows the bell — or not — straight away, wherever the reminder was set from.)
+  remBells(c, p, !on);
   V.emit('reminders');
   return !on;
 };
@@ -595,9 +648,7 @@ V.checkReminders = function () {
     // Several at once: one message, not a stack of them over the page.
     if (rest.length === 1) V.toast(msgOf(rest[0]), { action: { label: V.t('Watch'), fn: function () { V.play(rest[0].c); } }, ms: 20000 });
     else if (rest.length > 1) V.toast(msgOf(rest[0]) + V.t(', and {n} more you asked about', { n: (rest.length - 1) }), { action: { label: V.t('TV guide'), fn: function () { V.router.go('#/live'); } }, ms: 20000 });
-    try {
-      if (window.Notification && Notification.permission === 'granted' && document.hidden) shown.forEach(function (x) { new Notification(msgOf(x), { tag: 'reminder:' + x.r.k + '|' + x.r.s }); });
-    } catch (e) {}
+    shown.forEach(function (x) { V.systemNote(msgOf(x), { tag: 'reminder:' + x.r.k + '|' + x.r.s }, '#/channel/' + encodeURIComponent(x.r.k)); });
   }
   var keep = S.data.reminders.filter(function (r) { return r.e > now; });
   // Finished ones just drop off here; the server tidies its own copy (never send a whole list from an old copy).

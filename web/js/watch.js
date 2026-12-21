@@ -92,7 +92,9 @@ V.play = function (it, opts) {
   if ((it.t === 'live' || it.t === 'radio') && !(opts.fromParty && !opts.party)) V.watch.lastTouch = Date.now();
   // In a watch party that shares one connection, play the party's stream (through the server).
   var pc = V.party && V.party.current;
-  V.player.load(it, { startAt: startAt, share: pc && pc.share && it.t !== 'catchup' ? pc.id : undefined });
+  // (alt: a copy picked on its page, "Choose a source" — it was left out here, and the copy that goes first played
+  // whichever was picked. 3.0.9)
+  V.player.load(it, { startAt: startAt, alt: Number.isInteger(opts.alt) ? opts.alt : undefined, share: pc && pc.share && it.t !== 'catchup' ? pc.id : undefined });
   V.watch.upnextDismissed = false;
   V.watch.skipped = {};
   // (An episode whose series' episodes are still on their way: the button's there already — see p.onNext.)
@@ -223,9 +225,28 @@ V.zap = function (dir) {
   var cur = it.t === 'catchup' ? V.entry(it.catchupOf) : it;
   var i = list.indexOf(cur);
   // (Not in this list: the next one is its first channel, the previous its last — (-1 - 1) used to land on the one before last.)
+  // (Watching from the archive: the channel is looked up in today's catalogue, and one that has been updated since the
+  // list was made isn't the same object: found by its key, or Channel down went to the list's first channel.)
+  if (i < 0 && cur) for (var j = 0; j < list.length; j++) if (list[j].k === cur.k) { i = j; break; }
   if (i < 0) i = dir > 0 ? -1 : 0;
-  var next = list[(i + dir + list.length) % list.length];
-  if (next) V.play(next, { list: list });
+  // (Where the last press got to, while nothing else has been played: on a TV the channel is only "the one playing" once
+  // its address has arrived, and two quick presses of Down moved one channel on.)
+  var z = V.watch.zapping;
+  var to = (z && z.seq === V._playSeq && z.list === list ? z.i : i) + dir;
+  var ch = list[(to % list.length + list.length) % list.length];
+  var go = function (small) { V.play(ch, { list: list, mini: small || undefined }); V.watch.zapping = { seq: V._playSeq, list: list, i: to }; };
+  // The key held down, or pressed again and again: the names go by, and the one it stops on is played. (Each channel on
+  // the way was asked for and started: 30 a second, each a connection to the provider dropped a moment later, and the
+  // one stopped on had to wait for them — or was refused, on an account that allows one stream.) A single press, and
+  // the first of several, still plays at once.
+  var now = Date.now(), quick = now - (V.watch.zapAt || 0) < 400;
+  V.watch.zapAt = now;
+  clearTimeout(V.watch.zapT);
+  if (!quick) return go();
+  var seq = V._playSeq;
+  V.watch.zapping = { seq: seq, list: list, i: to };
+  V.player.osd((ch.no ? ch.no + ' · ' : '') + ch.n, 1500);
+  V.watch.zapT = setTimeout(function () { if (seq === V._playSeq) go(V.watch.mini); }, 300); // (not once something else was played, or the player closed; made small meanwhile, it stays small)
 };
 V.zapTo = function (num) {
   var list = V.watch.list && V.watch.list[0] && V.watch.list[0].t === 'radio' ? V.watch.list : S.live;
@@ -391,7 +412,13 @@ V.initWatch = function () {
   };
   p.onTap = function () { V.showLiveCard(); };
   p.onSwipe = function (dir) { var it = V.watch.it; if (it && (it.t === 'live' || it.t === 'radio')) V.zap(dir === 'up' ? 1 : -1); };
-  p.onCatchupSeek = function (ce, t) { V.playCatchup(V.entry(ce.catchupOf), ce.prog, t); };
+  p.onCatchupSeek = function (ce, t) {
+    // (Skipping ahead of what has loaded, in an archive that goes by the minute: the next minute when this one began
+    // before where we are — 30 seconds ahead in a programme's first minute went back to its start.)
+    var by = ce.cu && /^(xc|xtream)$/.test(ce.cu.type), m = by ? t - Math.floor(ce.prog.s / 1000 + t) % 60 : t;
+    if (by && t > p.position && m <= p.position) t = Math.ceil(m) + 60;
+    V.playCatchup(V.entry(ce.catchupOf), ce.prog, t);
+  };
   p.onBackToLive = function (ce) { V.play(V.entry(ce.catchupOf)); };
   p.onPlaying = function () { if (V.watch.it && V.watch.it.t !== 'live') V.$('.vp-live', p.host).hidden = true; V.castButton(); };
   p.onButton = function (a, b) {
@@ -426,6 +453,15 @@ V.initWatch = function () {
   });
 
   var numBuf = '', numT = null;
+  var tuneNum = function () {
+    clearTimeout(numT);
+    V.$('.vp-zap', p.host).hidden = true; var n = +numBuf; numBuf = '';
+    // (Closed, made small or no longer live TV in the 1.3 s since the digits: they're dropped — this used to open
+    // the channel full screen again just after Back had closed the player.)
+    var it2 = V.watch.it;
+    if (V.$('#player-layer').hidden || V.watch.mini || !it2 || !(it2.t === 'live' || it2.t === 'radio' || it2.t === 'catchup')) return;
+    V.zapTo(n);
+  };
   document.addEventListener('keydown', function (e) {
     var layer = V.$('#player-layer');
     if (layer.hidden || V.watch.mini) return;
@@ -440,6 +476,9 @@ V.initWatch = function () {
     if (V.tvMode && (k === 'ArrowUp' || k === 'ArrowDown') && e.target.closest('.vp-seek')) return;
     var inMenu = e.target.closest('.vp-menu, .vp-side, .vp-msg, .vp-upnext, .vp-end, .vp-ctrl button, .vp-top button, .vp-center button, .vp-live button, .vp-skip');
     var handled = true;
+    // OK or Enter after a channel number: that channel now, as on any TV. (It paused the one playing, or brought the
+    // buttons up, and the channel changed 1.3 seconds later all the same.)
+    if (numBuf && k === 'Enter') { e.preventDefault(); tuneNum(); return; }
     // TV remotes: from the picture, OK (while the buttons are hidden) or Down (films) brings up the buttons with Play
     // focused, so the subtitle and settings menus can be reached with the arrows; Menu opens the settings menu;
     // Back from the buttons hides them again (a second Back leaves the player as before).
@@ -459,17 +498,11 @@ V.initWatch = function () {
       else if (document.fullscreenElement || document.webkitFullscreenElement) V.leaveFullscreen();
       else V.setMini(true);
     } else if (/^\d$/.test(k) && live) {
-      numBuf = (numBuf + k).slice(-4);
+      // (Up to 6 digits: with several providers the channel numbers go past 9999, and "12345" went to channel 2345.)
+      numBuf = (numBuf + k).slice(-6);
       var z = V.$('.vp-zap', p.host); z.hidden = false; z.textContent = numBuf;
       clearTimeout(numT);
-      numT = setTimeout(function () {
-        z.hidden = true; var n = +numBuf; numBuf = '';
-        // (Closed, made small or no longer live TV in the 1.3 s since the digits: they're dropped — this used to open
-        // the channel full screen again just after Back had closed the player.)
-        var it2 = V.watch.it;
-        if (V.$('#player-layer').hidden || V.watch.mini || !it2 || !(it2.t === 'live' || it2.t === 'radio' || it2.t === 'catchup')) return;
-        V.zapTo(n);
-      }, 1300);
+      numT = setTimeout(tuneNum, 1300);
     } else if (inMenu && (k === 'Enter' || k === ' ' || k.indexOf('Arrow') === 0)) handled = false;
     else if (k === ' ' || k === 'k' || k === 'MediaPlayPause' || k === 'Enter' && e.target === p.el) p.togglePlay();
     else if (k === 'MediaPlay') p.video.play();
@@ -516,7 +549,8 @@ V.initWatch = function () {
       var it = V.entry(d.k);
       if (!it) return V.toast(V.t('That isn’t available on this profile'), { error: true });
       V.toast(V.t('Playing from {from}', { from: d.from }));
-      V.play(it, { startAt: d.pos || undefined });
+      // (0 is the beginning, asked for: "From the start" sent to a TV went on from where it was left. 3.0.9)
+      V.play(it, { startAt: typeof d.pos === 'number' ? d.pos : undefined });
     } else if (d.cmd === 'pause') p.video.pause();
     else if (d.cmd === 'resume') p.video.play().catch(function () {});
     else if (d.cmd === 'toggle') p.togglePlay();
@@ -580,13 +614,13 @@ V.remoteKey = function (key) {
 V.playCatchup = function (it, prog, offset) {
   var ce = V.catchup.entryFor(it, prog, offset || 0);
   if (!ce) return V.toast(V.t('This channel’s archive address couldn’t be worked out.'), { error: true });
-  V.play(ce, { startAt: 0 });
+  V.play(ce, { startAt: ce.from || 0 });
 };
 
 V.bookmarkNow = function () {
   var p = V.player, it = V.watch.it;
   if (!it || !p.vod) return;
-  var t = p.position;
+  var t = p._seekFrom(); // (not 0:00 while a jump is loading)
   V.addBookmark(it, t, '').then(function (b) {
     V.toast(V.t('Bookmarked at {t}', { t: V.fmtDur(t) }), { action: { label: V.t('Add a note'), fn: function () { V.prompt(V.t('Note for {t}', { t: V.fmtDur(t) }), { max: 500 }).then(function (n) { if (n) V.editBookmark(b.id, n); }); } } });
   }).catch(V.fail);
@@ -672,7 +706,7 @@ V.cast = function (btn) {
   V.api('/api/devices').then(function (devs) {
     var others = devs.filter(function (d) { return d.conn !== S.conn && d.ok !== false; });
     if (others.length) { items.push({ sep: true }); items.push({ header: V.t('Play on another device') }); }
-    others.forEach(function (d) { items.push({ label: d.name, icon: 'devices', hint: d.playing ? V.t('Playing {n}', { n: d.playing.n }) : V.t('Idle'), fn: function () { V.api('/api/devices/' + d.conn + '/command', { body: { cmd: 'play', k: it.t === 'catchup' ? it.catchupOf : it.k, pos: p.vod && it.t !== 'catchup' ? p.position : 0 } }).then(function () { p.video.pause(); V.toast(V.t('Playing on {name}', { name: d.name })); }).catch(V.fail); } }); });
+    others.forEach(function (d) { items.push({ label: d.name, icon: 'devices', hint: d.playing ? V.t('Playing {n}', { n: d.playing.n }) : V.t('Idle'), fn: function () { V.api('/api/devices/' + d.conn + '/command', { body: { cmd: 'play', k: it.t === 'catchup' ? it.catchupOf : it.k, pos: p.vod && it.t !== 'catchup' ? p._seekFrom() : 0 } }).then(function () { p.video.pause(); V.toast(V.t('Playing on {name}', { name: d.name })); }).catch(V.fail); } }); });
     if (!items.length) items.push({ label: location.protocol === 'https:' ? V.t('No cast devices found') : V.t('Casting needs the https address'), fn: function () {} });
     V.menu(btn, items);
   }).catch(function () { V.menu(btn, items.length ? items : [{ label: V.t('No cast devices found') }]); });
@@ -695,16 +729,19 @@ V.chromecast = function () {
     req.currentTime = p.vod ? Math.max(0, p.position - (from === undefined ? p.base : from)) : 0;
     return ctx.getCurrentSession().loadMedia(req).then(function () { p.video.pause(); V.toast(V.t('Casting {n}', { n: it.n })); });
   };
-  var go = function (pq, type, from) { return V.api('/api/cast/link', { body: { path: pq } }).then(function (r) { return send(location.origin + r.url, type, from); }); };
+  var go = function (pq, type, from) { return V.api('/api/cast/link', { body: { path: pq, cast: true } }).then(function (r) { return send(location.origin + r.url, type, from); }); };
   var viaServer = function () {
     // (The conversion that's running is passed on when it's one any Chromecast plays: H.264 in MPEG-TS pieces. A copy
     // of an HEVC, AV1 or VP9 picture made for this device isn't — the Chromecast gets a conversion of its own.)
     var si = p.sessionInfo || {};
     var plain = si.seg !== 'fmp4' && (si.mode === 'transcode' || !si.vcodec || si.vcodec === 'h264');
-    if (p.sessionId && plain) return go('/api/session/' + p.sessionId + '/index.m3u8', 'application/x-mpegURL');
+    // (The Chromecast's from then on: closing the player here, or playing something else, ended the conversion and the
+    // film stopped on the TV. The server ends it itself once nobody fetches it any more. 3.0.9)
+    var sid = p.sessionId;
+    if (sid && plain) return go('/api/session/' + sid + '/index.m3u8', 'application/x-mpegURL').then(function (r) { p._castSid = sid; return r; });
     // (A programme from the archive: its archive address goes along, as for the relay below and the player's own
     // conversions — without it the server converted the live channel.)
-    var convert = function () { return V.api('/api/play/session', { body: { k: it.t === 'catchup' ? it.catchupOf : it.k, alt: p.alt, url: it.t === 'catchup' ? it.u : undefined, mode: 'remux', seek: p.vod ? p.position : 0, live: !p.vod, codecs: ['h264'] } }).then(function (s) { return go(s.url, 'application/x-mpegURL', (s.offset || 0) + (it.startOffset || 0)); }); };
+    var convert = function () { return V.api('/api/play/session', { body: { k: it.t === 'catchup' ? it.catchupOf : it.k, alt: p.alt, url: it.t === 'catchup' ? it.u : undefined, mode: 'remux', seek: p.vod ? p._inFile(p.position) : 0, live: !p.vod, codecs: ['h264'] } }).then(function (s) { return go(s.url, 'application/x-mpegURL', (s.offset || 0) + (it.startOffset || 0)); }); };
     // A media-folder or recorded file: the Chromecast opens it from this server, or a converted copy if it can't
     // (the server doesn't relay its own files).
     var la = p.attempt;

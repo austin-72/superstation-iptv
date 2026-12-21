@@ -7,9 +7,11 @@ V.route = function (name, fn) { V.routes[name] = fn; };
 V.router = {
   stack: [],
   scroll: {},
+  place: {}, // (address -> what had the focus there, and how far its rows were scrolled sideways: see placeOf)
   current: '',
-  go: function (hash, replace) { if (replace) location.replace(hash); else if (location.hash === hash) V.router.render(); else location.hash = hash; },
-  back: function (fallback) { if (V.router.stack.length > 1) history.back(); else V.router.go(fallback || '#/home'); },
+  fwd: 0, // (when a link was followed or a page asked for: a change of address without one is Back or Forward)
+  go: function (hash, replace) { V.router.fwd = Date.now(); if (replace) location.replace(hash); else if (location.hash === hash) V.router.render(); else location.hash = hash; },
+  back: function (fallback) { V.router.fwd = 0; if (V.router.stack.length > 1) history.back(); else V.router.go(fallback || '#/home'); },
   parse: function () {
     var h = location.hash.replace(/^#\/?/, '') || 'home';
     var qi = h.indexOf('?');
@@ -19,11 +21,13 @@ V.router = {
     return { name: parts[0], args: parts.slice(1), q: q, hash: '#/' + h };
   },
   refresh: function () { V.router.render(true); },
-  render: function (keepScroll) {
+  render: function (keepScroll, back) {
     if (!S.profile) return;
     var r = V.router.parse();
     var view = V.$('#view');
-    if (V.router.current && !keepScroll) V.router.scroll[V.router.current] = window.scrollY;
+    // (Read before anything is drawn: a refreshed page starts short, and the browser pulls the scroll up with it.)
+    var y0 = window.scrollY, place = placeOf(view);
+    if (V.router.current && !keepScroll) { V.router.scroll[V.router.current] = y0; V.router.place[V.router.current] = place; }
     // (A page of an area the admin switched off: Home instead.)
     if (V.pageOff(r.name)) { V.router.go('#/home', true); return; }
     // (Own entries only: #/constructor or #/__proto__ found Object's built-ins.)
@@ -40,6 +44,7 @@ V.router = {
     document.body.dataset.page = r.name;
     if (V.pageCleanup) { try { V.pageCleanup(); } catch (e) {} V.pageCleanup = null; }
     // A fresh container for every page: listeners a page attached (and late async renders) can't leak into the next.
+    var mark = keepScroll && V.tvMode ? V.focusMark(view) : null;
     var fresh = view.cloneNode(false);
     view.parentNode.replaceChild(fresh, view);
     view = fresh;
@@ -49,8 +54,14 @@ V.router = {
     if (!(V.watch && V.watch.it) && S.settings) document.title = (S.settings.brand && S.settings.brand.name) || document.title.split(' · ').pop();
     try { fn(view, r); } catch (e) { console.error(e); view.innerHTML = '<div class="empty"><h2>' + V.t('Something went wrong') + '</h2><p>' + V.esc(V.tm(e.message)) + '</p></div>'; }
     V.emit('route', r); // (easy.js: the section links on Settings)
-    var y = keepScroll ? window.scrollY : V.router.scroll[r.hash] || 0;
+    var y = keepScroll ? y0 : V.router.scroll[r.hash] || 0;
+    // Back to a page, or the same page drawn again: as it was left. A long list (All movies, Live TV) starts with its
+    // first few rows only, so Back from a film far down it — or a new catalogue arriving while someone was looking
+    // through it — used to land near the top, and each row of Home was back at its first card.
+    if (!keepScroll) place = back ? V.router.place[r.hash] : null;
+    if (keepScroll || back) { y = drawTo(view, y, place); placeRows(view, place); }
     window.scrollTo(0, y);
+    if (keepScroll && (!document.activeElement || document.activeElement === document.body) && !placeFocus(view, place) && mark) V.focusBack(view, mark); // (not out of a dialog or a box being typed in)
     // A row of tabs wider than the screen (Admin on a phone): bring the current one into view.
     var tab = V.$('.tabs .tab.on', view);
     if (tab && tab.parentNode.scrollWidth > tab.parentNode.clientWidth) tab.parentNode.scrollLeft = Math.max(0, tab.offsetLeft - tab.parentNode.offsetLeft - (tab.parentNode.clientWidth - tab.offsetWidth) / 2);
@@ -58,18 +69,137 @@ V.router = {
       var h1 = V.$('h1', view);
       V.announce(V.t('{name} page', { name: h1 ? h1.textContent : r.name }));
       if (!V.tvMode) view.focus({ preventScroll: true });
+      // (Back on a TV: the remote carries on from the card it left, not from the first one on the page.)
+      else if (back && placeFocus(view, place)) { /* it has it */ }
       // (Unless the page has already put focus somewhere itself, like the guide on what's on now.)
-      else setTimeout(function () { var a = document.activeElement, vw = V.$('#view'); if (a && a !== document.body && vw && vw.contains(a)) return; var pick = ['#view .hero-acts .btn', '#view .tp-acts .btn', '#view .grp.on', '#view .card', '#view button', '#view a']; var f = null; for (var i = 0; i < pick.length && !f; i++) f = V.$(pick[i]); if (f) f.focus({ preventScroll: true }); }, 60); // (in that order: Play on a title page, not the first genre chip)
+      else setTimeout(function () { var a = document.activeElement, vw = V.$('#view'); if (a && a !== document.body && vw && vw.contains(a)) return; if (a && a.closest && a.closest('#topbar') && Date.now() - (V._homeTabAt || 0) < 1000) return; /* (just put on Home in the top bar: V.focusHomeTab) */ var pick = ['#view .hero-acts .btn', '#view .tp-acts .btn', '#view .grp.on', '#view .card', '#view button', '#view a']; var f = null; for (var i = 0; i < pick.length && !f; i++) f = V.$(pick[i]); if (f) f.focus({ preventScroll: true }); }, 60); // (in that order: Play on a title page, not the first genre chip)
     }
   },
 };
+/**
+ * A TV: what has the focus on a page about to be drawn again, and the same thing in the new drawing — for what isn't a
+ * title or a channel (Play in Home's banner, a tab; those: placeFocus below). Without it nothing on screen was marked — a second or two after opening the app, too —
+ * until an arrow was pressed, and that press only brought the mark back.
+ */
+V.focusMark = function (view) {
+  var el = document.activeElement;
+  if (!el || el === view || !view.contains(el)) return null;
+  var row = el.closest('[data-row]');
+  return { sig: V.focusSig(el), row: row && row.getAttribute('data-row') };
+};
+V.focusSig = function (el) { return [el.tagName, el.getAttribute('data-k'), el.getAttribute('href'), el.getAttribute('data-a'), el.getAttribute('aria-label') || (el.textContent || '').slice(0, 60)].join('|'); };
+V.focusBack = function (view, mark) {
+  var a = document.activeElement;
+  if (a && a !== document.body) return; // (the page has seen to it, or it's elsewhere)
+  var all = V.$$('a[href], button, [tabindex="0"], input, select', view).filter(function (x) { return V.focusSig(x) === mark.sig; });
+  var same = mark.row && all.filter(function (x) { var r = x.closest('[data-row]'); return r && r.getAttribute('data-row') === mark.row; });
+  var el = (same && same[0]) || all[0];
+  if (el) el.focus({ preventScroll: true });
+};
+/** Would drawing the page again get in the way? Someone's typing or has a choice, a menu or a dialog open, has typed or
+ *  ticked something on it that isn't saved, or is watching full screen. */
+V.pageBusy = function () {
+  var ae = document.activeElement;
+  // (Nor a page that shows nothing of the catalogue but would lose something: what an admin page has open, and
+  // multiview, whose channels all started over every time a list was refreshed.)
+  if (/^(admin|settings|messages|multiview|remote|setup)$/.test(document.body.dataset.page || '')) return true;
+  if ((ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) || V.$('dialog[open]') || V.$('.popmenu') || (V.watch && V.watch.it && !V.watch.mini)) return true;
+  return V.$$('#view input, #view textarea, #view select').some(function (x) {
+    // (A drop-down: another choice than the page was drawn with — a series' season went back to the first one.)
+    if (x.tagName === 'SELECT') { var o = x.options[x.selectedIndex]; return !!o && !o.defaultSelected && (x.selectedIndex > 0 || Array.prototype.some.call(x.options, function (y) { return y.defaultSelected; })); }
+    return x.type === 'checkbox' || x.type === 'radio' ? x.checked !== x.defaultChecked : x.value !== x.defaultValue;
+  });
+};
+/**
+ * The page drawn again because something it shows has come (the guide, picks, a new catalogue): once for things that
+ * come together — starting up drew Home five times over — and only when it's in nobody's way. A new catalogue, every
+ * few minutes while titles are being looked up, emptied the channel filter being typed in and closed the open menu.
+ */
+var redrawT = null;
+V.redraw = function () {
+  var view = V.$('#view');
+  var go = function () {
+    redrawT = null;
+    if (V.$('#view') !== view) return; // (another page, or this one drawn since: it has what came)
+    if (V.pageBusy()) { redrawT = setTimeout(go, 3000); return; }
+    V.router.refresh();
+  };
+  clearTimeout(redrawT);
+  redrawT = setTimeout(go, 80);
+};
+
+/** What a page has to be put back to besides its scroll: the card with the focus, and how far each row was moved along. */
+function rowKeys(view, fn) {
+  var n = {};
+  V.$$('section.row', view).forEach(function (sec) { var id = sec.dataset.row || '', c = (n[id] = (n[id] || 0) + 1); fn(id + '#' + c, sec); });
+}
+function placeOf(view) {
+  var p = { k: '', row: '', rows: {} }, ae = document.activeElement;
+  var card = ae && ae !== view && view.contains(ae) ? ae.closest('[data-k]') : null, sec = card && card.closest('section.row');
+  if (card) { p.k = card.getAttribute('data-k'); p.cls = String(card.className).split(' ')[0]; }
+  rowKeys(view, function (key, el) { var sc = V.$('.row-scroll', el); if (el === sec) p.row = key; if (sc && sc.scrollLeft > 0) p.rows[key] = sc.scrollLeft; });
+  // (Far down a long list: what's at the top of the screen, and where exactly.)
+  if (window.scrollY > 0) V.$$('[data-list]', view).some(function (g, l) {
+    var f = g._first && g._items && g._first(), x = f && g._items[f.i];
+    if (x && f.y < window.innerHeight) p.at = { l: l, i: f.i, y: f.y, k: x.k };
+    return !!p.at;
+  });
+  return p;
+}
+function placeRows(view, p) {
+  if (!p || !Object.keys(p.rows).length) return;
+  rowKeys(view, function (key, el) {
+    var sc = V.$('.row-scroll', el), x = p.rows[key];
+    if (!sc || !x) return;
+    if (el._fill) el._fill(x);
+    sc.scrollLeft = x;
+  });
+}
+function placeFocus(view, p) {
+  if (!p || !p.k) return false;
+  var box = view, el = null;
+  if (p.row) rowKeys(view, function (key, sec) { if (key === p.row) box = sec; });
+  V.$$('[data-k]', box).some(function (x) { if (x.getAttribute('data-k') === p.k && (!p.cls || x.classList.contains(p.cls))) el = x; return !!el; });
+  if (!el || !el.focus) return false;
+  el.focus({ preventScroll: true });
+  return document.activeElement === el;
+}
+/** Draws the page's long lists (V.grid, the channel list) down as far as y, plus a screen: about as much as it takes, at once. */
+function drawTo(view, y, place) {
+  var de = document.documentElement, want = y + window.innerHeight, at = place && place.at;
+  if (!y) return y;
+  var lists = V.$$('[data-list]', view), lg = at && lists[at.l];
+  if (lg && lg._around && lg._items && lg._items.length) {
+    // (By what it is, not only by its number: a new catalogue may have put others before it.)
+    var its = lg._items, i0 = Math.min(at.i, its.length - 1);
+    if (its[i0].k !== at.k) for (var j = 0; j < its.length; j++) if (its[j].k === at.k) { i0 = j; break; }
+    lg._around(i0);
+    var el = lg._at(i0);
+    if (el) return Math.max(0, el.getBoundingClientRect().top + window.scrollY - at.y);
+  }
+  lists.forEach(function (g) {
+    for (var i = 0; g._upTo && i < 30 && de.scrollHeight < want; i++) {
+      var n = g.children.length, h = g.offsetHeight;
+      if (!n || !h) return;
+      g._upTo(Math.max(n, Math.ceil(n * (h + want - de.scrollHeight) / h)));
+      if (g.children.length === n) return; // (all of it is drawn)
+    }
+  });
+  return y;
+}
+// (The page is put back by the app, above: the browser's own go at it, before the page is drawn, could only be wrong —
+// and it moved the page being left first, whose place was then remembered as that.)
+try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) {}
+document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href^="#"]'); if (a) V.router.fwd = Date.now(); }, true);
 window.addEventListener('hashchange', function () {
   Array.prototype.forEach.call(document.querySelectorAll('dialog.dlg'), function (d) { if (d._routeClose) d._routeClose(); });
   // (Not while the app is still loading or on the profile picker: the catalogue isn't there yet — Live TV threw on
   // S.live and reported it — and whatever shows the app next draws the page for the address it's at then.)
   var shell = V.$('#shell');
   if (shell && shell.hidden) return;
-  V.router.render();
+  var back = Date.now() - V.router.fwd > 1500;
+  V.router.fwd = 0;
+  V.router.render(false, back);
 });
 
 // ---------------------------------------------------------------- shell
@@ -346,9 +476,9 @@ V.row = function (o) {
   var sc = V.$('.row-scroll', sec);
   sc._items = o.items;
   var n = 0;
-  var batch = function () {
+  var batch = function (first) {
     var html = '';
-    var end = Math.min(o.items.length, n + 24);
+    var end = Math.min(o.items.length, n + (first > 0 ? first : 24));
     for (; n < end; n++) {
       var x = o.items[n];
       var it = x.it || x;
@@ -359,12 +489,16 @@ V.row = function (o) {
     }
     sc.insertAdjacentHTML('beforeend', html);
   };
-  batch();
+  // (Only what a row shows, and two more: Home drew 24 in each of its rows, three in four of them out of sight. The rest
+  // come as the row is moved along, or its page button pressed. The width is a poster's, the narrowest: p.css .row-scroll.)
+  var rem = parseFloat(document.documentElement.style.fontSize) || 16, ww = window.innerWidth || 1280;
+  batch(Math.ceil(ww / Math.min(Math.max(8.2 * rem, 0.13 * ww), 11.5 * rem)) + 2);
   // Where the row is: the first and last page switch their button off, and the header says "2 / 5".
   var pgN = V.$('.row-pg-n', sec), pgPrev = V.$('.row-pg-b.prev', sec), pgNext = V.$('.row-pg-b.next', sec);
   var where = function () {
     var w = sc.clientWidth;
     if (!w) return; // (not on the page yet)
+    while (n < o.items.length && sc.scrollWidth < w * 1.2) batch(); // (narrower cards than thought)
     var first = sc.firstElementChild, pad = parseFloat(getComputedStyle(sc).paddingLeft) || 0;
     var gap = first && first.nextElementSibling ? first.nextElementSibling.offsetLeft - first.offsetLeft - first.offsetWidth : 0;
     var step = first ? first.offsetWidth + gap : w, inner = Math.max(step, w - pad * 2);
@@ -380,6 +514,7 @@ V.row = function (o) {
     pgPrev.disabled = atStart; pgNext.disabled = atEnd;
   };
   sec._where = where;
+  sec._fill = function (x) { while (n < o.items.length && sc.scrollWidth < x + sc.clientWidth) batch(); }; // (V.router: a row put back where it was)
   sc.addEventListener('scroll', V.throttle(function () {
     if (n < o.items.length && sc.scrollLeft + sc.clientWidth * 2 > sc.scrollWidth) batch();
     where();
@@ -424,25 +559,93 @@ V.grid = function (host, items, o) {
   g.dataset.list = '';
   g._items = items;
   host.appendChild(g);
-  var n = 0;
+  var st = { from: 0, n: 0 };
+  var html = function (a, b) { var h = ''; for (; a < b; a++) h += V.card(items[a], o.cardOpts); return h; };
   var more = function () {
-    var html = '';
-    var end = Math.min(items.length, n + (o.batch || 60));
-    for (; n < end; n++) html += V.card(items[n], o.cardOpts);
-    g.insertAdjacentHTML('beforeend', html);
-    if (n >= items.length && sentinel) { io.disconnect(); sentinel.remove(); sentinel = null; }
+    var end = Math.min(items.length, st.n + (o.batch || 60));
+    g.insertAdjacentHTML('beforeend', html(st.n, end));
+    st.n = end;
+    // (Watched afresh: still near after this, it's told again.)
+    io.unobserve(sentinel);
+    if (st.n < items.length) io.observe(sentinel);
   };
-  // (Drawn as far as card i: a jump to a letter further down than what's drawn yet.)
-  g._upTo = function (i) { while (n <= i && n < items.length) more(); };
+  // (Drawn as far as card i.)
+  g._upTo = function (i) { while (st.n <= i && st.n < items.length) more(); };
+  V.farList(g, st, { len: items.length, html: html, more: more });
   var sentinel = document.createElement('div');
   sentinel.className = 'sentinel';
   host.appendChild(sentinel);
   var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) more(); }, { rootMargin: '1200px' });
   more();
-  if (sentinel) io.observe(sentinel);
   if (!items.length && o.empty) host.innerHTML = '<div class="empty">' + o.empty + '</div>';
-  g.addEventListener('focusin', function (e) { var a = e.target.closest('.card'); if (a && Array.prototype.indexOf.call(g.children, a) > n - 12 && n < items.length) more(); });
+  g.addEventListener('focusin', function (e) { var a = e.target.closest('.card'); if (!a) return; if (st.n < items.length && Array.prototype.indexOf.call(g.children, a) > g.children.length - 12) more(); g._near(a); });
   return g;
+};
+/**
+ * A long list drawn around a place far down it, not everything from the top: an empty block as tall as what's before
+ * the part drawn stands in for it, and is filled in as it's come near again. (Back to the 5,000th channel, or W pressed
+ * on 50,000 films from A to Z, drew all of what's before it at once: seconds on a TV.)
+ * st: { from, n } — which are drawn; o: { len, html(a, b), more() }. Gives the list _around(i), _at(i), _first(), _near(el).
+ */
+V.farList = function (box, st, o) {
+  var gap = null, io = null, rh = 0;
+  var at = box._at = function (i) { return i < st.from ? null : box.children[i - st.from + (gap ? 1 : 0)] || null; };
+  var cols = function () { var a = at(st.from), c = 1, b; if (!a) return 1; while ((b = at(st.from + c)) && b.offsetTop === a.offsetTop) c++; return c; };
+  // (How tall a row is, with the space after it: from all the rows drawn.)
+  var rowH = function (c) { var r = Math.floor((st.n - 1 - st.from) / c), a = at(st.from), b = r > 0 && at(st.from + r * c); return b ? (b.offsetTop - a.offsetTop) / r : 0; };
+  var size = function (c, h) { gap.style.height = Math.max(0, st.from / c * h - (h - at(st.from).offsetHeight)) + 'px'; };
+  var earlier = function () {
+    if (!gap) return;
+    var c = cols(), h = rowH(c) || rh, first = at(st.from), k = Math.min(st.from, Math.ceil(60 / c) * c), y = first.getBoundingClientRect().top;
+    gap.insertAdjacentHTML('afterend', o.html(st.from - k, st.from));
+    st.from -= k;
+    if (!st.from) { io.disconnect(); io = null; box.removeChild(gap); gap = null; } else size(c, h);
+    var d = first.getBoundingClientRect().top - y;
+    if (Math.abs(d) >= 1) window.scrollBy(0, d); // (what's on screen stays where it is)
+  };
+  var watch = function () {
+    if (io) io.disconnect();
+    io = new IntersectionObserver(function (es) {
+      if (!es[es.length - 1].isIntersecting || !gap) return;
+      // (Gone straight to somewhere in the empty part — the Home key, the scroll bar dragged: drawn around there.)
+      var t = gap.getBoundingClientRect(), c = cols();
+      if (t.bottom > window.innerHeight * 3 && rh) box._around(Math.max(0, Math.floor(-t.top / rh)) * c); else earlier();
+      if (gap && io) { io.unobserve(gap); io.observe(gap); }
+    }, { rootMargin: '1200px' });
+    io.observe(gap);
+  };
+  /** Draws what's around entry i. */
+  box._around = function (i) {
+    var c = cols(), h = rowH(c);
+    if (!h) { box._upTo(i + 20); return; }
+    var screen = Math.ceil(window.innerHeight / h) * c, start = Math.max(0, Math.floor(i / c) * c - screen);
+    if (i >= st.from && start <= st.n) { box._upTo(Math.min(o.len - 1, i + screen)); return; }
+    rh = h;
+    var tall = at(st.from).offsetHeight;
+    box.innerHTML = ''; gap = null;
+    st.from = st.n = start;
+    if (start) {
+      gap = document.createElement('div');
+      gap.className = 'list-gap';
+      gap.setAttribute('aria-hidden', 'true');
+      gap.style.gridColumn = '1 / -1'; gap.style.flex = 'none'; gap.style.width = '100%'; // (a grid; a column; and where there's no grid, lines of cards)
+      gap.style.height = Math.max(0, start / c * h - (h - tall)) + 'px';
+      box.style.overflowAnchor = 'none'; // (kept in place above, not by the browser as well)
+      box.appendChild(gap);
+    }
+    o.more();
+    box._upTo(Math.min(o.len - 1, i + screen));
+    if (gap) watch(); else if (io) { io.disconnect(); io = null; }
+  };
+  /** The first entry in view: { i, y } — y, where its top is on the screen. */
+  box._first = function () {
+    var a = st.from, b = st.n - 1;
+    if (b < a) return null;
+    while (a < b) { var m = (a + b) >> 1; if (at(m).getBoundingClientRect().bottom > 0) b = m; else a = m + 1; }
+    return { i: a, y: at(a).getBoundingClientRect().top };
+  };
+  // (The remote going up quicker than the space is filled in.)
+  box._near = function (el) { if (gap && Array.prototype.indexOf.call(box.children, el) <= cols() * 2) earlier(); };
 };
 
 /** Counts how often recommended titles are shown without being opened (so they can make way for others). */

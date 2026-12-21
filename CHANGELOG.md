@@ -3,6 +3,73 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.0.9
+
+A long round of bug fixes and speed-ups: a household's own log and statistics gone through, the app used in a real
+browser against a pretend provider that refuses, hangs up and drops out, and over two hundred fixes from there.
+
+**Starting and playing**
+- A channel that keeps dropping really gets all its reconnects, then every other way of playing it in turn (3.0.8 only
+  fixed the first). A provider that stumbles as a stream is asked for, with no other copy to go to, is asked once more.
+- PlayStation and TVs with their own player: likely the causes of "It didn't start in time". A 4K HEVC copy that has to
+  be re-encoded no longer goes before a 1080p one that doesn't; the first list has the three pieces such players wait
+  for; re-encoded films start far sooner; raw MPEG-TS isn't tried where it can't play.
+- Converted channels start 2 to 3 seconds sooner, films from the relay's copy too. Changing channel stops what was being
+  got ready at once, so the next one isn't refused on an account with one connection.
+- Holding channel up or down starts only the channel it stops on; channel numbers above 9999 can be typed.
+- A quality picked in the player (720p or less) is what's played on the next title too, straight away, and channels show
+  it in their menu, to change or undo.
+- A film resumed or jumped in as a converted copy has its sound from the start; skipping several times adds up; a copy,
+  quality or sound track picked while it loads doesn't start it at 0:00; "Choose a source" on a film's page is kept to.
+- When a copy fails, the next one keeps the sound and subtitle language, not the track number. Subtitles fetched online
+  are in time after a resume, lined up with the copy being watched, and old Russian, Greek, Polish… files are readable.
+- Multiview: a tile whose stream ends or goes quiet starts again, and Dolby or HEVC channels are converted.
+- Watch party: joining is in time, a break in the connection is caught up with, and jumping doesn't pause everyone.
+  Casting: closing the player, or a long pause, no longer ends a converted film.
+- Catch-up: programmes start where they should, and one that breaks off carries on. The stream relay being away for a
+  few minutes no longer ends a channel.
+- The sound track and subtitles chosen in one episode are kept, by language, in the next. A film paused while the server
+  restarted waits for Play. A stream that keeps stopping offers a smaller picture.
+- A computer's Chrome, Edge or Firefox no longer changes to the browser's own HLS player after one slow start.
+- Since 3.0.8, a failed piece of video passed along by the server wasn't asked for again. It is.
+
+**Catalogue and server**
+- A refreshed list makes again only that list's part of the catalogue: with a million entries, 10 to 13 s of work instead
+  of about 40, at most 1.5 GB instead of 2.4, and nobody kept waiting meanwhile. Nothing new in it: nothing is built.
+- Devices no longer load the whole catalogue again for nothing: every 15 minutes for sports events that were over, after
+  each build for titles TMDB doesn't know, every night for "My channels", or when someone had opened a film's page.
+- Jobs after a build (sports index, people, categories, TMDB) take a fraction of the time and let requests through.
+- Titles called like a tag or a year keep their names ("IT", "US", "1923", "(500) Days of Summer"); a "+1" channel isn't
+  a backup copy of the channel itself; a series and its remake are two; "1x03" and "S01E01E02" are episodes. What was
+  watched, listed, locked or set to record follows.
+- A list whose films, series or channels come back empty for once keeps them for a few hours.
+- Channels numbered by the app keep their numbers when a list changes.
+- Files that never stop changing are written regularly, big backups can be restored, and a restore can't be overwritten
+  by a save still under way.
+
+**The app**
+- After a restart the site answers in a few seconds: it no longer waits for TMDB's saved details. A page left open over
+  an update gets the new app by itself (from this version on).
+- The first visit and each update download less than half as much. The guide, search, sorting and TV arrow keys are
+  quicker with a big catalogue.
+- Back goes to where you were, far down a list too, and a TV's remote keeps its place. A new catalogue no longer
+  interrupts typing, closes menus or jumps the page.
+- After a lost connection or a server restart, messages, lists, settings and places reached elsewhere arrive without a
+  reload; pages that couldn't load do so by themselves; "Play on the TV" finds the TV again; what couldn't be saved is
+  kept and sent, or said.
+- Two tabs of one browser no longer mix up their profiles.
+
+**Everything else**
+- Parental locks, bedtime and blocked channels hold in more places: after lists are reordered, for other apps' logins,
+  recordings and new-episode alerts, and in "Something for several of you".
+- Recordings: one after another on a provider with one connection both start on time (the first one's extra minutes give
+  way); one that couldn't be finished because the disk was full is, once there's room.
+- Reminders move with the game, removed ones stay removed, and events are in the right time zone and over midnight.
+- Finding intros reads the provider being watched, only with connections to spare. Channel checks don't count the
+  house's own internet being down against the channels.
+- The relay is version 9 (Admin → Stream relay → Update the relay): it lets go of silent providers at once and handles
+  accounts with one connection better. Version 8 goes on working.
+
 ## 3.0.8
 
 Every error report so far gone through again, with each fix checked against today's code. Most held; these had only been

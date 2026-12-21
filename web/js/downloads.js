@@ -288,7 +288,7 @@ V.downloads = (function () {
         if (reader) reader.cancel().catch(function () {});
         return (w ? w.abort().catch(function () {}) : Promise.resolve()).then(function () {
           if (e && e.name === 'AbortError' || cur.ac.signal.aborted) { r.status = 'cancelled'; if (active === cur) active = null; if (!cur.removing) return remove(r.k, true); return; }
-          r.status = 'failed'; r.error = full(e) ? FULL_MSG : (e && e.message) || V.t('unknown error'); save(r);
+          r.status = 'failed'; r.error = full(e) ? FULL_MSG : e && e.name === 'TypeError' ? V.en('Can’t reach the server.') : (e && e.message) || V.t('unknown error'); // (a connection cut half-way: the browser's own words for it — "network error", "Load failed" — are English, whatever the app's language) save(r);
           V.toast(V.t('Download failed: {error}', { error: V.tm(r.error) }), { error: true });
           return navigator.storage.getDirectory().then(function (dir) { return dir.removeEntry(fileName(r.k)); }).catch(function () {});
         });
@@ -352,7 +352,7 @@ V.downloads = (function () {
     setTimeout(function () { Object.keys(laterDel).forEach(function (k) { if (!playingCopy(k)) { delete laterDel[k]; autoDel(k); } }); }, 0);
   });
 
-  return { start: start, startMany: startMany, chooseSeries: chooseSeries, remove: remove, play: play, load: load, list: function () { return Array.from(items.values()).sort(function (a, b) { return b.at - a.at; }); }, canStore: canStore, retry: function (k) { var r = items.get(k); if (r) { r.status = 'queued'; r.bytes = 0; r.viaServer = false; save(r); queue.push(r); pump(); } } };
+  return { busy: function () { return !!(active || queue.length); }, start: start, startMany: startMany, chooseSeries: chooseSeries, remove: remove, play: play, load: load, list: function () { return Array.from(items.values()).sort(function (a, b) { return b.at - a.at; }); }, canStore: canStore, retry: function (k) { var r = items.get(k); if (r) { r.status = 'queued'; r.bytes = 0; r.viaServer = false; save(r); queue.push(r); pump(); } } };
 })();
 
 V.route('downloads', function (view) {

@@ -38,18 +38,19 @@ V._enterApp = function () {
     V.ls.set('theme', S.data.prefs.theme || 'midnight');
     V.applyLook();
     V.applyBrand();
-    return V.loadCatalog();
+    return V.loadCatalog().then(V.breath);
   }).then(function () {
     clearTimeout(slow); V.loadMsg('');
     V.$('#loading').hidden = true;
     V.$('#shell').hidden = false;
     V.renderShell();
     V.rt.connect();
-    V.epg.load().then(function () { if (/^(home|live|channel)$/.test(document.body.dataset.page)) V.router.refresh(); });
+    V.epg.load().then(function () { if (/^(home|live|channel)$/.test(document.body.dataset.page)) V.redraw(); });
     V.loadRecs();
     V.loadSharedLists().catch(function () {});
     V.downloads.load();
-    if (!location.hash || location.hash === '#' || location.hash === '#/') location.replace('#/home');
+    // (Without a hashchange: that one came just after, and drew all of Home a second time at every start.)
+    if (!location.hash || location.hash === '#' || location.hash === '#/') { try { history.replaceState(null, '', '#/home'); } catch (e) { location.replace('#/home'); } }
     V.router.stack = [];
     V.router.render();
     // Every device opens with Home picked in the top bar — and a remote or keyboard starts from there.
@@ -66,7 +67,7 @@ V._enterApp = function () {
     }
     V.drawRemoteBar();
     V.warmEpisodes().then(function (changed) {
-      if (changed && /^(home|mine)$/.test(document.body.dataset.page) && window.scrollY < 400 && !(V.watch && V.watch.it && !V.watch.mini)) V.router.refresh();
+      if (changed && /^(home|mine)$/.test(document.body.dataset.page) && window.scrollY < 400 && !(V.watch && V.watch.it && !V.watch.mini)) { if (V.pageBusy()) V.redraw(); else V.router.refresh(); } // (now: the offer below looks at the banner it draws)
       V.offerResume();
     });
   }).catch(function (e) {
@@ -116,17 +117,37 @@ V.boot = function () {
   });
   // A new catalogue on the server: loaded again. (The light one — a TV, a console — is loaded whole each time, so not
   // while something's playing, and not more than every 20 minutes: when you're next moving between pages.)
-  var staleReload = function () { S.catStale = false; S.catNow = false; S.catLoadedAt = Date.now(); V.loadCatalog().then(function () { V.renderShell(); if (!V.watch.it || V.watch.mini) V.router.refresh(); }).catch(function () {}); };
+  // (Taken out for everyone — `now`, below — is drawn again whatever is typed on the page; the rest waits: V.redraw.)
+  var staleReload = function () {
+    var must = S.catNow, had = (S.items || []).length;
+    S.catStale = false; S.catNow = false; S.catLoadedAt = Date.now();
+    // (In pieces — the light one, on a TV: the page there stays until all of it has come, and is drawn again then —
+    // catalogComplete. Drawn from the first piece, Movies was empty for some seconds, and then back at its top.)
+    V.loadCatalog().then(function () { if (!must && had >= 5000 && S.catalogLoading) return; V.renderShell(); if (!must) V.redraw(); else if (!V.watch.it || V.watch.mini) V.router.refresh(); }).catch(function () { S.heardCatalog = ''; /* (not loaded: asked for again once the connection is back — realtime.js) */ });
+  };
+  // (3.0.9: the wait is for a big one. A TV that opened on an empty or small one — the first list just added, on the
+  // set-up pages here or from another device — showed an empty Home for up to 20 minutes, or until it was reloaded.)
+  var lightSoon = function () { return S.catNow || (S.items || []).length < 5000 || Date.now() - (S.catLoadedAt || 0) >= 20 * 60e3; };
   // (`now`: the admin took something out for everyone — adult content — so it isn't left for later, only until
   // what's playing is closed.)
   var staleNow = false;
   V.on('catalog-stale', function (d) { if (d && d.now) staleNow = true; });
   V.on('catalog-stale', V.debounce(function () {
     if (staleNow) { staleNow = false; S.catNow = true; }
-    if (S.catLite && ((V.watch.it && !V.watch.mini) || (!S.catNow && Date.now() - (S.catLoadedAt || 0) < 20 * 60e3))) { S.catStale = true; return; }
+    if (S.catLite && ((V.watch.it && !V.watch.mini) || !lightSoon())) { S.catStale = true; return; }
     staleReload();
   }, 4000));
-  V.on('route', function () { if (S.catStale && !(V.watch.it && !V.watch.mini) && (S.catNow || Date.now() - (S.catLoadedAt || 0) >= 20 * 60e3)) setTimeout(staleReload, 1500); });
+  V.on('route', function () { if (S.catStale && !(V.watch.it && !V.watch.mini) && lightSoon()) setTimeout(staleReload, 1500); });
+  // Back after a break: a page (or its episodes, its listings) that couldn't be loaded meanwhile is asked for again,
+  // rather than left saying "Can't reach the server" with the server there. (caught-up: realtime.js)
+  var loadFailed = function () {
+    var b = V.$('#view [data-eps-retry], #view [data-again]');
+    if (b) { b.click(); return; }
+    if (V.$('dialog[open]') || (V.watch.it && !V.watch.mini)) return;
+    if (V.$$('#view p.err').some(function (p) { return p.textContent && p.parentNode.children.length === 1; })) V.router.refresh();
+  };
+  V.on('caught-up', loadFailed);
+  V.on('net-back', loadFailed);
   // The profile this page had open was closed meanwhile (another tab or device on this browser chose "Switch
   // profile", or its PIN has to be entered again): "Who's watching?" again, once, instead of every call failing —
   // a film that was playing went on to fail on all its copies and was reported as a playback error.
@@ -137,7 +158,7 @@ V.boot = function () {
     V.leaveProfile();
     setTimeout(function () { V._noProfile = false; }, 3000);
   });
-  V.on('profiles', function () { if (!S.profile) V.api('/api/boot').then(function (b) { S.boot = b; if (!V.$('#profiles').hidden) V.showProfiles(); }); });
+  V.on('profiles', function () { if (!S.profile) V.api('/api/boot').then(function (b) { S.boot = b; if (!V.$('#profiles').hidden) V.showProfiles(); }).catch(function () {}); });
   V.on('settings', function () {
     V.renderShell(); V.applyBrand();
     // (The admin has just switched off the area this page belongs to.)

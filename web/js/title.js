@@ -169,8 +169,9 @@ V.route('title', function (view, r) {
     else if (a === 'restart') V.play(it, { startAt: 0 });
     else if (a === 'sources' && V.sourcesDialog) V.sourcesDialog(it);
     else if (a === 'shuffle') V.shuffleShow(it);
-    else if (a === 'list') V.toggle('list', it.k).then(function (on) { again(); V.toast(on ? V.t('Added to My List') : V.t('Removed from My List')); });
-    else if (a === 'up' || a === 'down') { var v = a === 'up' ? 1 : -1; var was = V.ratingOf(it.k); V.rate(it.k, was === v ? 0 : v); again(); if (was !== v) V.toast(v > 0 ? V.t('Thanks — you’ll see more like this') : V.t('Got it — you’ll see less like this')); }
+    // (Not saved — said by V.toggle: it isn't "Removed from My List" as well.)
+    else if (a === 'list') { var had = V.inList('list', it.k); V.toggle('list', it.k).then(function (on) { again(); if (on !== had) V.toast(on ? V.t('Added to My List') : V.t('Removed from My List')); }); }
+    else if (a === 'up' || a === 'down') { var v = a === 'up' ? 1 : -1; var was = V.ratingOf(it.k); V.rate(it.k, was === v ? 0 : v).then(again); again(); if (was !== v) V.toast(v > 0 ? V.t('Thanks — you’ll see more like this') : V.t('Got it — you’ll see less like this')); }
     else if (a === 'trailer' && trailer) V.playTrailer(trailer, it.n);
     else if (a === 'share') V.shareDialog(it);
     else if (a === 'party') V.party.startDialog(it);
@@ -178,7 +179,7 @@ V.route('title', function (view, r) {
     else if (a === 'more') {
       var r0 = V.ratingOf(it.k);
       V.itemMenu(b, it, { onPage: true, first: [
-        { label: r0 < 0 ? V.t('Not for me (undo)') : V.t('Not for me'), icon: r0 < 0 ? 'thumbdownf' : 'thumbdown', checked: r0 < 0, fn: function () { V.rate(it.k, r0 < 0 ? 0 : -1); again(); if (r0 >= 0) V.toast(V.t('Got it — you’ll see less like this')); } },
+        { label: r0 < 0 ? V.t('Not for me (undo)') : V.t('Not for me'), icon: r0 < 0 ? 'thumbdownf' : 'thumbdown', checked: r0 < 0, fn: function () { V.rate(it.k, r0 < 0 ? 0 : -1).then(again); again(); if (r0 >= 0) V.toast(V.t('Got it — you’ll see less like this')); } },
         (S.settings.allowDownloads || S.profile.admin) && !V.device.tv ? { label: isShow ? V.t('Download episodes…') : V.t('Download'), icon: 'download', fn: function () { if (isShow) { var ss = V.$('[data-season]', view); V.downloads.chooseSeries(it, ss && ss.value !== '' ? +ss.value : undefined); } else V.downloads.start(it); } } : null,
       ] });
     }

@@ -4,7 +4,9 @@
 (function () {
   // ------------------------------------------------------------ subtitles found online
   var ext = function (p) { return p._extSubs || (p._extSubs = []); };
-  var subUrl = function (p, url) { return url + (p.sessionId && p.offset ? (url.indexOf('?') < 0 ? '?' : '&') + 'offset=' + p.offset : ''); };
+  // (A film converted in this browser counts from where it was started too, as one converted on the server: resumed at
+  // 40 minutes, its fetched subtitles came 40 minutes late. As player.js fileSub. 3.0.9)
+  var subUrl = function (p, url) { return url + ((p.sessionId || p.mb) && p.offset ? (url.indexOf('?') < 0 ? '?' : '&') + 'offset=' + p.offset : ''); };
 
   /** Adds a fetched subtitle to the video and shows it (hidden: only puts it in the Subtitles menu). */
   V.addExtSub = function (p, url, label, lang, again, hidden) {
@@ -25,7 +27,7 @@
       tr.src = subUrl(p, url);
       tr.setAttribute('data-ext', '1');
       v.appendChild(tr);
-      have = { url: url, label: label, lang: lang, el: tr };
+      have = { url: url, label: label, lang: lang, el: tr, k: p.it && p.it.k };
       list.push(have);
     }
     if (hidden) { if (have.el.track && have.el.track.mode === 'showing' && p._extOn !== url) have.el.track.mode = 'disabled'; if (p._menuRefresh) p._menuRefresh(); return; }
@@ -125,7 +127,7 @@
         var b = e.target.closest('.os-pick');
         if (!b || b.disabled) return;
         b.disabled = true;
-        V.api('/api/opensubs/get', { body: { id: b.dataset.f, fileId: b.dataset.f, k: it.k, dur: dur } }).then(function (g) {
+        V.api('/api/opensubs/get', { body: { id: b.dataset.f, fileId: b.dataset.f, k: it.k, dur: dur, alt: p.alt } }).then(function (g) {
           V.addExtSub(p, g.url, subLabel(b.dataset.l, b.dataset.s), b.dataset.l);
           p._extAuto = null; // (picked by hand: never swapped for another automatically)
           var d = body.closest('dialog'); if (d && d._finish) d._finish(null);
@@ -185,11 +187,11 @@
   // Ones already made for this title are in its Subtitles menu from the start (not switched on by themselves).
   V.on('playing', function (it) {
     if (!it || (it.t !== 'movie' && it.t !== 'episode') || !S.settings.subGen) return;
-    var p = V.player, tok = p.token;
+    var p = V.player;
     if (p._genAsked === it.k) return;
     p._genAsked = it.k;
     V.api('/api/subgen?k=' + encodeURIComponent(it.k)).then(function (r) {
-      if (r.state === 'done' && p.token === tok && V.watch.it === it) V.addExtSub(p, r.url, genLabel(r.lang), r.lang || 'und', false, true);
+      if (r.state === 'done' && p.it === it && V.watch.it === it) V.addExtSub(p, r.url, genLabel(r.lang), r.lang || 'und', false, true);
     }).catch(function () {});
   });
   // (Just finished, while it's playing: there straight away.)
@@ -219,8 +221,10 @@
     // (A new title: the at-most-two swaps, the auto-fetched mark and the retry are this title's, not the last one's.)
     if (V.player) { V.player._extSwaps = 0; V.player._extAuto = null; V.player._subsAgain = null; }
     if (!it || (it.t !== 'movie' && it.t !== 'episode') || !(S.settings.subtitles || S.settings.opensubtitles) || !V.pref('autoFetchSubs')) return;
-    var p = V.player, tok = p.token;
-    var still = function () { return p.token === tok && V.watch.it === it; };
+    // (While this title plays, however often it's loaded again: by the player's own count, a first copy that didn't
+    // start, or one jump in a converted film, and subtitles were never looked for. 3.0.9)
+    var p = V.player, run = p._subsRun = {};
+    var still = function () { return p._subsRun === run && V.watch.it === it; };
     var lang = function () { return (V.pref('subLang') || ((S.profile && S.profile.langs) || S.settings.defaultLangs || ['en'])[0] || 'en').slice(0, 2); };
     var wanted = function () {
       var cur = p._fileTracks && (p._fileTracks.audio || [])[p.audioTrack || 0];
@@ -228,7 +232,7 @@
       return !hasSubsIn(p, lang());
     };
     var tryFetch = function (costly) {
-      return V.api('/api/opensubs/auto', { body: { k: it.k, lang: lang(), costly: costly, dur: durOf(p) } }).then(function (r) {
+      return V.api('/api/opensubs/auto', { body: { k: it.k, lang: lang(), costly: costly, dur: durOf(p), alt: p.alt } }).then(function (r) {
         if (r && r.url && still() && wanted()) {
           V.addExtSub(p, r.url, subLabel(r.lang, r.from), r.lang);
           p._extAuto = r.id || tokenOf(r.url); // (fetched without being asked: swapped for another if it turns out not to match)
@@ -240,8 +244,10 @@
       }).catch(function () { return false; });
     };
     p._subsAgain = function (costly) { return tryFetch(!!costly); };
-    setTimeout(function () {
-      if (!still() || !wanted()) return;
+    setTimeout(function first() {
+      if (!still()) return;
+      if (!p.started) { setTimeout(first, 5000); return; } // (not known yet what the file itself has)
+      if (!wanted()) return;
       tryFetch(false).then(function (got) {
         if (got) return;
         var waited = 0;
@@ -269,7 +275,7 @@
       dropExt(p, e);
       p.osd && p.osd(V.t('Looking for other subtitles…'), 4000);
       var lang = (e.lang || 'en').slice(0, 2);
-      return V.api('/api/opensubs/auto', { body: { k: it.k, lang: lang, costly: true, dur: durOf(p) } }).then(function (r) {
+      return V.api('/api/opensubs/auto', { body: { k: it.k, lang: lang, costly: true, dur: durOf(p), alt: p.alt } }).then(function (r) {
         if (p.it !== it) return;
         if (r && r.url) { V.addExtSub(p, r.url, subLabel(r.lang, r.from), r.lang); p._extAuto = r.id || tokenOf(r.url); p.osd && p.osd(r.unsure ? V.t('The only others found may be out of time') : V.t('Other subtitles, from') + ' ' + (r.from || 'online'), 3000); }
         else { p.osd && p.osd(V.t('No other subtitles fit this video'), 3000); V.findSubtitles(p); }
@@ -280,7 +286,7 @@
   V.subsListen = function (p) {
     var e = shownExt(p), it = p.it;
     if (!e || !it) return;
-    V.api('/api/opensubs/check', { body: { k: it.k, id: tokenOf(e.url), dur: durOf(p) } }).then(function () {
+    V.api('/api/opensubs/check', { body: { k: it.k, id: tokenOf(e.url), dur: durOf(p), alt: p.alt } }).then(function () {
       p.osd && p.osd(V.t('Listening to the sound to line the subtitles up… about a minute'), 6000);
     }).catch(V.fail);
   };

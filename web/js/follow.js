@@ -4,7 +4,7 @@
 'use strict';
 (function () {
   var conf = null, confAt = 0, confP = null;
-  var evCache = null;
+  var evCache = null, evAsking = null;
 
   // ---------------------------------------------------------------- data
   var getConf = function (force) {
@@ -16,7 +16,7 @@
     confP.pid = who;
     return confP;
   };
-  var setConf = function (c) { c.pid = S.profile && S.profile.id; conf = c; confAt = Date.now(); evCache = null; };
+  var setConf = function (c) { c.pid = S.profile && S.profile.id; conf = c; confAt = Date.now(); evCache = null; evAsking = null; };
   // (The same as the server's (lib/follow.js): "Arsenal FC", "Brighton & Hove", "Atlético" are the names it follows as
   // "Arsenal", "Brighton and Hove", "Atletico" — compared differently here, the chip showed not followed after following.)
   var DROP = { fc: 1, afc: 1, cf: 1, sc: 1, fk: 1, sk: 1, the: 1, hd: 1, club: 1, ud: 1, cd: 1 };
@@ -38,7 +38,12 @@
   var loadEvents = function (force) {
     var who = S.profile && S.profile.id;
     if (!force && evCache && evCache.pid === who && Date.now() - evCache.at < 60e3) return Promise.resolve(evCache.v);
-    return V.api('/api/follow/events').then(function (v) { evCache = { pid: who, at: Date.now(), v: v }; return v; });
+    // (One already on its way is waited for, as in onlater.js; not after a change: that one's answer may be from before it.)
+    if (!force && evAsking && evAsking.pid === who) return evAsking.p;
+    var me = evAsking = { pid: who };
+    var over = function () { if (evAsking === me) evAsking = null; };
+    me.p = V.api('/api/follow/events').then(function (v) { if (evAsking === me) evCache = { pid: who, at: Date.now(), v: v }; over(); return v; }, function (e) { over(); throw e; });
+    return me.p;
   };
   V.follow = { conf: getConf, toggle: toggle, events: loadEvents, follows: function (kind, n) { return follows(kind, n); } };
 

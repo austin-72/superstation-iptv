@@ -45,6 +45,10 @@ V.route('guide', function (view, r) {
   times.innerHTML = '<div style="width:' + width + 'px">' + th + '</div>';
   // Rows drawn (index → a token, so listings that arrive after their row was let go aren't drawn twice).
   var drawn = new Map(), tok = 0;
+  // Each row's programmes, as drawn. (Looked for through everything drawn instead — up to 400 rows, ten thousand and
+  // more buttons — for each of the ten rows on screen, at every step of a scroll.)
+  var byRow = {};
+  var progsOf = function (i) { return byRow[i] || []; };
   var px = function (ms) { return (ms - start) / 60000 * PX; };
   function draw() {
     var top = body.scrollTop, h = body.clientHeight;
@@ -64,7 +68,8 @@ V.route('guide', function (view, r) {
         if (drawn.get(i) !== mine) return;
         var c = chans[i];
         var list = res[c.k] || [];
-        if (!list.length) html += (V.parental && !V.parental.open(c) ? '<div class="gp none" data-r="' + i + '" style="top:' + i * ROW + 'px;left:0;width:' + width + 'px"><span class="gp-stick">' + V.icon('lock') + ' ' + V.t('Locked') + '</span></div>' : '<div class="gp none why" role="button" tabindex="0" data-r="' + i + '" data-k="' + V.esc(c.k) + '" style="top:' + i * ROW + 'px;left:0;width:' + width + 'px"><span class="gp-stick">' + V.t('No listings · why?') + '</span></div>');
+        if (!list.length && res.failed) html += '<div class="gp none" data-r="' + i + '" style="top:' + i * ROW + 'px;left:0;width:' + width + 'px"><span class="gp-stick">' + V.t('Loading…') + '</span></div>';
+        else if (!list.length) html += (V.parental && !V.parental.open(c) ? '<div class="gp none" data-r="' + i + '" style="top:' + i * ROW + 'px;left:0;width:' + width + 'px"><span class="gp-stick">' + V.icon('lock') + ' ' + V.t('Locked') + '</span></div>' : '<div class="gp none why" role="button" tabindex="0" data-r="' + i + '" data-k="' + V.esc(c.k) + '" style="top:' + i * ROW + 'px;left:0;width:' + width + 'px"><span class="gp-stick">' + V.t('No listings · why?') + '</span></div>');
         list.forEach(function (p) {
           var l = Math.max(0, px(p.s)), rr = Math.min(width, px(p.e));
           if (rr - l < 2) return;
@@ -74,13 +79,35 @@ V.route('guide', function (view, r) {
         });
         // The listings stop part-way through the day: say so in the empty space rather than leave it blank.
         var last = list.length ? list[list.length - 1].e : 0;
-        if (last && last < end - 30 * 60e3) { var ll = Math.max(0, px(last)); html += '<div class="gp none" data-r="' + i + '" style="top:' + i * ROW + 'px;left:' + ll + 'px;width:' + (width - ll) + 'px"><span class="gp-stick">' + (last > start ? V.t('No listings after {last}', { last: V.fmtClock(last) }) : V.t('No listings')) + '</span></div>'; }
+        if (last && last < end - 30 * 60e3 && !res.failed) { var ll = Math.max(0, px(last)); html += '<div class="gp none" data-r="' + i + '" style="top:' + i * ROW + 'px;left:' + ll + 'px;width:' + (width - ll) + 'px"><span class="gp-stick">' + (last > start ? V.t('No listings after {last}', { last: V.fmtClock(last) }) : V.t('No listings')) + '</span></div>'; }
       });
+      var el = canvas.lastElementChild;
       canvas.insertAdjacentHTML('beforeend', html);
+      for (el = el ? el.nextElementSibling : canvas.firstElementChild; el; el = el.nextElementSibling) if (el.hasAttribute('data-s')) { var er = el.getAttribute('data-r'); (byRow[er] || (byRow[er] = [])).push(el); }
       prune();
       queueShift();
       if (wantNow) focusNow();
+      if (refocus) {
+        var again = V.$$('.gp[data-s="' + refocus[1] + '"]', canvas).filter(function (x) { return x.getAttribute('data-k') === refocus[0]; })[0], ae2 = document.activeElement;
+        if (again || (ae2 && ae2 !== document.body && ae2.id !== 'view')) refocus = null;
+        if (again && (!ae2 || ae2 === document.body || ae2.id === 'view')) again.focus({ preventScroll: true });
+      }
+      if (res.failed) later(need, mine); else fails = 0;
     });
+  }
+  // (3.0.9: the server restarting, a proxy's error page or a dropped connection: those rows are asked for again in a few
+  // seconds. They said "No listings" until the page was opened again.)
+  var fails = 0;
+  function later(rows, mine) {
+    setTimeout(function () {
+      if (!document.documentElement.contains(body)) return;
+      var ae = document.activeElement, at = ae && ae.getAttribute && body.contains(ae) ? [ae.getAttribute('data-r'), ae.getAttribute('data-s')] : null;
+      rows = rows.filter(function (i) { return drawn.get(i) === mine; });
+      if (!rows.length) return;
+      rows.forEach(function (i) { drawn.delete(i); V.$$('[data-r="' + i + '"]', side).concat(V.$$('[data-r="' + i + '"]', canvas)).forEach(function (el) { el.parentNode.removeChild(el); }); });
+      draw();
+      if (at) setTimeout(function () { var el = !canvas.contains(document.activeElement) && V.$('.gp[data-r="' + at[0] + '"]' + (at[1] ? '[data-s="' + at[1] + '"]' : ''), canvas); if (el) el.focus({ preventScroll: true }); }, 400);
+    }, Math.min(30000, 4000 * ++fails));
   }
   // Rows far from what's on screen are let go: scrolling through thousands of channels kept every row drawn (50,000
   // buttons by the end), and each scroll got slower, on TVs most of all. They're drawn again when they come back.
@@ -92,7 +119,7 @@ V.route('guide', function (view, r) {
     [side, canvas].forEach(function (box) {
       V.$$('[data-r]', box).forEach(function (el) { if (far(+el.getAttribute('data-r'))) el.parentNode.removeChild(el); });
     });
-    drawn.forEach(function (t, i) { if (far(i)) drawn.delete(i); });
+    drawn.forEach(function (t, i) { if (far(i)) { drawn.delete(i); delete byRow[i]; } });
   }
   var placeNow = function () {
     var n = Date.now(); nowline.hidden = n < start || n > end; nowline.style.left = px(n) + 'px'; nowline.style.height = chans.length * ROW + 'px';
@@ -116,7 +143,7 @@ V.route('guide', function (view, r) {
     shifted.forEach(function (el) { el.style.paddingLeft = ''; el.classList.remove('gp-sliver'); });
     shifted = [];
     if (x <= 0) return;
-    for (var i = a; i < b; i++) V.$$('.gp[data-s][data-r="' + i + '"]', canvas).forEach(function (el) {
+    for (var i = a; i < b; i++) progsOf(i).forEach(function (el) {
       var l = parseFloat(el.style.left), w = parseFloat(el.style.width);
       if (l >= x || l + w <= x) return;
       if (pad0 === null) pad0 = parseFloat(getComputedStyle(el).paddingLeft) || 0;
@@ -136,12 +163,15 @@ V.route('guide', function (view, r) {
   body.addEventListener('scroll', function () { times.scrollLeft = body.scrollLeft; side.scrollTop = body.scrollTop; queueShift(); tdraw(); }, { passive: true });
   // From the start of the current half hour, so what's on now shows with its title (and the now line just after).
   var scrollNow = function () { body.scrollLeft = Math.max(0, px(Math.floor(Date.now() / 1800e3) * 1800e3) - 16); };
-  if (dayOff === 0) scrollNow(); else body.scrollLeft = px(start + 18 * 3600e3);
+  var was = V._guideAt && V._guideAt.hash === r.hash && Date.now() - V._guideAt.at < 1000 ? V._guideAt : null;
+  V._guideAt = null;
+  if (was) { body.scrollLeft = was.x; body.scrollTop = was.y; } else if (dayOff === 0) scrollNow(); else body.scrollLeft = px(start + 18 * 3600e3);
   draw();
   setTimeout(draw, 50);
   // With a remote: start on what's on now on the first channel, not on the buttons above the guide.
   // (Once the programmes have arrived, and only if nothing else has been picked yet.)
-  var wantNow = V.tvMode && dayOff === 0;
+  var wantNow = V.tvMode && dayOff === 0 && !was;
+  var refocus = was && was.f;
   function focusNow() {
     var a = document.activeElement;
     if (a && a !== document.body && !(a.closest && a.closest('.page-tools, .page-head'))) { wantNow = false; return; }
@@ -150,7 +180,12 @@ V.route('guide', function (view, r) {
   }
   if (wantNow) setTimeout(function () { if (wantNow) focusNow(); }, 120);
   var tick = setInterval(placeNow, 30000);
-  V.pageCleanup = function () { clearInterval(tick); };
+  // (Drawn again where it was — a new catalogue or fresh listings came — rather than thrown back to the first channel.)
+  V.pageCleanup = function () {
+    clearInterval(tick);
+    var ae = document.activeElement, f = ae && canvas.contains(ae) && ae.getAttribute('data-s') ? [ae.getAttribute('data-k'), ae.getAttribute('data-s')] : null;
+    V._guideAt = V._guideAt === 0 ? null : { hash: r.hash, x: body.scrollLeft, y: body.scrollTop, f: f, at: Date.now() };
+  };
   side.addEventListener('click', function (e) { var b = e.target.closest('[data-k]'); if (b) V.play(V.entry(b.dataset.k), { list: chans }); });
   canvas.addEventListener('click', function (e) {
     // A row with no listings (or made-up blocks): say why, rather than leave it looking broken.
@@ -181,9 +216,9 @@ V.route('guide', function (view, r) {
     // (Only this row's programmes, or the next row's that has any — not every programme drawn so far.)
     var r0 = parseInt(cur.dataset.r, 10), all = [], rowTop = null;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      for (var step = 1; step <= 60 && !all.length; step++) { all = V.$$('.gp[data-s][data-r="' + (r0 + (e.key === 'ArrowDown' ? step : -step)) + '"]', canvas); }
+      for (var step = 1; step <= 60 && !all.length; step++) { all = progsOf(r0 + (e.key === 'ArrowDown' ? step : -step)); }
       if (all.length) rowTop = parseFloat(all[0].style.top);
-    } else all = V.$$('.gp[data-s][data-r="' + r0 + '"]', canvas);
+    } else all = progsOf(r0);
     var best = null, bd = Infinity;
     all.forEach(function (x) {
       var t2 = parseFloat(x.style.top), l2 = parseFloat(x.style.left), w2 = parseFloat(x.style.width);
@@ -211,7 +246,7 @@ V.route('guide', function (view, r) {
         { label: V.t('On later: films and sport'), icon: 'bell', fn: function () { V.router.go('#/onlater'); } },
       ]);
     };
-    V.$('[data-now]', view).onclick = function () { if (dayOff) go('d', ''); else if (typeof end === 'number' && Date.now() >= end) V.router.refresh(); /* (left open past midnight: today's guide, not the end of yesterday's) */ else if (typeof scrollNow === 'function') scrollNow(); }; // (the empty guide has none)
+    V.$('[data-now]', view).onclick = function () { if (dayOff) go('d', ''); else if (typeof end === 'number' && Date.now() >= end) { V._guideAt = 0; V.router.refresh(); } /* (left open past midnight: today's guide, not the end of yesterday's) */ else if (typeof scrollNow === 'function') scrollNow(); }; // (the empty guide has none)
     var lc = V.$('[data-colours]', view);
     if (lc) lc.onchange = function () { V.setPref('guideColours', lc.checked); V.router.refresh(); };
     V.$('[data-sf]', view).onsubmit = function (e) { e.preventDefault(); var q = V.$('[data-sq]', view).value.trim(); if (q) V.programmeSearch(q); };

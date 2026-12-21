@@ -163,7 +163,8 @@ test('the server: a film whose look inside failed is still converted as a film (
     const ss = await req('POST', '/api/play/session', { k: it.k, mode: 'remux', seek: 5, codecs: ['h264'] });
     assert.strictEqual(ss.status, 200, ss.text);
     assert.strictEqual(filmHits, 2, 'the look inside failed, then one connection for the conversion');
-    assert.strictEqual(ss.json.offset, 5, 'a film can start part-way');
+    // (3.0.9: a TV's own player is told where the picture really starts too — here at the beginning, see below.)
+    assert.ok(ss.json.offset >= 0 && ss.json.offset < 1, 'counted from the copy’s first picture: ' + ss.json.offset);
     assert.strictEqual(ss.json.seg, 'ts');
     const pl = await req('GET', ss.json.url);
     assert.match(pl.text, /#EXT-X-PLAYLIST-TYPE:EVENT/, 'converted as a film, not a live stream');

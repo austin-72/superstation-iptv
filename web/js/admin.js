@@ -144,7 +144,7 @@ V.adminTabs.overview = function (body, A) {
     if (e.target.closest('[data-sg-hide]')) V.adminSave({ setupDone: true }, V.t('Put away — the setup guide is in Admin → Security whenever you want it')).then(function () { V.router.refresh(); }).catch(function () {}); // (adminSave has shown the error)
   };
 };
-/** "EVESTV · active · expires 30 Oct 2027 (364 days) · 1 connection · in use by Mom (Living Room TV)" */
+/** "My TV · active · expires 30 Oct 2027 (364 days) · 1 connection · in use by Mom (Living Room TV)" */
 V.adminAccountLine = function (l) {
   var a = l.account || {};
   var days = a.expires ? Math.floor((a.expires - Date.now()) / 86400e3) : null;
@@ -373,7 +373,9 @@ V.addListDialog = function () {
       if (mode === 'file') {
         var file = fd.get('file');
         if (!file || !file.size) { V.$('.err', d).textContent = V.t('Choose a file.'); return false; }
-        p = fetch('/api/admin/lists/upload?' + new URLSearchParams({ name: common.name || '', fileName: file.name, lang: common.lang || '' }), { method: 'POST', headers: { 'X-App': '1' }, body: file, credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error); return j; }); });
+        // (Through V.api, like the other uploads here: a proxy's error page — too big for it, the server restarting — was
+        // read as an answer from the app, and shown as "Unexpected token '<'".)
+        p = V.api('/api/admin/lists/upload?' + new URLSearchParams({ name: common.name || '', fileName: file.name, lang: common.lang || '' }), { body: file });
       } else {
         var b = Object.assign({ type: mode }, common);
         if (mode === 'url') b.url = fd.get('url');
@@ -421,7 +423,7 @@ V.editListDialog = function (l) {
       if (V.$('[name=useGuide]', d)) patch.useGuide = !!fd.get('useGuide');
       var file = fd.get('file');
       return V.put('/api/admin/lists/' + l.id, patch).then(function () {
-        if (file && file.size) return fetch('/api/admin/lists/' + l.id + '/file', { method: 'PUT', headers: { 'X-App': '1' }, body: file, credentials: 'same-origin' }).then(function (r) { if (!r.ok) return r.json().then(function (j) { throw new Error(j.error); }); });
+        if (file && file.size) return V.api('/api/admin/lists/' + l.id + '/file', { method: 'PUT', body: file });
       }).then(function () { V.toast(V.t('Saved')); return true; });
     } }],
   });
@@ -1383,7 +1385,7 @@ V.adminTabs.apps = function (body, A) {
       adminPin(V.t('install this update')).then(function (pin) {
       if (!pin) return;
       V.toast(V.t('Uploading the update…'));
-      fetch('/api/admin/update', { method: 'POST', headers: { 'X-App': '1', 'X-Admin-Pin': pin }, body: z, credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error); V.toast(V.t('Updated') + ' ' + V.plural(j.files, 'file') + (j.version ? ' ' + V.t('to version {version}', { version: j.version }) : '') + (j.restart ? ' ' + V.t('— the server restarts when nobody is watching.') : ' ' + V.t('— restart the server to finish.')), { ms: 10000 }); loadUpdate(); }); }).catch(V.fail);
+      V.api('/api/admin/update', { headers: { 'X-Admin-Pin': pin }, body: z }).then(function (j) { V.toast(V.t('Updated') + ' ' + V.plural(j.files, 'file') + (j.version ? ' ' + V.t('to version {version}', { version: j.version }) : '') + (j.restart ? ' ' + V.t('— the server restarts when nobody is watching.') : ' ' + V.t('— restart the server to finish.')), { ms: 10000 }); loadUpdate(); }).catch(V.fail);
       });
       return;
     }
@@ -1395,7 +1397,7 @@ V.adminTabs.apps = function (body, A) {
       if (!ok) return;
       adminPin(V.t('restore this backup')).then(function (pin) {
       if (!pin) return;
-      fetch('/api/admin/restore', { method: 'POST', headers: { 'X-App': '1', 'X-Admin-Pin': pin }, body: f, credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error); V.toast(V.t('Restored. The server is restarting…')); setTimeout(function () { location.reload(); }, 5000); }); }).catch(V.fail);
+      V.api('/api/admin/restore', { headers: { 'X-Admin-Pin': pin }, body: f }).then(function () { V.toast(V.t('Restored. The server is restarting…')); setTimeout(function () { location.reload(); }, 5000); }).catch(V.fail);
       });
     });
   };

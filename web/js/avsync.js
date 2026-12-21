@@ -96,7 +96,12 @@
     if (p._avRelayFor === p.it.k + '|' + p.alt) { p.osd(V.t('Audio sync isn’t possible for this stream'), 2500); return; } // already tried
     p._avRelayFor = p.it.k + '|' + p.alt;
     p.osd(V.t('Audio sync needs this stream to come through the server — switching…'), 3000);
-    p.load(p.it, { only: { via: 'relay', kind: '?', url: p.url }, quiet: true, alt: p.alt, startAt: p.vod ? p.position : 0 });
+    // (An MKV the browser plays by itself can't be passed along as it is: converted then, which the page can read too.
+    // And with neither, back to how it was playing. With the relay as the only way, the film ended in "can't play this
+    // right now" the moment its sound was moved — and at every start after that, the offset being remembered. 3.0.9)
+    var it = p.it, before = p.attempt, alt = p.alt, at0 = p.vod ? p.position : 0;
+    p.load(it, { plan: [{ via: 'relay', kind: '?', url: p.url }].concat(S.settings.ffmpeg ? [{ via: 'session', mode: 'remux' }] : []), quiet: true, alt: alt, startAt: at0,
+      onFail: function () { p.load(it, { only: before, quiet: true, alt: alt, startAt: at0 }); } });
   }
   PP.setAvSync = function (ms, opts) {
     opts = opts || {};

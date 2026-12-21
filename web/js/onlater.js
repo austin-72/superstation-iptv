@@ -22,14 +22,19 @@
   };
 
   var LABELS = { sport: V.t('Sport'), film: V.t('Films'), news: V.t('News'), kids: V.t('Kids') };
-  var cache = null;
+  var cache = null, asking = null;
   var chipFocus = ''; // (the chip just pressed: it keeps the focus when the page is drawn again)
   var load = function (kinds) {
     var key = kinds.join(',');
     // (And whose: switching profile doesn't reload the page, and the server's list is made from that profile's channels.)
     var ck = (S.profile && S.profile.id || '') + '|' + key;
     if (cache && cache.key === ck && Date.now() - cache.at < 5 * 60e3) return Promise.resolve(cache.v);
-    return V.api('/api/onlater?h=48&kinds=' + encodeURIComponent(key)).then(function (v) { cache = { key: ck, at: Date.now(), v: v }; return v; });
+    // (One already on its way is waited for: Home is drawn again as things load, before it's here, and asked each time.)
+    if (asking && asking.key === ck) return asking.p;
+    var me = asking = { key: ck };
+    var over = function () { if (asking === me) asking = null; };
+    me.p = V.api('/api/onlater?h=48&kinds=' + encodeURIComponent(key)).then(function (v) { cache = { key: ck, at: Date.now(), v: v }; over(); return v; }, function (e) { over(); throw e; });
+    return me.p;
   };
   // Favourite channels first when the same programme is on several.
   var pick = function (x) {
@@ -70,7 +75,7 @@
     var draw = function (v) {
       data = v;
       var items = v.items.filter(function (x) { return pick(x); });
-      if (!items.length) { body.innerHTML = V.empty(V.t('Nothing found in the next two days'), S.live.length ? V.t('The guide doesn’t list any {map} for your channels yet.', { map: kinds.map(function (k) { return LABELS[k].toLowerCase(); }).join(' or ') }) : V.t('There are no live channels.')); return; }
+      if (!items.length) { body.innerHTML = V.empty(V.t('Nothing found in the next two days'), S.live.length ? V.t('The guide doesn’t list any {map} for your channels yet.', { map: kinds.map(function (k) { return LABELS[k].toLowerCase(); }).join(' ' + V.t('or') + ' ') }) : V.t('There are no live channels.')); return; }
       var days = [];
       items.forEach(function (x) { var d = dayName(x.s); var day = days[days.length - 1]; if (!day || day.name !== d) days.push((day = { name: d, items: [] })); day.items.push(x); });
       body.innerHTML = days.map(function (day) {

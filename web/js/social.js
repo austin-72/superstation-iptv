@@ -95,9 +95,29 @@ V.route('messages', function (view, r) {
       }).join('') || '<p class="dim center">' + V.t('No messages yet.') + '</p>';
       box.scrollTop = box.scrollHeight;
     };
-    V.api('/api/messages/' + id).then(function (list) { msgs = list; draw(); V.api('/api/messages/' + id + '/read', { method: 'POST' }).then(function () { V.loadSharedLists().then(function (s) { soc.conversations = s.conversations; drawList(); }); }); }).catch(V.fail);
+    var here = function () { return document.documentElement.contains(box); };
+    // (again: back after a break in the connection — what was sent, taken back or reacted to meanwhile never came.)
+    var load = function (again) {
+      return V.api('/api/messages/' + id).then(function (list) {
+        if (!here()) return;
+        if (!again || JSON.stringify(list) !== JSON.stringify(msgs)) { msgs = list; draw(); }
+        V.api('/api/messages/' + id + '/read', { method: 'POST' }).then(function () { return V.loadSharedLists(); }).then(function (s) { soc.conversations = s.conversations; if (here()) drawList(); }).catch(function () {});
+      }).catch(function (e) {
+        if (again || !here()) return;
+        box.innerHTML = '<p class="err center">' + V.esc(V.tm(e.message)) + '</p><p class="center"><button class="btn sm" data-again>' + V.t('Try again') + '</button></p>';
+        V.$('[data-again]', box).onclick = function () { box.innerHTML = '<div class="spinner"></div>'; load(); };
+      });
+    };
+    load();
     var send = function (body) { return V.api('/api/messages', { body: Object.assign({ to: id }, body) }).catch(V.fail); };
-    V.$('form', thread).onsubmit = function (e) { e.preventDefault(); var t = ta.value.trim(); if (!t) return; ta.value = ''; ta.style.height = ''; send({ text: t }); };
+    V.$('form', thread).onsubmit = function (e) { e.preventDefault(); var t = ta.value.trim(); if (!t) return; ta.value = ''; ta.style.height = '';
+      V.api('/api/messages', { body: { to: id, text: t } }).catch(function (x) {
+        V.fail(x);
+        // (Not sent: what was written goes back in the box — it was simply gone — unless it did get there and only
+        // the answer was lost.)
+        if (!msgs.some(function (m) { return m.from === S.profile.id && m.text === t && Date.now() - m.at < 120000; })) ta.value = ta.value ? t + '\n' + ta.value : t;
+      });
+    };
     ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); V.$('form', thread).requestSubmit ? V.$('form', thread).requestSubmit() : V.$('form', thread).onsubmit(e); } });
     ta.addEventListener('input', function () { ta.style.height = ''; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; });
     V.$('[data-attach]', thread).onclick = function () { V.pickItem(V.t('Share a title or channel')).then(function (it) { if (it) send({ item: { k: it.k, n: it.n, t: it.t, i: it.i || (V.showOf(it) || {}).i || '' } }); }); };
@@ -115,6 +135,7 @@ V.route('messages', function (view, r) {
       V.on('message', function (m) { var c = m.to === 'all' ? 'all' : m.from === S.profile.id ? m.to : m.from; if (c !== id) return; if (msgs.some(function (x) { return x.id === m.id; })) return; msgs.push(m); draw(); if (m.from !== S.profile.id) V.api('/api/messages/' + id + '/read', { method: 'POST' }).catch(function () {}); }),
       V.on('react', function (d) { var m = msgs.filter(function (x) { return x.id === d.id; })[0]; if (m) { m.reacts = d.reacts; draw(); } }),
       V.on('unsend', function (d) { msgs = msgs.filter(function (x) { return x.id !== d.id; }); draw(); }),
+      V.on('caught-up', function () { load(true); }),
     ];
     var prev = V.pageCleanup;
     V.pageCleanup = function () { offs.forEach(function (f) { f(); }); if (prev) prev(); };
@@ -152,7 +173,7 @@ V.on('message', function (m) {
   var conv = m.to === 'all' ? 'all' : m.from;
   var text = (p ? p.name : V.t('Someone')) + ': ' + (m.party ? V.t('invited you to a watch party') : m.item ? V.t('sent you “{n}”', { n: m.item.n }) : m.text);
   V.toast(text, { action: m.party ? { label: V.t('Join'), fn: function () { V.party.join(m.party); } } : { label: V.t('Open'), fn: function () { V.router.go('#/messages/' + conv); } }, ms: 9000 });
-  try { if (window.Notification && Notification.permission === 'granted' && document.hidden) new Notification(text); } catch (e) {}
+  V.systemNote(text, { tag: 'message:' + conv }, '#/messages/' + conv);
 });
 V.on('read', function () { V.api('/api/social').then(function (s) { S.socialCache = s; S.unread = s.unread; V.updateUnread(); }).catch(function () {}); });
 
@@ -160,7 +181,7 @@ V.on('read', function () { V.api('/api/social').then(function (s) { S.socialCach
 V.party = (function () {
   var cur = null; // party view
   var applying = false;
-  var hb = null;
+  var hb = null, waitStart = null;
   var me = function () { return S.profile.id; };
   // (st.at is the server's clock: a device whose clock is off by a minute — common on TVs — joined a minute out and
   // jumped back by that much at every heartbeat. skew = server clock minus this one, from the party's "now".)
@@ -212,6 +233,16 @@ V.party = (function () {
     document.body.classList.add('in-party');
     V.$('[data-a=party]', V.player.host).classList.add('on');
     if (!host && !st.playing && st.pos) setTimeout(function () { applying = true; V.player.video.pause(); applying = false; }, 1500);
+    // (Joining: the host says where it is half a second after — before this one has started, so it went unheard, and this
+    // one played seconds behind the others until the next time, up to 12 seconds later.)
+    var joined = p.state, looks = 0;
+    clearInterval(waitStart);
+    if (!host) waitStart = setInterval(function () {
+      if (!cur || cur.id !== p.id || ++looks > 120) return clearInterval(waitStart);
+      if (!V.player.started) return;
+      clearInterval(waitStart);
+      if (cur.state !== joined) apply({ party: cur.id, kind: 'state', state: cur.state, k: cur.k, n: cur.n, t: cur.t, i: cur.i });
+    }, 250);
     clearInterval(hb);
     hb = setInterval(function () { if (cur && cur.host === me() && V.player.started && !V.player.video.paused) send(true); }, 12000);
     setTimeout(function () { V.openSide('party'); }, 400);
@@ -221,7 +252,36 @@ V.party = (function () {
     if (!cur || applying) return;
     var p = V.player, it = V.watch.it;
     if (!it) return;
-    V.api('/api/party/' + cur.id + '/state', { body: { playing: !p.video.paused, pos: p.vod ? p.position : 0, rate: p.video.playbackRate, k: it.k, n: it.n, t: it.t, i: it.i || '' } }).catch(function (e) { if (!quiet) V.fail(e); });
+    // (Still loading — a jump in a converted film starts the conversion again, a resumed one has just been opened: the
+    // video itself says "paused, at 0:00" then, and everyone else in the party was paused and sent to the beginning.)
+    V.api('/api/party/' + cur.id + '/state', { body: { playing: p.started ? !p.video.paused : !p._failedWith, pos: p.vod ? p._seekFrom() : 0, rate: p.video.playbackRate, k: it.k, n: it.n, t: it.t, i: it.i || '' } }).catch(function (e) { if (over(e)) return; if (!quiet) V.fail(e); });
+  }
+
+  /** The party isn't on the server any more (it restarted: parties aren't kept): out of it, said once — every pause and
+   *  every play went on failing with "That watch party has ended." for as long as the film was open. */
+  function over(e) {
+    if (!cur || !e || e.status !== 404) return false;
+    leave(true);
+    V.toast(V.t('That watch party has ended.'));
+    if (V.watch.side === 'party') V.closeSide();
+    return true;
+  }
+  /** Back after a break in the connection: the party as it is now. A pause, or another title, that came meanwhile was
+   *  missed — and while it's paused nothing more is sent, so this one played on by itself. */
+  function resync() {
+    if (!cur) return;
+    var id = cur.id;
+    V.api('/api/party/' + id).then(function (p) {
+      // (Taken out while away for more than five minutes: back in.)
+      return p.members.indexOf(me()) >= 0 ? p : V.api('/api/party/' + id + '/join', { method: 'POST' });
+    }).then(function (p) {
+      if (!cur || cur.id !== id) return;
+      if (typeof p.now === 'number') skew = p.now - Date.now();
+      cur.members = p.members; cur.host = p.host; cur.hostOnly = p.hostOnly; cur.chat = p.chat;
+      drawMembers(); drawChat();
+      if (typeof p.share === 'boolean' && p.share !== !!cur.share) apply({ party: id, kind: 'settings', hostOnly: p.hostOnly, share: p.share });
+      if (V.player.started) apply({ party: id, kind: 'state', state: p.state, k: p.k, n: p.n, t: p.t, i: p.i });
+    }).catch(function (e) { over(e); });
   }
 
   function changeItem(it) { if (cur && it) setTimeout(send, 800); }
@@ -236,15 +296,18 @@ V.party = (function () {
       if (d.k) { cur.k = d.k; cur.n = d.n; cur.t = d.t; cur.i = d.i; }
       if (d.state.by === me()) return;
       if (d.k !== (V.watch.it && V.watch.it.k)) { var nit = V.entry(d.k); if (nit) V.play(nit, { startAt: nit.t === 'live' || nit.t === 'radio' ? 0 : target(d.state), fromParty: true }); return; } // (live: from the edge, as on joining)
+      // (What to say on the screen: only a play or a pause — the host's place comes again every 12 seconds, and each
+      // time everyone else read "Alex pressed play".)
+      var pressed = p.video.paused === !!d.state.playing;
       applying = true;
       try {
-        if (p.vod) { var t = target(d.state); if (Math.abs(p.position - t) > 1.5) p.seek(t, true); }
+        if (p.vod) { var t = target(d.state); if (Math.abs(p._seekFrom() - t) > 1.5) p.seek(t, true); }
         if (p.video.playbackRate !== d.state.rate) p.video.playbackRate = d.state.rate;
         if (d.state.playing && p.video.paused) p.video.play().catch(function () {});
         if (!d.state.playing && !p.video.paused) p.video.pause();
       } finally { setTimeout(function () { applying = false; }, 300); }
       var who = V.profileById(d.state.by);
-      if (who) p.osd(who.name + (d.state.playing ? ' ' + V.t('pressed play') : ' ' + V.t('paused')), 1500);
+      if (who && pressed) p.osd(who.name + (d.state.playing ? ' ' + V.t('pressed play') : ' ' + V.t('paused')), 1500);
     } else if (d.kind === 'chat') { if (d.id && cur.chat.some(function (x) { return x.id === d.id; })) return; cur.chat.push(d); drawChat(); if (V.watch.side !== 'party') { var w = V.profileById(d.who); p.osd((w ? w.name + ': ' : '') + d.text, 4000); } }
     else if (d.kind === 'emoji') floatEmoji(d.emoji);
     else if (d.kind === 'join') { if (cur.members.indexOf(d.who) < 0) cur.members.push(d.who); var j = V.profileById(d.who); if (j && d.who !== me()) V.toast(V.t('{name} joined the party', { name: j.name })); drawMembers(); if (cur.host === me()) setTimeout(send, 500); }
@@ -257,7 +320,7 @@ V.party = (function () {
         V.toast(d.share ? V.t('The party now shares one connection') : V.t('Everyone now plays it from the provider themselves'));
         // Start again the new way, at the same moment.
         var nowIt = V.watch.it, wasOpen = V.watch.side === 'party';
-        if (nowIt) V.play(nowIt, { startAt: p.vod ? p.position : 0, fromParty: true });
+        if (nowIt) V.play(nowIt, { startAt: p.vod ? p._seekFrom() : 0, fromParty: true });
         if (nowIt && wasOpen) setTimeout(function () { if (V.watch.side !== 'party') V.openSide('party'); }, 400);
       }
     }
@@ -280,7 +343,7 @@ V.party = (function () {
       '<div class="party-share"></div>' +
       '<button class="btn block ghost" data-invite>' + V.icon('plus') + ' ' + V.t('Invite more') + '</button><button class="btn block danger" data-leave>' + V.t('Leave the party') + '</button>';
     drawMembers(); drawChat(); drawShare();
-    V.$('.party-form', side).onsubmit = function (e) { e.preventDefault(); var inp = V.$('input', side); var t = inp.value.trim(); if (!t) return; inp.value = ''; V.api('/api/party/' + cur.id + '/chat', { body: { text: t } }).catch(V.fail); };
+    V.$('.party-form', side).onsubmit = function (e) { e.preventDefault(); var inp = V.$('input', side); var t = inp.value.trim(); if (!t) return; inp.value = ''; V.api('/api/party/' + cur.id + '/chat', { body: { text: t } }).catch(function (x) { if (over(x)) return; V.fail(x); if (!inp.value) inp.value = t; }); };
     // The side panel element is reused, so replace (not add) our listener each time it's drawn.
     if (side._partyClick) side.removeEventListener('click', side._partyClick);
     side._partyClick = function (e) {
@@ -318,18 +381,19 @@ V.party = (function () {
     V.dialog({ title: V.t('Invite to the party'), body: others.length ? '<div class="pick-people">' + others.map(function (p) { return '<label class="person"><input type="checkbox" value="' + p.id + '">' + V.avatar(p.avatar, 'sm') + '<span>' + V.esc(p.name) + '</span></label>'; }).join('') + '</div>' : '<p>' + V.t('Everyone’s already here.') + '</p>',
       actions: [{ label: V.t('Cancel') }, { label: V.t('Invite'), primary: true, fn: function (d) { return Promise.all(V.$$('input:checked', d).map(function (x) { return V.api('/api/messages', { body: { to: x.value, text: V.t('Join my watch party: {n}', { n: cur.n }), party: cur.id, item: { k: cur.k, n: cur.n, t: cur.t, i: cur.i } } }); })).then(function () { V.toast(V.t('Invited')); }); } }] });
   }
-  function leave() {
+  function leave(gone) {
     if (!cur) return;
     var id = cur.id;
     cur = null;
-    clearInterval(hb);
+    clearInterval(hb); clearInterval(waitStart);
     document.body.classList.remove('in-party');
     var b = V.$('[data-a=party]', V.player.host); if (b) b.classList.remove('on');
-    V.api('/api/party/' + id + '/leave', { method: 'POST' }).catch(function () {});
+    if (gone !== true) V.api('/api/party/' + id + '/leave', { method: 'POST' }).catch(function () {});
   }
   function leaveConfirm() { V.confirm(V.t('Leave the watch party?'), { ok: V.t('Leave') }).then(function (ok) { if (ok) { leave(); V.closePlayer(); } }); }
 
   V.on('party', apply);
+  V.on('caught-up', resync);
   return {
     startDialog: startDialog, join: join, leave: leave, leaveConfirm: leaveConfirm, renderSide: renderSide, changeItem: changeItem, send: send,
     get current() { return cur; },

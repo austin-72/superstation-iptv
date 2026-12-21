@@ -78,7 +78,18 @@ V.normNames = (function () {
 // ---------- formatting
 /** "3 days": the count and its word. In another language the entry is the one for '{n} day' (see V.tn, i18n.js). */
 V.plural = function (n, one, many) { return V.tn(n, '{n} ' + one, '{n} ' + (many || one + 's')); };
-V.fmtClock = function (ms) { return new Date(ms).toLocaleTimeString(V.locale || [], { hour: 'numeric', minute: '2-digit' }); };
+// (3.0.9: one formatter kept — toLocaleTimeString looks its language and options up again each time, and the guide says
+// a time for every programme it draws: that was half of drawing it. A new one when the language or the device's
+// time zone changes.)
+var clockF = null, clockKey = '';
+V.fmtClock = function (ms) {
+  var d = new Date(ms), key = (V.locale || '') + '|' + new Date().getTimezoneOffset();
+  if (clockKey !== key) {
+    clockKey = key; clockF = null;
+    try { clockF = new Intl.DateTimeFormat(V.locale || [], { hour: 'numeric', minute: '2-digit' }); } catch (e) {}
+  }
+  return clockF && !isNaN(d) ? clockF.format(d) : d.toLocaleTimeString(V.locale || [], { hour: 'numeric', minute: '2-digit' });
+};
 V.fmtDur = function (sec) {
   sec = Math.max(0, Math.floor(sec || 0));
   var h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
@@ -187,6 +198,7 @@ V.api = function (path, opts) {
   var offline = function (e) { var err = new Error(navigator.onLine === false ? V.en('You’re offline.') : V.en('Can’t reach the server.')); err.offline = true; err.cause = e; return err; };
   var h = { 'X-App': '1' };
   if (S.conn) h['X-Conn'] = S.conn;
+  if (S.profile && S.profile.id) h['X-Pid'] = S.profile.id; // (the profile this page shows: another tab may have switched — server.js)
   var body = opts.body;
   // (Playing an episode: its series goes along, so a server that has just restarted — and doesn't know the episode
   // until its series is read again — can read it: server.js itemAsync.)
@@ -266,7 +278,9 @@ V.fail = function (e) {
   console.warn(e);
   V.toast(V.tm((e && e.message) || String(e)), { error: true }); // (a message from the server is in English: in the app's language when its file has it)
   // A failure that isn't the server saying no or the network being down is a bug: report it (errors.js).
-  if (V.reportError && e && !e.offline && !e.proxy && !(e.status && e.status < 500)) V.reportError('shown', e instanceof Error ? e : { message: String((e && e.message) || e) }, e.status ? { status: e.status } : {});
+  // (3.0.9: nor the server saying "not now" (503: restarting for longer than it's asked again for, converting as much
+  // as it may) or "not here" (501: no ffmpeg) — the server doesn't count those as errors of its own either.)
+  if (V.reportError && e && !e.offline && !e.proxy && !(e.status && (e.status < 500 || e.status === 501 || e.status === 503))) V.reportError('shown', e instanceof Error ? e : { message: String((e && e.message) || e) }, e.status ? { status: e.status } : {});
 };
 
 // ---------- dialogs (native <dialog>, so focus and Escape work everywhere)

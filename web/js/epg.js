@@ -2,6 +2,7 @@
 'use strict';
 V.epg = (function () {
   var now = {}; // key -> [programmes] (about −3 h … +8 h)
+  var anyNow = false; // (is there anything in it: asked on every draw of Home, and even starting to go through 8,000 keys takes a TV a while)
   var loadedAt = 0;
   var ranges = new Map(); // key -> {from, to, list}
   var loading = null;
@@ -12,16 +13,45 @@ V.epg = (function () {
     return list.map(function (p) { return Object.assign({}, p, { s: p.s + d, e: p.e + d }); });
   };
 
+  /**
+   * The answer read in a worker and handed over a few hundred channels at a time, as the catalogue's pages are (store.js):
+   * megabytes read at once held the page up for a quarter of a second on a TV, at the start and every 20 minutes — with
+   * a channel playing. Without workers, or for any answer but a plain 200, asked the usual way.
+   */
+  var SRC = 'onmessage=function(e){fetch(e.data,{credentials:"same-origin",headers:{"X-App":"1"}}).then(function(r){if(r.status!==200)throw 0;return r.json();}).then(function(j){var p=j.p||{},ks=Object.keys(p);' +
+    'for(var i=0;i<ks.length;i+=250){var o={};for(var q=i;q<i+250&&q<ks.length;q++)o[ks[q]]=p[ks[q]];postMessage({p:o});}postMessage({done:1});}).catch(function(){postMessage({no:1});});};';
+  function fetchNow() {
+    var usual = function () { return V.api('/api/epg/now'); };
+    return new Promise(function (ok) {
+      var w = null, url = '', p = {}, end = function (v) { if (w) { try { w.terminate(); URL.revokeObjectURL(url); } catch (e) {} w = null; } ok(v); };
+      try {
+        if (!window.Worker || !window.Blob || !window.URL || !URL.createObjectURL) return ok(usual());
+        url = URL.createObjectURL(new Blob([SRC], { type: 'text/javascript' }));
+        w = new Worker(url);
+        w.onmessage = function (e) {
+          var m = e.data;
+          if (!w) return;
+          if (m.p) { for (var k in m.p) p[k] = m.p[k]; } else end(m.done ? { p: p } : usual());
+        };
+        w.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); if (w) end(usual()); };
+        w.postMessage(location.protocol + '//' + location.host + '/api/epg/now');
+      } catch (e) { end(usual()); }
+    });
+  }
   function load() {
     if (loading) return loading;
-    loading = V.api('/api/epg/now').then(function (j) {
+    // (Asked for by the profile that has just been left — with a big guide it takes seconds — it isn't the next one's:
+    // after a kids' profile, every channel it can't see showed nothing on for twenty minutes.)
+    var mine = loading = fetchNow().then(function (j) {
+      if (loading !== mine) return;
       now = (j && j.p) || {};
+      anyNow = false; for (var k in now) { anyNow = true; break; }
       shifted = {};
       loadedAt = Date.now();
       ranges.clear();
       V.emit('epg');
-    }).catch(function () {}).then(function () { loading = null; });
-    return loading;
+    }).catch(function () {}).then(function () { if (loading === mine) loading = null; });
+    return mine;
   }
   setInterval(function () { if (S.profile && !document.hidden && Date.now() - loadedAt > 20 * 60e3) load(); }, 60e3);
   document.addEventListener('visibilitychange', function () { if (!document.hidden && S.profile && Date.now() - loadedAt > 10 * 60e3) load(); });
@@ -49,10 +79,12 @@ V.epg = (function () {
 
   return {
     load: load,
+    /** Is there anything from the guide yet? (Until it comes, looking through every channel for what's on finds nothing.) */
+    any: function () { return anyNow; },
     has: function (it) { return !!(it && (it.E || now[it.k])); },
     placeholders: function (it, from, to) { return phOn(it) ? placeholders(it, from, to) : []; },
     /** Listings sent separately (a locked channel's, once the parental PIN is entered). */
-    inject: function (map) { Object.keys(map || {}).forEach(function (k) { now[k] = map[k]; delete shifted[k]; ranges.delete(k); }); },
+    inject: function (map) { Object.keys(map || {}).forEach(function (k) { anyNow = true; now[k] = map[k]; delete shifted[k]; ranges.delete(k); }); },
     nowNext: function (it, t) {
       t = t || Date.now();
       var list = listFor(it);
@@ -75,7 +107,7 @@ V.epg = (function () {
       var t = Date.now();
       return list.filter(function (p) { return p.e <= t; }).reverse();
     },
-    /** Programmes for many channels between two times. Resolves to {key: [programmes]}. */
+    /** Programmes for many channels between two times. Resolves to {key: [programmes]} (failed: true when some couldn't be had just now). */
     range: function (keys, from, to) {
       var need = keys.filter(function (k) { var r = ranges.get(k); var it = V.entry(k); return !(r && r.from <= from && r.to >= to) && !(it && !it.E && !now[k]); });
       var done = function () {
@@ -106,9 +138,14 @@ V.epg = (function () {
             ranges.set(k, { from: f, to: t2, list: list });
           });
         });
-      })).then(done, done);
+      })).then(done, function () {
+        // (What's here already, marked as not all of it: the pages ask again instead of saying "No listings" for good.)
+        var out = done();
+        Object.defineProperty(out, 'failed', { value: true });
+        return out;
+      });
     },
     search: function (q) { return V.api('/api/epg/search?q=' + encodeURIComponent(q)); },
-    clear: function () { now = {}; ranges.clear(); loadedAt = 0; },
+    clear: function () { now = {}; anyNow = false; shifted = {}; ranges.clear(); loadedAt = 0; loading = null; },
   };
 })();

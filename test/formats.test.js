@@ -123,9 +123,9 @@ test('conversions: AVI copies, MP4 pieces for AV1, where a copy really starts, H
     const s5 = await done(await m.startSession({ input: src, live: false, seek: 4.03, video: 'copy', keyed: true, label: 'seek-key' }));
     assert.ok(Math.abs(s5.offset - 4.03) < 0.06, 'on a key frame: ' + s5.offset);
     m.stopSession(s5.id);
-    // A TV's or console's own player (it doesn't ask): the copy exactly as before, counted from the point asked for.
+    // A TV's or console's own player (it doesn't ask): the copy's clock as before, counted from its first picture too (3.0.9).
     const s6 = await done(await m.startSession({ input: src, live: false, seek: 3, video: 'copy', label: 'seek-tv' }));
-    assert.strictEqual(s6.offset, 3);
+    assert.ok(Math.abs(s6.offset - 2) < 0.06, 'where its picture starts: ' + s6.offset);
     assert.ok(+look(path.join(s6.dir, 'index.m3u8')).v.start_time < 2, 'its clock starts at zero');
     m.stopSession(s6.id);
     // Re-encoded: cut exactly, so the point asked for stands.

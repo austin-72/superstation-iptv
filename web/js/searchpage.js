@@ -181,7 +181,7 @@ V.route('search', function (view, r) {
     var c0 = sel.cat && D.cats.filter(function (c) { return c.id === sel.cat; })[0];
     if (c0 && c0.id.indexOf('gn:') < 0 && (c0.t === 'movie' || c0.t === 'show' || c0.t === 'live')) rows.insertAdjacentHTML('afterbegin', '<p class="sr-catlink"><a class="btn sm" href="#/' + (c0.t === 'movie' ? 'movies' : c0.t === 'show' ? 'series' : 'live') + '?g=' + encodeURIComponent(c0.id) + '">' + V.esc(V.t('Everything in {label}', { label: c0.label })) + ' ' + V.icon('next') + '</a></p>');
     if (sel.type === 'all' && !sel.cat && !D.pq) (D.named || []).forEach(function (d) {
-      [['movie', 'films', 'movies'], ['show', 'series', 'series'], ['live', 'channels', 'live']].forEach(function (t) {
+      [['movie', function (c) { return V.t('{category} films', c); }, 'movies'], ['show', function (c) { return V.t('{category} series', c); }, 'series'], ['live', function (c) { return V.t('{category} channels', c); }, 'live']].forEach(function (t) {
         var items = V.groupItems(t[0], d.id).filter(function (x) { return !V.inList('hidden', x.k) && inDec(x); });
         if (!items.length) return;
         // (Most popular first: only the 40 shown are kept, in the order a stable sort gives — a big category isn't sorted whole on every draw.)
@@ -197,7 +197,7 @@ V.route('search', function (view, r) {
           });
           items = best;
         }
-        add({ id: 'cat:' + d.id + ':' + t[0], title: V.smart.label(d.id, t[0]) + ' ' + t[1], items: items.slice(0, 40), more: '#/' + t[2] + '?g=' + encodeURIComponent(d.id), play: t[0] === 'live' });
+        add({ id: 'cat:' + d.id + ':' + t[0], title: t[1]({ category: V.smart.label(d.id, t[0]) }), items: items.slice(0, 40), more: '#/' + t[2] + '?g=' + encodeURIComponent(d.id), play: t[0] === 'live' });
       });
     });
     // (A genre on its own — "crime": its category's rows above are the same thing.)
@@ -344,7 +344,7 @@ V.route('search', function (view, r) {
   if (!V.device.tv && !V.tvMode && start !== 'osk') setTimeout(function () {
     var ta = V.searchTypeAhead && V.searchTypeAhead.take();
     if (ta && ta !== input.value) { input.value = ta; lastRun = ta; run(ta); }
-    input.focus();
+    input.focus({ preventScroll: true }); // (Back to results further down the page: they stay in view, not the box)
     try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) {}
   }, 50);
 });

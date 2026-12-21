@@ -250,7 +250,7 @@ test('Routes on the real server: picture tracks in the probe and the session, in
     const ss = await req('POST', '/api/play/session', { k, mode: 'remux', seek: 5, codecs: ['h264'] });
     assert.strictEqual(ss.status, 200, ss.text);
     assert.deepStrictEqual(ss.json.subs.map((s) => s.pic), ['pgs', 'vobsub', 'vobsub', 'dvb']);
-    assert.ok(ss.json.offset > 0, 'converting from part-way: the player adds the offset');
+    assert.ok(ss.json.offset >= 0 && ss.json.offset <= 5, 'converting from part-way: the player adds the offset (where the copy’s picture really starts)');
     await req('DELETE', `/api/session/${ss.json.sessionId}`);
     // The index, polled until the copy is done.
     let ix = null;

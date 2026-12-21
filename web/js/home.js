@@ -131,7 +131,7 @@ V.route('home', function (view) {
     if (V.heroTrailer) V.heroTrailer(view, heroIt);
     V.$('[data-hero=play]', view) && (V.$('[data-hero=play]', view).onclick = function () { V.play(resumeIt || heroIt); });
     var lb = V.$('[data-hero=list]', view);
-    if (lb) lb.onclick = function () { V.toggle('list', heroIt.k).then(function (on) { lb.innerHTML = V.icon(on ? 'check' : 'plus'); V.toast(on ? V.t('Added to My List') : V.t('Removed from My List')); }); };
+    if (lb) lb.onclick = function () { var hadIt = V.inList('list', heroIt.k); V.toggle('list', heroIt.k).then(function (on) { lb.innerHTML = V.icon(on ? 'check' : 'plus'); if (on !== hadIt) V.toast(on ? V.t('Added to My List') : V.t('Removed from My List')); }); };
     // The banner's words fade in once its story and lettering are here — not drawn, then pushed about as they come.
     // (A moment at most: 0.7 s. Usually they're at hand already.)
     var hb = V.$('.hero-body', view), hbShown = false;
@@ -166,18 +166,7 @@ V.route('home', function (view) {
   // The recommendation rows (top picks, because you watched…, genres, people) are one row, "For you", with a chip
   // for each; the two channel rows are one, "Your channels". Each sits where the first of its parts would have.
   var recSets = [], chanSets = {};
-  // The server writes these rows' titles in English ("Because you watched Heat", "Comedy picks for you"): said here in
-  // the viewer's language, from what kind of row it is (its id) and the name the title ends with.
-  var recTitle = function (r) {
-    var t = r.title || '', kind = r.id.slice(0, r.id.indexOf(':'));
-    var rest = function (pre) { return t.indexOf(pre) === 0 ? t.slice(pre.length) : ''; }, n;
-    if (kind === 'genre') return V.t('{genre} picks for you', { genre: V.t(r.id.slice(6).replace(/(^|[\s\/-])(\S)/g, function (m, a, c) { return a + c.toUpperCase(); })) });
-    if (kind === 'mix' && (n = rest('Because you watched ')) && / and more$/.test(n)) return V.t('Because you watched {names} and more', { names: n.slice(0, -9) });
-    if ((kind === 'mix' || kind === 'because') && (n = rest('Because you watched '))) return V.t('Because you watched {name}', { name: n });
-    if (kind === 'cast' && (n = rest('More with '))) return V.t('More with {name}', { name: n });
-    if (kind === 'dir' && (n = rest('Directed by '))) return V.t('Directed by {name}', { name: n });
-    return t;
-  };
+  var recTitle = V.recTitle;
   var rec = function (o) { if (o.items && o.items.length) { if (!recSets.length) built.push({ id: 'foryou', ph: 'foryou' }); recSets.push(o); } };
   var chan = function (which, items) { if (!chanSets.favs && !chanSets.recentch) built.push({ id: 'channels', ph: 'channels' }); chanSets[which] = items; };
   var builders = {
@@ -232,7 +221,8 @@ V.route('home', function (view) {
     recentch: function () { chan('recentch', V.recentChannels().slice(0, 30)); },
     household: function () { add({ id: 'household', title: V.t('Popular in your household'), items: keysToItems(recs.household), numbered: true }); },
     new: function () {
-      var items = V.topN([S.movies, S.shows], 40, function (x) { return x.ad && notHidden(x) ? x.ad : 0; });
+      // (Kept until the catalogue or what's hidden changes: a look at all 73,000 titles, on every draw of Home.)
+      var items = V.browseMemo('home.new|' + S.data.hidden.join('|'), function () { return V.topN([S.movies, S.shows], 40, function (x) { return x.ad && notHidden(x) ? x.ad : 0; }); });
       add({ id: 'new', title: V.t('New additions'), items: items, more: '#/movies?sort=new' });
     },
     pinned: function () {
@@ -415,7 +405,7 @@ V.loadRecs = function () {
     if (!S.profile || S.profile.id !== who) return; // (someone else picked their profile meanwhile)
     var changed = JSON.stringify(r.top) !== JSON.stringify((S.recs || {}).top);
     S.recs = r;
-    if (changed && document.body.dataset.page === 'home') V.router.refresh();
+    if (changed && /^(home|foryou)$/.test(document.body.dataset.page)) V.redraw();
   }).catch(function () {}).then(function () { if (V._recsLoading === mine) V._recsLoading = null; });
   return mine;
 };
@@ -431,10 +421,29 @@ V.details = function (k) {
   return p;
 };
 
+// The server writes these rows' titles in English ("Because you watched Heat", "Comedy picks for you"): said here in
+// the viewer's language, from what kind of row it is (its id) and the name the title ends with.
+V.recTitle = function (r) {
+  var t = r.title || '', kind = r.id.slice(0, r.id.indexOf(':'));
+  var rest = function (pre) { return t.indexOf(pre) === 0 ? t.slice(pre.length) : ''; }, n;
+  if (kind === 'genre') return V.t('{genre} picks for you', { genre: V.t(r.id.slice(6).replace(/(^|[\s\/-])(\S)/g, function (m, a, c) { return a + c.toUpperCase(); })) });
+  if (kind === 'mix' && (n = rest('Because you watched ')) && / and more$/.test(n)) return V.t('Because you watched {names} and more', { names: n.slice(0, -9) });
+  if ((kind === 'mix' || kind === 'because') && (n = rest('Because you watched '))) return V.t('Because you watched {name}', { name: n });
+  if (kind === 'cast' && (n = rest('More with '))) return V.t('More with {name}', { name: n });
+  if (kind === 'dir' && (n = rest('Directed by '))) return V.t('Directed by {name}', { name: n });
+  return t;
+};
+
 /** "More for you" (2.9): every set of picks Home has — top picks, because you watched…, actors you like, genres — as
  *  rows of their own. (Home shows the first three.) */
 V.route('foryou', function (view) {
   var sets = V.forYouSets || [];
+  // (Opened straight here — the page reloaded, a link: Home hasn't been drawn, so its rows are made here. It said
+  // "Nothing picked yet" to someone with a page full of picks.)
+  if (!sets.length && S.recs) {
+    var known = function (keys) { return (keys || []).map(V.entry).filter(function (x) { return x && !V.inList('hidden', x.k); }); };
+    sets = [{ id: 'top', title: V.t('Top picks'), items: known(S.recs.top).slice(0, 30) }].concat((S.recs.rows || []).map(function (r) { return { id: r.id, title: V.recTitle(r), items: known(r.keys) }; })).filter(function (r) { return r.items.length; });
+  }
   view.innerHTML = V.pageHead(V.t('For {name}', { name: S.profile.name })) + '<div class="rows"></div>';
   var rows = V.$('.rows', view);
   if (!sets.length) { rows.innerHTML = V.empty(V.t('Nothing picked yet'), V.t('Watch and rate a few things, and picks for you appear here.')); if (!S.recs) V.loadRecs(); return; }
@@ -506,11 +515,12 @@ function onTvAll() {
   var by = {};
   V.ON_TV.forEach(function (k) { by[k.id] = []; });
   var favs = new Set(S.data.favs), hidden = new Set(S.data.hidden); // (a Set: thousands of channels × the hidden list)
+  var any = V.epg.any(); // (the guide not here yet: 33,000 channels asked in vain, on every draw of Home until it was)
   for (var i = 0; i < S.live.length; i++) {
     var c = S.live[i];
     if (hidden.has(c.k)) continue;
     // (No guide for it: nothing on, without making up the placeholder blocks to find that out.)
-    var now = V.epg.has(c) ? V.epg.nowNext(c).now : null;
+    var now = any && V.epg.has(c) ? V.epg.nowNext(c).now : null;
     if (now && now.ph) now = null; // (a placeholder block isn't a programme)
     // (Off the air — "SIGN OFF" on four beIN channels at 2 AM was a third of "Sports on now" — or an advert.)
     if (now && OFF_AIR.test(now.t || '')) continue;

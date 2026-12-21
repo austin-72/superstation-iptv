@@ -229,6 +229,7 @@
     if (!s || !s.pic) { this.picSub(null); return origFileSub.call(this, i); }
     origFileSub.call(this, -1); // (any text track off)
     this._fileSub = i;
+    if (this._noteSub) this._noteSub(i);
     var cache = this._picFiles || (this._picFiles = {});
     var key = this.it.k + '|' + this.alt + '|' + i;
     var tr = cache[key] || (cache[key] = fileTrack(this, s));

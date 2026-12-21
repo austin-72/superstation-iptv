@@ -11,11 +11,11 @@ const { Concurrency } = require('../lib/concurrency');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
 test('a failure the app reads isn’t sent as a 502 or 504 (a proxy puts its own page in place of those); video pieces are', () => {
-  for (const p of ['/api/play/session', '/api/play/race', '/api/admin/lists', '/api/subtitles/search']) {
+  for (const p of ['/api/play/session', '/api/play/race', '/api/admin/lists', '/api/subtitles/search', '/api/party/x/stream', '/api/downloads/active']) {
     assert.strictEqual(wireStatus(p, 502), 424, p); assert.strictEqual(wireStatus(p, 504), 424, p);
   }
   for (const s of [400, 403, 404, 500, 501, 503]) assert.strictEqual(wireStatus('/api/play/session', s), s);
-  for (const p of ['/api/session/abc/index.m3u8', '/api/party/x/stream', '/p/abc', '/relay']) assert.strictEqual(wireStatus(p, 502), 502, p);
+  for (const p of ['/api/session/abc/index.m3u8', '/api/proxy', '/api/proxy/stalker/l/live/1', '/api/local/a/b', '/api/file/x', '/api/download/x', '/api/img', '/p/abc']) assert.strictEqual(wireStatus(p, 502), 502, p);
 });
 
 test('a title whose provider’s number is wrong and whose name is only part of the one found: dropped once, not after every build', async () => {
@@ -61,7 +61,7 @@ function player(over) {
   vm.runInContext(src, ctx);
   const p = Object.assign({ it: { k: 'x' }, token: 1, reconnects: 0, alt: -1, _altsLeft: [], vod: false, started: true, position: 0, attempt: { via: 'direct' }, loads: [], failed: 0,
     _msg() {}, _failed() { this.failed++; },
-    load(it, o) { this.token++; this.started = false; this._loadAt = o.startAt || 0; this.loads.push(o); if (o.onFail) o.onFail(new Error('no')); else this._failed(new Error('no')); } }, ctx.PP, over);
+    load(it, o) { this.token++; this.started = false; this._loadAt = o.startAt || 0; this.attempt = null; this.loads.push(o); if (o.onFail) o.onFail(new Error('no')); else this._failed(new Error('no')); } }, ctx.PP, over);
   p.run = () => { let n = 0; while (ctx.q.length && n++ < 50) ctx.q.shift()(); };
   return p;
 }

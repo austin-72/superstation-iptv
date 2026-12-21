@@ -4,18 +4,62 @@ V.rt = (function () {
   var es = null;
   var retry = 0;
   var timer = 0;
+  // (3.0.9: the connection was lost since this page last had everything. What the profile's other devices did meanwhile
+  // — a film watched further on the TV while this phone was locked, a title listed, a message — was only sent to
+  // devices connected then, and nothing asked for it afterwards: the film resumed here at the old place, and that
+  // place was then saved over the newer one. Asked for once the connection is back.)
+  var missed = false;
+  var catchUp = V.debounce(function () {
+    if (!S.profile || !S.data) return;
+    var pid = S.profile.id, had = S.heardCatalog, was = JSON.stringify(S.settings || null);
+    V.refreshMe().then(function (j) {
+      if (!S.profile || S.profile.id !== pid) return;
+      V.updateUnread();
+      if (JSON.stringify(S.settings || null) !== was) V.emit('settings'); // (its name, colours, areas switched off)
+      V.emit('caught-up');
+      if (V.flushProgress) V.flushProgress(); // (a place that couldn't be sent: now, not in half a minute. After the answer: on its way, it isn't one of V.unsentProgress, and the server's older one took its place)
+      // (The catalogue only when it's another one: reading the copy kept here and indexing it all again, after every
+      // drop of a few seconds, kept a phone busy for nothing.)
+      if (j.catalogVersion !== had) V.emit('catalog-stale', { version: j.catalogVersion });
+    }).catch(askAgain);
+  }, 300);
+  // (3.0.9: asked for and not come — the network away for a moment, with the live connection still standing. Nothing
+  // asked again until something else changed: a title listed on another device just then stayed off this one.)
+  var againT = 0;
+  function askAgain(e) {
+    if (e && e.status >= 400 && e.status < 500) return; // (signed out, no profile any more: said elsewhere)
+    missed = true;
+    clearTimeout(againT);
+    againT = setTimeout(function () { if (missed && S.conn && es && es.readyState === 1) { missed = false; catchUp(); } }, 10000);
+  }
+  // (3.0.9: a connection that's gone without anyone saying so — a proxy holding this end open after the server
+  // restarted, a phone back from another network. The browser took it for a live one, so nothing reached this device
+  // again until it was reloaded. The server says something every 25 s: after three times nothing, connect again.)
+  var heard = 0, beats = false, looked = Date.now();
+  var alive = function () { heard = Date.now(); };
+  setInterval(function () {
+    var now = Date.now(), slept = now - looked > 45000;
+    looked = now;
+    if (slept) heard = Math.max(heard, now - 45000); // (the page was asleep, not the connection: what came meanwhile is on its way in)
+    if (!es || !beats || !S.profile || now - heard < 80000) return;
+    alive();
+    missed = true;
+    connect();
+  }, 20000);
   // Network back: reconnect now rather than at the end of the back-off.
   window.addEventListener('online', function () { if (S.profile && (!es || es.readyState !== 1)) { retry = 0; clearTimeout(timer); connect(); } });
 
   function connect() {
     close();
     if (!window.EventSource || !S.profile) return;
-    es = new EventSource('/api/events?device=' + encodeURIComponent(V.device.id) + '&name=' + encodeURIComponent(V.device.name));
+    es = new EventSource('/api/events?device=' + encodeURIComponent(V.device.id) + '&name=' + encodeURIComponent(V.device.name) + '&pid=' + encodeURIComponent(S.profile.id));
     es.onopen = function () { V._epsOk = {}; }; // (re)connected: the server may have restarted
+    alive();
+    es.addEventListener('ka', function () { beats = true; alive(); });
     // (A new connection — the server may have restarted and forgotten who's watching what: always say it again, so it
     // doesn't hand someone else the provider connection this device is using, and the stream relay keeps it.)
-    es.addEventListener('hello', function (e) { S.conn = JSON.parse(e.data).conn; retry = 0; lastPresence = ''; V._rtEver = true; V.net.up(); V.emit('rt:connected'); V.rt.presence(S.nowPlaying || null); });
-    var on = function (name, fn) { es.addEventListener(name, function (e) { var d; try { d = JSON.parse(e.data); } catch (x) { return; } fn(d); }); };
+    es.addEventListener('hello', function (e) { var hi = JSON.parse(e.data); S.conn = hi.conn; retry = 0; lastPresence = ''; V._rtEver = true; V.net.up(); V.emit('rt:connected'); V.rt.presence(S.nowPlaying || null); if (missed) { missed = false; catchUp(); } if (hi.app && V.checkApp) V.checkApp(hi.app); });
+    var on = function (name, fn) { es.addEventListener(name, function (e) { alive(); var d; try { d = JSON.parse(e.data); } catch (x) { return; } fn(d); }); };
     on('message', function (m) { V.emit('message', m); });
     on('read', function (d) { V.emit('read', d); });
     on('react', function (d) { V.emit('react', d); });
@@ -26,14 +70,27 @@ V.rt = (function () {
       V.emit('progress', d.k);
       V.emit('remote-progress', d);
     });
-    on('data', V.debounce(function () { V.refreshMe(); }, 800)); // several changes in a burst → one refresh
+    on('data', V.debounce(function () { V.refreshMe().catch(askAgain); }, 800)); // several changes in a burst → one refresh
     on('party', function (d) { V.emit('party', d); });
     on('command', function (d) { V.emit('command', d); });
-    on('catalog', function (d) { if (d.version !== S.catalogVersion) V.emit('catalog-stale', d); });
+    on('catalog', function (d) { S.heardCatalog = d.version; if (d.version !== S.catalogVersion) V.emit('catalog-stale', d); });
     on('settings', function (d) { S.settings = Object.assign(S.settings || {}, d); V.emit('settings'); });
     on('profiles', function () { V.emit('profiles'); });
     on('health', function (d) { V.emit('health-v', d); });
-    on('profile', function () { V.refreshMe().then(function () { V.loadCatalog().catch(function () {}); }); });
+    // (3.0.9: the picture, name and Admin button too, and the page: they stayed as they were until a reload — a profile
+    // just made the admin had no way in. Not while something is playing, nor under an admin busy in Admin.
+    // look: only the name or picture changed, so the catalogue stays.)
+    on('profile', function (d) {
+      V.refreshMe().then(function () {
+        // (A TV or console playing: its catalogue is loaded whole, so once that's done — main.js.)
+        if (!d.look && S.catLite && V.watch.it && !V.watch.mini) { V.emit('catalog-stale', { now: true }); return null; }
+        return d.look ? null : V.loadCatalog().catch(function () {});
+      }).then(function () {
+        if (!S.profile) return;
+        V.renderShell();
+        if (!d.look && (!V.watch.it || V.watch.mini) && !(document.body.dataset.page === 'admin' && V.canManage())) V.router.refresh();
+      }).catch(function () {});
+    });
     on('removed', function () { V.toast(V.t('This profile was removed.'), { error: true }); V.leaveProfile(); });
     on('lists', function () { V.emit('shared-lists'); });
     on('notify', function (d) { V.notify(d); });
@@ -51,6 +108,7 @@ V.rt = (function () {
     on('kicked', function () { V.emit('banned'); });
     on('restarting', function () { V.toast(V.t('The server is restarting for an update — back in a moment.'), { ms: 8000 }); });
     es.onerror = function () {
+      missed = true;
       V.net.down();
       if (es && es.readyState === 2) {
         close(); retry++; clearTimeout(timer); timer = setTimeout(connect, Math.min(V.watch && V.watch.it ? 3000 : 15000, 1000 * Math.pow(2, retry))); // (while watching: back within seconds of the server)
@@ -65,7 +123,7 @@ V.rt = (function () {
 
   var lastPresence = '';
   return {
-    connect: connect,
+    connect: function () { missed = false; connect(); }, // (the app has just loaded everything)
     close: close,
     open: function () { return !!(es && es.readyState === 1 && S.conn); },
     /** Tell the household what this device is playing (only if the profile allows it). */
@@ -91,10 +149,15 @@ V.refreshMe = function () {
     // (A change made here in the last moment and not sent yet stays: otherwise the setting jumped back, on screen and
     // for everything reading it, until the page was loaded again.)
     if (prefs) S.data.prefs = Object.assign({}, j.data.prefs, V.unsentPrefs ? V.unsentPrefs() : {});
+    // (3.0.9: and so do places reached here and not sent yet — watched while the server couldn't be reached: they
+    // wait up to 30 s to be sent again, and the server's older ones would show, and be resumed from, until then.)
+    var mine = V.unsentProgress ? V.unsentProgress() : {};
+    Object.keys(mine).forEach(function (k) { var had = S.data.progress[k]; if (!had || !(had.at > mine[k].at)) S.data.progress[k] = mine[k]; });
     S.settings = j.settings;
     S.unread = j.unread;
     S.away = !!j.away; // (reached from outside the home network: data saver "when I'm away")
     S.alerts = j.alerts || [];
+    S.heardCatalog = j.catalogVersion; // (the server's catalogue as last heard of: see catchUp above)
     V.emit('me');
     V.emit('data', '*');
     return j;
@@ -126,22 +189,55 @@ V.notify = function (d) {
   var open = function () { if (d.k) V.router.go(V.hrefOf(V.entry(d.k) || { t: 'show', k: d.k })); };
   var said = V.noteText(d);
   V.toast(said.title + (said.body ? ' — ' + said.body : ''), { action: d.k ? { label: V.t('Open'), fn: open } : null, ms: 9000 });
+  V.systemNote(said.title, { body: said.body || '', icon: d.i || '/icon-192.png', tag: d.kind + ':' + (d.k || '') }, d.k ? '#/title/' + encodeURIComponent(d.k) : '', open);
+};
+/** The device's own notification, when the page isn't looked at and they're allowed; tapping it opens `hash`.
+ *  (Through the service worker where there is one: on Android a page can't make them itself — "Illegal constructor" —
+ *  so reminders and messages never showed there while the phone was on something else.) */
+V.systemNote = function (title, opts, hash, open) {
   try {
-    if (document.hidden && window.Notification && Notification.permission === 'granted') {
-      var opts = { body: said.body || '', icon: d.i || '/icon-192.png', tag: d.kind + ':' + (d.k || ''), data: { url: location.origin + '/' + (d.k ? '#/title/' + encodeURIComponent(d.k) : '') } };
-      if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(function (reg) { reg.showNotification(said.title, opts); });
-      else { var n = new Notification(said.title, opts); n.onclick = function () { window.focus(); open(); n.close(); }; }
-    }
+    if (!(document.hidden && window.Notification && Notification.permission === 'granted')) return;
+    opts = Object.assign({ icon: '/icon-192.png' }, opts, { data: { url: location.origin + '/' + (hash || '') } });
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) { navigator.serviceWorker.ready.then(function (reg) { return reg.showNotification(title, opts); }).catch(function () {}); return; }
+    var n = new Notification(title, opts);
+    n.onclick = function () { window.focus(); if (open) open(); else if (hash) V.router.go(hash); n.close(); };
   } catch (e) {}
 };
-/** A new version of the app is on the server. */
-V.appUpdated = function () {
+/** The page loaded again, once the place in what was just watched has been sent (2 seconds at most): asked for by the new
+ *  page before it had arrived, the older one came back. */
+V.loadNewApp = function () {
+  var go = function () { location.reload(); };
+  Promise.race([V.flushProgress ? V.flushProgress(true) : null, new Promise(function (ok) { setTimeout(ok, 2000); })]).then(go, go);
+};
+/** Something loading the page again would lose: a message half written, an admin form, a download into the app. */
+V.typing = function () {
+  if (V.downloads && V.downloads.busy && V.downloads.busy()) return true;
+  return V.$$('#view input, #view textarea').some(function (x) { return x.type === 'checkbox' || x.type === 'radio' ? x.checked !== x.defaultChecked : x.value !== x.defaultValue; });
+};
+/**
+ * v: the app the server has now, said with each connection. (3.0.9: an update that restarts the server was never told to
+ * the pages open at the time — only one of the web app alone was — so a TV or a phone left open went on with the old app
+ * for days.) Once for each version: if the page still comes back as the old one (kept somewhere on the way), it's offered
+ * rather than loaded over and over.
+ */
+V.checkApp = function (v) {
+  var el = V.$('script[src*="/app.js?v="]'), mine = el && (/[?&]v=([^&]+)/.exec(el.getAttribute('src')) || [])[1];
+  if (!v || !mine || v === mine) return;
+  var again = V.ls.session('appFor') === v;
+  V.ls.session('appFor', v);
+  V.appUpdated(again);
+};
+/** A new version of the app is on the server. (ask: offered, whatever the page is doing.) */
+V.appUpdated = function (ask) {
   if (V._updToast) return;
   V._updToast = true;
   // Not in the middle of something: just reload. Otherwise offer it.
-  if (!(V.watch && V.watch.it) && !document.querySelector('dialog[open]')) { setTimeout(function () { location.reload(); }, 1500); return; }
+  if (!ask && !(V.watch && V.watch.it) && !document.querySelector('dialog[open]') && !V.typing()) { setTimeout(V.loadNewApp, 1500); return; }
   V.toast(V.t('A new version is ready.'), { action: { label: V.t('Reload'), fn: function () { location.reload(); } }, ms: 30000 });
+  V._updWait = !ask;
 };
+// (Offered during a film, on a TV nobody presses it: loaded once that's over, with the next page opened.)
+V.on('route', function () { if (V._updWait && !(V.watch && V.watch.it) && !document.querySelector('dialog[open]') && !(V.downloads && V.downloads.busy && V.downloads.busy())) { V._updWait = false; V.loadNewApp(); } });
 
 // ---------------------------------------------------------------- connection status
 // A small note while this device is offline or can't reach the server (things keep working where they can).
@@ -179,20 +275,19 @@ V.net = (function () {
     if (!shownAt) return;
     // (The live connection may have stayed up through a short drop.)
     // (No profile open — "Who's watching?": there's no live connection to wait for, and the note stayed for good.)
+    if (V.rt.open()) V.emit('net-back'); // (nothing was missed, but what was asked for meanwhile failed: main.js)
     if (V.rt.open() || !S.profile) hide(); else show(V.t('Reconnecting…'), false);
   });
   return {
     down: check,
     up: function () {
-      var wasDown = !!shownAt;
       hide();
       // (The catalogue on screen is the copy kept here, used because the server couldn't be reached when the page
       // opened: fetched again now, and drawn again — also when the server was back before the note above showed.)
       var offline = S.offlineCatalog;
       S.offlineCatalog = false;
       if (offline) V.emit('catalog-stale', {});
-      // Missed catalogue changes while away: fetch them (only what changed).
-      else if (wasDown && V.loadCatalog) V.loadCatalog().catch(function () {});
+      // (Catalogue changes missed while away: catchUp above.)
     },
   };
 })();

@@ -44,7 +44,7 @@
       V.emit('trending');
       // (Something on screen shows the charts: drawn again with them.)
       var pg = document.body.dataset.page, h = location.hash;
-      if (pg === 'home' || ((pg === 'movies' || pg === 'series') && /[?&]g=tr(%3A|:)/.test(h))) V.router.refresh();
+      if (pg === 'home' || ((pg === 'movies' || pg === 'series') && /[?&]g=tr(%3A|:)/.test(h))) V.redraw();
       return trend;
     }).catch(function () { return null; }).then(function (r) { trendLoading = null; return r; });
     return trendLoading;

@@ -181,7 +181,7 @@
     V.flushPrefs().then(function () { return V.api('/api/profiles/leave', { body: {} }); }).catch(function () {}).then(function () {
       S.profile = null; S.data = null; S.items = []; S.recs = null; S.recsAt = 0; V._recsLoading = null; V._details = null; S.socialCache = null; S.recentShares = null; S.extra = new Map();
       V.epg.clear();
-      return V.api('/api/boot');
+      return V.api('/api/boot').catch(function (e) { V.fail(e); return S.boot; }); // (as in V.leaveProfile: not a page with nothing behind it)
     }).then(function (b) { S.boot = b; V.showProfiles(); return V.selectProfile(id); }).catch(V.fail);
   }
   /** "Report a problem": a note to the admin (Admin → Error reports), with what's on screen. */

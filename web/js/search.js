@@ -151,11 +151,19 @@ V.search = (function () {
       var d = 9;
       if (tk.length >= 4) {
         var max = tk.length >= 8 ? 2 : 1;
+        // (How far each word is from this one is worked out once: ten thousand channels called "… Sports …" were each
+        // compared letter by letter with the word typed — a third of a second for one key press on a TV.)
+        var far = (Q.far || (Q.far = []))[t] || (Q.far[t] = new Map());
         for (var w = 0; w < ws.length && d > 0; w++) {
-          var wd = ws[w];
-          if (Math.abs(wd.length - tk.length) <= max) d = Math.min(d, dist(tk, wd, max));
-          // (Still typing it: the start of a longer word.)
-          if (wd.length > tk.length) d = Math.min(d, dist(tk, wd.slice(0, tk.length), max));
+          var wd = ws[w], wdD = far.get(wd);
+          if (wdD === undefined) {
+            wdD = 9;
+            if (Math.abs(wd.length - tk.length) <= max) wdD = Math.min(wdD, dist(tk, wd, max));
+            // (Still typing it: the start of a longer word.)
+            if (wd.length > tk.length) wdD = Math.min(wdD, dist(tk, wd.slice(0, tk.length), max));
+            far.set(wd, wdD);
+          }
+          if (wdD < d) d = wdD;
         }
         if (d > max) d = 9;
       }

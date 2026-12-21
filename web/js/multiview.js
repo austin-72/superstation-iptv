@@ -93,8 +93,32 @@
     clearTimeout(t.retry);
     if (t.hls) { try { t.hls.destroy(); } catch (e) {} t.hls = null; }
     if (t.mts) { try { t.mts.destroy(); } catch (e) {} t.mts = null; }
+    endSession(t);
     if (t.v) { try { t.v.removeAttribute('src'); t.v.load(); } catch (e) {} }
   }
+  // A channel this browser can't decode as it is (Dolby sound, an HEVC picture) comes through the server's conversion, as
+  // in the player. Three tiles at most: each is an ffmpeg on the server, and a full server stops the oldest conversion
+  // for a new one — someone else's film.
+  var MAX_CONV = 3;
+  function endSession(t) {
+    clearInterval(t.ping); t.ping = null;
+    if (t.ask) { V.Player.prototype._stopAsk(t.ask); t.ask = null; }
+    if (t.sid) { V.api('/api/session/' + t.sid, { method: 'DELETE', keepalive: true }).catch(function () {}); t.sid = null; }
+  }
+  function convert(t, token) {
+    if (tiles.filter(function (x) { return x !== t && (x.sid || x.ask); }).length >= MAX_CONV) return Promise.reject(V.techErr(V.t('This channel has to be converted, and multiview does that for {n} channels at a time.', { n: MAX_CONV }), { said: true }));
+    var ask = t.ask = V.Player.prototype._askId();
+    return V.api('/api/play/session', { body: { k: t.it.k, alt: t.alt, mode: 'remux', live: true, codecs: V.codecs(), caps: V.convCaps({}), saver: true, sign: V.signMedia() || undefined, start: ask } }).then(function (s) {
+      if (t.ask === ask) t.ask = null;
+      if (token !== t.token) { V.api('/api/session/' + s.sessionId, { method: 'DELETE' }).catch(function () {}); throw new Error('gone'); }
+      t.sid = s.sessionId;
+      t.ping = setInterval(function () {
+        V.api('/api/session/' + s.sessionId + '/ping', { method: 'POST' }).then(function (r) { if (r && r.alive === false && t.sid === s.sessionId && t.up) again(t); }).catch(function () {});
+      }, 15000);
+      return { kind: 'hls', url: s.signed ? location.origin + s.signed : s.url };
+    }, function (e) { if (t.ask === ask) t.ask = null; throw V.techErr(e.message, { said: true }); });
+  }
+  var cantDecode = function () { return V.techErr('format', { decode: true }); };
   function msg(t, text, spin) {
     var m = V.$('.mv-msg', t.el);
     if (!m) return;
@@ -114,26 +138,36 @@
       var routes = info && !info.blocked && info.kind !== 'ffmpeg' ? V.Player.prototype._directRoutes(info, it).filter(function (r) { return r.kind === 'hls' || r.kind === 'ts' || r.kind === 'native'; }) : [];
       if ((S.settings.routing || '') === 'server') routes = [];
       if ((S.settings.routing || '') !== 'direct-only') routes.push({ via: 'relay' });
+      var conv = S.settings.ffmpeg && (S.settings.routing || '') !== 'direct-only' ? { via: 'session' } : null;
+      // (Known from last time — here or in the player — not to decode here as it is: straight to converting it.)
+      if (conv && V.noDirect(it, t.alt)) routes = [];
+      if (conv) routes.push(conv);
       tryRoute(t, token, routes, 0);
     });
   }
-  function tryRoute(t, token, routes, i) {
+  function tryRoute(t, token, routes, i, bad, why) {
     if (token !== t.token) return;
-    if (i >= routes.length) return failed(t, V.t('This channel didn’t start.'));
     var r = routes[i];
-    var prep = r.via === 'relay'
+    // (Can't be decoded here: the same bytes another way won't help, only a conversion. And that only then: a channel
+    // that's down is no better converted.)
+    while (r && (bad ? r.via !== 'session' : r.via === 'session' && i > 0)) r = routes[++i];
+    if (!r) return failed(t, why || V.t('This channel didn’t start.'));
+    var prep = r.via === 'session' ? convert(t, token) : r.via === 'relay'
       ? V.api('/api/play/relay', { body: { k: t.it.k, alt: t.alt, sniff: true, sign: V.signMedia() || undefined } }).then(function (x) { return { kind: x.kind, url: x.signed ? location.origin + x.signed : x.url }; }) // (a TV's own player has no sign-in: signed, as in player.js)
       : Promise.resolve({ kind: r.kind, url: r.url, native: r.native });
-    prep.then(function (g) { return attach(t, token, g, r.via === 'relay' ? 25000 : 12000); }).then(function () {
+    prep.then(function (g) { return attach(t, token, g, r.via === 'direct' || r.via === 'split' ? 12000 : 25000); }).then(function () {
       if (token !== t.token) return;
       t.tries = 0;
       t.up = true;
       msg(t, '');
-    }, function () {
+    }, function (e) {
       if (token !== t.token) return;
+      endSession(t);
+      var d = (e && e.detail) || {};
+      if (d.decode && r.via !== 'session') { bad = true; if (d.sure) V.noDirect(t.it, t.alt, true); }
       if (t.hls) { try { t.hls.destroy(); } catch (e) {} t.hls = null; }
       if (t.mts) { try { t.mts.destroy(); } catch (e) {} t.mts = null; }
-      tryRoute(t, token, routes, i + 1);
+      tryRoute(t, token, routes, i + 1, bad, d.said ? V.tm(e.message) : why);
     });
   }
   function attach(t, token, g, wait) {
@@ -143,14 +177,14 @@
       var timer = setTimeout(function () { finish(new Error('timeout')); }, wait);
       var finish = function (e) { if (done) return; done = true; clearTimeout(timer); v.removeEventListener('playing', onPlay); v.removeEventListener('error', onErr); if (e) reject(e); else resolve(); };
       var onPlay = function () { finish(); };
-      var onErr = function () { finish(new Error('media error')); };
+      var onErr = function () { finish(v.error && v.error.code === 3 ? cantDecode() : new Error('media error')); };
       v.addEventListener('playing', onPlay);
       v.addEventListener('error', onErr);
       var play = function () { var p = v.play(); if (p && p.catch) p.catch(function () { if (!v.muted) { v.muted = true; v.play().catch(function () {}); sound(); } }); };
-      var lost = function () { if (token === t.token && t.live) again(t); };
+      var lost = function () { if (token === t.token && t.live && t.up) again(t); }; // (once: one break often says so twice)
       // (The tile was removed, or the page left, while its address was being fetched: don't start it.)
       if (token !== t.token || !active || tiles.indexOf(t) < 0) return finish(new Error('gone'));
-      if (!g || !g.kind || g.kind === 'dash') return finish(new Error('format'));
+      if (!g || !g.kind || g.kind === 'dash' || g.kind === 'ffmpeg') return finish(cantDecode());
       if ((g.kind === 'hls' && g.native) || g.kind === 'native') { v.src = g.url; play(); return; }
       if (g.kind === 'hls') {
         (window.Hls ? Promise.resolve() : V.loadScript('/vendor/hls.min.js')).then(function () {
@@ -158,7 +192,7 @@
           if (!(window.Hls && Hls.isSupported())) { if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = g.url; return play(); } return finish(new Error('no hls')); }
           var h = new Hls({ enableWorker: true, maxBufferLength: 10, backBufferLength: 0, capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 1500000, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 3 });
           t.hls = h;
-          h.on(Hls.Events.ERROR, function (_, d) { if (d.fatal) { if (!done) finish(new Error(d.details)); else lost(); } });
+          h.on(Hls.Events.ERROR, function (_, d) { if (d.response && d.response.code === 410 && t.sid) return lost(); if (d.fatal) { if (!done) finish(/Incompatible|codec/i.test(d.details) ? cantDecode() : new Error(d.details)); else lost(); } });
           h.loadSource(g.url);
           h.attachMedia(v);
           play();
@@ -168,10 +202,19 @@
       if (g.kind === 'ts') {
         (window.mpegts ? Promise.resolve() : V.loadScript('/vendor/mpegts.js')).then(function () {
           if (token !== t.token) return finish(new Error('gone'));
-          if (!(window.mpegts && mpegts.getFeatureList().mseLivePlayback)) return finish(new Error('no ts'));
+          if (!(window.mpegts && mpegts.getFeatureList().mseLivePlayback)) return finish(cantDecode());
           var p = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: new URL(g.url, location.href).href }, { enableWorker: true, lazyLoad: false, autoCleanupSourceBuffer: true, liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 10, liveBufferLatencyMinRemain: 2 });
           t.mts = p;
-          p.on(mpegts.Events.ERROR, function () { if (!done) finish(new Error('ts error')); else lost(); });
+          p.on(mpegts.Events.ERROR, function (type, detail) { if (!done) finish(type === 'MediaError' || /Unsupported|Codec/i.test(detail) ? cantDecode() : new Error('ts error')); else lost(); });
+          p.on(mpegts.Events.MEDIA_INFO, function (mi) {
+            var MS = window.ManagedMediaSource || window.MediaSource;
+            var no = function (k, c) { try { return !!c && MS && !MS.isTypeSupported(k + '/mp4;codecs="' + c + '"'); } catch (e) { return false; } };
+            // (Its picture or sound isn't one for this browser: it played silent, or black.)
+            if (mi && (no('video', mi.videoCodec) || no('audio', mi.audioCodec))) { if (!done) finish(V.techErr('format', { decode: true, sure: true })); else if (t.up) { V.noDirect(t.it, t.alt, true); again(t); } }
+          });
+          // (The provider ended the stream without an error, as many do when they drop someone: the tile stayed on its last
+          // picture for good.)
+          p.on(mpegts.Events.LOADING_COMPLETE, function () { if (!done) finish(new Error('ended')); else lost(); });
           p.attachMediaElement(v);
           p.load();
           play();
@@ -183,10 +226,20 @@
   }
   // It stopped after it had started: try again a few times, then say so.
   function again(t) {
+    t.up = false;
     if (++t.tries > 4) return failed(t, V.t('This channel stopped.'));
     msg(t, V.t('Reconnecting…'), true);
     clearTimeout(t.retry);
     t.retry = setTimeout(function () { if (active && tiles.indexOf(t) >= 0) start(t); }, 2500 * t.tries);
+  }
+  // A tile whose provider stopped sending without hanging up: nothing says so, and it stayed on its last picture. The time
+  // not moving for 15 seconds while it's meant to be playing: started again (the player does the same: player.js _bind).
+  function watchTiles() {
+    tiles.forEach(function (t) {
+      var v = t.v, now = Date.now();
+      if (!t.up || !v || v.paused || document.hidden || v.currentTime !== t.ct) { t.ct = v ? v.currentTime : 0; t.ctAt = now; return; }
+      if (now - t.ctAt > 15000) { t.ctAt = now; again(t); }
+    });
   }
   function failed(t, text) {
     teardown(t);
@@ -375,8 +428,8 @@
     active = true;
     document.body.classList.add('mv-on');
     tiles = state.keys.map(function (k) { return { it: V.entry(k), alt: -1, el: null, v: null, token: 0, tries: 0, live: false }; }).filter(function (t) { return t.it && t.it.t === 'live'; });
-    var tick = null;
-    V.pageCleanup = function () { clearInterval(tick); stopAll(); active = false; document.body.classList.remove('mv-on'); report(); view = null; };
+    var tick = null, watch = setInterval(watchTiles, 2000);
+    V.pageCleanup = function () { clearInterval(tick); clearInterval(watch); stopAll(); active = false; document.body.classList.remove('mv-on'); report(); view = null; };
     draw();
     var adding = r.q.get('add') ? V.entry(r.q.get('add')) : null;
     if (r.q.get('add')) history.replaceState(null, '', '#/multiview');

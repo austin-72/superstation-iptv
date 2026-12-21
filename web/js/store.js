@@ -59,6 +59,8 @@ function whenShown() {
     document.addEventListener('visibilitychange', on);
   });
 }
+/** A moment for the page between two long steps of loading (a key press, the spinner): on a TV each takes a while. */
+V.breath = function () { return new Promise(function (ok) { setTimeout(ok, 0); }); };
 V.loadCatalog = function (force, tries, cuts) {
   var pid = S.profile.id;
   var cacheKey = 'catalog:' + pid;
@@ -98,7 +100,7 @@ V.loadCatalog = function (force, tries, cuts) {
     if (!r.ok) return V.catalogError(r).catch(function (e) { if (e.proxy) return askAgain(e); throw e; });
     var etag = r.headers.get('ETag');
     // (The connection dropping half-way through it is the network, like one that never got through.)
-    return r.json().then(null, function (e) { throw cut(e); }).then(function (data) {
+    return r.json().then(function (d) { return V.breath().then(function () { return d; }); }, function (e) { throw cut(e); }).then(function (data) {
       if (data.lite) V.unpackCatalog(data.items, data.P, data.SC);
       if (data.delta) {
         if (!cached || !cached.data) return V.loadCatalog(true);
@@ -150,9 +152,7 @@ V.catalogComplete = function () {
   V.emit('catalog');
   V.renderShell();
   // (Re-drawn only when it won't get in the way: not while typing, in a dialog, or watching full screen.)
-  var ae = document.activeElement;
-  var busy = (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) || V.$('dialog[open]') || (V.watch && V.watch.it && !V.watch.mini);
-  if (!busy) V.router.refresh();
+  V.redraw();
 };
 
 /** A refused answer, as a readable error (a proxy's own error page isn't JSON: say what it means instead). */
@@ -168,10 +168,12 @@ V.catalogError = function (r) {
   });
 };
 
-// The copy of the catalogue kept on this device, in parts of 5,000: one put or get of half a million titles holds
+// The copy of the catalogue kept on this device, in parts: one put or get of half a million titles holds
 // the page up for a second or more (several on a TV); parts are written in idle moments and read one at a time.
-var CACHE_PART = 5000;
-var saving = {};
+// (3.0.9: 2,000 — with 5,000, each part written just after a first load held a TV or phone up for 100-200 ms, twenty
+// times over; parts of 1,000 take longer to read back.)
+var CACHE_PART = 2000;
+var saving = {}, stopped = {}; // (stopped: this page's own, replaced by a newer one)
 V.saveCatalogCache = function (key, etag, data) {
   var items = (data && data.items) || [];
   var parts = Math.ceil(items.length / CACHE_PART);
@@ -179,25 +181,41 @@ V.saveCatalogCache = function (key, etag, data) {
   // time, when the page is idle), and the old one used to be wiped first — a catalogue that changed again meanwhile
   // left no copy at all, so the next load fetched all of it (9 MB) rather than just what changed.
   var gen = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  if (saving[key]) stopped[saving[key]] = 1;
   saving[key] = gen; // (a newer copy started meanwhile: this one stops, and leaves the newer one's parts alone)
   var pk = function (p) { return key + '#' + gen + ':' + p; };
-  var tidy = function () {
+  // (Another tab hears of the new catalogue at the same moment and keeps its own copy: each used to delete the other's
+  // parts as it finished, and the copy left had holes — the next start fetched all of it again. A copy being written is
+  // left alone for ten minutes; the one replaced goes at once.)
+  var mayGo = function (k, was) {
+    if (k.indexOf(key + '#') !== 0 || k.indexOf(key + '#' + gen + ':') === 0) return false;
+    var g = k.slice(key.length + 1), c = g.indexOf(':');
+    if (c < 0 || g.slice(0, c) === was || stopped[g.slice(0, c)]) return true;
+    return !(Date.now() - parseInt(g.slice(0, 8), 36) < 600e3);
+  };
+  // (No room for it: what was written of it goes, and the copy before stays, which the next start can still use. A part
+  // that couldn't be written went unnoticed, and the good copy was deleted for one with a hole in it.)
+  var noRoom = function (upto) { for (var p = 0; p < upto; p++) V.idb.del(pk(p)); };
+  var tidy = function (was) {
     // (Parts of the copy before, and of a copy half written.)
     if (saving[key] !== gen) return;
     // (And the copies kept for earlier guests: each visit is a new guest, and every one left 30 MB here for good.)
     var oldGuest = function (k) { return k.indexOf('catalog:guest-') === 0 && k !== key && k.indexOf(key + '#') !== 0; };
-    return V.idb.keys().then(function (ks) { ks.forEach(function (k) { if (typeof k === 'string' && ((k.indexOf(key + '#') === 0 && k.indexOf(key + '#' + gen + ':') !== 0) || oldGuest(k))) V.idb.del(k); }); });
+    return V.idb.keys().then(function (ks) { ks.forEach(function (k) { if (typeof k === 'string' && (mayGo(k, was) || oldGuest(k))) V.idb.del(k); }); });
+  };
+  var swap = function (head) {
+    return V.idb.get(key).then(function (h) { return V.idb.set(key, head).then(function (ok) { if (ok === undefined) return noRoom(parts); return tidy((h && h.data && h.data.gen) || ''); }); });
   };
   var go = function () {
-    if (parts <= 1) return V.idb.set(key, { etag: etag, data: data }).then(tidy);
+    if (parts <= 1) return swap({ etag: etag, data: data });
     var head = { etag: etag, data: { version: data.version, base: data.base, items: null, parts: parts, total: items.length, gen: gen } };
     var i = 0;
     var next = function () {
       if (saving[key] !== gen) return;
-      if (i >= parts) return V.idb.set(key, head).then(tidy);
+      if (i >= parts) return swap(head);
       var p = i++;
       // (A page nobody is looking at needn't wait for idle moments: a hidden tab's waits stretch to a minute each.)
-      return new Promise(function (ok) { if (document.hidden) setTimeout(ok, 0); else V.idle(ok, { timeout: 1500 }); }).then(function () { return V.idb.set(pk(p), items.slice(p * CACHE_PART, (p + 1) * CACHE_PART)); }).then(next);
+      return new Promise(function (ok) { if (document.hidden) setTimeout(ok, 0); else V.idle(ok, { timeout: 1500 }); }).then(function () { return V.idb.set(pk(p), items.slice(p * CACHE_PART, (p + 1) * CACHE_PART)); }).then(function (ok) { if (ok === undefined) return noRoom(p); return next(); });
     };
     return next();
   };
@@ -205,7 +223,11 @@ V.saveCatalogCache = function (key, etag, data) {
 };
 V.readCatalogCache = function (key) {
   return V.idb.get(key).then(function (c) {
-    if (!c || !c.data || !c.data.parts) return c || null;
+    // (Damaged — no titles in it, or something that isn't one: no copy, then, and all of it is fetched. Used as it was,
+    // indexing it failed, at every start: back at "Who's watching?" for good.)
+    var fine = function (l) { for (var q = 0; q < l.length; q++) if (!l[q] || !l[q].k) return false; return true; };
+    if (!c || !c.data) return null;
+    if (!c.data.parts) return Array.isArray(c.data.items) && fine(c.data.items) ? c : null;
     var items = [], i = 0;
     var next = function () {
       if (i >= c.data.parts) {
@@ -215,7 +237,7 @@ V.readCatalogCache = function (key) {
       // (Copies kept before 2.9.2: their parts are "key#0", "key#1"…)
       var p = i++;
       return V.idb.get(c.data.gen ? key + '#' + c.data.gen + ':' + p : key + '#' + p).then(function (part) {
-        if (!part || !part.length) return null; // (a part missing: no copy, then)
+        if (!part || !part.length || !fine(part)) return null; // (a part missing: no copy, then)
         for (var j = 0; j < part.length; j++) items.push(part[j]);
         return next();
       });
@@ -310,7 +332,7 @@ V.catalogRest = function (token, pid, cacheKey, etag, first) {
       if (stale()) return;
       // The catalogue changed meanwhile: start again with the new one.
       if (r.status === 409) { S.catalogLoading = null; show(); return V.loadCatalog(true).catch(function () {}); }
-      if (r.status !== 200) throw new Error('HTTP ' + r.status);
+      if (r.status !== 200) { var bad = new Error('HTTP ' + r.status); bad.no = r.status >= 400 && r.status < 500 && r.status !== 429; throw bad; }
       if (first.lite) V.unpackCatalog(r.items, first.P, first.SC);
       for (var i = 0; i < r.items.length; i++) all.push(r.items[i]);
       page++; tries = 0;
@@ -318,11 +340,14 @@ V.catalogRest = function (token, pid, cacheKey, etag, first) {
       show();
       indexing = indexing.then(function () { if (!stale()) return V.indexMore(all); });
       return next();
-    }).catch(function () {
+    }).catch(function (e) {
       if (stale()) return;
-      // (A dropped connection or a busy server: wait and ask for the same page again, a few times.)
-      if (++tries > 4) { S.catalogLoading = null; show(); V.toast(V.t('Part of the catalogue didn’t load. It will try again when the page reloads.'), { error: true }); return; }
-      return new Promise(function (ok) { setTimeout(ok, 3000 * tries); }).then(next);
+      // (A dropped connection or a busy server: wait and ask for the same page again. 3.0.9: for as long as it takes —
+      // it gave up after half a minute, and a server restarting or a longer cut left half the films missing until the
+      // page was loaded again. Only the server's own no is final.)
+      if (++tries === 5) V.toast(V.t('Can’t reach the server — trying again…'), { error: true });
+      if (e && e.no) { S.catalogLoading = null; S.heardCatalog = ''; show(); V.toast(V.t('Part of the catalogue didn’t load. It will try again when the page reloads.'), { error: true }); return; }
+      return new Promise(function (ok) { setTimeout(ok, Math.min(30000, 3000 * tries)); }).then(whenShown).then(next);
     });
   };
   next();
@@ -506,6 +531,15 @@ V.flushProgress = function (keepalive) {
   }));
 };
 var retryProgressT = 0, progressGen = 0;
+/** Places reached here and not sent yet, as S.data.progress has them: kept over a fresh copy from the server (realtime.js). */
+V.unsentProgress = function () {
+  var out = {};
+  Object.keys(pendingProgress).forEach(function (k) {
+    var b = pendingProgress[k], w = b.p / b.d > 0.92 || (b.d > 1200 && b.d - b.p < 180);
+    out[k] = { p: w ? 0 : b.p, d: b.d, w: w || !!(S.data.progress[k] || {}).w, at: b.at, sk: b.sk, n: b.n, t: b.t };
+  });
+  return out;
+};
 V.saveProgress = function (it, pos, dur, immediate) {
   if (!it || !it.k || it.t === 'live' || it.t === 'catchup' || S.data.prefs.historyPaused) return;
   if (!dur || !isFinite(dur)) return;
@@ -562,15 +596,35 @@ V.toggle = function (field, k, on) {
   });
 };
 V.rate = function (k, v) {
+  var was = S.data.ratings[k], data = S.data;
   if (!v) delete S.data.ratings[k]; else S.data.ratings[k] = v;
   V.emit('data', 'ratings');
-  return V.api('/api/rate', { body: { k: k, v: v } }).catch(V.fail);
+  return V.api('/api/rate', { body: { k: k, v: v } }).catch(function (e) {
+    // (Not saved: as it was, like a title put on My List — the thumb stayed lit here until the page was loaded again.)
+    if (S.data === data && (S.data.ratings[k] || 0) === (v || 0)) { if (was) S.data.ratings[k] = was; else delete S.data.ratings[k]; V.emit('data', 'ratings'); }
+    V.fail(e);
+  });
 };
 V.ratingOf = function (k) { return S.data.ratings[k] || 0; };
 
 // Changes made close together are gathered and sent as one (each one is kept, not just the last).
 var prefPatch = {};
-var sendPrefs = function (keepalive) { var p = prefPatch; prefPatch = {}; if (!Object.keys(p).length) return Promise.resolve(); return V.api('/api/me/prefs', { method: 'PUT', body: p, keepalive: !!keepalive }).catch(V.fail); };
+var retryPrefsT = 0;
+var sendPrefs = function (keepalive, again) {
+  var p = prefPatch; prefPatch = {};
+  if (!Object.keys(p).length) return Promise.resolve();
+  var gen = progressGen;
+  return V.api('/api/me/prefs', { method: 'PUT', body: p, keepalive: !!keepalive }).catch(function (e) {
+    // (3.0.9: the server couldn't be reached, or not just now: kept, and sent again in a while, as a place in a film is.
+    // The setting showed as changed here, never reached the server, and was back as before at the next refresh.)
+    if (gen === progressGen && !(e && e.status >= 400 && e.status < 500)) {
+      prefPatch = Object.assign({}, p, prefPatch);
+      if (!retryPrefsT) retryPrefsT = setTimeout(function () { retryPrefsT = 0; sendPrefs(false, true); }, 30000);
+      if (again) return; // (said once, not every half a minute)
+    }
+    V.fail(e);
+  });
+};
 var savePrefs = V.debounce(function () { sendPrefs(); }, 600);
 /**
  * Sends a change still waiting out the 600 ms now. Before leaving the profile (Switch profile, the quick launcher's
@@ -582,7 +636,7 @@ var savePrefs = V.debounce(function () { sendPrefs(); }, 600);
 V.flushPrefs = function () {
   // (Waited for a few seconds at most: a server restarting is asked again for minutes, and leaving mustn't hang.)
   var sent = Promise.race([V.flushProgress(), new Promise(function (ok) { setTimeout(ok, 3000); })]);
-  return Promise.all([sendPrefs(), sent]).then(function () { progressGen++; pendingProgress = {}; clearTimeout(retryProgressT); retryProgressT = 0; });
+  return Promise.all([sendPrefs(), sent]).then(function () { progressGen++; pendingProgress = {}; clearTimeout(retryProgressT); retryProgressT = 0; prefPatch = {}; clearTimeout(retryPrefsT); retryPrefsT = 0; });
 };
 /** Changes made here and not sent yet: kept over a fresh copy of the settings from the server (realtime.js). */
 V.unsentPrefs = function () { return prefPatch; };

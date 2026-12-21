@@ -30,11 +30,16 @@
     var cur = rectOf(from);
     var cx = cur.left + cur.width / 2, cy = cur.top + cur.height / 2;
     var row = from.closest('.row-scroll, .chips, .tabs, .pf-grid, .vp-row, .vp-center, .hero-acts, .tp-acts, .toast');
-    var best = null, cands = [];
+    var best = null, cands = [], vh = window.innerHeight;
     V.$$(SEL, root).forEach(function (el) {
-      if (el === from || !visible(el) || el.closest('[hidden], .row-btn, .skip-link')) return;
-      if (root === document.body && el.closest('#player-layer:not(.mini), #profiles[hidden]')) return;
+      if (el === from) return;
+      // (Where it is, first: down a long list most of what's drawn is far above or below, and the rest is only asked
+      // of what's near — not of every one of the thousand buttons a channel list has after some scrolling.)
       var r = rectOf(el);
+      if (r.width <= 2 || r.height <= 2 || r.bottom <= -vh || r.top >= vh * 2) return;
+      if (dir === 'down' ? r.bottom <= cy : dir === 'up' ? r.top >= cy : dir === 'right' ? r.right <= cx : r.left >= cx) return;
+      if (!visible(el) || el.closest('[hidden], .row-btn, .skip-link')) return;
+      if (root === document.body && el.closest('#player-layer:not(.mini), #profiles[hidden]')) return;
       var x = r.left + r.width / 2, y = r.top + r.height / 2;
       var dx = x - cx, dy = y - cy;
       var main, cross;
@@ -228,6 +233,7 @@
   });
   /** Home in the top bar takes focus (the app opening, or Back from the bar): where a remote starts, on every device. */
   V.focusHomeTab = function () {
+    V._homeTabAt = Date.now();
     var go = function (n) {
       var a = V.$('#topbar .mainnav a[data-nav=home]');
       if (a && a.offsetParent && !V.$('dialog[open]') && (V.$('#player-layer') || {}).hidden !== false) { a.focus({ preventScroll: true }); return; }

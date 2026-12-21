@@ -545,7 +545,7 @@ button.rn-row:hover, a.rn-row:hover { background: rgba(255,255,255,.08); }
   .sg-wrap { grid-template-columns: minmax(0, 1fr); }
   .sg-steps { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: .3rem; }
   .sg-steps::-webkit-scrollbar { display: none; }
-  .sg-steps a { white-space: nowrap; padding: .45rem .6rem; }
+  .sg-steps a { position: relative; white-space: nowrap; padding: .45rem .6rem; } /* (relative: the hidden names stay in the row that scrolls, not past the page's edge) */
   .sg-steps a:not(.on) span:not(.sg-n) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }
 /* Category headings in the theme's accent colour: the lists of categories (Live TV, Radio, Movies and Series: For you,

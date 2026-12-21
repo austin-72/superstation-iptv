@@ -107,7 +107,7 @@
         V.hideCopy({ k: it.k, sk: it.sk, alt: p.alt, t: it.t, name: nameOf(it), copies: 1 + (it.a || []).length }).then(function (ok) {
           if (!ok || p.it !== it) return;
           // Another copy plays from here; with none, the player closes.
-          if (it.a && it.a.length) p.load(it, { startAt: p.vod ? p.position : 0 });
+          if (it.a && it.a.length) p.load(it, { startAt: p.vod ? p._seekFrom() : 0 });
           else V.closePlayer();
         });
       } });

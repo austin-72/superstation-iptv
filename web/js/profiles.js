@@ -34,7 +34,7 @@ V.showProfiles = function () {
     var p = e.target.closest('[data-id]');
     if (p) return V.selectProfile(p.dataset.id);
     if (e.target.closest('[data-add]')) return V.addProfileDialog();
-    if (e.target.closest('[data-signout]')) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); });
+    if (e.target.closest('[data-signout]')) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }).catch(V.fail);
   };
   var f = V.$('[data-last]', scr) || V.$('.pf', scr);
   if (f) setTimeout(function () { f.focus(); }, 30);
@@ -50,6 +50,7 @@ V._selectProfile = function (id, pin) {
   var p = S.boot.profiles.filter(function (x) { return x.id === id; })[0];
   return V.api('/api/profiles/' + id + '/select', { body: pin === undefined ? {} : { pin: pin, remember: V.ls.get('pinRemember', true) }, allow401: true }).then(function () {
     V.ls.set('lastProfile', id);
+    if (S.profile && S.profile.id !== id) S.profile = null; // (an app that didn't finish opening left the last one there)
     return V.enterApp();
   }, function (e) {
     if (e.status === 401 && p && p.hasPin) return V.pinPad(p).then(function (pin2) { if (pin2 !== null) return V._selectProfile(id, pin2); });
@@ -139,6 +140,7 @@ V.profileForm = function (host, o) {
   V.$('[data-av]', host).onclick = function () { V.avatarPicker(avatar).then(function (i) { if (i !== null && i !== undefined) { avatar = i; V.$('[data-av]', host).innerHTML = V.avatar(avatar, 'xl') + '<span class="pf-av-edit">' + V.icon('edit') + '</span>'; } }); };
   var cancel = V.$('[data-cancel]', host);
   if (cancel) cancel.onclick = function () { if (o.onCancel) o.onCancel(); };
+  var made = null; // (the profile, once it's there: pressing again after the list of them couldn't be read said its name was taken)
   f.onsubmit = function (e) {
     e.preventDefault();
     // (Read from the form's own fields: FormData can't be read on older TVs, and adding a profile — the first one too — failed there.)
@@ -146,7 +148,8 @@ V.profileForm = function (host, o) {
     var body = { name: (fld('name') || {}).value || '', avatar: avatar, pin: (fld('pin') || {}).value || '', kids: !!V.$('[name=kids]:checked', f), interests: V.$$('[name=interest]:checked', f).map(function (x) { return x.value; }), langs: V.$$('.lang-pick input:checked', host).map(function (x) { return x.value; }) };
     var btn = V.$('.btn.primary', f);
     btn.disabled = true;
-    V.api('/api/profiles', { body: body }).then(function (p) {
+    (made ? Promise.resolve(made) : V.api('/api/profiles', { body: body })).then(function (p) {
+      made = p;
       return V.api('/api/boot').then(function (b) {
         S.boot = b;
         if (o.first) { V.ls.set('lastProfile', p.id); return V.enterApp(); }
@@ -182,7 +185,9 @@ V.leaveProfile = function (lock) {
   V.flushPrefs().then(function () { return V.api('/api/profiles/leave', { body: { lock: !!lock } }); }).catch(function () {}).then(function () {
     S.profile = null; S.data = null; S.items = []; S.recs = null; S.recsAt = 0; V._recsLoading = null; V._details = null; S.socialCache = null; S.recentShares = null; S.extra = new Map();
     V.epg.clear();
-    return V.api('/api/boot');
+    // (3.0.9: the server can't be reached — a phone with no signal: the profiles as last known. The page was left as it
+    // was with nobody's data in it, and every tap on it was an error, until it was loaded again.)
+    return V.api('/api/boot').catch(function (e) { if (!S.boot || !S.boot.profiles) throw e; return S.boot; });
   }).then(function (b) { S.boot = b; V.applyTheme(V.ls.get('theme', 'midnight')); V.showProfiles(); });
 };
 
