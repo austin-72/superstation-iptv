@@ -3,6 +3,25 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.0.8
+
+Every error report so far gone through again, with each fix checked against today's code. Most held; these had only been
+covered over, or never got to the cause.
+
+- Behind a proxy such as Cloudflare, a provider refusing a stream was taken for the server being down: the proxy puts
+  its own error page in place of the server's answer (any 502 or 504), so the app said "Waiting for the server…" and
+  asked for the same dead copy again for minutes. The server's reason now gets through, and the next copy is tried.
+- A live channel that drops now gets all four of its reconnects. One that failed ended in an error straight away. When
+  they run out and there is no other copy, every other way of playing it is tried once first. Films the same, from
+  where they were.
+- Some titles were looked up on TMDB again after every build of the catalogue, and the catalogue built again for them:
+  a mark that they had been looked up already was lost on the way. This kept the server busy for nothing.
+- Loading the catalogue on a TV or phone that keeps no copy of it: a dropped connection is asked again, instead of
+  "Failed to fetch" and back to "Who's watching?".
+- "The server was busy" reports now say how much the server itself was working in that time, so a computer or disk that
+  was held up can be told from a job of the server's own. "It didn't start in time" reports say what had arrived.
+- After a restart, the log no longer repeats old "relay couldn't keep up" moments as if they had just happened.
+
 ## 3.0.7
 
 A large round of bug fixes and speed-ups across the whole app.

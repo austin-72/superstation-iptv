@@ -147,7 +147,7 @@ test('the server: a Schedules Direct lineup added in Admin gives its channel lis
 
     // Sign in to see the lineups; a wrong password says so.
     let r = await req('POST', '/api/admin/schedulesdirect/lineups', { username: 'viewer', password: 'nope' });
-    assert.strictEqual(r.status, 502); assert.match(r.json.error, /didn’t accept that user name and password/);
+    assert.strictEqual(r.status, 424); assert.match(r.json.error, /didn’t accept that user name and password/);
     r = await req('POST', '/api/admin/schedulesdirect/lineups', { username: 'viewer', password: 'the-right-password' });
     assert.deepStrictEqual(r.json.lineups.map((l) => l.id), ['USA-OTA-90210']);
     // Add it: the listings are fetched, and what comes back has the account's name but nothing of its password.

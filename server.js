@@ -63,7 +63,7 @@ const { ConnTest } = require('./lib/conntest');
 const { listUsage: usageOf } = require('./lib/usage');
 const P = require('./lib/parse');
 const { xmlEsc, fmtTime } = require('./lib/xmltv');
-const { HttpError, sendJSON, sendText, readBody, readJSON, isUrl, clampInt, log, isGuestId } = require('./lib/util');
+const { HttpError, sendJSON, sendText, readBody, readJSON, isUrl, clampInt, log, isGuestId, wireStatus } = require('./lib/util');
 const { ErrorReports, scrub } = require('./lib/errors');
 const { makeRelay, testRelay, testRelayProxy, newSecret, relayDownloads, updateRelay, bundledRelay, playId, acctId, relayCfg, relayWire, pushRelaySettings, clearRelay } = require('./lib/streamrelay');
 const frontLink = require('./lib/front'); // (telling the front when this server is about to stop)
@@ -1922,7 +1922,9 @@ const relayFinished = (() => {
       for (const e of j.strain) {
         if (e.seq <= seq) continue;
         const lid = byAcct.get(e.a) || '';
-        concurrency.relayStrain(lid, e);
+        // (Said once: after this server restarts, the relay sends all it still remembers again — hundreds of old
+        // moments were logged as if they had just happened.)
+        if (!concurrency.relayStrain(lid, e)) continue;
         log(`The stream relay couldn’t keep up${lid ? ' with ' + ((lists.all().find((l) => l.id === lid) || {}).name || 'a list') : ''}: ${e.viewers} watching, ${e.runs}${e.budget ? ' of ' + e.budget : ''} connections.`);
       }
       seq = Math.max(seq, j.seq || 0);
@@ -3854,7 +3856,7 @@ function startEnrich(auto = false, opts = {}) {
       if ((it.t !== 'movie' && it.t !== 'show') || !tmdb.doubtful(it)) continue;
       // (A wrong number from the provider: not used again — the name is looked up instead. rc: once — what that
       // finds stays: see tmdb.doubtful.)
-      map[it.k] = map[it.k].list ? { badList: map[it.k].id, rc: 1, cd: 1 } : { rc: 1, cd: 1 };
+      map[it.k] = tmdb.again(map[it.k]);
       delete meta[it.k];
       wrong++;
     }
@@ -4948,7 +4950,7 @@ async function handle(req, res) {
       console.error(err);
       if (!err.status) reports.addServer(err, { method: req.method, path: pathname, profile: ctx.profile && ctx.profile.name, device: ctx.sess && ctx.sess.name });
     }
-    if (!res.headersSent) sendJSON(res, status, { error: err.message || 'Server error' });
+    if (!res.headersSent) sendJSON(res, wireStatus(pathname, status), { error: err.message || 'Server error' });
     else res.destroy();
   }
 }
@@ -5006,6 +5008,7 @@ function busyDoing() {
 // spells can be matched up with what was going on at the time.
 {
   let last = Date.now(), worst = 0, since = 0;
+  let cpu = process.cpuUsage(), cpuFrom = cpu; // (the processor time this server had used, a second ago and when the spell began)
   // (3.0.4: how much of a spell was the memory clean-up — garbage collection, which stops everything while it runs
   // through a big heap — so a spell with no job under way can be told apart from one some code caused.)
   const gcs = [];
@@ -5017,19 +5020,24 @@ function busyDoing() {
   setInterval(() => {
     const now = Date.now(), lag = now - last - 1000;
     last = now;
-    if (lag > 2000) { worst = Math.max(worst, lag); if (!since) since = now - lag; }
+    const cpuWas = cpu; cpu = process.cpuUsage();
+    if (lag > 2000) { worst = Math.max(worst, lag); if (!since) { since = now - lag; cpuFrom = cpuWas; } }
     if (since && (lag <= 2000 || now - since > 60e3)) {
       const mem = process.memoryUsage();
       // (What was going on at the time, so a spell can be put down to something.)
       const gc = gcDuring(since - 1000, now);
-      const doing = [busyDoing(), gc >= 1000 ? `${(gc / 1000).toFixed(1)} s of it cleaning up memory` : ''].filter(Boolean).join(', ');
+      // (3.0.8: and how much the server itself was working in that time. Hardly at all: it was held up from outside —
+      // the computer busy with something else or asleep, or a slow disk — and no job of its own is to blame.)
+      const used = (cpu.user + cpu.system - cpuFrom.user - cpuFrom.system) / 1e6, spell = (now - since) / 1000;
+      const heldUp = used < spell * 0.3;
+      const doing = [heldUp ? 'the computer or its disk held it up (the server itself was hardly working)' : '', busyDoing(), gc >= 1000 ? `${(gc / 1000).toFixed(1)} s of it cleaning up memory` : ''].filter(Boolean).join(', ');
       log(`The server was busy for ${(worst / 1000).toFixed(1)} s and didn’t answer in that time (memory ${Math.round(mem.rss / 1048576)} MB)${doing ? ` — while ${doing}` : ''}`);
       // (In Admin → Errors too, as one issue counting each time: the log isn't always to hand — Docker's copy of it
       // had stopped showing anything — and spells like these were how the matches check showed itself.)
       // (Which requests came in just before it stuck, and how long each took: the details of the report.)
       const before = reqLog.filter((r) => r[1] >= since - 3000 && r[1] <= since + 250).slice(-8).reverse()
         .map((r) => `  ${r[0]} — came in ${((since - r[1]) / 1000).toFixed(1)} s before, ${r[2] ? `done after ${((r[2] - r[1]) / 1000).toFixed(1)} s` : 'still going'}`);
-      const details = `Memory: ${Math.round(mem.rss / 1048576)} MB in all, ${Math.round(mem.heapUsed / 1048576)} MB in use by the code; ${(gc / 1000).toFixed(1)} s of the spell was cleaning up memory.\n` +
+      const details = `Memory: ${Math.round(mem.rss / 1048576)} MB in all, ${Math.round(mem.heapUsed / 1048576)} MB in use by the code; ${(gc / 1000).toFixed(1)} s of the spell was cleaning up memory.\nProcessor time the server used: ${used.toFixed(1)} s of ${spell.toFixed(1)} s${heldUp ? ' — so it was waiting, not working: the computer was busy with something else, asleep, or its disk was slow' : ''}. The computer’s load: ${os.loadavg().map((x) => x.toFixed(1)).join(', ')}.\n` +
         (before.length ? `Requests that came in just before it:\n${before.join('\n')}` : 'No request came in just before it (something the server does by itself).');
       try { reports.addServer({ message: `The server was busy and didn’t answer for ${(worst / 1000).toFixed(1)} s${doing ? ` — while ${doing}` : ''}`, name: 'Busy', stack: details }, { where: 'the server being busy (a job hogging it)' }); } catch {}
       worst = 0; since = 0;

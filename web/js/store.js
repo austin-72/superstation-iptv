@@ -51,7 +51,15 @@ V.fetchAddresses = function (keys) {
   });
 };
 
-V.loadCatalog = function (force, tries) {
+/** A page the phone put away has its requests cut, and asking again while it's hidden only gets cut again: once it's looked at. */
+function whenShown() {
+  if (!document.hidden) return Promise.resolve();
+  return new Promise(function (ok) {
+    var on = function () { if (document.hidden) return; document.removeEventListener('visibilitychange', on); ok(); };
+    document.addEventListener('visibilitychange', on);
+  });
+}
+V.loadCatalog = function (force, tries, cuts) {
   var pid = S.profile.id;
   var cacheKey = 'catalog:' + pid;
   var cached = null;
@@ -61,14 +69,22 @@ V.loadCatalog = function (force, tries) {
   // (A newer load replaces this one: the pages still coming for this one stop.)
   var token = S.catalogLoad = (S.catalogLoad || 0) + 1;
   var start = force || lite ? Promise.resolve(null) : V.readCatalogCache(cacheKey);
-  return start.then(function (c) {
+  var asked = start.then(function (c) {
     cached = c;
     var h = {};
     if (c && c.etag) h['If-None-Match'] = c.etag;
     // With a copy here already, the server can send just what changed since.
     if (lite) return fetch('/api/catalog?lite=1', { credentials: 'same-origin' });
     return fetch('/api/catalog' + (c && c.etag && c.data && c.data.items ? '?since=' + encodeURIComponent(c.etag) : ''), { headers: h, credentials: 'same-origin' });
-  }).then(function (r) {
+  });
+  // (3.0.8: with nothing kept here — a TV or a phone on the lighter catalogue — one dropped request ended in "Failed to
+  // fetch" and back at "Who's watching?". Asked again instead, a few times: after a cut, or a proxy's error page.)
+  var askAgain = function (e) {
+    if (navigator.onLine === false || (cuts || 0) >= 6) throw e;
+    return new Promise(function (ok) { setTimeout(ok, 1500 * ((cuts || 0) + 1)); }).then(whenShown).then(function () { return V.loadCatalog(force, (tries || 0) + 1, (cuts || 0) + 1); });
+  };
+  var cut = function (e) { var err = new Error(navigator.onLine === false ? V.en('You’re offline.') : V.en('Can’t reach the server.')); err.offline = true; err.cause = e; return err; };
+  return asked.then(function (r) {
     if (r.status === 304 && cached) return cached.data;
     // Still being put together on the server (a huge catalogue after a change): the copy here meanwhile, or wait and
     // ask again.
@@ -79,9 +95,10 @@ V.loadCatalog = function (force, tries) {
     // (The server failing — or a proxy in front of it answering 502 while it's down: the copy here, as when the
     // network is down, rather than no app at all.)
     if (!r.ok && r.status >= 500 && cached && cached.data) { S.offlineCatalog = true; return cached.data; }
-    if (!r.ok) return V.catalogError(r);
+    if (!r.ok) return V.catalogError(r).catch(function (e) { if (e.proxy) return askAgain(e); throw e; });
     var etag = r.headers.get('ETag');
-    return r.json().then(function (data) {
+    // (The connection dropping half-way through it is the network, like one that never got through.)
+    return r.json().then(null, function (e) { throw cut(e); }).then(function (data) {
       if (data.lite) V.unpackCatalog(data.items, data.P, data.SC);
       if (data.delta) {
         if (!cached || !cached.data) return V.loadCatalog(true);
@@ -95,9 +112,10 @@ V.loadCatalog = function (force, tries) {
       if (!lite) V.saveCatalogCache(cacheKey, etag, data);
       return data;
     });
-  }, function (e) {
-    if (cached) { S.offlineCatalog = true; return cached.data; }
-    throw e;
+  }, function (e) { throw cut(e); }).catch(function (e) {
+    if (!e.offline) throw e;
+    if (cached && cached.data) { S.offlineCatalog = true; return cached.data; }
+    return askAgain(e);
   }).then(function (data) {
     if (token !== S.catalogLoad && S.items) return data; // (a newer load already drew)
     S.catalogVersion = data.base || data.version;
@@ -142,8 +160,11 @@ V.catalogError = function (r) {
   return r.text().then(function (t) {
     var j = null;
     try { j = JSON.parse(t); } catch (e) {}
-    if (j && j.error) throw new Error(j.error);
-    throw new Error(r.status >= 500 ? V.en('The server is busy getting the catalogue ready. Try again in a minute.') : V.en('Couldn’t load the catalogue'));
+    if (j && j.error) { var said = new Error(j.error); said.status = r.status; throw said; }
+    // (Not the app's own answer: the proxy in front of it — nothing in the app to fix, so not reported as a bug.)
+    var err = new Error(r.status >= 500 ? V.en('The server is busy getting the catalogue ready. Try again in a minute.') : V.en('Couldn’t load the catalogue'));
+    err.status = r.status; if (r.status >= 500) err.proxy = true;
+    throw err;
   });
 };
 

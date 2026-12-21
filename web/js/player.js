@@ -290,6 +290,7 @@ PP.load = function (it, opts) {
   var token = ++this.token;
   if (!opts.quiet) { this._extKeep = null; this.audioTrack = undefined; this._saveProgress(); this._accountWatched(); this._inHistory = false; this.reconnects = 0; this._watchStart = Date.now(); this._watched = 0; this._forced = !!opts.force; this._statFlush(); this._statSig = null; this._statId = null; this._fileTracks = null; this._fileSub = -1; this._subsOff = false; }
   this._triedDirect = false;
+  if (!opts.quiet) this._everyWay = false;
   this._failedWith = null;
   this._loadAt = opts.startAt || 0; // (where this load starts: a backup stream tried after it fails starts there too)
   if (!opts.quiet) { this._downWaits = 0; this._earlyEnds = 0; this._attemptLog = []; this._everStarted = false; this._startedAlt = null; this._relayHoldSince = 0; this._clickAt = V._clickAt && Date.now() - V._clickAt < 120000 ? V._clickAt : Date.now(); V._clickAt = 0; this._hidAt = V.hiddenMs(); this._startTimed = false; }
@@ -412,7 +413,10 @@ PP.load = function (it, opts) {
       if (token !== self.token) return;
       // The server can't be reached (restarting after an update, or the connection dropped): wait for it and try this
       // same way again — the other ways and copies all go through it too, and would only fail the same way.
-      if ((e.down || e.offline) && (self._downWaits = (self._downWaits || 0) + 1) <= 30) {
+      // (A proxy's error page while this page's live line to the server is up: the server is there, and it's this one
+      // request that failed. Asked twice more, in case that line hasn't noticed a restart yet, then on to the next way
+      // or copy — not half a dozen minutes of "Waiting for the server…" for a copy that doesn't work.)
+      if ((e.down || e.offline) && (self._downWaits = (self._downWaits || 0) + 1) <= (e.down && V.rt && V.rt.open() ? 2 : 30)) {
         if (V.crumb) V.crumb('player', 'server unreachable (' + e.message + '): waiting');
         self._teardownMedia();
         self._msg({ spin: true, title: V.t('Waiting for the server…'), sub: V.t('It’s restarting or can’t be reached just now. This carries on by itself.') });
@@ -1031,7 +1035,10 @@ PP._attempt = function (a, token, startAt) {
       var away = V.hiddenMs() - hid0;
       hid0 = V.hiddenMs();
       if (away > 1000) { timer = setTimeout(outOfTime, Math.min(limit, away)); return; }
-      fail(new Error(V.en('It didn’t start in time.')));
+      // (What the video element had by then, for the report: nothing at all is the provider or the network, some of it
+      // and still not playing is this device's player.)
+      var bufd = 0; try { for (var bi = 0; bi < v.buffered.length; bi++) bufd += v.buffered.end(bi) - v.buffered.start(bi); } catch (e) {}
+      fail(V.techErr(V.en('It didn’t start in time.'), { ready: v.readyState, network: v.networkState, buffered: Math.round(bufd * 10) / 10, size: (v.videoWidth || 0) + '×' + (v.videoHeight || 0), paused: !!v.paused }));
     };
     var timer = setTimeout(outOfTime, limit);
     // A server conversion that's still showing nothing after 25 s: the conversion is usually fine and it's this
@@ -1493,7 +1500,7 @@ PP._mediaErr = function () {
   return { 1: V.en('Playback was stopped.'), 2: V.en('A network error stopped playback.'), 3: V.en('This browser couldn’t decode the video.'), 4: V.en('This browser can’t play this format.') }[e.code] || V.en('Playback error.');
 };
 
-PP._fatal = function (err) {
+PP._fatal = function (err, at) { // (at: where a film was, when this is a reconnect of it that failed)
   if (this._failNow) { this._failNow(err); return; }
   if (!this.it) return;
   // (A reconnect is already on its way for this playback: the same broken stream often says so twice — mpegts.js's
@@ -1510,31 +1517,40 @@ PP._fatal = function (err) {
       var it0 = this.it, tok0 = this.token, me0 = this, pos0 = this.vod ? this.position || this._lastPos || 0 : 0;
       this._msg({ spin: true, title: V.t('Reconnecting…') });
       this._reconnFor = tok0;
-      setTimeout(function () { if (tok0 === me0.token) me0.load(it0, { quiet: true, only: a0, alt: me0.alt, startAt: pos0 || undefined, onFail: function (e) { me0._fatal(e); } }); }, 3000);
+      setTimeout(function () { if (tok0 === me0.token) me0.load(it0, { quiet: true, only: a0, alt: me0.alt, startAt: pos0 || undefined, onFail: function (e) { me0._fatal(e, me0.vod ? pos0 : undefined); } }); }, 3000);
       return;
     }
     this._relayHoldSince = -1; // (given up holding for this title)
   }
   // (Smart failover with other copies to go to: one quick reconnect to this one, not four.)
   var smart = S.settings && S.settings.smartFailover !== false && this._altsLeft && this._altsLeft.length;
-  if (!this.vod && this.reconnects < (smart ? 1 : 4)) {
-    this.reconnects++;
-    var it = this.it, tok = this.token, a = this.attempt;
-    this._msg({ spin: true, title: V.t('Reconnecting…') });
-    var me = this;
-    this._reconnFor = tok;
-    setTimeout(function () { if (tok === me.token) me.load(it, { quiet: true, only: a, alt: me.alt }); }, 1500 * this.reconnects);
-    return;
+  var pos = !this.vod ? undefined : this.started ? this.position : at;
+  // (The server says it isn't there any more: asking again won't bring it back.)
+  var gone = err && err.status === 404 && /isn’t available/.test(err.message || '');
+  if (!gone && (!this.vod || pos !== undefined)) {
+    // A reconnect that fails comes back here for the next one. (It ended there and then, in an error on the screen: a
+    // channel whose provider dropped it for a few seconds had one go, 1.5 s later, of the four it was meant to get.)
+    if (!this.reconnects) this._reconnSince = Date.now();
+    var it = this.it, tok = this.token, a = this.attempt, me = this;
+    var back = function (e) { me._fatal(e, pos); };
+    if (a && this.reconnects < (this.vod ? 3 : smart ? 1 : 4) && Date.now() - (this._reconnSince || 0) < 60e3) {
+      this.reconnects++;
+      this._msg({ spin: true, title: V.t('Reconnecting…') });
+      this._reconnFor = tok;
+      setTimeout(function () { if (tok === me.token) me.load(it, { quiet: true, only: a, alt: me.alt, startAt: pos, onFail: back }); }, 1500 * this.reconnects);
+      return;
+    }
+    // Not the way it was playing, then, and no other copy to go to: every other way of playing this one, once, before
+    // it's given up on (its HLS version, through the server, converted).
+    if (a && !this._everyWay && !(this._altsLeft && this._altsLeft.length)) {
+      this._everyWay = true;
+      this._msg({ spin: true, title: V.t('Reconnecting…') });
+      this._reconnFor = tok;
+      setTimeout(function () { if (tok === me.token) me.load(it, { quiet: true, alt: me.alt, startAt: pos }); }, 1500);
+      return;
+    }
   }
-  if (this.vod && this.started && this.reconnects < 3) {
-    this.reconnects++;
-    var pos = this.position, it2 = this.it, tok2 = this.token, a2 = this.attempt;
-    this._msg({ spin: true, title: V.t('Reconnecting…') });
-    var me2 = this;
-    this._reconnFor = tok2;
-    setTimeout(function () { if (tok2 === me2.token) me2.load(it2, { quiet: true, only: a2, alt: me2.alt, startAt: pos }); }, 1500 * this.reconnects);
-    return;
-  }
+  if (pos !== undefined && !this.started) this._loadAt = pos;
   this._failed(err);
 };
 
@@ -1639,7 +1655,7 @@ PP._afterStart = function () {
   this._relayHoldSince = 0;
   // (Playing again for half a minute: the next drop gets its full set of reconnects again.)
   var tkR = this.token, meR = this;
-  setTimeout(function () { if (meR.token === tkR && meR.started) meR.reconnects = 0; }, 30000);
+  setTimeout(function () { if (meR.token === tkR && meR.started) { meR.reconnects = 0; meR._everyWay = false; } }, 30000);
   this._everStarted = true;
   this._downWaits = 0; // (playing again: a later server restart gets its full wait for the server too, not what's left)
   this._startedAlt = this.alt;
