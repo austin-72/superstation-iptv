@@ -25,6 +25,28 @@
     if (pf && !pf.hidden) return pf;
     return document.body;
   }
+  /**
+   * The page scrolled so that what has just got the focus is clear of the top bar and the bottom edge. (3.0.10: after Up
+   * it was moved a fixed 120 px, at once, which stopped the smooth scroll that had just begun: going up past a row of
+   * posters, or up from the episodes, the thing with the focus was above the screen or under the bar, a press or two in a
+   * row. And browsers that don't know scroll-padding — Chrome before 69: Tizen 5, webOS 5 — always put it under the bar.)
+   */
+  function clearOfBar(el, dir) {
+    var bar = V.$('#topbar'), vh = window.innerHeight, y = window.pageYOffset, p;
+    if (el.closest('#topbar, #toasts, #player-layer')) return;
+    // (In a list with its own scroll bar — the channel groups, the guide — it's that one that has moved.)
+    for (p = el.parentNode; p && p !== document.body && p.nodeType === 1; p = p.parentNode) if (p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY)) return;
+    var r = rectOf(el), top = bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0, to = y;
+    // Up to something that shows with the page at its top: the top, so its title comes back too.
+    if (dir === 'up' && r.bottom + y <= vh - 40) to = 0;
+    // (Going up, a little more than the thing itself: the name of its row.)
+    else if (r.top < top + 12) to = y + r.top - top - (dir === 'up' ? 90 : 24);
+    else if (r.bottom > vh - 40) to = y + Math.min(r.bottom - vh + 40, r.top - top - 24);
+    if (Math.abs(to - y) < 2) return;
+    var st = document.documentElement.style;
+    if (st && 'scrollBehavior' in st) window.scrollTo({ top: Math.max(0, to), behavior: V.reduceMotion() ? 'auto' : 'smooth' });
+    else window.scrollTo(0, Math.max(0, to));
+  }
   function move(dir, from) {
     var root = scope();
     var cur = rectOf(from);
@@ -85,6 +107,14 @@
       // At the left/right edge of the page (the Live TV groups, say), stay put rather than jump up into the header
       // bar: Up gets there.
       if (!from.closest('#topbar')) cands = cands.filter(function (c) { return !c.band || !c.el.closest('#topbar'); });
+      // Live TV on a wide screen: Right from a channel goes to the panel about it (Watch, the heart, its programmes) and
+      // Left from there back to that channel. (Only a channel on the same line as one of the panel's buttons got there:
+      // from the first few, Right went up into the search box, and Left came back to another channel.)
+      var ci = V.$('.ch-info', root), chr = ci && !ci.hidden && ci.offsetParent && (dir === 'right' ? from.closest('.chr') : from.closest('.ch-info'));
+      if (chr) {
+        var pair = cands.filter(function (c) { return dir === 'right' ? ci.contains(c.el) : c.el.classList.contains('chr') && c.el.getAttribute('data-k') === ci.getAttribute('data-k'); });
+        if (pair.length) { cands = pair; cands.forEach(function (c) { c.band = 0; }); }
+      }
       // At the end of a row of cards, chips or tabs, stay put rather than jumping to another line (or a pop-up note).
       if (row) cands = cands.filter(function (c) { return row.contains(c.el) || (!c.band && !c.el.closest('#toasts')); });
       cands.sort(function (a, b) { return a.band - b.band || a.d - b.d; });
@@ -98,7 +128,7 @@
       var sc = best.closest('.row-scroll');
       if (sc) { var r2 = best.getBoundingClientRect(), s = sc.getBoundingClientRect(); if (r2.left < s.left + 40 || r2.right > s.right - 40) sc.scrollBy({ left: r2.left - s.left - 48, behavior: V.reduceMotion() ? 'auto' : 'smooth' }); }
       best.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: V.reduceMotion() ? 'auto' : 'smooth' });
-      if (dir === 'up' && best.getBoundingClientRect().top < 90) window.scrollBy(0, -120);
+      if (root === document.body) clearOfBar(best, dir);
       return true;
     }
     return false;
@@ -115,6 +145,62 @@
     var q = rectOf(el);
     last = { x: q.left + q.width / 2, y: q.top + q.height / 2 + window.pageYOffset, hash: location.hash, root: scope() };
   }, true);
+  /** Of these, the one nearest to where focus last was on this page (null: it wasn't on this page). */
+  var nearLast = function (list, root) {
+    var first = null, bestD = Infinity;
+    if (last && last.hash === location.hash && last.root === root) list.forEach(function (el) { var q = rectOf(el), dx = q.left + q.width / 2 - last.x, dy = q.top + q.height / 2 + window.pageYOffset - last.y, dd = dx * dx + dy * dy; if (dd < bestD) { bestD = dd; first = el; } });
+    return first;
+  };
+  /**
+   * The page was drawn again and what had the focus isn't on it any more (a row that has gone, a card that has moved out):
+   * the nearest thing has it, so that something on the screen is always marked. (3.0.10: opening the app on a slow TV,
+   * the first card had the focus, the banner and the rows then came in above it, and nothing was marked at all.)
+   */
+  V.focusNear = function () {
+    var a = document.activeElement;
+    if ((a && a !== document.body) || scope() !== document.body) return;
+    var list = V.$$('#view button, #view a, #view .card').filter(visible), el = nearLast(list, document.body);
+    if (el) el.focus({ preventScroll: true });
+  };
+  /**
+   * A TV: where the remote was on the page as the player opened, and back there once it's made small or closed. (3.0.10:
+   * the focus stayed in the player — inside the small one, with nothing on the page marked, and Down went on from the
+   * corner of the screen: two channels further — or, closed, went to the first thing on the page.)
+   */
+  var kept = null;
+  V.keepPlace = function () {
+    var a = document.activeElement, view = V.$('#view');
+    if (!V.tvMode || (a && a.closest && a.closest('#player-layer:not(.mini)'))) return; // (another channel from the player itself: still the first place)
+    kept = a && view && a !== view && view.contains(a) ? { el: a, mark: V.focusMark(view), last: last, hash: location.hash } : null;
+  };
+  V.returnToPlace = function () {
+    var a = document.activeElement, view = V.$('#view');
+    if (!V.tvMode || !view || (a && a !== document.body && !(a.closest && a.closest('#player-layer')))) return;
+    if (!kept || kept.hash !== location.hash) return;
+    if (a && a !== document.body) a.blur();
+    if (view.contains(kept.el) && visible(kept.el)) kept.el.focus({ preventScroll: true });
+    else if (kept.mark) V.focusBack(view, kept.mark);
+    last = document.activeElement && document.activeElement !== document.body ? last : kept.last;
+    V.focusNear();
+  };
+  /**
+   * OK held down a little long, and arrows held down. A remote repeats a held key some 10 to 30 times a second.
+   * - OK: only on what it was pressed on. (3.0.10: held for half a second on a poster it opened the film's page and, by
+   *   then on its Play button, started the film; on a channel, it brought up the player's buttons.)
+   * - Arrows: a repeat that has waited for the page is dropped. (On a slow TV they queued up behind the drawing, and the
+   *   focus went on moving for seconds after the button was let go.)
+   */
+  var okOn = null;
+  var late = function (e) {
+    var ts = e.timeStamp || 0, now = ts > 1e12 ? Date.now() : window.performance && performance.now ? performance.now() : 0; // (before Chrome 49: by the clock)
+    return ts > 0 && now - ts > 120;
+  };
+  document.addEventListener('keydown', function (e) {
+    var ok = e.key === 'Enter' || e.keyCode === 13;
+    if (ok && !e.repeat) { okOn = e.target; return; }
+    if (!e.repeat) return;
+    if (ok ? e.target !== okOn : /^Arrow/.test(e.key) && scope() !== V.$('#player-layer') && late(e)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
   /**
    * The TV apps in tv-apps/ are this same site opened inside a thin wrapper. Each gives the page a way out:
    * Android TV / Fire TV: TvApp.exit() (its own bridge); Samsung: tizen.application; LG: PalmSystem.
@@ -129,10 +215,12 @@
   };
   V.reduceMotion = function () { return document.documentElement.classList.contains('reduce-motion') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); };
   document.addEventListener('keydown', function (e) {
+    V.pressedAt = Date.now(); // (what can wait does, a moment: search.js schedule)
     var k = e.key;
     var dir = { ArrowRight: 'right', ArrowLeft: 'left', ArrowDown: 'down', ArrowUp: 'up' }[k];
     var t = document.activeElement;
     var back = e.keyCode === 10009 || e.keyCode === 461 || k === 'BrowserBack' || k === 'GoBack';
+    if (!back) V._homeTabAt = 0; // (the remote is on its way: Home in the bar no longer has to keep the focus)
     // (Back held down: one press. Its repeats would close a menu and then go back a page as well, go back several
     // pages, or — at Home in a TV app — count as the second press and leave the app.)
     if (back && e.repeat) {
@@ -214,11 +302,7 @@
       if (!list.length) list = V.$$(SEL, root).filter(visible); // (a page with nothing in it yet: the header, so the remote isn't stuck)
       // Focus was lost because what had it was drawn again (a list refreshed after removing something, a pop-up
       // note closing): carry on from the nearest thing to where it was, rather than jumping back to the top.
-      var first = list[0];
-      if (last && last.hash === location.hash && last.root === root) {
-        var bestD = Infinity;
-        list.forEach(function (el) { var q = rectOf(el), dx = q.left + q.width / 2 - last.x, dy = q.top + q.height / 2 + window.pageYOffset - last.y, dd = dx * dx + dy * dy; if (dd < bestD) { bestD = dd; first = el; } });
-      }
+      var first = nearLast(list, root) || list[0];
       if (first) { first.focus(); e.preventDefault(); }
       return;
     }
@@ -230,13 +314,20 @@
       window.scrollBy(0, (dir === 'down' ? 1 : -1) * Math.round(window.innerHeight * 0.6));
       if (window.pageYOffset !== y) e.preventDefault();
     }
+    // In a dialog, its own text: the page behind it scrolled instead, and a long text's end couldn't be read. (3.0.10)
+    else if ((dir === 'up' || dir === 'down') && scope().tagName === 'DIALOG') {
+      var db = V.$('.dlg-b', scope());
+      if (db) db.scrollTop += (dir === 'down' ? 1 : -1) * Math.round(db.clientHeight * 0.6);
+      e.preventDefault();
+    }
   });
   /** Home in the top bar takes focus (the app opening, or Back from the bar): where a remote starts, on every device. */
   V.focusHomeTab = function () {
     V._homeTabAt = Date.now();
     var go = function (n) {
       var a = V.$('#topbar .mainnav a[data-nav=home]');
-      if (a && a.offsetParent && !V.$('dialog[open]') && (V.$('#player-layer') || {}).hidden !== false) { a.focus({ preventScroll: true }); return; }
+      var pl = V.$('#player-layer'); // (small in its corner, it's not in the way: Back to Home left the bar on the page before)
+      if (a && a.offsetParent && !V.$('dialog[open]') && (!pl || pl.hidden !== false || pl.classList.contains('mini'))) { a.focus({ preventScroll: true }); return; }
       if (n < 20) setTimeout(function () { go(n + 1); }, 150);
     };
     go(0);

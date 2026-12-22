@@ -107,7 +107,7 @@
 @keyframes slideIn { from { transform: translateX(30px); opacity: 0; } }
 .vp-side header { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; }
 .vp-side h3 { flex: 1; margin: 0; font-size: 1.1rem; }
-.side-list { overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.side-list { overflow: auto; overflow-anchor: none; flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .side-filter { margin-bottom: .5rem; }
 .side-ep, .side-ch { display: flex; align-items: center; gap: .7rem; padding: .55rem .6rem; border: 0; border-radius: 8px; background: none; color: #fff; text-align: left; flex-wrap: wrap; width: 100%; }
 .side-ep:hover, .side-ch:hover, .side-ep:focus, .side-ch:focus { background: rgba(255,255,255,.1); }
@@ -134,9 +134,9 @@
 @keyframes floatUp { to { transform: translateY(-110%) scale(1.3); opacity: 0; } }
 body.in-party [data-a=party] { color: var(--accent); }
 
-/* Subtitles a bit higher when controls show */
 .vp video::cue { font-size: 3.2vh; }
-.vp:not(.idle) video::-webkit-media-text-track-display { transform: translateY(-3.5rem); }
+/* Closed captions a bit higher when controls show, where the browser lets them be moved (subtitles: player.js _placeCues) */
+.vp.cc-on:not(.idle) video::-webkit-media-text-track-display { transform: translateY(-3.5rem); }
 
 /* Mini player */
 #player-layer.mini { top: auto; left: auto; right: max(16px, env(safe-area-inset-right)); bottom: calc(16px + var(--tab)); width: min(26rem, calc(100vw - 32px)); height: auto; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.6); z-index: 70; cursor: pointer; }

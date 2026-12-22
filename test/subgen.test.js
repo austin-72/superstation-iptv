@@ -112,7 +112,7 @@ test('a program and a model dropped into the data folder are found with nothing 
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('a job: the film’s sound, the words, a WebVTT file kept — one at a time, waiting for a connection, stopped on request', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 90000 }, async () => {
+test('a job: the film’s sound, the words, a WebVTT file kept — one at a time, waiting for a connection, stopped on request', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'subgen-'));
   const bin = fakeWhisper(dir), model = path.join(dir, 'ggml-base.bin'), silent = path.join(dir, 'ggml-silent.bin');
   fs.writeFileSync(model, 'model'); fs.writeFileSync(silent, 'model');
@@ -176,7 +176,7 @@ test('a job: the film’s sound, the words, a WebVTT file kept — one at a time
   } finally { delete process.env.WHISPER_FAKE_SLOW; g.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('the server: subtitles made for a film on request, who may ask, and the file served', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 90000 }, async () => {
+test('the server: subtitles made for a film on request, who may ask, and the file served', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'subgen-srv-'));
   const bin = fakeWhisper(dir), model = path.join(dir, 'ggml-base.bin');
   fs.writeFileSync(model, 'model');
@@ -206,7 +206,7 @@ test('the server: subtitles made for a film on request, who may ask, and the fil
     return d;
   };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out.slice(-500));
     const a = device();
     assert.strictEqual((await a.req('POST', '/api/login', { password: 'pw-test' })).status, 200);

@@ -74,6 +74,12 @@
    * in braces written in capitals ({WHY}) is a message of its own, said in the language too ("Stream 2 started, then {WHY}.").
    */
   var pats = null;
+  // (3.0.10: a day in one is said as days are here: "a expiré le 2026-12-01" isn't how a date is written in a sentence.)
+  var said = function (name, s) {
+    var d = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s);
+    if (d) try { return new Date(+d[1], d[2] - 1, +d[3]).toLocaleDateString(V.locale, { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) {}
+    return /^[A-Z]+$/.test(name) ? V.tm(s) : s;
+  };
   V.tm = function (msg) {
     msg = msg === undefined || msg === null ? '' : String(msg);
     if (!T || !msg) return msg;
@@ -94,7 +100,7 @@
       var m = pats[i].re.exec(msg);
       if (!m) continue;
       var vars = {};
-      for (j = 0; j < pats[i].names.length; j++) vars[pats[i].names[j]] = /^[A-Z]+$/.test(pats[i].names[j]) ? V.tm(m[j + 1]) : m[j + 1];
+      for (j = 0; j < pats[i].names.length; j++) vars[pats[i].names[j]] = said(pats[i].names[j], m[j + 1]);
       return fill(pats[i].to, vars);
     }
     return msg;

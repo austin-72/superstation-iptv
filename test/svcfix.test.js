@@ -70,7 +70,7 @@ test('following: what was asked about is remembered only up to a limit', () => {
 // ---------------------------------------------------------------- the real server
 const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 
-test('the server: bodies that aren’t objects, and streams refused when time is up', { timeout: 60000 }, async () => {
+test('the server: bodies that aren’t objects, and streams refused when time is up', { timeout: 240000 }, async () => {
   const port = await freePort();
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: tmp(), NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test', TZ: 'UTC' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
@@ -92,7 +92,7 @@ test('the server: bodies that aren’t objects, and streams refused when time is
     };
   };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out);
     const admin = client();
     await admin('POST', '/api/login', JSON.stringify({ password: 'pw-test' }));

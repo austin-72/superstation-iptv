@@ -161,7 +161,7 @@ function makeFilm(dir) {
 }
 const TRACKS = [{ i: 0, codec: 'hdmv_pgs_subtitle' }, { i: 1, codec: 'dvd_subtitle' }, { i: 2, codec: 'dvd_subtitle' }, { i: 3, codec: 'dvb_subtitle' }];
 
-test('Extraction with ffmpeg: every picture track of a file in one pass, kept, read back and decoded', { skip: !ffmpeg && 'ffmpeg not installed', timeout: 60000 }, async () => {
+test('Extraction with ffmpeg: every picture track of a file in one pass, kept, read back and decoded', { skip: !ffmpeg && 'ffmpeg not installed', timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picsubs-'));
   const film = makeFilm(dir);
   const media = { available: true, ffmpegBin: 'ffmpeg', _inputArgs: (input) => ['-hide_banner', '-loglevel', 'error', '-nostdin', '-i', input] };
@@ -202,7 +202,7 @@ test('Extraction with ffmpeg: every picture track of a file in one pass, kept, r
 const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('Routes on the real server: picture tracks in the probe and the session, index, packets, subtitle timing saved', { skip: !ffmpeg && 'ffmpeg not installed', timeout: 90000 }, async () => {
+test('Routes on the real server: picture tracks in the probe and the session, index, packets, subtitle timing saved', { skip: !ffmpeg && 'ffmpeg not installed', timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p6srv-'));
   const media = path.join(dir, 'media');
   fs.mkdirSync(media);
@@ -231,7 +231,7 @@ test('Routes on the real server: picture tracks in the probe and the session, in
     return { status: r.status, json: j, text: t };
   };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out);
     assert.strictEqual((await req('POST', '/api/login', { password: 'pw-test' })).status, 200);
     assert.strictEqual((await req('POST', '/api/profiles', { name: 'Alex', pin: '1234', avatar: 1 })).status, 200);

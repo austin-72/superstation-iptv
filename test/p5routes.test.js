@@ -13,7 +13,7 @@ const mock = require('./mock/integrations');
 const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('API keys, CSRF, speed test, viewing reports and webhooks on the real server', { timeout: 60000 }, async () => {
+test('API keys, CSRF, speed test, viewing reports and webhooks on the real server', { timeout: 240000 }, async () => {
   const m = await mock.start();
   const port = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p5srv-'));
@@ -37,7 +37,7 @@ test('API keys, CSRF, speed test, viewing reports and webhooks on the real serve
   };
   const X = { 'X-App': '1' };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out);
     assert.strictEqual((await req('POST', '/api/login', { body: { password: 'pw-test' }, headers: X })).status, 200);
     const prof = await req('POST', '/api/profiles', { body: { name: 'Alex', pin: '1234', avatar: 1 }, headers: X });

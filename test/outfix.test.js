@@ -23,7 +23,7 @@ function tuner({ viaProxy, loopbackBase, chan } = {}) {
   const dir = tmp();
   const argsFile = path.join(dir, 'args');
   const bin = path.join(dir, 'fake-ffmpeg.sh');
-  fs.writeFileSync(bin, `#!/bin/sh\nfor a; do if [ "$prev" = "-i" ]; then printf '%s' "$a" > "${argsFile}"; fi; prev="$a"; done\n`);
+  fs.writeFileSync(bin, `#!/bin/sh\nfor a; do if [ "$prev" = "-i" ]; then printf '%s' "$a" > "${argsFile}"; fi; prev="$a"; done\nprintf G\n`); // (and sends something: a stream with nothing in it is a refusal)
   fs.chmodSync(bin, 0o755);
   const it = chan || { k: 'c1', n: 'Portal One', t: 'live', src: 'S', u: '/api/proxy/stalker/S/live/42', h: {} };
   const profiles = [{ id: 'A', name: 'Dad', admin: true, restrictions: {} }];

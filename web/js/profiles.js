@@ -3,6 +3,8 @@
 
 // (Sent to the server and kept by these names; shown through V.t.)
 V.INTERESTS = ['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Music', 'Mystery', 'Romance', 'Science Fiction', 'Thriller', 'War', 'Western', 'Reality', 'Sport', 'News', 'Kids'];
+/** The same for a kids profile: not the ones it has nothing of (3.0.10: a child was asked whether it likes horror) — but one already ticked stays, to untick. */
+V.interestsFor = function (kids, has) { return V.INTERESTS.filter(function (g) { return !kids || ['Crime', 'Horror', 'Thriller', 'War'].indexOf(g) < 0 || (has || []).indexOf(g) >= 0; }); };
 
 V.showProfiles = function () {
   var scr = V.$('#profiles');
@@ -140,6 +142,9 @@ V.profileForm = function (host, o) {
   V.$('[data-av]', host).onclick = function () { V.avatarPicker(avatar).then(function (i) { if (i !== null && i !== undefined) { avatar = i; V.$('[data-av]', host).innerHTML = V.avatar(avatar, 'xl') + '<span class="pf-av-edit">' + V.icon('edit') + '</span>'; } }); };
   var cancel = V.$('[data-cancel]', host);
   if (cancel) cancel.onclick = function () { if (o.onCancel) o.onCancel(); };
+  // (Kids ticked: the kinds a kids profile isn't asked about go, and don't count.)
+  var kb = V.$('[name=kids]', f);
+  if (kb) kb.onchange = function () { var ok = V.interestsFor(kb.checked); V.$$('[name=interest]', f).forEach(function (x) { var off = ok.indexOf(x.value) < 0; x.parentNode.hidden = off; if (off) x.checked = false; }); };
   var made = null; // (the profile, once it's there: pressing again after the list of them couldn't be read said its name was taken)
   f.onsubmit = function (e) {
     e.preventDefault();

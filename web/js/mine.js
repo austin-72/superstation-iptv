@@ -3,6 +3,7 @@
 V.route('mine', function (view, r) {
   var tab = r.args[0] || 'list';
   if ((tab === 'queue' && V.areaOff('queue')) || (tab === 'week' && V.areaOff('viewing'))) tab = 'list'; // (switched off by the admin)
+  if (['list', 'shared', 'queue', 'favs', 'bookmarks', 'history', 'week'].indexOf(tab) < 0) tab = 'list'; // (3.0.10: an address with none of these was an empty page)
   // 2.9: five tabs — Saved, Queue, Channels, Bookmarks, History. Shared lists are in Saved (and their own page from
   // there), and "Your week" is at the top of History (and its own page from there): the old addresses still open them.
   var tabs = [{ v: 'list', l: V.t('Saved'), also: 'shared' }].concat(V.queue && !V.areaOff('queue') ? [{ v: 'queue', l: V.t('Queue') + (V.queue.list().length ? ' (' + V.queue.list().length + ')' : '') }] : [], [{ v: 'favs', l: V.t('Channels') }, { v: 'bookmarks', l: V.t('Bookmarks') }, { v: 'history', l: V.tc('watched', 'History'), also: 'week' }]);
@@ -25,7 +26,7 @@ V.route('mine', function (view, r) {
     var kChip = function (v, l) { return '<a class="chip' + (kind === v ? ' on' : '') + '" href="#/mine/list' + (v ? '?k=' + v : '') + '">' + l + '</a>'; };
     body.innerHTML = '<div class="mine-rows"></div>' +
       '<div class="row-h mine-all"><h2>' + V.t('All saved') + ' <span class="dim">· ' + items.length + '</span></h2></div>' +
-      '<div class="page-tools mine-tools"><div class="chips" role="group" aria-label="' + V.t('Show') + '">' + kChip('', V.t('All')) + kChip('movie', V.t('Films')) + kChip('show', V.t('Series')) + '</div><span class="sp"></span><label class="sel"><span class="dim small">' + V.t('Sort') + '</span> <select class="input" data-lo aria-label="' + V.t('Sort') + '">' + [['played', V.t('Recently played')], ['added', V.t('Recently added')], ['az', 'A–Z']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === lo ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div><div class="grid-host"></div><div class="mine-shared"></div>';
+      '<div class="page-tools mine-tools"><div class="chips" role="group" aria-label="' + V.t('Show') + '">' + kChip('', V.t('All')) + kChip('movie', V.t('Movies')) + kChip('show', V.t('Series')) + '</div><span class="sp"></span><label class="sel"><span class="dim small">' + V.t('Sort') + '</span> <select class="input" data-lo aria-label="' + V.t('Sort') + '">' + [['played', V.t('Recently played')], ['added', V.t('Recently added')], ['az', 'A–Z']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === lo ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div><div class="grid-host"></div><div class="mine-shared"></div>';
     var mr = V.$('.mine-rows', body);
     if (!kind) {
       var r1 = V.row({ id: 'mine-cw', title: V.t('Continue watching'), items: cw, cardOpts: { shape: 'wide', showName: true } }); if (r1) mr.appendChild(r1);
@@ -42,6 +43,8 @@ V.route('mine', function (view, r) {
       if (S.profile && S.profile.guest && !ls.length) { shBox.innerHTML = ''; return; }
       shBox.innerHTML = '<div class="row-h"><h2>' + V.t('Shared lists') + '</h2><a class="row-more" href="#/mine/shared">' + (ls.length ? V.t('Manage') : V.t('Start one')) + ' ' + V.icon('next') + '</a></div>' + (ls.length ? '' : '<p class="dim">' + V.t('Watchlists everyone in the household can add to — “Movie night”, “Kids’ favourites”…') + '</p>');
       ls.forEach(function (l) { var el = V.row({ id: 'shared:' + l.id, title: l.name, items: l.items.map(function (x) { return V.entry(x.k); }).filter(Boolean) }); if (el) shBox.appendChild(el); });
+      // (3.0.10: none with anything this profile can see: a heading over nothing.)
+      if (ls.length && !V.$('section', shBox)) { if (S.profile && S.profile.kids) shBox.innerHTML = ''; else shBox.insertAdjacentHTML('beforeend', '<p class="dim">' + V.t('Nothing in them yet.') + '</p>'); }
     };
     drawShared();
     if (V.loadSharedLists) V.loadSharedLists().then(drawShared).catch(function () {});
@@ -49,7 +52,7 @@ V.route('mine', function (view, r) {
     V.queue.render(body);
   } else if (tab === 'favs') {
     var favs = S.data.favs.map(V.entry).filter(Boolean);
-    if (!favs.length) body.innerHTML = V.empty(V.t('No favourite channels'), V.t('Use the heart on a channel to add it.'), '<div class="btn-row empty-acts"><a class="btn" href="#/live">' + V.t('Go to Live TV') + '</a></div>');
+    if (!favs.length) body.innerHTML = V.empty(V.t('No favourite channels'), V.t('Use the heart on a channel to add it.'), '<div class="btn-row empty-acts"><a class="btn" href="#/live">' + V.t('Go to Live TV') + '</a></div>', 'heart');
     else { body.innerHTML = '<div class="ch-list" data-list></div>'; var box = V.$('.ch-list', body); box._items = favs; box.innerHTML = favs.map(V.channelRow).join(''); box.onclick = function (e) { var f = e.target.closest('[data-fav]'); if (f) { e.preventDefault(); V.toggle('favs', f.dataset.fav).then(function () { V.router.refresh(); }); return; } var row = e.target.closest('[data-k]'); if (row) { e.preventDefault(); V.play(V.entry(row.dataset.k), { list: favs }); } }; }
   } else if (tab === 'week' && !V.areaOff('viewing')) {
     body.innerHTML = '<div class="spinner"></div>';
@@ -58,8 +61,8 @@ V.route('mine', function (view, r) {
       var sum = function (a, k) { return a.reduce(function (t, d) { return t + (d[k || 's'] || 0); }, 0); };
       var tot = sum(days), before = sum(prev);
       var max = Math.max.apply(null, days.map(function (d) { return d.s; }).concat([1]));
-      var h = function (sec) { return sec >= 3600 ? (sec / 3600).toFixed(sec >= 36000 ? 0 : 1) + ' h' : Math.round(sec / 60) + ' min'; };
-      var kinds = [['movie', V.t('Films')], ['episode', V.t('Series')], ['live', V.t('Live TV')], ['other', V.t('Other')]].filter(function (k) { return sum(days, k[0]) > 0; });
+      var h = function (sec) { return sec >= 3600 ? V.fmtLen(sec).trim() : Math.round(sec / 60) + ' min'; };
+      var kinds = [['movie', V.t('Movies')], ['episode', V.t('Series')], ['live', V.t('Live TV')], ['other', V.t('Other')]].filter(function (k) { return sum(days, k[0]) > 0; });
       body.innerHTML = '<section class="card-sec week"><h2>' + (tot ? h(tot) + ' ' + V.t('watched in the last 7 days') : V.t('Nothing watched in the last 7 days')) + '</h2>' +
         (before ? '<p class="dim">' + (Math.abs(tot - before) < 30 ? V.t('About the same as the week before') + '.' : (tot >= before ? h(tot - before) + ' ' + V.t('more') : h(before - tot) + ' ' + V.t('less')) + ' ' + V.t('than the week before.')) + '</p>' : '') +
         '<div class="week-bars" role="img" aria-label="' + V.t('Time watched per day') + '">' + days.map(function (d) {
@@ -77,7 +80,7 @@ V.route('mine', function (view, r) {
       var show = it && it.t === 'episode' ? V.showOf(it) : null;
       return '<li data-id="' + V.esc(b.id) + '">' + V.art(it ? it.i || (show || {}).i : '', b.n, 'art bm-art') + '<div class="bm-b"><b>' + V.esc(show ? show.n + ' · ' + V.epLabel(it) : (it ? it.n : b.n)) + '</b><span class="dim">' + V.t('at {t} ·', { t: V.fmtDur(b.t) }) + ' ' + V.fmtAgo(b.at) + '</span>' + (b.note ? '<p>' + V.esc(b.note) + '</p>' : '') + '</div>' +
         '<div class="bm-acts">' + (it ? '<button class="btn sm primary" data-bm="play">' + V.icon('play') + ' ' + V.t('Play') + '</button>' : '<span class="dim">' + V.t('No longer available') + '</span>') + '<button class="icon-btn" data-bm="note" aria-label="' + V.t('Edit note') + '">' + V.icon('edit') + '</button><button class="icon-btn" data-bm="share" aria-label="' + V.t('Send to someone') + '">' + V.icon('send') + '</button><button class="icon-btn" data-bm="del" aria-label="' + V.t('Delete') + '">' + V.icon('trash') + '</button></div></li>';
-    }).join('') + '</ul>' : V.empty(V.t('No bookmarks yet'), V.t('While watching, press {icon} (or B) to bookmark a moment and add a note.', { icon: V.icon('bookmark', 'tiny') }));
+    }).join('') + '</ul>' : V.empty(V.t('No bookmarks yet'), V.t('While watching, press {icon} (or B) to bookmark a moment and add a note.', { icon: V.icon('bookmark', 'tiny') }), '', 'bookmark');
     body.onclick = function (e) {
       var b = e.target.closest('[data-bm]'); if (!b) return;
       var id = b.closest('[data-id]').dataset.id;
@@ -93,7 +96,7 @@ V.route('mine', function (view, r) {
     V.loadSharedLists().then(function (soc) {
       var names = {};
       soc.profiles.forEach(function (p) { names[p.id] = p; });
-      body.innerHTML = '<div class="page-tools"><button class="btn" data-new>' + V.icon('plus') + ' ' + V.t('New shared list') + '</button></div>' + (soc.lists.length ? '' : V.empty(V.t('No shared lists'), V.t('Shared lists are watchlists everyone in the household can add to — “Movie night”, “Kids’ favourites”…')));
+      body.innerHTML = '<div class="page-tools"><button class="btn" data-new>' + V.icon('plus') + ' ' + V.t('New shared list') + '</button></div>' + (soc.lists.length ? '' : V.empty(V.t('No shared lists'), V.t('Shared lists are watchlists everyone in the household can add to — “Movie night”, “Kids’ favourites”…'), '', 'list'));
       soc.lists.forEach(function (l) {
         var items = l.items.map(function (x) { return V.entry(x.k); }).filter(Boolean);
         var sec = document.createElement('section');
@@ -140,9 +143,9 @@ V.route('mine', function (view, r) {
         return '<li data-i="' + i + '">' + V.art(it.i || (show || {}).i, it.n, 'art hist-art') + '<div class="hist-b"><b>' + V.esc(show ? show.n : it.n) + '</b><span class="dim">' + V.esc(bits.join(' · ')) + '</span>' +
           (pct > 0 && pct < 1 ? '<span class="bar"><i style="width:' + Math.round(pct * 100) + '%"></i></span>' : '') + '</div>' +
           '<button class="btn sm" data-h="play" aria-label="' + (pct > 0 && pct < 1 ? V.t('Resume') : V.t('Play')) + '">' + V.icon('play') + (pct > 0 && pct < 1 ? ' ' + V.t('Resume') : '') + '</button><button class="icon-btn" data-h="del" aria-label="' + V.t('Remove from history') + '">' + V.icon('x') + '</button></li>';
-      }).join('') + '</ul>' : V.empty(V.t('Nothing watched yet'), V.t('Things you watch (or start) show up here.')));
+      }).join('') + '</ul>' : V.empty(V.t('Nothing watched yet'), V.t('Things you watch (or start) show up here.'), '', 'clock'));
     var wk = V.$('[data-wk]', body);
-    if (wk) V.api('/api/me/week').then(function (w) { var t = (w.days || []).slice(-7).reduce(function (a, d) { return a + (d.s || 0); }, 0); if (wk.isConnected && t) wk.textContent = (t >= 3600 ? (t / 3600).toFixed(1) + ' h' : Math.round(t / 60) + ' min') + ' ' + V.t('watched in the last 7 days'); }).catch(function () {});
+    if (wk) V.api('/api/me/week').then(function (w) { var t = (w.days || []).slice(-7).reduce(function (a, d) { return a + (d.s || 0); }, 0); if (wk.isConnected && t) wk.textContent = V.fmtLen(t).trim() + ' ' + V.t('watched in the last 7 days'); }).catch(function () {});
     V.$('[data-pause]', body).onchange = function (e) { V.setPref('historyPaused', e.target.checked); V.toast(e.target.checked ? V.t('History paused') : V.t('History on')); };
     V.$('[data-clear]', body).onclick = function () { V.confirm(V.t('Clear your whole watch history, progress and searches? Recommendations start over.'), { ok: V.t('Clear'), danger: true }).then(function (ok) { if (!ok) return; V.del('/api/history').then(function () { S.data.history = []; S.data.progress = {}; S.data.searches = []; V.router.refresh(); }).catch(V.fail); }); }; // (not cleared: say so)
     body.addEventListener('click', function (e) {

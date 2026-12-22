@@ -91,7 +91,7 @@ V.rightNow = (function () {
       var unread = (s.conversations || []).filter(function (c) { return c.unread > 0 && c.last && c.last.from !== me; });
       if (unread.length) {
         var c0 = unread[0], m = c0.last, n = unread.reduce(function (a, c) { return a + c.unread; }, 0);
-        var text = m.text || (m.item ? V.t('Sent you {n}', { n: m.item.n }) : m.party ? V.t('Invited you to a watch party') : V.t('New message'));
+        var text = (V.msgText ? V.msgText(m) : m.text) || (m.item ? V.t('Sent you {n}', { n: m.item.n }) : m.party ? V.t('Invited you to a watch party') : V.t('New message'));
         out.push({ id: 'msg', sum: n === 1 ? V.t('1 new message') : V.t('{n} new messages', { n: n }), html: '<div class="rn-row">' + V.icon('chat', 'rn-i') + '<span class="rn-tx"><b>' + (n > 1 ? V.t('{n} new messages', { n: n }) : V.t('New message from {name}', { name: V.esc(name(m.from)) })) + '</b><small>' + V.esc((n > 1 ? name(m.from) + ': ' : c0.id === 'all' ? V.t('To everyone:') + ' ' : '') + text) + '</small></span><a class="btn sm" href="#/messages/' + encodeURIComponent(c0.id) + '">' + V.t('Reply') + '</a></div>' });
       }
     }
@@ -114,7 +114,7 @@ V.rightNow = (function () {
           var nn = V.epg.nowNext(c); if (nn.now && nn.now.ph) nn = { now: null, next: null }; var left = nn.now ? V.fmtLeft((nn.now.e - now) / 1000) : '';
           // (In the row: how far through the programme is, as a bar.)
           var pct = nn.now && nn.now.e > nn.now.s ? Math.max(0, Math.min(100, Math.round((now - nn.now.s) / (nn.now.e - nn.now.s) * 100))) : 0;
-          return '<button class="rn-row rn-ch" data-rn-play="' + V.esc(c.k) + '"><span class="rn-logo">' + (c.i ? '<img src="' + V.esc(c.i) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : V.icon('tv')) + '</span><span class="rn-tx"><b>' + V.esc(nn.now ? nn.now.t : c.n) + '</b><small>' + V.esc(nn.now ? c.n : c.g || '') + '</small></span>' + (left ? '<span class="rn-left">' + V.esc(left) + '</span>' : '') + (strip && pct ? '<span class="rn-pg"><i style="width:' + pct + '%"></i></span>' : '') + '</button>';
+          return '<button class="rn-row rn-ch" data-rn-play="' + V.esc(c.k) + '"><span class="rn-logo">' + (c.i ? '<img src="' + V.esc(c.i) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="' + V.esc(V.initials(c.n)) + '">' : V.icon('tv')) + '</span><span class="rn-tx"><b>' + V.esc(nn.now ? nn.now.t : c.n) + '</b><small>' + V.esc(nn.now ? c.n : c.g || '') + '</small></span>' + (left ? '<span class="rn-left">' + V.esc(left) + '</span>' : '') + (strip && pct ? '<span class="rn-pg"><i style="width:' + pct + '%"></i></span>' : '') + '</button>';
         }).join('') + (strip ? '<a class="rn-row rn-guide" href="#/guide">' + V.icon('clock', 'rn-i') + '<span class="rn-tx"><b>' + V.t('Full guide') + '</b><small>' + V.t('Everything on now and later') + '</small></span>' + V.icon('next') + '</a>' : '') });
       }
     }

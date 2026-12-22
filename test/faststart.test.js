@@ -16,7 +16,7 @@ const freePort = () => new Promise((r) => { const s = net.createServer().listen(
 let ffmpeg = true;
 try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); } catch { ffmpeg = false; }
 
-test('quick start, and episodes read again after a restart', { timeout: 90000, skip: !ffmpeg && 'needs ffmpeg' }, async () => {
+test('quick start, and episodes read again after a restart', { timeout: 240000, skip: !ffmpeg && 'needs ffmpeg' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'quick-'));
   const media = path.join(dir, 'ep.mp4');
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=25', '-f', 'lavfi', '-i', 'sine', '-t', '12', '-c:v', 'libx264', '-g', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', media]);
@@ -50,7 +50,7 @@ test('quick start, and episodes read again after a restart', { timeout: 90000, s
     app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test' }, stdio: ['ignore', 'pipe', 'pipe'] });
     app.stdout.on('data', (d) => { out += d; });
     app.stderr.on('data', (d) => { out += d; });
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out);
   };
   const api = async (method, p, body) => {

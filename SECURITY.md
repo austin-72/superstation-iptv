@@ -27,7 +27,8 @@ profile is the admin. Worth knowing when judging a report:
 - **Providers aren't trusted.** Lists, guides, titles, pictures and streams come from them; anything of theirs that
   ends up in a page is escaped, and a Content-Security-Policy stops script that didn't come from the server itself.
 - **The admin is trusted** with the server: the admin can add media folders, restore a backup and install an update.
-- **The site password is the outer door.** Until it's changed from the default, the server only answers on local
-  addresses. Outside the home it belongs behind https (see the README's Security section).
+- **The site password is the outer door.** Until one is chosen (or, on an older install, while it's still the
+  default), the server only answers to addresses used at home: IP addresses, `.local` and similar names, and a
+  computer's one-word name (`http://nas:8080`). Outside the home it belongs behind https (see the README's Security section).
 
 The README's [Security](README.md#security) section says what's in place.

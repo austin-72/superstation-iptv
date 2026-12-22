@@ -32,7 +32,7 @@
     o = o || {};
     var all = type === 'radio' ? S.radio : S.live;
     var out = [{ v: '', l: type === 'radio' ? V.t('All stations') : V.t('All channels'), n: all.length }, { v: '__fav', l: V.t('Favourites'), n: V.favChannels(type).length }];
-    if (o.recent !== false) out.push({ v: '__recent', l: V.t('Recently watched'), n: V.recentChannels().filter(function (c) { return c.t === type; }).length });
+    if (o.recent !== false) out.push({ v: '__recent', l: type === 'radio' ? V.t('Recently listened to') : V.t('Recently watched'), n: V.recentChannels().filter(function (c) { return c.t === type; }).length });
     V.myLists().forEach(function (l) { var n = V.myListItems(l.id, type).length; if (n || o.empty) out.push({ v: '__my:' + l.id, l: l.name, n: n, my: true }); });
     // (Smarter categories: under a heading for each kind — networks, genres, sports… — in their order.)
     if (o.cats !== false) {

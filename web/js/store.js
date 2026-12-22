@@ -1,7 +1,9 @@
 /* The profile's data and the catalogue, kept in sync with the server. */
 'use strict';
 
-V.TYPE_NAMES = { live: V.t('Live TV'), radio: V.t('Radio'), movie: V.t('Movie'), show: V.t('Series'), episode: V.t('Episode'), catchup: 'Catch-up' };
+V.TYPE_NAMES = { live: V.t('Live TV'), radio: V.t('Radio'), movie: V.t('Movie'), show: V.t('Series'), episode: V.t('Episode'), catchup: V.t('Catch-up') };
+/** "3 movies", "1 channel" — how many of one type. (3.0.10: Admin's categories said "3 movie" and "4 live tv".) */
+V.typeCount = function (t, n) { return t === 'movie' ? V.plural(n, 'movie') : t === 'show' ? V.plural(n, 'series', 'series') : t === 'episode' ? V.plural(n, 'episode') : t === 'live' ? V.plural(n, 'channel') : t === 'radio' ? V.plural(n, 'station') : n + ' ' + t; };
 V.entry = function (k) { return (S.byKey && S.byKey.get(k)) || (S.extra && S.extra.get(k)) || null; };
 
 // ---------------------------------------------------------------- catalogue
@@ -27,7 +29,13 @@ function loadStarted() {
     V.ls.set('catLoads', String(n + 1));
   } catch (e) {}
 }
-function loadFinished() { try { V.ls.set('catLoads', '0'); } catch (e) {} }
+function loadFinished() {
+  try {
+    V.ls.set('catLoads', '0');
+    var ag = V.ls.get('again', null); // (which catalogue the next start asks for ahead: early.js)
+    if (ag && !!ag.lite !== !!S.catLite) { ag.lite = S.catLite ? 1 : 0; V.ls.set('again', ag); }
+  } catch (e) {}
+}
 /** Reads a light catalogue's shortened addresses ("~3~1234.mkv": table P) and category numbers (table SC). */
 V.unpackCatalog = function (items, P, SC) {
   if (!items || (!P && !SC)) return;
@@ -51,6 +59,55 @@ V.fetchAddresses = function (keys) {
   });
 };
 
+/**
+ * Titles this profile is in the middle of, asked for by name while the rest of a big catalogue is still on its way: what
+ * Home's first rows, My List and an address opened straight on a title need. (3.0.10: a TV has the first 12,000 of
+ * 106,000 when Home is drawn; Continue watching waited for all of it, half a minute and more — and the series in it never
+ * came: their episodes are read from the series, once, at the start, and it wasn't there yet. A title's own page said
+ * "Not found".) They're kept aside (S.extra) until the catalogue's own comes: takeWanted.
+ */
+V.wantItems = function (keys, asked) {
+  if (!S.catalogLoading) return Promise.resolve(0);
+  var token = S.catalogLoad;
+  return (asked || V.askWanted(keys)).then(function (r) {
+    if (!r || token !== S.catalogLoad || !S.catalogLoading) return 0;
+    var items = r.items || [], n = 0;
+    V.unpackCatalog(items, r.P, r.SC);
+    items.forEach(function (it) {
+      if (V.entry(it.k)) return;
+      ['i', 'i2', 'bd'].forEach(function (f) { if (viaServer && it[f] && it[f].lastIndexOf('http:', 0) === 0) it[f] = '/api/img?u=' + encodeURIComponent(it[f]); });
+      if (!S.wanted) { S.wanted = new Map(); S.wantedBy = S.profile && S.profile.id; }
+      S.wanted.set(it.k, it); S.extra.set(it.k, it); n++;
+    });
+    return n;
+  }).catch(function () { return 0; });
+};
+/** (The asking only: loadCatalog does it while the first page is on its way.) */
+V.askWanted = function (keys) {
+  var ask = [], seen = {};
+  (keys || []).forEach(function (k) { if (k && typeof k === 'string' && !seen[k] && !/[,:]/.test(k) && !(S.items && S.items.length && V.entry(k))) { seen[k] = 1; ask.push(k); } });
+  if (!ask.length) return Promise.resolve(null);
+  return V.api('/api/addresses?whole=1' + (V.liteCatalog() ? '&lite=1' : '') + '&keys=' + ask.slice(0, 50).map(encodeURIComponent).join(',')).catch(function () { return null; });
+};
+/** The ones Home starts with, the last watched first: 50 at most, as many as are sent at once. */
+V.homeKeys = function () {
+  var d = S.data || {}, prog = d.progress || {}, out = [], m = /^#\/(?:title|channel)\/([^?/]+)/.exec(location.hash);
+  if (m) { try { out.push(decodeURIComponent(m[1])); } catch (e) {} }
+  Object.keys(prog).sort(function (a, b) { return prog[b].at - prog[a].at; }).slice(0, 20).forEach(function (k) { if (prog[k].sk) out.push(prog[k].sk); else out.push(k); });
+  // (My List as it's shown, the last added first.)
+  return out.concat((d.favs || []).slice(0, 14), (d.list || []).slice(-15).reverse(), Object.keys(d.newEps || {}).slice(0, 5));
+};
+function dropWanted() { if (S.wanted) S.wanted.forEach(function (w, k) { S.extra.delete(k); }); S.wanted = null; }
+/** The catalogue's own copy of a title asked for ahead of it has come: it takes its place, with the episodes read meanwhile. */
+function takeWanted(it) {
+  var w = S.wanted.get(it.k);
+  if (!w) return;
+  if (w._eps && !it._eps) it._eps = w._eps;
+  if (w._epsP && !it._epsP) { it._epsP = w._epsP; it._epsP.then(function () { it._epsP = null; if (w._eps && !it._eps) it._eps = w._eps; }, function () { it._epsP = null; }); }
+  if (w.u && !it.u) { it.u = w.u; it.a = w.a; it.h = w.h; } // (its addresses, fetched ahead: V.fetchAddresses)
+  S.wanted.delete(it.k); S.extra.delete(it.k);
+}
+
 /** A page the phone put away has its requests cut, and asking again while it's hidden only gets cut again: once it's looked at. */
 function whenShown() {
   if (!document.hidden) return Promise.resolve();
@@ -73,10 +130,15 @@ V.loadCatalog = function (force, tries, cuts) {
   var start = force || lite ? Promise.resolve(null) : V.readCatalogCache(cacheKey);
   var asked = start.then(function (c) {
     cached = c;
+    // (Nothing kept here: what Home begins with is asked for beside the catalogue's first page, not after it.)
+    S.askedWanted = !c && V.askWanted ? V.askWanted(V.homeKeys()) : null;
     var h = {};
     if (c && c.etag) h['If-None-Match'] = c.etag;
     // With a copy here already, the server can send just what changed since.
-    if (lite) return fetch('/api/catalog?lite=1', { credentials: 'same-origin' });
+    if (lite) {
+      var url = '/api/catalog?lite=1', ask = function () { return fetch(url, { credentials: 'same-origin' }); }, ahead = V.askedAhead && V.askedAhead(url);
+      return ahead ? ahead.then(function (r) { return r.ok ? r : ask(); }, ask) : ask();
+    }
     return fetch('/api/catalog' + (c && c.etag && c.data && c.data.items ? '?since=' + encodeURIComponent(c.etag) : ''), { headers: h, credentials: 'same-origin' });
   });
   // (3.0.8: with nothing kept here — a TV or a phone on the lighter catalogue — one dropped request ended in "Failed to
@@ -86,7 +148,11 @@ V.loadCatalog = function (force, tries, cuts) {
     return new Promise(function (ok) { setTimeout(ok, 1500 * ((cuts || 0) + 1)); }).then(whenShown).then(function () { return V.loadCatalog(force, (tries || 0) + 1, (cuts || 0) + 1); });
   };
   var cut = function (e) { var err = new Error(navigator.onLine === false ? V.en('You’re offline.') : V.en('Can’t reach the server.')); err.offline = true; err.cause = e; return err; };
-  return asked.then(function (r) {
+  // (3.0.10: with a copy here, what has changed since isn't waited for longer than two seconds — on a slow line it can be
+  // megabytes, and the copy was there all along. It's put in when it has come: `late`.)
+  var early = null;
+  var copyFirst = start.then(function (c) { return new Promise(function (ok) { if (c && c.data) setTimeout(function () { early = c.data; ok(c.data); }, 2000); }); });
+  var answer = asked.then(function (r) {
     if (r.status === 304 && cached) return cached.data;
     // Still being put together on the server (a huge catalogue after a change): the copy here meanwhile, or wait and
     // ask again.
@@ -108,8 +174,12 @@ V.loadCatalog = function (force, tries, cuts) {
       } else if (data.pages > 1) {
         // A big catalogue comes in pages: start with the first (all the live channels and the first films), and
         // fetch the rest in the background. It's kept on this device once it's all here.
-        V.catalogRest(token, pid, cacheKey, etag, data);
-        return data;
+        // (3.0.10: with all of an older one here — the copy on this device, or what's on screen now — that stays until the
+        // new one is whole: the first page is a small one now, and most titles were gone meanwhile. Not on a TV or a
+        // console, which has no memory for two; nor when something was taken out for everyone.)
+        var old = lite || S.catMust ? null : cached && cached.data ? cached.data : S.items && S.itemsOf === pid && S.items.length > data.items.length ? { here: true, version: S.catalogVersion, items: S.items } : null;
+        V.catalogRest(token, pid, cacheKey, etag, data, !!old);
+        return old || data;
       }
       if (!lite) V.saveCatalogCache(cacheKey, etag, data);
       return data;
@@ -118,13 +188,23 @@ V.loadCatalog = function (force, tries, cuts) {
     if (!e.offline) throw e;
     if (cached && cached.data) { S.offlineCatalog = true; return cached.data; }
     return askAgain(e);
-  }).then(function (data) {
+  });
+  return Promise.race([answer, copyFirst]).then(function (data) {
     if (token !== S.catalogLoad && S.items) return data; // (a newer load already drew)
+    if (data === early) answer.then(function (d) {
+      // (The same as the copy; or all of it is coming in pages, and will be put in by those: catalogRest.)
+      if (d === data || !d || !d.items || d.pages > 1 || token !== S.catalogLoad || !S.profile || S.profile.id !== pid) return;
+      S.catalogVersion = d.base || d.version;
+      V.index(d.items);
+      V.catalogComplete();
+    }).catch(function () { S.heardCatalog = ''; /* (asked for again when the server is next heard from: realtime.js) */ });
     S.catalogVersion = data.base || data.version;
     var items = data.items || [];
     // A big copy from this device: the first part now (the page can be drawn), the rest in slices just after.
-    if (items.length > 150000 && !data.pages) indexInParts(token, items);
+    if (data.here) { /* (as it is) */ }
+    else if (items.length > 150000 && !data.pages) indexInParts(token, items);
     else V.index(items);
+    S.itemsOf = pid;
     if (!data.pages || data.pages <= 1) loadFinished();
     S.catLoadedAt = Date.now();
     if (S.catLiteNew) { S.catLiteNew = false; setTimeout(function () { V.toast(V.t('This device had trouble loading everything, so it now loads a lighter catalogue (the same titles, less kept in memory).'), { ms: 8000 }); }, 1500); }
@@ -149,6 +229,9 @@ function indexInParts(token, items) {
 }
 /** All of a big catalogue is in: everything that uses it hears, and the page is drawn again if that won't get in the way. */
 V.catalogComplete = function () {
+  // (Asked for ahead and not in it: another copy of a title that's there, or gone since.)
+  dropWanted();
+  if (V.search && S.catLite) V.search.reset(true); // (it waited: search.js schedule)
   V.emit('catalog');
   V.renderShell();
   // (Re-drawn only when it won't get in the way: not while typing, in a dialog, or watching full screen.)
@@ -174,6 +257,13 @@ V.catalogError = function (r) {
 // times over; parts of 1,000 take longer to read back.)
 var CACHE_PART = 2000;
 var saving = {}, stopped = {}; // (stopped: this page's own, replaced by a newer one)
+// (3.0.10: a title as it came, without what the page has put on it since (_eps…). A series opened while the copy was being
+// written had its episodes kept with it, and they were never asked for again: new ones didn't show. One whose episodes were
+// just being asked for can't be written at all — a promise — and the whole copy was given up: all of it fetched again.)
+var asSent = function (it) {
+  for (var k in it) if (k.charCodeAt(0) === 95) { var c = {}; for (var q in it) if (q.charCodeAt(0) !== 95) c[q] = it[q]; return c; }
+  return it;
+};
 V.saveCatalogCache = function (key, etag, data) {
   var items = (data && data.items) || [];
   var parts = Math.ceil(items.length / CACHE_PART);
@@ -207,7 +297,7 @@ V.saveCatalogCache = function (key, etag, data) {
     return V.idb.get(key).then(function (h) { return V.idb.set(key, head).then(function (ok) { if (ok === undefined) return noRoom(parts); return tidy((h && h.data && h.data.gen) || ''); }); });
   };
   var go = function () {
-    if (parts <= 1) return swap({ etag: etag, data: data });
+    if (parts <= 1) return swap({ etag: etag, data: Object.assign({}, data, { items: items.map(asSent) }) });
     var head = { etag: etag, data: { version: data.version, base: data.base, items: null, parts: parts, total: items.length, gen: gen } };
     var i = 0;
     var next = function () {
@@ -215,7 +305,7 @@ V.saveCatalogCache = function (key, etag, data) {
       if (i >= parts) return swap(head);
       var p = i++;
       // (A page nobody is looking at needn't wait for idle moments: a hidden tab's waits stretch to a minute each.)
-      return new Promise(function (ok) { if (document.hidden) setTimeout(ok, 0); else V.idle(ok, { timeout: 1500 }); }).then(function () { return V.idb.set(pk(p), items.slice(p * CACHE_PART, (p + 1) * CACHE_PART)); }).then(function (ok) { if (ok === undefined) return noRoom(p); return next(); });
+      return new Promise(function (ok) { if (document.hidden) setTimeout(ok, 0); else V.idle(ok, { timeout: 1500 }); }).then(function () { return V.idb.set(pk(p), items.slice(p * CACHE_PART, (p + 1) * CACHE_PART).map(asSent)); }).then(function (ok) { if (ok === undefined) return noRoom(p); return next(); });
     };
     return next();
   };
@@ -238,7 +328,7 @@ V.readCatalogCache = function (key) {
       var p = i++;
       return V.idb.get(c.data.gen ? key + '#' + c.data.gen + ':' + p : key + '#' + p).then(function (part) {
         if (!part || !part.length || !fine(part)) return null; // (a part missing: no copy, then)
-        for (var j = 0; j < part.length; j++) items.push(part[j]);
+        for (var j = 0; j < part.length; j++) { if (part[j]._eps) part[j] = asSent(part[j]); items.push(part[j]); } // (from a copy written before 3.0.10)
         return next();
       });
     };
@@ -302,7 +392,8 @@ V.fetchCatalogPage = (function () {
 
 /** The other pages of a big catalogue, one after another. Each is indexed as it comes (a little at a time), so search
  *  finds it straight away; the pages already on screen are re-drawn once it's all here. */
-V.catalogRest = function (token, pid, cacheKey, etag, first) {
+// hold: what's on screen stays until all of it is here (loadCatalog above).
+V.catalogRest = function (token, pid, cacheKey, etag, first, hold) {
   var all = first.items, page = 1, tries = 0, indexing = Promise.resolve();
   var stale = function () { return token !== S.catalogLoad || !S.profile || S.profile.id !== pid; };
   var show = function () {
@@ -320,6 +411,7 @@ V.catalogRest = function (token, pid, cacheKey, etag, first) {
     V.fetchCatalogPage.done();
     S.catalogVersion = data.base || data.version;
     loadFinished();
+    if (hold) V.index(all);
     V.catalogComplete();
     // (A very big catalogue may not fit in this browser's storage: then it's fetched again next time. The light one
     // isn't kept: reading it back would cost a slow device as much as fetching it.)
@@ -338,7 +430,7 @@ V.catalogRest = function (token, pid, cacheKey, etag, first) {
       page++; tries = 0;
       S.catalogLoading.got = all.length;
       show();
-      indexing = indexing.then(function () { if (!stale()) return V.indexMore(all); });
+      if (!hold) indexing = indexing.then(function () { if (!stale()) return V.indexMore(all); });
       return next();
     }).catch(function (e) {
       if (stale()) return;
@@ -370,11 +462,24 @@ var chCmp = function (a, b) { return (a.so || a.no || 0) - (b.so || b.no || 0); 
 // (A page at an https address can't show pictures from plain-http ones — three channel logos in four: those come
 // through the server instead, lib/imgproxy.js.)
 var viaServer = location.protocol === 'https:';
+// Lists many titles have in common (["en"], ["Drama", "Crime"]…), and the names of categories: each once, not one for every
+// title. (3.0.10: as read, 106,000 titles had 106,000 lists of languages: an eighth of what a TV keeps of a catalogue. Nothing
+// changes them in place.)
+var sameList = new Map();
+function shared(l) {
+  if (!l || !l.length || l.length > 4) return l;
+  var k = l.length === 1 && typeof l[0] === 'string' ? l[0] : JSON.stringify(l), had = sameList.get(k);
+  if (had) return had;
+  if (sameList.size > 5000) sameList.clear();
+  sameList.set(k, l);
+  return l;
+}
 function indexRange(items, from, to) {
   var groups = S.groups, chans = false;
   for (var i = from; i < to; i++) {
     var it = items[i];
     S.byKey.set(it.k, it);
+    if (S.wanted) takeWanted(it);
     if (viaServer) {
       if (it.i && it.i.charCodeAt(4) === 58 && it.i.lastIndexOf('http:', 0) === 0) it.i = '/api/img?u=' + encodeURIComponent(it.i);
       if (it.i2 && it.i2.charCodeAt(4) === 58 && it.i2.lastIndexOf('http:', 0) === 0) it.i2 = '/api/img?u=' + encodeURIComponent(it.i2);
@@ -393,8 +498,11 @@ function indexRange(items, from, to) {
       if (!l.length || epCmp(l[l.length - 1], it) <= 0) l.push(it);
       else { var lo = 0, hi = l.length; while (lo < hi) { var mid = (lo + hi) >> 1; if (epCmp(l[mid], it) <= 0) lo = mid + 1; else hi = mid; } l.splice(lo, 0, it); }
     }
+    if (it.lg) it.lg = shared(it.lg);
+    if (it.gn) it.gn = shared(it.gn);
+    if (it.sc) it.sc = shared(it.sc);
     var gm = groups[t];
-    if (gm) { var g = gm.get(it.g); if (!g) gm.set(it.g, (g = [])); g.push(it); }
+    if (gm) { var g = gm.get(it.g); if (!g) gm.set(it.g, (g = [])); else if (g.length) it.g = g[0].g; g.push(it); }
     // Smarter categories (smartcats.js): a title can be in several.
     var sc = it.sc, sm = sc && S.sgroups && S.sgroups[t];
     if (sm) for (var c = 0; c < sc.length; c++) { var sg = sm.get(sc[c]); if (!sg) sm.set(sc[c], (sg = [])); sg.push(it); }
@@ -409,6 +517,8 @@ function sortChannels() {
   S.radio.sort(chCmp);
 }
 V.index = function (items) {
+  // (Asked for ahead by the profile before: not this one's to see.)
+  if (S.wanted && S.wantedBy !== (S.profile && S.profile.id)) dropWanted();
   S.items = items;
   S.byKey = new Map();
   S.extra = S.extra || new Map();
@@ -483,6 +593,13 @@ V.loadEpisodes = function (show) {
   }, function (e) { show._epsP = null; throw e; });
   return show._epsP;
 };
+/** The entry of something another screen or person named (a party, a message, "play this here"). An episode is only known
+ *  here once its series (sk) has been opened: it was "not available on your profile". → the entry, or null. (3.0.10) */
+V.entryOf = function (k, sk) {
+  var it = V.entry(k), show = !it && sk ? V.entry(sk) : null;
+  if (it || !show || show.t !== 'show') return Promise.resolve(it);
+  return V.loadEpisodes(show).then(function () { return V.entry(k); }, function () { return null; });
+};
 
 /**
  * Episodes of Xtream series are fetched only when a show is opened, so after a reload the ones in your progress
@@ -493,7 +610,7 @@ V.warmEpisodes = function () {
   var want = [], seen = {};
   var add = function (k, sk) {
     if (!sk || seen[sk] || V.entry(k)) return;
-    var show = S.byKey.get(sk);
+    var show = V.entry(sk); // (one asked for ahead of the catalogue too: V.wantItems)
     if (!show || show._eps) return;
     seen[sk] = 1; want.push(show);
   };
@@ -522,9 +639,10 @@ V.flushProgress = function (keepalive) {
   // newer one another device saved in the meantime.)
   return Promise.all(list.map(function (b) {
     var body = { k: b.k, p: b.p, d: b.d, sk: b.sk, n: b.n, t: b.t, ago: Math.max(0, Date.now() - b.at) };
-    return V.api('/api/progress', { body: body, keepalive: !!keepalive }).catch(function (e) {
+    return V.api('/api/progress', { body: body, keepalive: !!keepalive }).then(function () { V.emit('progress-sent', b); }, function (e) { // (a download's place is kept with it until then: downloads.js)
       if (gen !== progressGen) return; // (the profile was left meanwhile: not kept for the next one)
       pendingProgress[b.k] = pendingProgress[b.k] || b;
+      V.emit('progress-unsent', b.k);
       // (Sent again in a while, not only at the next save or when the page is hidden; not for an answer that won't change.)
       if (!retryProgressT && !(e && e.status >= 400 && e.status < 500)) retryProgressT = setTimeout(function () { retryProgressT = 0; V.flushProgress(); }, 30000);
     });
@@ -693,7 +811,14 @@ V.continueWatching = function () {
     if (it.t === 'episode') {
       if (seenShows.has(it.sk)) continue;
       seenShows.add(it.sk);
-      if (p.w) { var nx = V.nextEpisode(it); if (nx && !(prog[nx.k] && prog[nx.k].w)) out.push({ it: nx, next: true, at: p.at }); continue; }
+      if (p.w) {
+        // (3.0.10: the next one not seen yet. An episode watched again, with the one after it seen already, took the
+        // series out of Continue watching, however many were still to come.)
+        var nx = V.nextEpisode(it);
+        for (var g = 0; nx && prog[nx.k] && prog[nx.k].w && g < 3000; g++) nx = (V.nextInOrder || V.nextEpisode)(nx); // (not V.nextEpisode: while shuffling that draws lots, and what it drew is what plays next)
+        if (nx && !(prog[nx.k] && prog[nx.k].w)) out.push({ it: nx, next: true, at: p.at });
+        continue;
+      }
       // The latest episode you started; if it's barely begun, still show it when you've watched more of the series.
       if (p.p > 20 || (prog[k].sk === it.sk ? perShow[it.sk] > 1 : perShow[it.sk] > 0)) out.push({ it: it, at: p.at });
       continue;
@@ -711,6 +836,7 @@ V.nextEpisode = function (ep) {
   for (var j = 0; j < list.length; j++) if (list[j].s > ep.s || (list[j].s === ep.s && list[j].e > ep.e)) return list[j];
   return null;
 };
+V.nextInOrder = V.nextEpisode; // (whatever the shuffle makes of the other: playprefs.js)
 
 /** Where to start a show: the episode in progress, else the one after the last watched, else the first. */
 V.resumePoint = function (show, eps) {
@@ -739,6 +865,13 @@ V.recentChannels = function () {
 
 V.isNew = function (it) { return it.ad && Date.now() / 1000 - it.ad < 14 * 86400; };
 // (Tracks inside files and streams name their language with three letters: "eng", "ger"/"deu"…)
+/** The same for a page to show: in the app's own language ("Français", "Néerlandais"), where langName is also what tracks are compared by. (3.0.10) */
+V.langShown = function (code) {
+  if (V.lang !== 'en' && /^[a-z]{2,3}$/.test(code || '')) {
+    try { var s = new Intl.DisplayNames([V.lang], { type: 'language', fallback: 'none' }).of(code); if (s) return s.charAt(0).toUpperCase() + s.slice(1); } catch (e) {}
+  }
+  return V.langName(code);
+};
 V.langName = (function () {
   var LANG3 = { eng: 'en', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', por: 'pt', dut: 'nl', nld: 'nl', swe: 'sv', nor: 'no', nob: 'no', dan: 'da', fin: 'fi', pol: 'pl', rus: 'ru', ukr: 'uk', jpn: 'ja', chi: 'zh', zho: 'zh', kor: 'ko', ara: 'ar', tur: 'tr', gre: 'el', ell: 'el', heb: 'he', hin: 'hi', cze: 'cs', ces: 'cs', slo: 'sk', slk: 'sk', hun: 'hu', rum: 'ro', ron: 'ro', bul: 'bg', hrv: 'hr', srp: 'sr', slv: 'sl', ice: 'is', isl: 'is', tha: 'th', vie: 'vi', ind: 'id', may: 'ms', msa: 'ms', per: 'fa', fas: 'fa', cat: 'ca', wel: 'cy', cym: 'cy', gle: 'ga', est: 'et', lav: 'lv', lit: 'lt' };
   return function (code) { var n = S.settings && S.settings.langNames, c = String(code || '').toLowerCase(); return (n && (n[code] || n[c] || n[LANG3[c]])) || String(code || '').toUpperCase(); };

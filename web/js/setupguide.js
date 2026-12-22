@@ -13,13 +13,15 @@
     { id: 'devices', t: V.t('Your other devices') },
   ];
   var browserTz = V.browserTz = function () { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } };
+  /** The key TMDB turned down (3.0.10: "TMDB is on", with a tick, stood under one typed wrong). */
+  var badKey = function (A) { return /rejected/.test(A.status.tmdb.error || '') ? A.status.tmdb.error : ''; };
   /** Is a step done? (Steps with nothing to do count as done.) */
   var done = function (id, A) {
     var c = (A.status.catalog && A.status.catalog.counts) || {};
     if (id === 'lists') return A.lists.length > 0;
-    if (id === 'guide') return !c.live || !!(A.status.epg && A.status.epg.channels);
+    if (id === 'guide') return (!c.live && !A.status.catalog.building) || !!(A.status.epg && A.status.epg.channels);
     if (id === 'langs') return !!(A.settings.defaultLangs && A.settings.defaultLangs.length);
-    if (id === 'tmdb') return !!A.status.tmdb.enabled;
+    if (id === 'tmdb') return !!A.status.tmdb.enabled && !badKey(A);
     return true;
   };
   V.setupProgress = function (A) { return V.t('{count} of {count2}', { count: STEPS.filter(function (s) { return done(s.id, A); }).length, count2: STEPS.length }); };
@@ -49,7 +51,7 @@
       }).join('') + '</ol>' +
       '<section class="card-sec sg-body" aria-labelledby="sg-h"><h2 id="sg-h">' + V.esc(step.t) + '</h2><div class="sg-step"></div>' +
       '<div class="btn-row sg-nav">' + (i ? '<button class="btn" data-sg-back>' + V.icon('back') + ' ' + V.t('Back') + '</button>' : '') + '<span class="sp"></span>' +
-      (last ? '<button class="btn primary" data-sg-finish>' + V.t('Finish') + '</button>' : '<button class="btn' + (done(step.id, A) ? ' primary' : '') + '" data-sg-next>' + (done(step.id, A) ? V.t('Next') : V.t('Skip for now')) + ' ' + V.icon('next') + '</button>') + '</div></section></div></div>';
+      (last ? '<button class="btn primary" data-sg-finish>' + V.t('Finish') + '</button>' : '<button class="btn' + (done(step.id, A) ? ' primary' : '') + '" data-sg-next>' + (done(step.id, A) ? V.tc('step', 'Next') : V.t('Skip for now')) + ' ' + V.icon('next') + '</button>') + '</div></section></div></div>';
     var body = V.$('.sg-step', view);
     var redraw = function () { return V.api('/api/admin').then(function (A2) { S.admin = A2; if (document.documentElement.contains(body)) draw(view, A2, i); }); };
     (RENDER[step.id] || function () {})(body, A, redraw);
@@ -65,14 +67,23 @@
       body.innerHTML = '<p>' + V.t('Add what your provider gave you: a <b>playlist address</b> (an M3U link) or an <b>Xtream Codes</b> login (a server, a username and a password). It’s read straight away, and everyone in the household sees it.') + '</p>' +
         (A.lists.length ? '<ul class="sg-lists">' + A.lists.map(function (l) {
           var st = l.status || {};
-          return '<li>' + V.icon(st.error ? 'info' : 'check', st.error ? '' : 'ok') + ' <b>' + V.esc(l.name) + '</b> <span class="dim">' + (st.error ? '<span class="err">' + V.esc(V.tm(st.error)) + '</span>' : V.plural(st.count || 0, 'item')) + '</span></li>';
+          return '<li>' + (l.refreshing ? '<span class="spinner sm"></span>' : V.icon(st.error ? 'info' : 'check', st.error ? '' : 'ok')) + ' <b>' + V.esc(l.name) + '</b> <span class="dim">' + (l.refreshing ? V.t('Refreshing…') : st.error ? '<span class="err">' + V.esc(V.tm(st.error)) + '</span>' : V.plural(st.count || 0, 'item')) + '</span></li>';
         }).join('') + '</ul>' : '') +
         '<div class="btn-row"><button class="btn ' + (A.lists.length ? '' : 'primary') + '" data-add>' + V.icon('plus') + ' ' + (A.lists.length ? V.t('Add another') : V.t('Add a list')) + '</button>' + (A.lists.length ? '<a class="btn" href="#/admin/lists">' + V.t('All the lists') + '</a>' : '') + '</div>' +
         '<p class="dim small">' + V.t('Also possible: a MAC portal, your own video folders, Jellyfin, Plex or Emby (in the same window).') + '</p>';
       V.$('[data-add]', body).onclick = function () { V.addListDialog().then(function (ok) { if (ok) redraw(); }); };
+      // (A big list still on its way — the answer to adding it doesn't wait for more than 45 s: shown when it's in.)
+      var look = function () { if (!document.documentElement.contains(body)) return; if (V.$('dialog[open]')) setTimeout(look, 4000); else redraw().catch(function () { setTimeout(look, 4000); }); };
+      if (A.lists.some(function (l) { return l.refreshing; })) setTimeout(look, 4000);
     },
-    guide: function (body, A) {
+    guide: function (body, A, redraw) {
       var c = A.status.catalog.counts || {}, ep = A.status.epg || {};
+      // (3.0.10: the list is in and its channels aren't in the catalogue yet: it said there were none.)
+      if (A.status.catalog.building) {
+        body.innerHTML = '<div class="spinner"></div><p>' + V.t('Getting the channels and films ready…') + '</p>';
+        setTimeout(function () { if (document.documentElement.contains(body)) redraw().catch(function () {}); }, 3000);
+        return;
+      }
       if (!c.live) { body.innerHTML = '<p>' + (A.lists.length ? V.t('No live channels in your lists, so there’s no TV guide to add.') : V.t('No live channels in your lists yet, so there’s no TV guide to add.')) + '</p>'; return; }
       body.innerHTML = ep.channels ? '<p>' + V.icon('check', 'ok') + ' ' + V.t('The TV guide is in: listings for {count}.', { count: V.plural(ep.channels, 'channel') }) + '</p><p class="dim">' + V.t('Channels still without listings can be matched to a guide in Admin → TV guides.') + '</p>' :
         '<p>' + V.t('Most Xtream Codes accounts bring their own guide; after adding one it can take a few minutes to arrive. Otherwise, add an XMLTV guide address from your provider, or let the app look for free ones that match your channels.') + '</p>';
@@ -87,13 +98,14 @@
       };
     },
     tmdb: function (body, A, redraw) {
-      var on = A.status.tmdb.enabled;
+      var on = A.status.tmdb.enabled && !badKey(A);
       body.innerHTML = '<p>' + V.t('A free key from The Movie Database (TMDB) adds posters, descriptions, cast and ratings, better recommendations, which streaming service a title is on, and age ratings for parental limits. Optional, and well worth the two minutes.') + '</p>' +
         (on ? '<p>' + V.icon('check', 'ok') + ' ' + V.t('TMDB is on.') + '</p>' : '<ol class="small"><li>' + V.t('Make a free account at <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener noreferrer">themoviedb.org</a>.') + '</li><li>' + V.t('In its Settings → API, ask for an API key (“Developer”, any app name).') + '</li><li>' + V.t('Paste the “API Key” or the “API Read Access Token” here.') + '</li></ol>') +
+        (badKey(A) ? '<p class="err">' + V.esc(V.tm(badKey(A))) + '</p>' : '') +
         '<label class="field"><span>' + V.t('TMDB key') + '</span><div class="inline"><input class="input" data-key value="' + V.esc(A.settings.tmdbKey || '') + '" placeholder="' + V.t('Paste the key') + '" autocomplete="off"><button class="btn primary" data-save>' + V.t('Save and test') + '</button></div></label>' +
         '<p class="dim small">' + V.t('Data and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.') + '</p>';
       V.$('[data-save]', body).onclick = function () {
-        V.adminSave({ tmdbKey: V.$('[data-key]', body).value }, V.t('Saved')).then(function () { return V.api('/api/admin/tmdb/test', { method: 'POST' }); }).then(function (j) { V.toast(j.ok ? V.t('TMDB works') : 'TMDB: ' + j.error, { error: !j.ok }); redraw(); }).catch(V.fail);
+        V.adminSave({ tmdbKey: V.$('[data-key]', body).value }, V.t('Saved')).then(function () { return V.api('/api/admin/tmdb/test', { method: 'POST' }); }).then(function (j) { V.toast(j.ok ? V.t('TMDB works') : V.tm(j.error), { error: !j.ok }); redraw(); }).catch(V.fail);
       };
     },
     tz: function (body, A, redraw) {

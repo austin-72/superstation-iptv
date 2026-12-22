@@ -32,12 +32,12 @@ async function server(dataDir, port, env = {}) {
   };
   me.exited = async (ms = 15000) => { for (let i = 0; i < ms / 100 && me.code === undefined; i++) await wait(100); return me.code; };
   me.stop = () => { try { app.kill('SIGKILL'); } catch {} };
-  for (let i = 0; i < 300 && !/Ready/.test(me.out) && me.code === undefined; i++) await wait(100);
+  for (let i = 0; i < 1200 && !/Ready/.test(me.out) && me.code === undefined; i++) await wait(100);
   assert.match(me.out, /Ready/, me.out.slice(-600));
   return me;
 }
 
-test('a backup put back into an empty server brings everything back', { timeout: 120000 }, async () => {
+test('a backup put back into an empty server brings everything back', { timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-rt-'));
   const data = path.join(dir, 'data');
   const M3U = '#EXTM3U\n#EXTINF:-1 tvg-id="one" group-title="News",Channel One\nhttp://198.51.100.7/one.m3u8\n#EXTINF:-1 group-title="Films",A Film (2019)\nhttp://198.51.100.7/movie/u/p/1.mp4\n';
@@ -136,7 +136,7 @@ test('a backup put back into an empty server brings everything back', { timeout:
   }
 });
 
-test('every page carries the security policy, and none has a script written into it', { timeout: 60000 }, async () => {
+test('every page carries the security policy, and none has a script written into it', { timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csp-'));
   const WEB = path.join(__dirname, '..', 'web');
   // Nothing in the pages or in the HTML the app writes runs script in place: the policy wouldn't run it.

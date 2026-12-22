@@ -301,7 +301,7 @@ test('compat.js string fill-ins match the built-ins', () => {
 test('srtToVtt: CRLF, arrows without spaces, extra blank lines, tags; decodeText', () => {
   const { srtToVtt, decodeText } = require('../lib/subtitles');
   assert.strictEqual(srtToVtt('1\r\n00:00:01,000 --> 00:00:02,000\r\n{\\an8}<i>Hi</i>\r\n\r\n2\r\n00:00:03,000-->00:00:04,000\r\n<font color="red">Yo</font>\r\n'),
-    'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<i>Hi</i>\n\n00:00:03.000 --> 00:00:04.000\nYo\n');
+    'WEBVTT\n\n00:00:01.000 --> 00:00:02.000 line:0\n<i>Hi</i>\n\n00:00:03.000 --> 00:00:04.000\nYo\n');
   assert.strictEqual(srtToVtt('00:01,000 --> 00:02,000\nA\n\n\n\n00:03,000 --> 00:04,000\nB'),
     'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA\n\n00:00:03.000 --> 00:00:04.000\nB\n');
   assert.strictEqual(srtToVtt(''), 'WEBVTT\n');
@@ -331,7 +331,7 @@ test('adminstats hours()', () => {
   const src = read('web/js/adminstats.js');
   const m = /var hours = (function \(s\) \{[\s\S]*?\});/.exec(src);
   assert.ok(m);
-  const hours = vm.runInNewContext('(' + m[1] + ')', { Math });
+  const hours = vm.runInNewContext('(' + m[1] + ')', { Math, V: { num: (n, o) => n.toLocaleString('en', o) } });
   assert.strictEqual(hours(1800), '30 min');
   assert.strictEqual(hours(5400), '1.5 h');
   assert.strictEqual(hours(36000), '10 h');

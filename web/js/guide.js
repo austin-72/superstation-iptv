@@ -30,10 +30,11 @@ V.route('guide', function (view, r) {
     // (2.9: one line — day, group, Now, search, and Options for the rest: only channels with listings, the genre
     // colours, On later.)
     '<button class="btn" data-now>' + V.icon('clock') + ' ' + V.t('Now') + '</button>' +
+    '<button class="btn g-eve" data-eve>' + V.t('Evening') + '</button>' +
     '<form class="inline g-sf" data-sf><input class="input" type="search" placeholder="' + V.t('Search listings') + '" aria-label="' + V.t('Search listings') + '" data-sq><button class="btn" aria-label="' + V.t('Search') + '">' + V.icon('search') + '</button></form>' +
     '<button class="btn" data-gopts aria-haspopup="menu">' + V.icon('sliders') + '<span class="g-opt-l"> ' + V.t('Options') + '</span></button></div>') + (colours ? V.guideLegend(colours) : '') +
     (kindDef ? '<p class="g-kind dim">' + V.esc(kindDef.label) + ' ' + V.t('· <a href="#/guide">Every channel</a>') + '</p>' : '') +
-    '<div class="guide" tabindex="-1"><div class="g-corner">' + V.esc(V.fmtDay(start + 3600e3)) + '</div><div class="g-times"></div><div class="g-chans"></div><div class="g-body"><div class="g-canvas"></div><div class="g-nowline"></div></div></div>';
+    '<div class="guide" tabindex="-1"><div class="g-corner"><span class="truncate">' + V.esc(V.fmtDay(start + 3600e3)) + '</span><span class="g-steps"><button class="icon-btn sm" data-step="-1" aria-label="' + V.t('Earlier') + '" title="' + V.t('Earlier') + '">' + V.icon('back') + '</button><button class="icon-btn sm" data-step="1" aria-label="' + V.t('Later') + '" title="' + V.t('Later') + '">' + V.icon('next') + '</button></span></div><div class="g-times"></div><div class="g-chans"></div><div class="g-body"><div class="g-canvas"></div><div class="g-nowline"></div></div></div>';
   if (!chans.length) { V.$('.guide', view).outerHTML = V.empty(V.t('No guide listings'), S.live.length ? V.t('None of these channels have TV listings. Turn off “Only channels with listings” in Options to see them anyway.') : V.t('There are no live channels.')); bindTools(); return; }
   var body = V.$('.g-body', view), canvas = V.$('.g-canvas', view), times = V.$('.g-times', view), side = V.$('.g-chans', view), nowline = V.$('.g-nowline', view);
   var width = (end - start) / 60000 * PX;
@@ -45,45 +46,83 @@ V.route('guide', function (view, r) {
   times.innerHTML = '<div style="width:' + width + 'px">' + th + '</div>';
   // Rows drawn (index → a token, so listings that arrive after their row was let go aren't drawn twice).
   var drawn = new Map(), tok = 0;
+  // Which rows' listings have been asked for (row → that token), and how many questions are under way: two at most, and
+  // the next is about the rows on screen by then (3.0.10). The scroll bar dragged down the channels asked for every
+  // stretch it went past: on a slow connection those answers all came first, and the place it stopped at stood empty.
+  var asked = {}, busy = 0;
   // Each row's programmes, as drawn. (Looked for through everything drawn instead — up to 400 rows, ten thousand and
   // more buttons — for each of the ten rows on screen, at every step of a scroll.)
   var byRow = {};
+  // Each drawn row's listings and which of them are drawn (3.0.10): those about what's on screen, a screen's width either
+  // side, the rest as the grid is moved sideways. (The whole day of every row was some 40 buttons a row, nine in ten of
+  // them out of sight, and each step of a scroll had the browser go over thousands: half a second a step on a computer.)
+  var rows = {};
   var progsOf = function (i) { return byRow[i] || []; };
   var px = function (ms) { return (ms - start) / 60000 * PX; };
+  /** Row i's programmes that are to be drawn now and aren't yet. */
+  function progsHtml(i) {
+    var st = rows[i], list = st.list, c = chans[i], html = '', now = Date.now(), n = list.length;
+    var w = body.clientWidth || 800, x0 = body.scrollLeft, x1 = x0 + w;
+    // (Already drawn to a whole programme well past each edge of the screen: nothing to do.)
+    if (st.b > st.a && (st.a === 0 || px(list[st.a].e) < x0 - w / 3) && (st.b === n || px(list[st.b - 1].s) > x1 + w / 3)) return '';
+    x0 -= w; x1 += w;
+    // (And one more each side, for the arrow keys: the next programme may be hours away.)
+    var a = 0, b = n;
+    while (a < n - 1 && px(list[a].e) <= x0) a++;
+    while (b > a + 1 && px(list[b - 1].s) >= x1) b--;
+    a = Math.max(0, a - 1); b = Math.min(n, b + 1);
+    if (st.b > st.a) { a = Math.min(a, st.a); b = Math.max(b, st.b); }
+    for (var j = a; j < b; j++) {
+      if (j >= st.a && j < st.b) continue;
+      var p = list[j], l = Math.max(0, px(p.s)), rr = Math.min(width, px(p.e));
+      if (rr - l < 2) continue;
+      var cls = (p.e <= now ? (!p.ph && V.catchup.canPlay(c, p) ? 'past arch' : 'past') : p.s <= now ? 'now' : '') + (p.ph ? ' ph' : colours ? ' k-' + (V.progKind(p, c) || 'none') : '');
+      var rem = V.hasReminder(c, p);
+      html += '<button class="gp ' + cls + '" data-r="' + i + '" style="top:' + i * ROW + 'px;left:' + l + 'px;width:' + (rr - l - 2) + 'px" data-k="' + V.esc(c.k) + '" data-s="' + p.s + '" data-e="' + p.e + '" title="' + V.esc(p.t + ' · ' + V.fmtClock(p.s) + '–' + V.fmtClock(p.e)) + '"><b class="truncate">' + (rem ? V.icon('bellf', 'tiny') : '') + V.esc(p.t) + '</b><small class="truncate">' + V.fmtClock(p.s) + (p.st ? ' · ' + V.esc(p.st) : '') + '</small></button>';
+    }
+    st.a = a; st.b = b;
+    return html;
+  }
+  function put(html) {
+    var el = canvas.lastElementChild;
+    canvas.insertAdjacentHTML('beforeend', html);
+    for (el = el ? el.nextElementSibling : canvas.firstElementChild; el; el = el.nextElementSibling) if (el.hasAttribute('data-s')) { var er = el.getAttribute('data-r'); (byRow[er] || (byRow[er] = [])).push(el); }
+  }
+  /** Rows let go. (Their programmes too: the arrow keys went on finding ones taken off the page, and stood still.) */
+  function drop(i) { drawn.delete(i); delete byRow[i]; delete rows[i]; delete asked[i]; }
   function draw() {
     var top = body.scrollTop, h = body.clientHeight;
     var a = Math.max(0, Math.floor(top / ROW) - 4), b = Math.min(chans.length, Math.ceil((top + h) / ROW) + 4);
-    var need = [];
-    for (var i = a; i < b; i++) if (!drawn.has(i)) need.push(i);
-    if (!need.length) return;
+    var need = [], wider = '';
+    for (var i = a; i < b; i++) if (!drawn.has(i)) need.push(i); else if (rows[i]) wider += progsHtml(i);
+    if (wider) { put(wider); queueShift(); }
+    if (need.length) side.insertAdjacentHTML('beforeend', need.map(function (i) { var c = chans[i]; return '<button class="g-ch" data-r="' + i + '" style="top:' + i * ROW + 'px" data-k="' + V.esc(c.k) + '" title="' + V.esc(c.n) + '" aria-label="' + V.esc(c.n + (V.isDown && V.isDown(c.k) ? ' ' + V.t('(may be down)') : '')) + '"><span class="num">' + (c.no || '') + '</span>' + V.art(c.i, c.n, 'art sm') + '<span class="dn-row g-ch-t"><span class="truncate">' + V.esc(c.n) + '</span>' + (V.downMark ? V.downMark(c) : '') + '</span></button>'; }).join(''));
+    if (need.length) side.scrollTop = body.scrollTop; // (rows drawn just now: the column can scroll that far now)
+    need.forEach(function (i) { drawn.set(i, 1); });
+    need = [];
+    for (var j = a; j < b; j++) if (!asked[j]) need.push(j);
+    if (!need.length || busy >= 2) return;
     var mine = ++tok;
-    need.forEach(function (i) { drawn.set(i, mine); });
+    need.forEach(function (i) { asked[i] = mine; });
     var keys = need.map(function (i) { return chans[i].k; });
-    side.insertAdjacentHTML('beforeend', need.map(function (i) { var c = chans[i]; return '<button class="g-ch" data-r="' + i + '" style="top:' + i * ROW + 'px" data-k="' + V.esc(c.k) + '" aria-label="' + V.esc(c.n + (V.isDown && V.isDown(c.k) ? ' ' + V.t('(may be down)') : '')) + '"><span class="num">' + (c.no || '') + '</span>' + V.art(c.i, c.n, 'art sm') + '<span class="dn-row g-ch-t"><span class="truncate">' + V.esc(c.n) + '</span>' + (V.downMark ? V.downMark(c) : '') + '</span></button>'; }).join(''));
-    side.scrollTop = body.scrollTop; // (rows drawn just now: the column can scroll that far now)
+    busy++;
+    var back = false, free = function () { if (!back) { back = true; busy--; } };
+    setTimeout(function () { if (!back && body.clientHeight) { free(); draw(); } }, 8000); // (one that hangs doesn't hold the others up)
     V.epg.range(keys, start, end).then(function (res) {
-      var now = Date.now();
+      free();
       var html = '';
       need.forEach(function (i) {
-        if (drawn.get(i) !== mine) return;
+        if (asked[i] !== mine) return;
         var c = chans[i];
         var list = res[c.k] || [];
         if (!list.length && res.failed) html += '<div class="gp none" data-r="' + i + '" style="top:' + i * ROW + 'px;left:0;width:' + width + 'px"><span class="gp-stick">' + V.t('Loading…') + '</span></div>';
         else if (!list.length) html += (V.parental && !V.parental.open(c) ? '<div class="gp none" data-r="' + i + '" style="top:' + i * ROW + 'px;left:0;width:' + width + 'px"><span class="gp-stick">' + V.icon('lock') + ' ' + V.t('Locked') + '</span></div>' : '<div class="gp none why" role="button" tabindex="0" data-r="' + i + '" data-k="' + V.esc(c.k) + '" style="top:' + i * ROW + 'px;left:0;width:' + width + 'px"><span class="gp-stick">' + V.t('No listings · why?') + '</span></div>');
-        list.forEach(function (p) {
-          var l = Math.max(0, px(p.s)), rr = Math.min(width, px(p.e));
-          if (rr - l < 2) return;
-          var cls = (p.e <= now ? (!p.ph && V.catchup.canPlay(c, p) ? 'past arch' : 'past') : p.s <= now ? 'now' : '') + (p.ph ? ' ph' : colours ? ' k-' + (V.progKind(p, c) || 'none') : '');
-          var rem = V.hasReminder(c, p);
-          html += '<button class="gp ' + cls + '" data-r="' + i + '" style="top:' + i * ROW + 'px;left:' + l + 'px;width:' + (rr - l - 2) + 'px" data-k="' + V.esc(c.k) + '" data-s="' + p.s + '" data-e="' + p.e + '" title="' + V.esc(p.t + ' · ' + V.fmtClock(p.s) + '–' + V.fmtClock(p.e)) + '"><b class="truncate">' + (rem ? V.icon('bellf', 'tiny') : '') + V.esc(p.t) + '</b><small class="truncate">' + V.fmtClock(p.s) + (p.st ? ' · ' + V.esc(p.st) : '') + '</small></button>';
-        });
+        if (list.length) { rows[i] = { list: list, a: 0, b: 0 }; html += progsHtml(i); }
         // The listings stop part-way through the day: say so in the empty space rather than leave it blank.
         var last = list.length ? list[list.length - 1].e : 0;
         if (last && last < end - 30 * 60e3 && !res.failed) { var ll = Math.max(0, px(last)); html += '<div class="gp none" data-r="' + i + '" style="top:' + i * ROW + 'px;left:' + ll + 'px;width:' + (width - ll) + 'px"><span class="gp-stick">' + (last > start ? V.t('No listings after {last}', { last: V.fmtClock(last) }) : V.t('No listings')) + '</span></div>'; }
       });
-      var el = canvas.lastElementChild;
-      canvas.insertAdjacentHTML('beforeend', html);
-      for (el = el ? el.nextElementSibling : canvas.firstElementChild; el; el = el.nextElementSibling) if (el.hasAttribute('data-s')) { var er = el.getAttribute('data-r'); (byRow[er] || (byRow[er] = [])).push(el); }
+      put(html);
       prune();
       queueShift();
       if (wantNow) focusNow();
@@ -93,18 +132,19 @@ V.route('guide', function (view, r) {
         if (again && (!ae2 || ae2 === document.body || ae2.id === 'view')) again.focus({ preventScroll: true });
       }
       if (res.failed) later(need, mine); else fails = 0;
+      if (body.clientHeight) draw(); // (for rows come on screen meanwhile; none once the page has been left)
     });
   }
   // (3.0.9: the server restarting, a proxy's error page or a dropped connection: those rows are asked for again in a few
   // seconds. They said "No listings" until the page was opened again.)
   var fails = 0;
-  function later(rows, mine) {
+  function later(list, mine) {
     setTimeout(function () {
       if (!document.documentElement.contains(body)) return;
       var ae = document.activeElement, at = ae && ae.getAttribute && body.contains(ae) ? [ae.getAttribute('data-r'), ae.getAttribute('data-s')] : null;
-      rows = rows.filter(function (i) { return drawn.get(i) === mine; });
-      if (!rows.length) return;
-      rows.forEach(function (i) { drawn.delete(i); V.$$('[data-r="' + i + '"]', side).concat(V.$$('[data-r="' + i + '"]', canvas)).forEach(function (el) { el.parentNode.removeChild(el); }); });
+      list = list.filter(function (i) { return asked[i] === mine; });
+      if (!list.length) return;
+      list.forEach(function (i) { drop(i); V.$$('[data-r="' + i + '"]', side).concat(V.$$('[data-r="' + i + '"]', canvas)).forEach(function (el) { el.parentNode.removeChild(el); }); });
       draw();
       if (at) setTimeout(function () { var el = !canvas.contains(document.activeElement) && V.$('.gp[data-r="' + at[0] + '"]' + (at[1] ? '[data-s="' + at[1] + '"]' : ''), canvas); if (el) el.focus({ preventScroll: true }); }, 400);
     }, Math.min(30000, 4000 * ++fails));
@@ -112,14 +152,16 @@ V.route('guide', function (view, r) {
   // Rows far from what's on screen are let go: scrolling through thousands of channels kept every row drawn (50,000
   // buttons by the end), and each scroll got slower, on TVs most of all. They're drawn again when they come back.
   function prune() {
-    if (drawn.size < 400) return;
-    var lo = Math.floor(body.scrollTop / ROW) - 150, hi = Math.ceil((body.scrollTop + body.clientHeight) / ROW) + 150;
+    // (3.0.10: from 80 rows, not 400, with 20 either side: twenty screens' worth is what each step then went over. The
+    // listings are kept, so a row that comes back is drawn at once.)
+    if (drawn.size < 80) return;
+    var lo = Math.floor(body.scrollTop / ROW) - 20, hi = Math.ceil((body.scrollTop + body.clientHeight) / ROW) + 20;
     var ae = document.activeElement, keep = ae && ae.getAttribute && ae.getAttribute('data-r'); // (the focused row stays)
     var far = function (r) { return (r < lo || r > hi) && String(r) !== keep; };
     [side, canvas].forEach(function (box) {
       V.$$('[data-r]', box).forEach(function (el) { if (far(+el.getAttribute('data-r'))) el.parentNode.removeChild(el); });
     });
-    drawn.forEach(function (t, i) { if (far(i)) { drawn.delete(i); delete byRow[i]; } });
+    drawn.forEach(function (t, i) { if (far(i)) drop(i); });
   }
   var placeNow = function () {
     var n = Date.now(); nowline.hidden = n < start || n > end; nowline.style.left = px(n) + 'px'; nowline.style.height = chans.length * ROW + 'px';
@@ -165,12 +207,18 @@ V.route('guide', function (view, r) {
   var scrollNow = function () { body.scrollLeft = Math.max(0, px(Math.floor(Date.now() / 1800e3) * 1800e3) - 16); };
   var was = V._guideAt && V._guideAt.hash === r.hash && Date.now() - V._guideAt.at < 1000 ? V._guideAt : null;
   V._guideAt = null;
-  if (was) { body.scrollLeft = was.x; body.scrollTop = was.y; } else if (dayOff === 0) scrollNow(); else body.scrollLeft = px(start + 18 * 3600e3);
+  // (3.0.10: another day of the same channels: at the channel it was at, not the first again.)
+  var to = V._guideTo && V._guideTo.g === g + '|' + kind ? V._guideTo : null;
+  V._guideTo = null;
+  var evening = function () { body.scrollLeft = px(new Date(start).setHours(19)); };
+  if (to) body.scrollTop = to.y;
+  if (was) { body.scrollLeft = was.x; body.scrollTop = was.y; } else if (to && to.x) body.scrollLeft = to.x === 'end' ? width : 0; else if (dayOff === 0) scrollNow(); else body.scrollLeft = px(new Date(day0.getFullYear(), day0.getMonth(), day0.getDate() + dayOff, 18).getTime()); // (six in the evening by the clock: a day the clocks change isn't 24 hours)
   draw();
   setTimeout(draw, 50);
   // With a remote: start on what's on now on the first channel, not on the buttons above the guide.
   // (Once the programmes have arrived, and only if nothing else has been picked yet.)
-  var wantNow = V.tvMode && dayOff === 0 && !was;
+  var wantNow = V.tvMode && dayOff === 0 && !was && !(to && to.f);
+  if (to && to.f) setTimeout(function () { var el = V.$(to.f, view); if (el && (!document.activeElement || document.activeElement === document.body || document.activeElement.id === 'view')) el.focus({ preventScroll: true }); }, 0);
   var refocus = was && was.f;
   function focusNow() {
     var a = document.activeElement;
@@ -186,6 +234,23 @@ V.route('guide', function (view, r) {
     var ae = document.activeElement, f = ae && canvas.contains(ae) && ae.getAttribute('data-s') ? [ae.getAttribute('data-k'), ae.getAttribute('data-s')] : null;
     V._guideAt = V._guideAt === 0 ? null : { hash: r.hash, x: body.scrollLeft, y: body.scrollTop, f: f, at: Date.now() };
   };
+  // Earlier and later, nearly a screen at a time, and on into the day before or after (3.0.10: with a mouse, this evening
+  // was a scroll bar at the foot of the grid away, and past midnight only the list of days).
+  V.$('.g-steps', view).onclick = function (e) {
+    var b = e.target.closest('[data-step]'), by = b && +b.getAttribute('data-step');
+    if (!b) return;
+    var x = body.scrollLeft, most = body.scrollWidth - body.clientWidth;
+    if (by > 0 ? x < most - 2 : x > 2) { body.scrollLeft = Math.max(0, Math.min(most, Math.round((x + by * Math.max(60 * PX, body.clientWidth - 45 * PX)) / (30 * PX)) * 30 * PX)); return; }
+    var nd = dayOff + by;
+    if (nd < -maxPast || nd > 7) return;
+    goDay(nd, by > 0 ? 'start' : 'end', '[data-step="' + by + '"]');
+  };
+  function goDay(nd, x, f) {
+    V._guideTo = { g: g + '|' + kind, y: body.scrollTop, x: x, f: f };
+    var q = new URLSearchParams(r.q);
+    if (nd) q.set('d', nd); else q.delete('d');
+    V.router.go('#/guide' + (q.toString() ? '?' + q : ''), true);
+  }
   side.addEventListener('click', function (e) { var b = e.target.closest('[data-k]'); if (b) V.play(V.entry(b.dataset.k), { list: chans }); });
   canvas.addEventListener('click', function (e) {
     // A row with no listings (or made-up blocks): say why, rather than leave it looking broken.
@@ -203,12 +268,25 @@ V.route('guide', function (view, r) {
     if (cur && cur.classList.contains('why') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); V.guideWhy(V.entry(cur.dataset.k)); return; }
     if (!cur || ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) < 0) return;
     e.preventDefault(); e.stopPropagation();
+    // No programmes in any row drawn that way: on to the next row's "why?", so the guide moves on and the rows after it
+    // are drawn. (3.0.10: a dozen channels without listings in a row — most of them, three days from now — and Down
+    // stood still for good; Up went to the buttons.)
+    var toBare = function (r1) {
+      var dir = e.key === 'ArrowDown' ? 1 : -1, el = null;
+      for (var j = 1; j <= 8 && !el; j++) el = V.$('.gp.why[data-r="' + (r1 + dir * j) + '"]', canvas);
+      if (!el) return false;
+      var y = parseFloat(el.style.top);
+      el.focus({ preventScroll: true });
+      if (y < body.scrollTop) body.scrollTop = y; else if (y + ROW > body.scrollTop + body.clientHeight) body.scrollTop = y + ROW - body.clientHeight;
+      setTimeout(draw, 60);
+      return true;
+    };
     if (cur.classList.contains('none')) {
       // (A row with no listings, reached by its "why?": Up and Down go on to the nearest row that has programmes.)
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       var y0 = parseFloat(cur.style.top), pick = null, pd = Infinity;
       V.$$('.gp[data-s]', canvas).forEach(function (x) { var y = parseFloat(x.style.top), dy = e.key === 'ArrowDown' ? y - y0 : y0 - y; if (dy > 0 && (dy < pd || (dy === pd && x.classList.contains('now')))) { pd = dy; pick = x; } });
-      if (pick) pick.focus();
+      if (pick) pick.focus(); else toBare(parseInt(cur.dataset.r, 10));
       return;
     }
     var top = parseFloat(cur.style.top), left = parseFloat(cur.style.left), w = parseFloat(cur.style.width);
@@ -228,6 +306,7 @@ V.route('guide', function (view, r) {
       if (dd < bd) { bd = dd; best = x; }
     });
     if (best) { best.focus(); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); setTimeout(draw, 60); }
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && toBare(r0)) return;
     // At the edge of the guide (top row, first programme): on to the buttons above or the channel list.
     else if ((e.key === 'ArrowUp' || e.key === 'ArrowLeft') && V.tvMove) {
       if (e.key === 'ArrowLeft') { var ch = V.$('.g-ch[style*="top:' + top + 'px"]', side); if (ch) { ch.focus({ preventScroll: true }); return; } }
@@ -236,17 +315,19 @@ V.route('guide', function (view, r) {
   });
   function bindTools() {
     var go = function (k, v) { var q = new URLSearchParams(r.q); if (v) q.set(k, v); else q.delete(k); V.router.go('#/guide' + (q.toString() ? '?' + q : ''), true); };
-    V.$('[data-day]', view).onchange = function (e) { go('d', e.target.value === '0' ? '' : e.target.value); };
+    V.$('[data-day]', view).onchange = function (e) { if (typeof goDay === 'function' && chans.length) goDay(+e.target.value, '', '[data-day]'); else go('d', e.target.value === '0' ? '' : e.target.value); };
     V.$('[data-grp]', view).onchange = function (e) { V.ls.set('guidegroup', e.target.value); go('g', e.target.value); };
     V.$('[data-gopts]', view).onclick = function (e) {
       V.menu(e.currentTarget, [
         { label: V.t('Only channels with listings'), checked: onlyEpg, fn: function () { V.ls.set('guideOnlyEpg', !onlyEpg); V.router.refresh(); } },
         { label: V.t('Colours for sport, films, news…'), checked: colours, fn: function () { V.setPref('guideColours', !colours); V.router.refresh(); } },
         { sep: true },
+        evening && !(V.$('[data-eve]', view) || {}).offsetWidth ? { label: V.t('Evening'), icon: 'clock', fn: evening } : null, // (a phone, where the button has no room; 3.0.10: only there, it was here beside its own button)
         { label: V.t('On later: films and sport'), icon: 'bell', fn: function () { V.router.go('#/onlater'); } },
       ]);
     };
-    V.$('[data-now]', view).onclick = function () { if (dayOff) go('d', ''); else if (typeof end === 'number' && Date.now() >= end) { V._guideAt = 0; V.router.refresh(); } /* (left open past midnight: today's guide, not the end of yesterday's) */ else if (typeof scrollNow === 'function') scrollNow(); }; // (the empty guide has none)
+    V.$('[data-now]', view).onclick = function () { if (dayOff) { if (chans.length) goDay(0, '', '[data-now]'); else go('d', ''); } else if (typeof end === 'number' && Date.now() >= end) { V._guideAt = 0; V.router.refresh(); } /* (left open past midnight: today's guide, not the end of yesterday's) */ else if (typeof scrollNow === 'function') scrollNow(); }; // (the empty guide has none)
+    V.$('[data-eve]', view).onclick = function () { if (evening) evening(); };
     var lc = V.$('[data-colours]', view);
     if (lc) lc.onchange = function () { V.setPref('guideColours', lc.checked); V.router.refresh(); };
     V.$('[data-sf]', view).onsubmit = function (e) { e.preventDefault(); var q = V.$('[data-sq]', view).value.trim(); if (q) V.programmeSearch(q); };

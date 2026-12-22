@@ -45,3 +45,9 @@ div.mv { display: flex; flex-direction: column; height: 100vh; height: 100dvh; b
 }
 /* TVs: bigger focus ring. */
 .tv .mv-tile:focus { box-shadow: 0 0 0 4px #fff; }
+/* (3.0.10: installed on a phone, its Back button and buttons were under the clock, or the notch when held sideways; and a
+   tablet has no pointer to bring a tile's buttons up with.) */
+div.mv { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+@media (hover: none) { html:not(.tv) .mv-acts { opacity: 1; } }
+/* (3.0.10: multiview is black in every look; the light look's grey for what matters less was dark on it.) */
+.theme-light .mv-hint.dim { color: rgba(255,255,255,.7); }

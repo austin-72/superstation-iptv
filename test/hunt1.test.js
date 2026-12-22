@@ -189,7 +189,7 @@ test('start over: at the end of the archive so far it carries on, and one that b
   const s = Date.UTC(2026, 0, 5, 20);
   const end = (position, cutAt) => {
     const got = []; let f;
-    const self = { started: true, vod: true, duration: 3600, position, it: { t: 'catchup', prog: { s, e: s + 3600e3 }, cutAt }, _saveProgress() {}, _wakeLock() {}, onEnded: () => got.push('carry on'), _fatal: () => got.push('broken off') };
+    const self = { started: true, vod: true, duration: 3600, position, it: { t: 'catchup', prog: { s, e: s + 3600e3 }, cutAt }, _saveProgress() {}, _wakeLock() {}, _notWatching() {}, onEnded: () => got.push('carry on'), _fatal: () => got.push('broken off') };
     vm.runInNewContext(body, { v: { addEventListener: (t, g) => { f = g; } }, self, V: { en: (x) => x }, isFinite, Math });
     f(); return got[0];
   };

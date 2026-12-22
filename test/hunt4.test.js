@@ -194,7 +194,7 @@ test('a round of refreshes: lists due soon go with the one that is due, and what
   assert.strictEqual(ended, 0);
 });
 
-test('TMDB asked about titles it doesn’t know: not a new catalogue for every device', { timeout: 60000 }, async (t) => {
+test('TMDB asked about titles it doesn’t know: not a new catalogue for every device', { timeout: 240000 }, async (t) => {
   let asked = 0;
   const tm = http.createServer((req, res) => { asked++; res.setHeader('Content-Type', 'application/json'); res.end(/\/search\//.test(req.url) ? '{"results":[]}' : '{}'); });
   await new Promise((ok) => tm.listen(0, '127.0.0.1', ok));

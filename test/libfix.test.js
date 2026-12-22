@@ -17,12 +17,12 @@ test('library scan lists each folder once (no per-file readdir / exists checks)'
   const root = tmp('libfix-');
   const films = path.join(root, 'Films');
   fs.mkdirSync(films);
-  for (let i = 0; i < 400; i++) fs.writeFileSync(path.join(films, `Movie ${i} (2001).mp4`), '');
+  for (let i = 0; i < 400; i++) fs.writeFileSync(path.join(films, `Movie ${i} (2001).mp4`), 'x');
   fs.writeFileSync(path.join(films, 'Movie 7 (2001).jpg'), '');
   fs.writeFileSync(path.join(films, 'Movie 7 (2001).en.srt'), '');
   const show = path.join(root, 'Show', 'Season 1');
   fs.mkdirSync(show, { recursive: true });
-  fs.writeFileSync(path.join(show, 'Show S01E01.mkv'), '');
+  fs.writeFileSync(path.join(show, 'Show S01E01.mkv'), 'x');
   fs.writeFileSync(path.join(root, 'Show', 'poster.png'), '');
   const store = { data: { items: {}, scannedAt: null }, save() {} };
   const lib = new Library({ folders: () => [root], store, media: { probeAvailable: false }, thumbDir: tmp('libfix-th-') });

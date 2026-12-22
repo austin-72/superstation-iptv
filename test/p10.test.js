@@ -208,7 +208,7 @@ function client(base) {
   };
 }
 
-test('the real server: list rows, wishlist arrivals, the bell and your viewing', { timeout: 120000 }, async () => {
+test('the real server: list rows, wishlist arrivals, the bell and your viewing', { timeout: 240000 }, async () => {
   const tm = await tmdbMock.start();
   const entry = (name, url, group) => `#EXTINF:-1 group-title="${group}",${name}\n${url}\n`;
   let m3u = '#EXTM3U\n' + entry('News One', 'http://127.0.0.1:1/live/1.m3u8', 'News') + entry('The Matrix (1999)', 'http://127.0.0.1:1/movie/1.mp4', 'Films') + entry('Blade Runner (1982)', 'http://127.0.0.1:1/movie/7.mp4', 'Films') +
@@ -223,7 +223,7 @@ test('the real server: list rows, wishlist arrivals, the bell and your viewing',
   app.stderr.on('data', (d) => { out += d; });
   const api = client(`http://127.0.0.1:${port}`);
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.strictEqual((await api('POST', '/api/login', { password: 'pw-test' })).status, 200);
     assert.ok((await api('POST', '/api/profiles', { name: 'Alex', pin: '1234', avatar: 1 })).body.admin);
     const added = await api('POST', '/api/admin/lists', { type: 'url', name: 'Test', url: `http://127.0.0.1:${pl.address().port}/list.m3u` });

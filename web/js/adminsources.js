@@ -85,6 +85,8 @@ V.adminTabs.outputs = function (body, A) {
     var keep = pending || focusOf(document.activeElement);
     pending = null;
     var base = location.protocol + '//' + location.host;
+    // (The tuner's: an address on the home network, whatever this page was opened at. '' = none is known.)
+    var home = /^(localhost|\[.*\]|\d+\.\d+\.\d+\.\d+|[^.]+|.*\.(local|lan|home\.arpa|ts\.net))$/i.test(location.hostname) ? base : O.hdhr.local || '';
     var logins = {};
     O.logins.forEach(function (x) { logins[x.profile] = x; });
     body.innerHTML =
@@ -103,14 +105,16 @@ V.adminTabs.outputs = function (body, A) {
       '<label class="check"><input type="checkbox" data-o="hdhr"' + (O.hdhr.enabled ? ' checked' : '') + '><span>' + V.t('Turn on the tuner') + '</span></label>' +
       (O.hdhr.enabled ? '<div class="grid2"><label class="field"><span>' + V.t('Tuners (streams at once)') + '</span><input class="input" type="number" min="1" max="8" data-o="tuners" value="' + O.hdhr.tuners + '"></label>' +
         '<label class="field"><span>' + V.t('Channels as seen by') + '</span><select class="input" data-o="profile">' + O.profiles.map(function (p) { return '<option value="' + V.esc(p.id) + '"' + ((O.hdhr.profile || '') === p.id || (!O.hdhr.profile && p.admin) ? ' selected' : '') + '>' + V.esc(p.name) + '</option>'; }).join('') + '</select></label></div>' +
-        copyRow(V.t('Tuner address (Plex: Live TV &amp; DVR → Set up → enter it by hand; Jellyfin: Live TV → Tuner devices → HDHomeRun)'), base) +
-        copyRow(V.t('TV guide for it (XMLTV)'), base + '/hdhr/epg.xml') +
+        '<label class="check"><input type="checkbox" data-o="limits"' + (O.hdhr.limits ? ' checked' : '') + '><span>' + V.t('The tuner keeps to that profile’s screen time') + ' <small class="dim">' + V.t('What’s watched through it counts, and it stops at bedtime or when the time is up. A media server’s recordings stop too.') + '</small></span></label>' +
+        (home ? '' : '<p class="note">' + V.icon('info') + ' <span>' + V.t('This page is open at an address from outside your home. A media server needs this server’s address on the home network instead, such as http://192.168.1.20:8080.') + '</span></p>') +
+        (home ? copyRow(V.t('Tuner address (Plex: Live TV &amp; DVR → Set up → enter it by hand; Jellyfin: Live TV → Tuner devices → HDHomeRun)'), home) +
+        copyRow(V.t('TV guide for it (XMLTV)'), home + '/hdhr/epg.xml') : '') +
         '<p class="dim small">' + V.t('The tuner never uses more of a provider’s connections than it allows, counting everyone watching here.') + '</p>' : '') +
       '</section>' +
       (O.active.length ? '<section class="card-sec"><h2>' + V.t('Other apps, in the last few hours') + '</h2><ul class="simple">' + O.active.map(function (a) { var p = O.profiles.filter(function (x) { return x.id === a.profile; })[0]; return '<li>' + V.esc(a.kind === 'hdhr' ? V.t('Tuner') : V.t('Xtream login')) + ' · ' + V.esc(p ? p.name : '') + ' · ' + V.esc(a.n) + ' <span class="dim">' + V.t('· {ip} · since {since}', { ip: V.esc(a.ip), since: V.fmtAgo(a.since) }) + '</span></li>'; }).join('') + '</ul></section>' : '');
     refocus(keep);
   };
-  var load = function () { return V.api('/api/admin/outputs').then(function (r) { O = r; draw(); }).catch(function (e) { body.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; }); };
+  var load = function () { return V.api('/api/admin/outputs').then(function (r) { O = r; draw(); }).catch(function (e) { body.innerHTML = V.failed(e); }); };
   // (A failed save redraws too, so the switch shows what's really saved.)
   var save = function (el, patch) {
     pending = focusOf(el); el.disabled = true;
@@ -141,5 +145,6 @@ V.adminTabs.outputs = function (body, A) {
     else if (k === 'hdhr') save(e.target, { hdhr: { enabled: e.target.checked } });
     else if (k === 'tuners') { var n = V.adminNum(e.target, O.hdhr.tuners); if (n !== null) save(e.target, { hdhr: { tuners: n } }); }
     else if (k === 'profile') save(e.target, { hdhr: { profile: e.target.value } });
+    else if (k === 'limits') save(e.target, { hdhr: { limits: e.target.checked } });
   };
 };

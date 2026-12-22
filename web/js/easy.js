@@ -95,7 +95,7 @@
   var tipLater = function () {
     if (!isTV() || V.ls.get('tipPhoneRemote', false)) return;
     setTimeout(function () {
-      if (!isTV() || V.ls.get('tipPhoneRemote', false) || (V.player && V.player.started)) return;
+      if (!isTV() || V.ls.get('tipPhoneRemote', false) || (V.player && V.player.it)) return; // (.it, not .started: it lay over a channel that was still connecting. 3.0.10)
       V.ls.set('tipPhoneRemote', true);
       // (A note in the corner that can't take focus or cover what's on screen: it goes after 8 s, or on any key.
       // Settings → Phone and TV has it for good.)

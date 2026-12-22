@@ -15,7 +15,7 @@ const hasFfmpeg = spawnSync(cfg.ffmpeg, ['-version']).status === 0;
 const fn = (src, name) => { const m = new RegExp(`${name.replace(/\./g, '\\.')} = function[\\s\\S]*?\\n\\};`).exec(src); return m ? m[0] : ''; };
 const tick = (ms) => new Promise((ok) => setTimeout(ok, ms || 0));
 
-test('a film resumed part-way has its sound from the first picture on, and says where that picture is', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 60000 }, async () => {
+test('a film resumed part-way has its sound from the first picture on, and says where that picture is', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hunt2-'));
   const src = path.join(dir, 'f.mkv');
   // (A key frame every 6 s: asked for 11 s, the picture starts at 6.)
@@ -226,7 +226,7 @@ test('a watch party is told where a jump is going, not "paused at the beginning"
   p.seek(900);
   assert.strictEqual(p.said, 900);
   const src = read('web/js/social.js'), sent = [];
-  const ctx = vm.createContext({ cur: { id: 1 }, applying: false, V: { player: p, watch: { it: p.it }, api: (u, o) => { sent.push(o.body); return Promise.resolve(); }, fail() {} } });
+  const ctx = vm.createContext({ cur: { id: 1 }, sent: 0, asked: 0, waiting: 0, page: 'x', pace: null, V: { player: p, watch: { it: p.it }, api: (u, o) => { sent.push(o.body); return Promise.resolve(); }, fail() {} } });
   vm.runInContext(/function send\(quiet\) \{[\s\S]*?\n  \}/.exec(src)[0], ctx);
   p.video.paused = true; // (emptied for the jump)
   ctx.send();
@@ -315,11 +315,12 @@ test('a copy the server is converting over its only connection isn’t given up 
 test('converting in the browser: the viewer’s language is found by its three-letter code too', async () => {
   const names = { de: 'German', ger: 'German', en: 'English', eng: 'English' };
   const pick = async (lang, codes) => {
-    const tracks = codes.map((c) => ({ languageCode: c, codec: 'ac3', numberOfChannels: 2, getCodecParameterString: async () => { throw new Error('enough'); }, canDecode: async () => true }));
+    const tracks = codes.map((c) => ({ languageCode: c.slice(0, 3), name: c.slice(4), codec: 'ac3', numberOfChannels: 2, getCodecParameterString: async () => { throw new Error('enough'); }, canDecode: async () => true }));
     const M = { UrlSource: function () {}, ALL_FORMATS: [], Input: function () { return { computeDuration: async () => 9, getPrimaryVideoTrack: async () => null, getPrimaryAudioTrack: async () => tracks[0], getAudioTracks: async () => tracks }; }, getFirstEncodableAudioCodec: async () => 'aac' };
     const w = { addEventListener() {}, MediaSource: function () {} };
     const V = { en: (x) => x, langName: (c) => names[c] || String(c).toUpperCase() };
     const ctx = vm.createContext({ V, window: w, document: { createElement: () => ({}), head: { appendChild() {} } }, setTimeout: () => 0, Promise });
+    vm.runInContext(/V\.sideSound = [\s\S]*?\n\};/.exec(read('web/js/player.js'))[0], ctx); // (sideSound and soundIn)
     vm.runInContext(read('web/js/inbrowser.js'), ctx);
     let ready; w.addEventListener = (n, f) => { ready = f; };
     let ctl; const go = V.mbStart({}, 'http://x/a.mkv', 0, { lang, onCtl: (c) => { ctl = c; } }).catch(() => {});
@@ -329,9 +330,11 @@ test('converting in the browser: the viewer’s language is found by its three-l
   assert.strictEqual(await pick('de', ['eng', 'ger']), 1);
   assert.strictEqual(await pick('en', ['ger', 'eng']), 1);
   assert.strictEqual(await pick('fr', ['eng', 'ger']), 0);
+  assert.strictEqual(await pick('en', ['ger', 'eng Commentary', 'eng']), 2);
+  assert.strictEqual(await pick('en', ['ger Audio description', 'ger', 'eng Commentary']), 1);
 });
 
-test('a console’s own player: the first list has the three pieces such a player needs, and a start that failed says what was fetched', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 60000 }, async () => {
+test('a console’s own player: the first list has the three pieces such a player needs, and a start that failed says what was fetched', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 240000 }, async () => {
   const http = require('http'), net = require('net'), { spawn } = require('child_process');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hunt2-srv-')), film = path.join(dir, 'f.ts');
   assert.strictEqual(spawnSync(cfg.ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=25', '-f', 'lavfi', '-i', 'sine', '-t', '60', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '100', '-c:a', 'aac', '-f', 'mpegts', film]).status, 0);
@@ -354,7 +357,7 @@ test('a console’s own player: the first list has the three pieces such a playe
     const t = await r.text(); try { return JSON.parse(t); } catch { return t; }
   };
   try {
-    for (let i = 0; i < 200 && !/Ready/.test(out); i++) await tick(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await tick(100);
     await req('POST', '/api/login', { password: 'pw-test' });
     await req('POST', '/api/profiles', { name: 'Alex', pin: '1234', avatar: 1 });
     await req('POST', '/api/admin/lists', { type: 'url', name: 'P', url: `http://127.0.0.1:${pv.address().port}/l.m3u` });
@@ -383,7 +386,7 @@ function wired(over) {
   vm.runInContext(fn(src, 'PP._bindVideo') + fn(src, 'PP._pingSession'), ctx);
   const video = { addEventListener: (n, f) => { (L[n] = L[n] || []).push(f); }, paused: false };
   const p = Object.assign({ video, host: el, el, token: 5, it: { k: 'f' }, alt: -1, vod: true, started: true, duration: 6000, position: 0, sessionId: 's', fatal: [], ended: 0,
-    _fatal(e) { this.fatal.push(e.message); }, _saveProgress() {}, _wakeLock() {}, _wake() {}, _msg() {}, onEnded() { this.ended++; } }, ctx.PP, over);
+    _fatal(e) { this.fatal.push(e.message); }, _saveProgress() {}, _wakeLock() {}, _notWatching() {}, _wake() {}, _msg() {}, _mediaPos() {}, onEnded() { this.ended++; } }, ctx.PP, over);
   p._bindVideo(video);
   p.fire = (n) => (L[n] || []).forEach((f) => f());
   return p;
@@ -416,7 +419,7 @@ test('sound made as Opus in the browser is made at 48 kHz, the only rate the bro
 test('the sound and subtitles chosen in one episode are kept, by language, in the next of the series', () => {
   const src = read('web/js/player.js'), loads = [];
   const ctx = vm.createContext({ PP: {}, V: { pref: () => 'en', langName: (x) => x }, S: { profile: {} } });
-  vm.runInContext(/var sameLang = function[\s\S]*?\n\};/.exec(src)[0] + ['PP._keepPicks', 'PP._keptAudio', 'PP._wantAudio', 'PP._resumeSubs'].map((n) => fn(src, n)).join('\n'), ctx);
+  vm.runInContext(/var sameLang = function[\s\S]*?\n\};/.exec(src)[0] + /V\.sideSound = [\s\S]*?\n\};/.exec(src)[0] + ['PP._keepPicks', 'PP._keptAudio', 'PP._wantAudio', 'PP._resumeSubs'].map((n) => fn(src, n)).join('\n'), ctx);
   const mk = () => Object.assign({ it: { k: 'e1', t: 'episode', sk: 's' }, alt: -1, _audioPick: null, _fileSub: -1, fileAudio(i) { loads.push(i); }, fileSub(i) { this.sub = i; }, _autoSubs() { this.sub = 'auto'; } }, ctx.PP);
   const picks = { a: { i: 1, alt: -1, lang: 'jpn' }, s: { alt: -1, lang: 'eng', forced: false }, off: false };
   const p = mk(); p._keepPicks({ k: 'e2', t: 'episode', sk: 's' }, picks);

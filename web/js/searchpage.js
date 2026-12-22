@@ -31,7 +31,7 @@ V.route('search', function (view, r) {
     }
     // "with tom hanks", "directed by nolan": people only.
     var pq = V.peopleQuery(q);
-    var D = { q: q, pq: pq, all: [], by: { movie: [], show: [], live: [], radio: [], episode: [] }, top: [], f: null, filtered: null, cats: [], people: [], aka: [], akaMore: [], about: [], tv: [], pplF: null };
+    var D = { q: q, pq: pq, all: [], by: { movie: [], show: [], live: [], radio: [], episode: [] }, top: [], f: null, filtered: null, cats: [], people: [], aka: [], akaMore: [], about: [], tv: [], pplF: null, wait: false, near: null };
     cur = D; sel.cat = null; sel.dec = 0;
     // (Titles too when it's asked as a person — "with love", "director's cut" are titles as well.)
     {
@@ -64,6 +64,9 @@ V.route('search', function (view, r) {
       // A category's name ("christmas", "halloween", "netflix"): its films, series and channels first, most popular first.
       D.named = V.smart && V.smart.on() ? V.smart.matching(q) : [];
     }
+    // (3.0.10: while the server's part of the answer is still to come, nothing found here isn't "No matches" yet: that
+    // showed for half a second before the films of each actor searched for.)
+    D.wait = (pq ? pq.name : q).length >= 3;
     draw();
     // Actors, directors and creators; the other names titles go by; what they're about (the server's), after a pause.
     var my2 = ++peopleReq;
@@ -72,17 +75,18 @@ V.route('search', function (view, r) {
       if (my2 !== peopleReq) return;
       V.api('/api/search/extra?q=' + encodeURIComponent(who) + (pq ? '&people=only' + (pq.role ? '&role=' + pq.role : '') : '')).then(function (x) {
         if (my2 !== peopleReq || cur !== D) return;
-        D.people = x.people || []; D.aka = (x.aka || []).map(V.entry).filter(Boolean); D.akaMore = (x.akaMore || []).map(V.entry).filter(Boolean);
+        // (Someone spelled nearly like that: only when no title is.)
+        D.people = (x.people || []).filter(function (pp) { return !pp.near || pq || !D.top.length; }); D.aka = (x.aka || []).map(V.entry).filter(Boolean); D.akaMore = (x.akaMore || []).map(V.entry).filter(Boolean);
         D.about = (x.about || []).map(function (a) { return { name: a.name, items: a.keys.map(V.entry).filter(Boolean) }; }).filter(function (a) { return a.items.length; });
         // "tom hanks comedy": nobody's called that — the person, then the genre or years as a filter on their titles.
         if (!D.people.length && D.f && D.f.rest && D.f.rest.length >= 3) {
           return V.api('/api/search/people?q=' + encodeURIComponent(D.f.rest)).then(function (pp) {
             if (my2 !== peopleReq || cur !== D) return;
-            D.people = pp || []; D.pplF = D.f; draw(true);
+            D.wait = false; D.people = pp || []; D.pplF = D.f; draw(true);
           });
         }
-        draw(true);
-      }).catch(function () {});
+        D.wait = false; draw(true);
+      }).catch(function () { if (my2 === peopleReq && cur === D && D.wait) { D.wait = false; draw(true); } });
     }, 300);
     // TV listings matching (from the guide), after a short pause.
     var my = ++epgReq;
@@ -97,8 +101,8 @@ V.route('search', function (view, r) {
   var fits = function (it) { var f = cur && cur.f; return !!f && (!f.from || (it.y && it.y >= f.from && it.y <= f.to)) && (!f.genres.length || f.genres.every(function (g) { return (it.gn || []).indexOf(g) >= 0; })) && !V.inList('hidden', it.k); };
 
   // ---------------------------------------------------------------- drawing: chips to narrow it down, then the rows
-  var cur = null, sel = { type: 'all', cat: null, dec: 0 };
-  var TYPES = [['all', V.t('All')], ['people', V.t('People')], ['movie', V.t('Films')], ['show', V.t('Series')], ['live', V.t('Channels')], ['episode', V.t('Episodes')], ['radio', V.t('Radio')]];
+  var cur = null, sel = { type: 'all', cat: null, dec: 0 }, drawNo = 0;
+  var TYPES = [['all', V.t('All')], ['people', V.t('People')], ['movie', V.t('Movies')], ['show', V.t('Series')], ['live', V.t('Channels')], ['episode', V.t('Episodes')], ['radio', V.t('Radio')]];
   var showOf = function (it) { return it.t === 'episode' ? V.showOf(it) || it : it; };
   /** The category chips: what the results fall into (and categories named like the search), most of them first. */
   var catsOf = function (D, list) {
@@ -116,7 +120,7 @@ V.route('search', function (view, r) {
     ids.sort(function (a, b) { return (named.indexOf(b) >= 0) - (named.indexOf(a) >= 0) || n[b] - n[a]; });
     return ids.slice(0, 10).map(function (id) {
       var t = Object.keys(ty[id]).sort(function (a, b) { return ty[id][b] - ty[id][a]; })[0];
-      return { id: id, n: n[id], label: id.indexOf('gn:') === 0 ? id.slice(3) : V.smart.label(id, t), t: t };
+      return { id: id, n: n[id], label: id.indexOf('gn:') === 0 ? V.t(id.slice(3)) : V.smart.label(id, t), t: t };
     });
   };
   var inDec = function (it) { if (!sel.dec) return true; var b = showOf(it); return b.t === 'live' || b.t === 'radio' || (!!b.y && b.y >= sel.dec && b.y < sel.dec + 10); };
@@ -170,7 +174,21 @@ V.route('search', function (view, r) {
     out.innerHTML = chips + '<div class="sr-rows"></div>';
     var rows = V.$('.sr-rows', out), any = false;
     var want = function (t) { return sel.type === 'all' || sel.type === t; };
-    var add = function (o) { o.items = uniq(o.items).filter(inCat).filter(inDec); var x = V.row(o); if (x) { rows.appendChild(x); any = true; } };
+    // (Typed with the remote on the on-screen keyboard, which is on top of nearly all of this: the first two rows at once,
+    // the others one at a time, so the next press isn't kept waiting for all of them. 3.0.10: each letter held a slow TV
+    // up for half a second to a second.)
+    var typing = V.tvMode && osk && osk.contains(document.activeElement), later = [], nRows = 0, my = ++drawNo;
+    var add = function (o) {
+      o.items = uniq(o.items).filter(inCat).filter(inDec);
+      if (!o.items.length) return;
+      any = true;
+      if (typing && ++nRows > 2) later.push(o); else rows.appendChild(V.row(o));
+    };
+    var addLater = function () {
+      if (my !== drawNo || !document.contains(rows)) return;
+      rows.insertBefore(V.row(later.shift()), V.$('.sr-tv', rows)); // (what's on TV stays last)
+      if (later.length) setTimeout(addLater, 40);
+    };
     // One kind chosen: all of them, as a grid (films and series) or a row.
     if (sel.type === 'movie' || sel.type === 'show') {
       var g = document.createElement('div'); rows.appendChild(g);
@@ -227,13 +245,20 @@ V.route('search', function (view, r) {
     // On TV: programmes in the guide.
     if ((sel.type === 'all' || sel.type === 'live') && D.tv.length && !sel.cat) {
       var now = Date.now(), sec = document.createElement('section');
-      sec.className = 'row';
-      sec.innerHTML = '<div class="row-h"><h2>' + V.t('On TV') + '</h2></div><ul class="hits">' + D.tv.slice(0, 20).map(function (h, i) { var c = V.entry(h.k); if (!c) return ''; return '<li><button class="hit" data-h="' + i + '"><span class="dim num">' + V.fmtDay(h.s) + ' ' + V.fmtClock(h.s) + '</span><b>' + V.esc(h.t) + '</b><span class="dim truncate">' + V.esc(c.n) + (h.s <= now && h.e > now ? ' ' + V.t('· on now') : '') + '</span></button></li>'; }).join('') + '</ul>';
+      sec.className = 'row sr-tv';
+      sec.innerHTML = '<div class="row-h"><h2>' + V.t('On TV') + '</h2></div><ul class="hits">' + D.tv.slice(0, 20).map(function (h, i) { var c = V.entry(h.k); if (!c) return ''; return '<li><button class="hit" data-h="' + i + '"><span class="dim num">' + V.fmtDay(h.s) + ' ' + V.fmtClock(h.s) + '</span><b>' + V.esc(h.t) + '</b><span class="dim truncate">' + V.esc(c.n) + (h.e <= now ? ' ' + (V.catchup.canPlay(c, h) ? V.t('· catch-up') : V.t('· ended')) : h.s <= now ? ' ' + V.t('· on now') : '') + '</span></button></li>'; }).join('') + '</ul>';
       sec.onclick = function (e) { var b = e.target.closest('[data-h]'); if (b) { var h = D.tv[+b.dataset.h]; V.programmeDialog(V.entry(h.k), h); } };
       rows.appendChild(sec); any = true;
     }
-    if (!any) rows.innerHTML = D.pq ? '<div class="empty"><h2>' + (late ? V.t('Nobody called “{name}”', { name: V.esc(D.pq.name) }) : V.t('Looking for “{name}”…', { name: V.esc(D.pq.name) })) + '</h2>' + (late ? '<p>' + V.t('Check the spelling, or try just their surname.') + '</p>' : '') + '</div>'
+    // Nothing by that name, and nobody: what comes nearest ("top gun 2", "law and order svu").
+    if (!any && !D.pq && !D.wait && !sel.cat && sel.type === 'all') {
+      if (!D.near) D.near = V.search.near(D.q);
+      add({ id: 'near', title: V.t('No matches for “{q}”. The closest:', { q: D.q }), items: D.near });
+    }
+    if (!any) rows.innerHTML = D.wait && !D.pq ? '<div class="empty"><h2>' + V.t('Looking for “{name}”…', { name: V.esc(D.q) }) + '</h2></div>'
+      : D.pq ? '<div class="empty"><h2>' + (!D.wait ? V.t('Nobody called “{name}”', { name: V.esc(D.pq.name) }) : V.t('Looking for “{name}”…', { name: V.esc(D.pq.name) })) + '</h2>' + (!D.wait ? '<p>' + V.t('Check the spelling, or try just their surname.') + '</p>' : '') + '</div>'
       : '<div class="empty"><h2>' + V.t('No matches for “{q}”', { q: V.esc(D.q) }) + (sel.cat ? ' ' + V.t('in this category') : '') + '</h2><p>' + (sel.cat ? V.t('Try another category, or all of them.') : V.t('Try fewer words, check the spelling, or search for an actor or director.')) + '</p></div>';
+    if (later.length) setTimeout(addLater, 40);
     // (Quoted for the selector: a row named after a person — 'p:Dwayne "The Rock" Johnson' — or a key with a quote or
     // backslash made querySelector throw, and the rest of the drawing stopped.)
     var cq = function (s) { return window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'); };
@@ -242,8 +267,9 @@ V.route('search', function (view, r) {
   var fitsF = function (it, f) { return (!f.from || (it.y && it.y >= f.from && it.y <= f.to)) && (!f.genres.length || f.genres.every(function (g) { return (it.gn || []).indexOf(g) >= 0; })); };
   // A search is remembered when it's used (Enter, or opening a result) — not every half-typed word.
   // Results follow typing after a short pause (and only the latest counts); the suggestions under the box sooner.
-  var typeT = null, lastRun = null;
-  var runSoon = function () { clearTimeout(typeT); typeT = setTimeout(function () { typeT = null; if (input.value !== lastRun) { lastRun = input.value; run(input.value); } }, 120); };
+  // (With a remote a little later, and not between one press and the next, but no later than a good second: 3.0.10.)
+  var typeT = null, lastRun = null, waitFrom = 0;
+  var runSoon = function (remote) { clearTimeout(typeT); if (!typeT) waitFrom = Date.now(); typeT = setTimeout(function () { typeT = null; if (input.value !== lastRun) { lastRun = input.value; run(input.value); } }, remote === true && Date.now() - waitFrom < 1000 ? 350 : 120); };
   input.addEventListener('input', runSoon);
   // (No suggestions under the box: the results below follow what's typed.)
   V.$('form', view).onsubmit = function (e) { e.preventDefault(); clearTimeout(typeT); if (input.value !== lastRun) { lastRun = input.value; run(input.value); } V.addSearch(input.value.trim()); input.blur(); };
@@ -277,7 +303,7 @@ V.route('search', function (view, r) {
       if (k === 'go') { clearTimeout(typeT); if (input.value !== lastRun) { lastRun = input.value; run(input.value); } if (input.value.trim()) V.addSearch(input.value.trim()); oskOpen(false); var first = V.$('.sr-filters button, .search-out .card, .search-out button', view); if (first) first.focus(); return; }
       // (An emoji is two code units: half of one left behind made encodeURIComponent throw in run().)
       input.value = k === 'del' ? v.slice(0, /[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(v) ? -2 : -1) : k === 'clear' ? '' : v + k;
-      runSoon();
+      runSoon(!!V.tvMode);
       V.announce(input.value ? input.value : V.t('Empty'));
     };
     // Back on the remote, or Escape: the keyboard closes (and not the page).
@@ -286,6 +312,7 @@ V.route('search', function (view, r) {
         e.preventDefault(); e.stopPropagation(); oskOpen(false); if (oskBtn) oskBtn.focus();
         return;
       }
+      if (typeT && V.tvMode && /^Arrow/.test(e.key)) runSoon(true);
       // (A real keyboard too, while a key has the focus: what's typed goes in the box.)
       if (e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.key === ' ' && e.target.closest('[data-key]'))) {
         e.preventDefault(); input.value += e.key; runSoon();

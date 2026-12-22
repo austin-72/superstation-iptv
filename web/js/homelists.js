@@ -91,7 +91,7 @@
     // 3.0.2: MDBList's own lists, one press each (with an MDBList key): what's trending, popular, most watched…
     var OFFICIAL = [['trending', V.t('Trending')], ['popular', V.t('Popular')], ['most-watched-week', V.t('Most watched this week')], ['most-watched', V.t('Most watched')], ['anticipated', V.t('Most anticipated')], ['justwatch-streaming-charts', V.t('Top on streaming')], ['moviemeter', V.t('IMDb’s most popular')]];
     var ready = av.mdblist ? '<div class="hl-ready"><h3>' + V.t('Ready-made rows') + '</h3><p class="dim small">' + V.t('From MDBList, kept up to date every day. A row shows the ones that are here.') + '</p>' +
-      '<div class="hl-ready-g">' + OFFICIAL.map(function (o) { return '<div class="hl-ready-r"><span>' + V.esc(o[1]) + '</span><button class="btn sm" data-hl-off="' + o[0] + ':movie">' + V.t('Films') + '</button><button class="btn sm" data-hl-off="' + o[0] + ':show">' + V.t('Series') + '</button></div>'; }).join('') + '</div></div>' : '';
+      '<div class="hl-ready-g">' + OFFICIAL.map(function (o) { return '<div class="hl-ready-r"><span>' + V.esc(o[1]) + '</span><button class="btn sm" data-hl-off="' + o[0] + ':movie">' + V.t('Movies') + '</button><button class="btn sm" data-hl-off="' + o[0] + ':show">' + V.t('Series') + '</button></div>'; }).join('') + '</div></div>' : '';
     var body = '<p class="dim">' + V.t('A row on your home page with the titles from a list that are here. It’s checked again every day.') + '</p>' + ready +
       '<label class="field"><span>' + V.t('Paste a list link') + '</span><div class="inline"><input class="input" data-hl-text placeholder="' + V.t('themoviedb.org/list/… , /collection/… or /keyword/…') + (av.mdblist ? ' ' + V.t(', mdblist.com/lists/…') : '') + '" autocomplete="off"><button class="btn primary" data-hl-go>' + V.t('Add') + '</button></div>' +
       '<small class="dim">' + V.t('A TMDB list (people share lists of Oscar winners, a director’s films…), a collection (every film of a series) or a keyword (“christmas”, “time travel”…){x}.', { x: (av.mdblist ? V.t('; or an MDBList list (mdblist.com has thousands: what’s trending this week, award winners, lists that follow Trakt’s and IMDb’s…)') : '') }) + '</small></label>' +
@@ -146,7 +146,7 @@
           for (var y = year; y >= 1930; y -= (y > 2000 ? 1 : 5)) years.push([String(y), String(y)]);
           var langs = [['', V.t('Any')]].concat(['en', 'es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh', 'hi', 'ar', 'tr', 'ru', 'sv', 'da', 'no', 'nl', 'pl'].map(function (c) { return [c, V.langName(c) || c]; }));
           box.innerHTML = '<div class="hl-build-g">' +
-            sel('type', [['movie', V.t('Films')], ['tv', V.t('Series')]], V.t('What')) +
+            sel('type', [['movie', V.t('Movies')], ['tv', V.t('Series')]], V.t('What')) +
             sel('genre', [['', V.t('Any')]].concat(opts.genres[type].map(function (g) { return [g.id, g.name]; })), V.t('Genre')) +
             sel('genre2', [['', '—']].concat(opts.genres[type].map(function (g) { return [g.id, g.name]; })), V.t('And also')) +
             sel('from', years, V.t('From year')) + sel('to', years, V.t('To year')) +
@@ -186,17 +186,20 @@
       var L = res[0];
       wishes = res[1].list || [];
       draw(L);
-    }).catch(function (e) { box.innerHTML = V.empty(V.t('Not found'), V.esc(V.tm(e.message)), '<div class="btn-row empty-acts"><a class="btn" href="#/home">' + V.t('Home') + '</a></div>'); });
+    }).catch(function (e) { box.innerHTML = V.empty(e && e.status === 404 ? V.t('Not found') : V.t('Couldn’t load the list'), V.esc(V.tm(e.message)), '<div class="btn-row empty-acts">' + (e && e.status === 404 ? '' : '<button class="btn primary" data-again>' + V.t('Try again') + '</button>') + '<a class="btn" href="#/home">' + V.t('Home') + '</a></div>'); var ag = V.$('[data-again]', box); if (ag) ag.onclick = V.router.refresh; });
 
     function wishFor(x) { return wishes.filter(function (w) { return w.t === x.t && (x.tmdb && w.tmdb ? w.tmdb === x.tmdb : w.n.toLowerCase() === x.n.toLowerCase()); })[0] || null; }
     function draw(L) {
       var hidden = new Set(S.data.hidden);
-      var items = L.items.map(function (x, i) { x.rank = i + 1; x.it = x.k ? V.entry(x.k) : null; if (x.it && hidden.has(x.k)) x.it = null; return x; });
+      var items = L.items.map(function (x, i) { x.rank = i + 1; x.it = x.k ? V.entry(x.k) : null; return x; })
+        // (Hidden by this profile, here since or before: left out. See lib/homelists.js fullView.)
+        .filter(function (x) { return !x.hid && !(x.it && hidden.has(x.k)); });
+      var total = Math.max(items.length, L.total - (L.items.length - items.length));
       var here = items.filter(function (x) { return x.it; }), missing = items.filter(function (x) { return !x.it; });
       var list = show === 'here' ? here : show === 'missing' ? missing : items;
       var src = { 'tmdb-list': V.t('TMDB list'), 'tmdb-collection': V.t('TMDB collection'), 'tmdb-keyword': V.t('TMDB keyword'), 'tmdb-discover': V.t('Made by choosing, from TMDB'), mdblist: V.t('MDBList list'), 'mdblist-official': V.t('From MDBList') }[L.kind] || V.t('List');
       box.innerHTML = V.pageHead(L.name, '<button class="btn" data-hl="refresh">' + V.icon('refresh') + ' ' + V.t('Check again') + '</button><button class="icon-btn" data-hl-menu="' + V.esc(L.id) + '" aria-label="' + V.t('Row options') + '">' + V.icon('dots') + '</button>') +
-        '<p class="hl-sum"><b>' + here.length + ' ' + V.t('of {total} here', { total: L.total }) + '</b> <span class="dim">· ' + V.esc(src) + (L.listName && L.listName !== L.name ? ': ' + V.esc(L.listName) : '') + (L.at ? ' ' + V.t('· checked {at}', { at: V.fmtAgo(L.at) }) : '') + '</span></p>' +
+        '<p class="hl-sum"><b>' + here.length + ' ' + V.t('of {total} here', { total: total }) + '</b> <span class="dim">· ' + V.esc(src) + (L.listName && L.listName !== L.name ? ': ' + V.esc(L.listName) : '') + (L.at ? ' ' + V.t('· checked {at}', { at: V.fmtAgo(L.at) }) : '') + '</span></p>' +
         (L.err ? '<p class="note warn">' + V.icon('info') + ' ' + V.t('The last check failed: {err}', { err: V.esc(V.tm(L.err)) }) + '</p>' : '') +
         V.chips([{ v: 'all', l: V.t('Everything'), n: items.length }, { v: 'here', l: V.t('Here'), n: here.length }, { v: 'missing', l: V.t('Not here'), n: missing.length }], show, 'show') +
         (missing.length && show !== 'here' ? '<p class="dim small" data-area="wishlist">' + V.t('Titles that aren’t here can go on your <a href="#/wishlist">wishlist</a>: you’ll get an alert when one arrives.') + '</p>' : '') +
@@ -235,7 +238,7 @@
         return '<button class="card poster hl-miss' + (w ? ' wished' : '') + '" data-miss="' + i + '" aria-label="' + V.esc(label) + '" aria-pressed="' + !!w + '">' +
           '<div class="card-art" style="--tint:' + V.tint(x.n) + '"><span class="rank">' + x.rank + '</span>' + (x.p ? '<img src="' + V.esc(x.p) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="' + V.esc(V.initials(x.n)) + '" data-title="' + V.esc(x.n) + '">' : '<span class="card-tt big">' + V.esc(x.n) + '</span>') +
           '<span class="badges"><span class="badge">' + V.t('Not here') + '</span></span><span class="hl-wish">' + V.icon(w ? 'check' : 'plus') + '<span>' + (w ? V.t('Wishlist') : V.t('Wishlist')) + '</span></span></div>' +
-          '<div class="card-meta"><div class="card-t truncate">' + V.esc(x.n) + '</div><div class="card-s truncate">' + V.esc([x.y, x.t === 'show' ? V.t('Series') : V.t('Film')].filter(Boolean).join(' · ')) + '</div></div></button>';
+          '<div class="card-meta"><div class="card-t truncate">' + V.esc(x.n) + '</div><div class="card-s truncate">' + V.esc([x.y, x.t === 'show' ? V.t('Series') : V.t('Movie')].filter(Boolean).join(' · ')) + '</div></div></button>';
       }
     }
   });
@@ -265,7 +268,7 @@
         V.api('/api/wishlist/import', { body: { csv: String(rd.result || '') } }).then(function (r) {
           wishes = r.list; drawList();
           var from = { letterboxd: 'Letterboxd', imdb: 'IMDb', csv: V.t('the file') }[r.format] || V.t('the file');
-          var parts = [V.t('{count} added from {from}', { count: V.plural(r.added, 'title'), from: from })];
+          var parts = [V.tn(r.added, '{count} added from {from}', '{count} added from {from}', { count: V.plural(r.added, 'title'), from: from })];
           if (r.here) parts.push(V.t('{here} already here', { here: r.here }));
           if (r.already) parts.push(V.t('{already} already on your wishlist', { already: r.already }));
           if (r.skipped) parts.push(V.t('{skipped} left out (episodes or lines with no title)', { skipped: r.skipped }));
@@ -275,9 +278,9 @@
       };
       rd.readAsText(f);
     };
-    var load = function () { return V.api('/api/wishlist').then(function (r) { wishes = r.list; drawList(); }).catch(function (e) { listBox.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; }); };
+    var load = function () { return V.api('/api/wishlist').then(function (r) { wishes = r.list; drawList(); }).catch(function (e) { listBox.innerHTML = V.failed(e); }); };
     var line = function (x, act) {
-      return '<div class="wl-item">' + V.art(x.p || (x.k && (V.entry(x.k) || {}).i), x.n, 'art wl-art') + '<div class="grow"><b>' + V.esc(x.n) + '</b> <span class="dim">' + V.esc([x.y || '', x.t === 'show' ? V.t('Series') : V.t('Film')].filter(Boolean).join(' · ')) + '</span>' +
+      return '<div class="wl-item">' + V.art(x.p || (x.k && (V.entry(x.k) || {}).i), x.n, 'art wl-art') + '<div class="grow"><b>' + V.esc(x.n) + '</b> <span class="dim">' + V.esc([x.y || '', x.t === 'show' ? V.t('Series') : V.t('Movie')].filter(Boolean).join(' · ')) + '</span>' +
         (x.plot ? '<p class="dim small clamp2">' + V.esc(x.plot) + '</p>' : '') + (x.gotAt ? '<p class="ok small">' + V.icon('check', 'tiny') + ' ' + V.t('Arrived {gotAt}', { gotAt: V.fmtAgo(x.gotAt) }) + '</p>' : '') + '</div><div class="wl-acts">' + act + '</div></div>';
     };
     function drawList() {
@@ -358,7 +361,7 @@
 
   V.alertsPreview = function () { return S.alertsUnread ? V.plural(S.alertsUnread, 'new alert') : V.areaOff('wishlist') ? V.t('New episodes') : V.t('New episodes and wishlist arrivals'); };
   V.alertsThread = function (thread, done) {
-    thread.innerHTML = '<header class="th-h"><a class="icon-btn back-btn" href="#/messages" aria-label="' + V.t('Back') + '">' + V.icon('back') + '</a><span class="avatar sm all">' + V.icon('bell') + '</span><h2>' + V.t('New for you') + '</h2><span class="sp"></span><a class="btn sm" href="#/wishlist">' + V.t('Wishlist') + '</a></header><div class="msgs al-list" role="list"><div class="spinner"></div></div>';
+    thread.innerHTML = '<header class="th-h"><a class="icon-btn back-btn" href="#/messages" aria-label="' + V.t('Back') + '">' + V.icon('back') + '</a><span class="avatar sm all">' + V.icon('bell') + '</span><h2>' + (V.areaOff('messages') ? V.t('New for you') : V.tc('messages', 'Updates')) + '</h2><span class="sp"></span><a class="btn sm" href="#/wishlist">' + V.t('Wishlist') + '</a></header><div class="msgs al-list" role="list"><div class="spinner"></div></div>';
     var box = V.$('.al-list', thread);
     var list = [];
     var draw = function () {

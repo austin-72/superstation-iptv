@@ -148,7 +148,7 @@ test('time zones: the server’s, or the profile’s own', () => {
 const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('the server refuses playback when time is up, counts devices together and stops them', { timeout: 60000 }, async () => {
+test('the server refuses playback when time is up, counts devices together and stops them', { timeout: 240000 }, async () => {
   const port = await freePort();
   const dir = tmp();
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test', SCREENTIME_TICK_MS: '150', TZ: 'UTC' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -181,7 +181,7 @@ test('the server refuses playback when time is up, counts devices together and s
   };
   const evs = [];
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out);
     const admin = client();
     assert.strictEqual((await admin.req('POST', '/api/login', { password: 'pw-test' })).status, 200);

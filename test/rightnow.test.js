@@ -44,7 +44,7 @@ function app(over = {}) {
     recentChannels: () => (over.recent || []).map((k) => items[k]),
     avatar: () => '<span class="avatar"></span>',
     icon: (n) => `<svg data-i="${n}"></svg>`,
-    esc: (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+    initials: (s) => String(s || '').slice(0, 2), esc: (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
     fmtDay: (ms) => (ms - NOW < 20 * 3600e3 ? 'Today' : 'Tomorrow'),
     fmtClock: () => '8:00 PM',
     fmtLeft: (sec) => Math.max(1, Math.round(sec / 60)) + ' min left',

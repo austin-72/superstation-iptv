@@ -28,7 +28,7 @@ V.route('settings', function (view) {
     '<label class="field"><span>' + V.t('Name') + '</span><div class="inline"><input class="input" data-name value="' + V.esc(pr.name) + '" maxlength="24"><button class="btn" data-a="name">' + V.t('Save') + '</button></div></label>' +
     '<div class="btn-row"><button class="btn" data-a="pin">' + V.icon('lock') + ' ' + (pr.hasPin ? V.t('Change PIN') : V.t('Add a PIN')) + '</button>' + (pr.hasPin && !pr.admin && !pr.manager ? '<button class="btn" data-a="nopin">' + V.t('Remove PIN') + '</button>' : '') + '</div>' +
     (pr.kids ? '<p class="note">' + V.icon('shield') + ' ' + V.t('This is a kids profile. The admin decides what it can watch.') + '</p>' : '') + '</div></div>' +
-    '<h3>' + V.t('What you like') + '</h3><div class="chips">' + V.INTERESTS.map(function (g) { return '<label class="chip-check"><input type="checkbox" data-interest value="' + g + '"' + ((pr.interests || []).indexOf(g) >= 0 ? ' checked' : '') + '><span>' + V.t(g) + '</span></label>'; }).join('') + '</div></section>' +
+    '<h3>' + V.t('What you like') + '</h3><div class="chips">' + V.interestsFor(S.profile.kids, pr.interests).map(function (g) { return '<label class="chip-check"><input type="checkbox" data-interest value="' + g + '"' + ((pr.interests || []).indexOf(g) >= 0 ? ' checked' : '') + '><span>' + V.t(g) + '</span></label>'; }).join('') + '</div></section>' +
 
     '<section class="card-sec">' + V.secHead('Languages') + '<p class="dim">' + V.t('Only titles and channels in the languages you pick are shown. The server default is: <b>{languages}</b>.', { languages: V.esc(defNames) }) + '</p>' +
     '<label class="check"><input type="radio" name="lmode" value="default"' + (!langs ? ' checked' : '') + '><span>' + V.t('Use the default') + '</span></label><label class="check"><input type="radio" name="lmode" value="own"' + (langs ? ' checked' : '') + '><span>' + V.t('Choose my own') + '</span></label>' +
@@ -57,7 +57,7 @@ V.route('settings', function (view) {
 
     '<section class="card-sec">' + V.secHead('Phone and TV') + phoneTv() + '</section>' +
     '<section class="card-sec">' + V.secHead('Notifications') + sw('newEpisodeAlerts', V.t('New episodes'), V.t('Of series in My List, that you’ve been watching, or that you follow with the bell on their page')) + sw('wishlistAlerts', V.t('Wishlist arrivals'), V.t('When something on your wishlist arrives')) +
-    '<p class="dim small">' + V.t('Alerts also wait in Messages → New for you.') + '</p>' +
+    '<p class="dim small">' + V.t('Alerts also wait in Messages → Updates.') + '</p>' +
     (window.Notification ? '<button class="btn" data-a="notif">' + V.icon('bell') + ' ' + (Notification.permission === 'granted' ? V.t('Notifications on this device are on') : Notification.permission === 'denied' ? V.t('Notifications are blocked in this browser') : V.t('Also notify me when the app isn’t open')) + '</button>' : '') + '</section>' +
     '<section class="card-sec">' + V.secHead('Privacy') + sw('presence', V.t('Let others in the household see what I’m watching')) +
     '<p><a href="#/mine/history">' + V.t('Watch history') + '</a> · ' + V.t('pause it or clear it there.') + '</p><p data-area="viewing"><a href="#/viewing">' + V.t('Your viewing') + '</a> · ' + V.t('time watched, favourites and your year in review.') + '</p></section>' +

@@ -83,7 +83,7 @@ test('the index: one game on several channels, nicknames joined, suggestions, ma
 const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('Events, suggestions, automatic reminders and event channels on the real server', { timeout: 90000 }, async () => {
+test('Events, suggestions, automatic reminders and event channels on the real server', { timeout: 240000 }, async () => {
   const H = 3600e3;
   const base = Math.floor(Date.now() / H) * H;
   const fmt = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0000';
@@ -120,7 +120,7 @@ test('Events, suggestions, automatic reminders and event channels on the real se
     return { status: r.status, body: j, text: t };
   };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out);
     assert.strictEqual((await api('POST', '/api/login', { password: 'pw-test' })).status, 200);
     const admin = (await api('POST', '/api/profiles', { name: 'Alex', avatar: 1, pin: '1234' })).body;

@@ -211,14 +211,16 @@
     }
     if (!V.search || q.length < 2) return out;
     var hits = V.search.find(raw.replace(/^ch(annel)?\.?\s+/i, ''), { types: ['live', 'radio', 'movie', 'show'], limit: 30 });
+    var far = !hits.length && q.length > 3 && V.search.near ? 25 : 0; // (nothing by that name: the closest few, after everything else that fits)
+    if (far) hits = V.search.near(raw, { types: ['live', 'radio', 'movie', 'show'], limit: 6 });
     hits.forEach(function (it, i) {
-      var base = 58 - i * 1.5 + (V.norm(it.n) === q ? 45 : V.norm(it.n).indexOf(q) === 0 ? 20 : 0);
+      var base = 58 - far - i * 1.5 + (V.norm(it.n) === q ? 45 : V.norm(it.n).indexOf(q) === 0 ? 20 : 0);
       out.push(it.t === 'live' || it.t === 'radio' ? chEntry(it, base + 2) : itemEntry(it, base));
     });
     return out;
   }
   var chEntry = function (c, s) { return { id: 'ch:' + c.k, label: c.n, hint: (c.t === 'radio' ? V.t('Radio') : V.t('Channel')) + (c.no ? ' ' + c.no : ''), icon: c.t === 'radio' ? 'radio' : 'tv', art: c.i, s: s, run: function () { V.play(c); } }; };
-  var itemEntry = function (it, s) { return { id: 'item:' + it.k, label: it.n, hint: (it.t === 'show' ? V.t('Series') : V.t('Film')) + (it.y ? ' · ' + it.y : ''), icon: it.t === 'show' ? 'stack' : 'film', art: it.i, s: s, run: function () { V.router.go(V.hrefOf(it)); } }; };
+  var itemEntry = function (it, s) { return { id: 'item:' + it.k, label: it.n, hint: (it.t === 'show' ? V.t('Series') : V.t('Movie')) + (it.y ? ' · ' + it.y : ''), icon: it.t === 'show' ? 'stack' : 'film', art: it.i, s: s, run: function () { V.router.go(V.hrefOf(it)); } }; };
   /** An entry from its id (for recent picks). */
   function resolve(id, stat) {
     if (/^ch:/.test(id)) { var c = V.entry(id.slice(3)); return c ? chEntry(c, 0) : null; }

@@ -133,6 +133,18 @@
       if (!items.length) { sec.remove(); return; }
       sec.innerHTML = '<div class="row-h"><h2><a href="#/onlater">' + V.t('Events: your teams') + ' ' + V.icon('next') + '</a></h2></div><div class="row-wrap"><div class="row-scroll ol-cards ev-cards">' + items.map(card).join('') + '</div></div>';
       sec.hidden = false;
+      // Left open (ui.js V.cardsMoveOn): a game that has started is Live, one that's over goes.
+      sec._tick = function () {
+        var now = Date.now(), was = items.map(function (x) { return x.live; }).join(), box = V.$('.ev-cards', sec);
+        var left = items.filter(function (x) { return x.e > now; });
+        left.forEach(function (x) { x.live = x.s <= now; });
+        if (left.length === items.length && left.map(function (x) { return x.live; }).join() === was) return;
+        var ae = document.activeElement, on = ae && box.contains(ae) ? items[+ae.getAttribute('data-ev')] : null;
+        items = left.sort(function (a, b) { return (b.live ? 1 : 0) - (a.live ? 1 : 0) || a.s - b.s; });
+        box.innerHTML = items.map(card).join('');
+        if (!items.length) sec.hidden = true;
+        if (on) { var f = V.$('[data-ev="' + Math.max(0, items.indexOf(on)) + '"]', box); if (f) f.focus({ preventScroll: true }); }
+      };
       sec.addEventListener('click', function (e) { var b = e.target.closest('[data-ev]'); if (b) open(items[+b.dataset.ev]); });
       // (These cards have nothing under them, so "nearest" left a focused one on the screen's edge: show the whole row.)
       sec.addEventListener('focusin', function () { setTimeout(function () { var w = V.$('.row-wrap', sec); if (w) w.scrollIntoView({ block: 'nearest', behavior: V.reduceMotion && V.reduceMotion() ? 'auto' : 'smooth' }); }, 0); });
@@ -169,7 +181,7 @@
         var b = e.target.closest('[data-ev]');
         if (b) open(items[+b.dataset.ev]);
       };
-    }).catch(function (e) { box.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
+    }).catch(function (e) { box.innerHTML = V.failed(e); });
   };
 
   // ---------------------------------------------------------------- the quick launcher: "Follow Arsenal", "Arsenal: their games"
@@ -217,7 +229,7 @@
       var q = input.value.trim();
       V.api('/api/follow/suggest?q=' + encodeURIComponent(q) + '&n=' + (q ? 12 : 20)).then(function (r) { if (input.value.trim() !== q) return; sug = r; drawSug(); }).catch(function () {});
     };
-    getConf(true).then(function () { drawMine(); ask(); }).catch(function (e) { mine.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
+    getConf(true).then(function () { drawMine(); ask(); }).catch(function (e) { mine.innerHTML = V.failed(e); });
     input.addEventListener('input', V.debounce(ask, 200));
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var f = V.$('.fol-chip', sugBox); if (f) f.focus(); } });
     var busy = false; // (one change at a time: a double click doesn't follow and unfollow again)

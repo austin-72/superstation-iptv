@@ -28,8 +28,9 @@
   }
 
   // ---------------------------------------------------------------- the provider's connections
-  /** Before a tile starts: is there a free connection? Resolves { alt } to play, or null (cancelled). */
-  function claim(it, replacing) {
+  /** Before a tile starts: is there a free connection? Resolves { alt } to play, or null (cancelled).
+      quiet: don't ask what to do when there isn't: { full: true }. */
+  function claim(it, replacing, quiet, moved) {
     return report(replacing).then(function () {
       return V.api('/api/play/sources', { body: { k: it.k, origin: location.origin } });
     }).then(function (r) {
@@ -50,8 +51,31 @@
         }
         return { alt: s0.alt };
       }
-      return busy(it, srcs);
+      // (3.0.10: "which one to replace?" was asked while a channel here had another provider's copy to go to.)
+      return (moved ? Promise.resolve(false) : makeRoom(srcs, replacing)).then(function (made) {
+        return made ? claim(it, replacing, quiet, true) : quiet ? { full: true } : busy(it, srcs);
+      });
     }, function () { return { alt: -1 }; });
+  }
+  /** Every provider that has this channel is full: does one of the tiles using them have a copy at another provider with
+   *  a connection free? Then it goes on from there. → true when a connection came free. */
+  function makeRoom(srcs, replacing) {
+    var full = srcs.map(function (x) { return x.list; }), mine = [];
+    srcs.forEach(function (x) { (x.by || []).forEach(function (b) { if (b.conn === S.conn && b.tile && mine.indexOf(b.k) < 0) mine.push(b.k); }); });
+    var on = tiles.filter(function (t, i) { return i !== replacing && t.live && mine.indexOf(t.it.k) >= 0; });
+    var next = function () {
+      var t = on.shift();
+      if (!t) return Promise.resolve(false);
+      return V.api('/api/play/sources', { body: { k: t.it.k, origin: location.origin } }).then(function (r) {
+        var to = (r.sources || []).filter(function (x) { return x.alt !== t.alt && !x.busy && !(x.bump && x.bump.length) && full.indexOf(x.list) < 0; })[0];
+        if (!to || !active || tiles.indexOf(t) < 0) return next();
+        t.alt = to.alt; t.tries = 0;
+        start(t);
+        // (A moment for the provider to see the old one gone.)
+        return report().then(function () { return new Promise(function (ok) { setTimeout(function () { ok(true); }, 800); }); });
+      }, next);
+    };
+    return next();
   }
   function takeOver(list) {
     list.forEach(function (b) { V.api('/api/devices/' + b.conn + '/command', { body: { cmd: 'takeover', k: b.k } }).catch(function () {}); });
@@ -105,6 +129,8 @@
     if (t.ask) { V.Player.prototype._stopAsk(t.ask); t.ask = null; }
     if (t.sid) { V.api('/api/session/' + t.sid, { method: 'DELETE', keepalive: true }).catch(function () {}); t.sid = null; }
   }
+  // (The page closed or reloaded: they end now, not 45 seconds later — each has a connection to the provider. 3.0.10)
+  if (window.addEventListener) window.addEventListener('pagehide', function (e) { if (!e.persisted) tiles.forEach(endSession); });
   function convert(t, token) {
     if (tiles.filter(function (x) { return x !== t && (x.sid || x.ask); }).length >= MAX_CONV) return Promise.reject(V.techErr(V.t('This channel has to be converted, and multiview does that for {n} channels at a time.', { n: MAX_CONV }), { said: true }));
     var ask = t.ask = V.Player.prototype._askId();
@@ -431,6 +457,7 @@
     var tick = null, watch = setInterval(watchTiles, 2000);
     V.pageCleanup = function () { clearInterval(tick); clearInterval(watch); stopAll(); active = false; document.body.classList.remove('mv-on'); report(); view = null; };
     draw();
+    tiles.forEach(function (t) { msg(t, '', true); }); // (they start one after another: not a black square until then)
     var adding = r.q.get('add') ? V.entry(r.q.get('add')) : null;
     if (r.q.get('add')) history.replaceState(null, '', '#/multiview');
     // The channels already here start one after another (each asks whether its provider has a free connection).
@@ -439,7 +466,9 @@
       chain = chain.then(function () {
         if (!active || tiles.indexOf(t) < 0) return;
         var i = tiles.indexOf(t);
-        return claim(t.it, i).then(function (c) { if (!active || tiles.indexOf(t) < 0) return; if (!c) { removeTile(tiles.indexOf(t)); return; } t.alt = c.alt; start(t); return report(); });
+        // (No connection free for it: said in its place, with Try again. Coming back to a layout asked about each in turn
+        // — with the rest black meanwhile — and Cancel took the channel out of the layout for good. 3.0.10)
+        return claim(t.it, i, true).then(function (c) { if (!active || tiles.indexOf(t) < 0) return; if (!c) { removeTile(tiles.indexOf(t)); return; } if (c.full) return failed(t, V.t('No free connection for “{n}”', { n: t.it.n })); t.alt = c.alt; start(t); return report(); });
       });
     });
     chain.then(function () {

@@ -53,6 +53,7 @@ V.play = function (it, opts) {
     if (V.homePlayed) V.homePlayed(it); // (Home orders its rows by what's watched at this time of day: home.js)
   }
   if (!it) return;
+  if (!opts._addr && !opts.mini && V.keepPlace) V.keepPlace(); // (a TV: where to put the remote back afterwards)
   // "Play on the TV" mode (Remote): send it there instead.
   if (V.playOnTarget && V.playOnTarget(it, opts)) return;
   // A 24/7 channel from My channels: plays whatever is on it now (see mychannels.js).
@@ -135,6 +136,7 @@ V.closePlayer = function () {
   document.title = (S.settings.brand || {}).name || document.title;
   V.emit('stopped');
   if (V.router) V.router.refresh();
+  if (V.returnToPlace) V.returnToPlace();
 };
 
 V.setMini = function (on) {
@@ -157,6 +159,7 @@ V.setMini = function (on) {
   }
   V.relayout();
   if (on) V.drawMiniBar();
+  if (on && V.returnToPlace) V.returnToPlace();
   if (!on && !dock) setTimeout(function () { V.player.el.focus(); }, 30);
   if (dock !== was) V.emit('dock', dock);
 };
@@ -281,7 +284,8 @@ V.watchTick = function (pos, tot) {
   // Up next: in the last 25 s of an episode (or when credits start) — or of a film when something is queued.
   if ((it.t === 'episode' || (it.t === 'movie' && V.upNext(it))) && tot > 60 && !V.watch.upnextDismissed && !V.watch.mych && V.pref('autoplayNext') !== false) {
     var startAt = m && m.credits ? m.credits.start : tot - 25;
-    if (pos >= startAt && pos < tot) V.showUpNext(Math.ceil(Math.min(15, tot - pos)));
+    // (The next one starts when this one ends: with credits marked, "Play in 15 s" stood still for a minute or more. 3.0.10)
+    if (pos >= startAt && pos < tot) V.showUpNext(Math.ceil((tot - pos) / (p.video.playbackRate || 1)));
     else { var un = V.$('.vp-upnext', p.host); if (un && !un.hidden && pos < startAt) un.hidden = true; } // (sought back)
   }
   function doSkip(s) {
@@ -320,7 +324,7 @@ V.showUpNext = function (secs) {
     if (V.device.tv) V.$('[data-un=play]', box).focus();
   }
   var c = V.$('.un-c', box);
-  if (c) c.textContent = V.t('Play in {max} s', { max: Math.max(0, secs) });
+  if (c) c.textContent = secs > 60 ? V.t('Play now') : V.t('Play in {max} s', { max: Math.max(0, secs) });
 };
 
 V.onEnded = function () {
@@ -347,7 +351,7 @@ V.closeSide = function () {
   var had = s.contains(document.activeElement), b = V.watch.side && V.$('.vz [data-a="' + V.watch.side + '"]', V.player.host);
   s.hidden = true; s.innerHTML = ''; V.watch.side = null;
   // Closed from inside (a remote's Back, its ×): back to the button that opened it, as the settings menu does.
-  if (had && b && !b.hidden) { V.player._wake(); b.focus(); }
+  if (had && b && !b.hidden) { V.player._wake(); b.focus(); if (V.player._ptr) V.player._keysBack(); }
 };
 V.openSide = function (kind) {
   var side = V.$('.vp-side', V.player.host);
@@ -367,7 +371,14 @@ V.openSide = function (kind) {
       list.onclick = function (ev) { var b = ev.target.closest('[data-k]'); if (b) { ev.stopPropagation(); V.play(V.entry(b.dataset.k)); } };
       var on = V.$('.on', list); if (on) on.scrollIntoView({ block: 'center' });
       var f = on || V.$('button', list); if (f) f.focus();
-    }).catch(V.fail);
+    }).catch(function (e) {
+      V.fail(e);
+      // (The panel went on "loading" for good. 3.0.10)
+      var l = V.watch.side === 'episodes' && V.watch.it === it && V.$('.side-list', side);
+      if (!l) return;
+      l.innerHTML = '<p class="dim">' + V.esc(V.tm((e && e.message) || '')) + '</p><button class="btn sm">' + V.t('Try again') + '</button>';
+      V.$('button', l).onclick = function (ev) { ev.stopPropagation(); V.watch.side = null; V.openSide('episodes'); };
+    });
   } else if (kind === 'channels') {
     var list = V.watch.list || S.live;
     var cur = it.t === 'catchup' ? V.entry(it.catchupOf) : it;
@@ -376,16 +387,32 @@ V.openSide = function (kind) {
     var sideGroups = V.channelGroups ? V.channelGroups(ctype) : [];
     side.innerHTML = head(V.t('Channels')) + (sideGroups.length ? '<select class="input side-grp" aria-label="' + V.t('Channel group') + '"><option value="__now">' + (V.watch.list && V.watch.list !== S.live && V.watch.list !== S.radio ? V.t('The list you were watching') : V.t('All channels')) + '</option>' + V.groupOptions(sideGroups.slice(1).map(function (x) { return x.head ? x : { v: x.v, l: x.l, kind: x.kind }; }), null) + '</select>' : '') + '<input class="input side-filter" placeholder="' + V.t('Filter channels') + '" aria-label="' + V.t('Filter channels') + '"><div class="side-list"></div>';
     var sg = V.$('.side-grp', side);
-    if (sg) sg.onchange = function () { list = sg.value === '__now' ? (V.watch.list || S.live) : V.channelsFor(sg.value, ctype); render(V.$('.side-filter', side).value); var f = V.$('.side-list button', side); if (f) f.scrollIntoView({ block: 'nearest' }); };
+    if (sg) sg.onchange = function () { list = sg.value === '__now' ? (V.watch.list || S.live) : V.channelsFor(sg.value, ctype); render(V.$('.side-filter', side).value); var f = !V.$('.side-list .on', side) && V.$('.side-list button', side); if (f) f.scrollIntoView({ block: 'nearest' }); };
+    // Drawn in parts, from around the channel that's on, more as it's scrolled either way. (3.0.10: only the first 400 of
+    // the list were ever there: from channel 5,000 of 30,000 it opened on number 1, and most channels couldn't be reached.)
+    var box = V.$('.side-list', side), rows = [], from = 0, to = 0;
+    var part = function (a, b) {
+      return rows.slice(a, b).map(function (c) { var nn = V.epg.nowNext(c); return '<button class="side-ch' + (cur && c.k === cur.k ? ' on' : '') + '" data-k="' + V.esc(c.k) + '"><span class="num">' + (c.no || '') + '</span>' + V.art(c.i, c.n, 'art sm') + '<span class="sc-t"><span class="truncate">' + V.esc(c.n) + '</span><small class="truncate dim">' + V.esc(nn.now ? nn.now.t : c.g) + '</small></span></button>'; }).join('');
+    };
     var render = function (q) {
       var nq = V.norm(q), nn = nq ? V.normNames(list) : null;
-      var rows = list.filter(function (c, i) { return !nq || nn[i].indexOf(nq) >= 0 || String(c.no) === q; }).slice(0, 400);
-      V.$('.side-list', side).innerHTML = rows.map(function (c) { var nn = V.epg.nowNext(c); return '<button class="side-ch' + (c === cur ? ' on' : '') + '" data-k="' + V.esc(c.k) + '"><span class="num">' + (c.no || '') + '</span>' + V.art(c.i, c.n, 'art sm') + '<span class="sc-t"><span class="truncate">' + V.esc(c.n) + '</span><small class="truncate dim">' + V.esc(nn.now ? nn.now.t : c.g) + '</small></span></button>'; }).join('');
+      rows = nq ? list.filter(function (c, i) { return nn[i].indexOf(nq) >= 0 || String(c.no) === q; }) : list;
+      for (from = rows.length; from-- && !(cur && rows[from].k === cur.k););
+      from = Math.max(0, from - 100); to = Math.min(rows.length, from + 300);
+      box.innerHTML = part(from, to) || '<p class="dim">' + V.t('No channels match.') + '</p>';
+      box.scrollTop = 0;
+      var on = V.$('.on', box); if (on) on.scrollIntoView({ block: 'center' });
+    };
+    box.onscroll = function () { // (what's on screen kept in place by hand: overflow-anchor is off for it, player.css)
+      if (V.watch.side !== 'channels') return;
+      var top = box.scrollTop, n;
+      if (to < rows.length && top + box.clientHeight > box.scrollHeight - 800) { n = Math.min(rows.length, to + 200); box.insertAdjacentHTML('beforeend', part(to, n)); to = n; }
+      if (from > 0 && top < 800) { var h = box.scrollHeight; n = Math.max(0, from - 200); box.insertAdjacentHTML('afterbegin', part(n, from)); from = n; box.scrollTop = top + box.scrollHeight - h; }
     };
     render('');
     V.$('.side-filter', side).addEventListener('input', function (e) { render(e.target.value); });
     V.$('.side-list', side).onclick = function (ev) { var b = ev.target.closest('[data-k]'); if (b) { ev.stopPropagation(); V.play(V.entry(b.dataset.k), { list: list }); } };
-    var on = V.$('.side-list .on', side); if (on) { on.scrollIntoView({ block: 'center' }); on.focus(); }
+    var on = V.$('.side-list .on', side); if (on) on.focus();
   } else if (kind === 'party') {
     if (V.party) V.party.renderSide(side, head);
   }
@@ -472,8 +499,12 @@ V.initWatch = function () {
     var it = V.watch.it;
     var live = it && (it.t === 'live' || it.t === 'radio' || it.t === 'catchup');
     var k = e.key;
+    if (/^[A-Z]$/.test(k) && !e.shiftKey) k = k.toLowerCase(); // (Caps Lock on: no letter did anything. 3.0.10)
     // On a TV, Up/Down on the seek bar move to the buttons above/below it (not the volume).
     if (V.tvMode && (k === 'ArrowUp' || k === 'ArrowDown') && e.target.closest('.vp-seek')) return;
+    // Held down, these count once: Back closed the menu, the buttons and the player in one go, Play/Pause (OK on the
+    // picture) flickered between the two, and "1" typed 111. (3.0.10. Skipping, volume and channels do repeat.)
+    if (e.repeat && (/^([\dkfmcaipbnsxuU? ]|Escape|Backspace|BrowserBack|GoBack|MediaPlayPause|ContextMenu|Info)$/.test(k) || e.keyCode === 10009 || e.keyCode === 461 || (k === 'Enter' && e.target === p.el))) { e.preventDefault(); return; }
     var inMenu = e.target.closest('.vp-menu, .vp-side, .vp-msg, .vp-upnext, .vp-end, .vp-ctrl button, .vp-top button, .vp-center button, .vp-live button, .vp-skip');
     var handled = true;
     // OK or Enter after a channel number: that channel now, as on any TV. (It paused the one playing, or brought the
@@ -505,8 +536,8 @@ V.initWatch = function () {
       numT = setTimeout(tuneNum, 1300);
     } else if (inMenu && (k === 'Enter' || k === ' ' || k.indexOf('Arrow') === 0)) handled = false;
     else if (k === ' ' || k === 'k' || k === 'MediaPlayPause' || k === 'Enter' && e.target === p.el) p.togglePlay();
-    else if (k === 'MediaPlay') p.video.play();
-    else if (k === 'MediaPause') p.video.pause();
+    else if (k === 'MediaPlay') { if (p.video.paused) p.togglePlay(); }
+    else if (k === 'MediaPause') { if (!p.video.paused) p.togglePlay(); }
     else if (k === 'f') p.toggleFullscreen();
     else if (k === 'm') p.toggleMute();
     else if (k === 'c') p.toggleSubs();
@@ -526,8 +557,7 @@ V.initWatch = function () {
     else if (k === 'ArrowRight') p.skip(e.shiftKey ? 60 : V.skipLen('fwd'));
     else if ((k === 'ArrowUp' || k === 'ChannelUp' || k === 'PageUp') && live) V.zap(-1);
     else if ((k === 'ArrowDown' || k === 'ChannelDown' || k === 'PageDown') && live) V.zap(1);
-    else if (k === 'ArrowUp') p.setVolume(p.video.volume + 0.05);
-    else if (k === 'ArrowDown') p.setVolume(p.video.volume - 0.05);
+    else if (k === 'ArrowUp' || k === 'ArrowDown') { p.setVolume(p.video.volume + (k === 'ArrowUp' ? 0.05 : -0.05)); p.osd(V.t('Volume {n}%', { n: Math.round(p.video.volume * 100) }), 900); }
     else if (k === 'u' || k === 'U') p.hideControls();
     else if (k === 'Tab') { handled = false; p._wake(); }
     else if (k === 'x' && live) V.previousChannel();
@@ -546,13 +576,14 @@ V.initWatch = function () {
     var live = it0 && (it0.t === 'live' || it0.t === 'radio' || it0.t === 'catchup');
     if (d.cmd !== 'watch' && d.cmd !== 'unwatch' && d.cmd !== 'takeover') V.stillHere();
     if (d.cmd === 'play' && d.k) {
-      var it = V.entry(d.k);
-      if (!it) return V.toast(V.t('That isn’t available on this profile'), { error: true });
-      V.toast(V.t('Playing from {from}', { from: d.from }));
-      // (0 is the beginning, asked for: "From the start" sent to a TV went on from where it was left. 3.0.9)
-      V.play(it, { startAt: typeof d.pos === 'number' ? d.pos : undefined });
-    } else if (d.cmd === 'pause') p.video.pause();
-    else if (d.cmd === 'resume') p.video.play().catch(function () {});
+      V.entryOf(d.k, d.sk).then(function (it) {
+        if (!it) return V.toast(V.t('That isn’t available on this profile'), { error: true });
+        V.toast(V.t('Playing from {from}', { from: d.from }));
+        // (0 is the beginning, asked for: "From the start" sent to a TV went on from where it was left. 3.0.9)
+        V.play(it, { startAt: typeof d.pos === 'number' ? d.pos : undefined });
+      });
+    } else if (d.cmd === 'pause') { if (!p.video.paused) p.togglePlay(); } // (as the button does: a watch party hears of it)
+    else if (d.cmd === 'resume') { if (p.video.paused) p.togglePlay(); }
     else if (d.cmd === 'toggle') p.togglePlay();
     else if (d.cmd === 'stop') V.closePlayer();
     else if (d.cmd === 'seek') p.seek(d.pos || 0); // (not marked as the party's own move: a watch party follows it, as it does Skip)
@@ -629,17 +660,25 @@ V.bookmarkNow = function () {
 V.markersDialog = function (p) {
   var it = p.it, pos = p.position;
   var m = p.markers || {};
-  var fmt = function (x) { return x ? V.fmtDur(x.start) + ' – ' + V.fmtDur(x.end) : V.t('not set'); };
+  // (What's been pressed so far is kept while this title plays: closing this to find the intro's end, and opening it
+  // again there, had forgotten where it starts. 3.0.10)
+  var tmp = p._marking && p._marking.k === it.k ? p._marking : (p._marking = { k: it.k });
+  ['intro', 'credits'].forEach(function (k) { var x = tmp[k]; if (!x || (x.start !== undefined && x.end !== undefined)) tmp[k] = m[k] ? Object.assign({}, m[k]) : {}; });
+  var fmt = function (x) { return x && (x.start !== undefined || x.end !== undefined) ? (x.start !== undefined ? V.fmtDur(x.start) : '?') + ' – ' + (x.end !== undefined ? V.fmtDur(x.end) : '?') : V.t('not set'); };
+  var clear = function (season) { return Promise.all(['intro', 'credits'].map(function (k) { return V.api('/api/markers/' + encodeURIComponent(it.k), { body: { kind: k, start: null, season: season } }); })); };
   V.dialog({
     title: V.t('Mark the intro or credits'),
     body: '<p class="dim">' + V.t('Play to the start or end of the intro (or end credits) and press the buttons. Everyone in the household gets the skip button.') + '</p>' +
-      '<p>' + V.t('Intro:') + ' <b data-v="intro">' + fmt(m.intro) + '</b><br>' + V.t('Credits:') + ' <b data-v="credits">' + fmt(m.credits) + '</b></p>' +
+      '<p>' + V.t('Intro:') + ' <b data-v="intro">' + fmt(tmp.intro) + '</b><br>' + V.t('Credits:') + ' <b data-v="credits">' + fmt(tmp.credits) + '</b></p>' +
       '<div class="btn-row"><button class="btn" data-m="intro-s">' + V.t('Intro starts here ({pos})', { pos: V.fmtDur(pos) }) + '</button><button class="btn" data-m="intro-e">' + V.t('Intro ends here') + '</button></div>' +
       '<div class="btn-row"><button class="btn" data-m="credits-s">' + V.t('Credits start here') + '</button><button class="btn" data-m="credits-e">' + V.t('Credits end here') + '</button></div>' +
       (it.t === 'episode' ? '<label class="check"><input type="checkbox" data-season checked> <span>' + V.t('Use the same times for the rest of this season') + '</span></label>' : ''),
-    actions: [{ label: V.t('Clear'), fn: function (d) { return Promise.all(['intro', 'credits'].map(function (k) { return V.api('/api/markers/' + encodeURIComponent(it.k), { body: { kind: k, start: null } }); })).then(function () { p.markers = { intro: null, credits: null }; p._drawMarks(); }); } }, { label: V.t('Done'), primary: true }],
+    actions: [{ label: V.t('Clear'), fn: function (d) { return clear(false).then(function () {
+      p.markers = { intro: null, credits: null }; p._marking = null; p._drawMarks();
+      // (Found wrong by the server in every episode, they had to be taken off one by one.)
+      if (it.t === 'episode') V.toast(V.t('Cleared'), { action: { label: V.t('Clear the whole season'), fn: function () { clear(true).then(function () { V.toast(V.t('Cleared')); }).catch(V.fail); } } });
+    }); } }, { label: V.t('Done'), primary: true }],
     onOpen: function (d) {
-      var tmp = { intro: m.intro ? Object.assign({}, m.intro) : {}, credits: m.credits ? Object.assign({}, m.credits) : {} };
       d.addEventListener('click', function (e) {
         var b = e.target.closest('[data-m]');
         if (!b) return;
@@ -648,10 +687,12 @@ V.markersDialog = function (p) {
         if (kind === 'credits' && parts[1] === 's' && !tmp.credits.end) tmp.credits.end = p.duration;
         if (kind === 'intro' && parts[1] === 'e' && tmp.intro.start === undefined) tmp.intro.start = 0;
         var x = tmp[kind];
+        // (Putting a wrong one right: the start of the real one after the end of the one that was there. That end is no use.)
+        if (x.end <= x.start) delete x[parts[1] === 's' ? 'end' : 'start'];
         if (x.start !== undefined && x.end !== undefined && x.end > x.start) {
           var season = V.$('[data-season]', d);
-          V.api('/api/markers/' + encodeURIComponent(it.k), { body: { kind: kind, start: x.start, end: x.end, season: !!(season && season.checked) } }).then(function (res) { p.markers = res; p._drawMarks(); V.$('[data-v=' + kind + ']', d).textContent = fmt(res[kind]); V.toast(V.t('Saved')); }).catch(V.fail);
-        } else V.$('[data-v=' + kind + ']', d).textContent = (x.start !== undefined ? V.fmtDur(x.start) : '?') + ' – ' + (x.end !== undefined ? V.fmtDur(x.end) : '?');
+          V.api('/api/markers/' + encodeURIComponent(it.k), { body: { kind: kind, start: x.start, end: x.end, dur: p.duration || 0, season: !!(season && season.checked) } }).then(function (res) { p.markers = res; p._drawMarks(); V.$('[data-v=' + kind + ']', d).textContent = fmt(res[kind]); V.toast(V.t('Saved')); }).catch(V.fail);
+        } else V.$('[data-v=' + kind + ']', d).textContent = fmt(x);
       });
     },
   });
@@ -690,7 +731,7 @@ V.castButton = function () {
     V._castInit = true;
     window.__onGCastApiAvailable = function (ok) {
       if (!ok) return;
-      try { cast.framework.CastContext.getInstance().setOptions({ receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED }); b.hidden = false; } catch (e) {}
+      try { cast.framework.CastContext.getInstance().setOptions({ receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED }); b.hidden = false; V.castRemote(); } catch (e) {}
     };
     V.loadScript('https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1').catch(function () {});
   }
@@ -700,13 +741,16 @@ V.castButton = function () {
 V.cast = function (btn) {
   var p = V.player, v = p.video, it = V.watch.it;
   var items = [];
-  if (window.cast && window.cast.framework) items.push({ label: 'Chromecast', icon: 'cast', fn: V.chromecast });
+  if (window.cast && window.cast.framework) {
+    items.push({ label: 'Chromecast', icon: 'cast', fn: V.chromecast });
+    if (cast.framework.CastContext.getInstance().getCurrentSession()) items.push({ label: V.t('Stop casting'), icon: 'x', fn: V.castStop });
+  }
   if (v.webkitShowPlaybackTargetPicker) items.push({ label: 'AirPlay', icon: 'cast', fn: function () { p.airplay(); } });
   else if (v.remote && v.remote.prompt) items.push({ label: V.t('Cast this video'), icon: 'cast', fn: function () { v.remote.prompt().catch(function (e) { V.toast(V.tm(e.message) || V.t('No devices found'), { error: true }); }); } });
   V.api('/api/devices').then(function (devs) {
     var others = devs.filter(function (d) { return d.conn !== S.conn && d.ok !== false; });
     if (others.length) { items.push({ sep: true }); items.push({ header: V.t('Play on another device') }); }
-    others.forEach(function (d) { items.push({ label: d.name, icon: 'devices', hint: d.playing ? V.t('Playing {n}', { n: d.playing.n }) : V.t('Idle'), fn: function () { V.api('/api/devices/' + d.conn + '/command', { body: { cmd: 'play', k: it.t === 'catchup' ? it.catchupOf : it.k, pos: p.vod && it.t !== 'catchup' ? p._seekFrom() : 0 } }).then(function () { p.video.pause(); V.toast(V.t('Playing on {name}', { name: d.name })); }).catch(V.fail); } }); });
+    others.forEach(function (d) { items.push({ label: d.name, icon: 'devices', hint: d.playing ? V.t('Playing {n}', { n: d.playing.n }) : V.t('Idle'), fn: function () { V.api('/api/devices/' + d.conn + '/command', { body: { cmd: 'play', k: it.t === 'catchup' ? it.catchupOf : it.k, sk: it.sk || undefined, pos: p.vod && it.t !== 'catchup' ? p._seekFrom() : 0 } }).then(function () { p.video.pause(); V.toast(V.t('Playing on {name}', { name: d.name })); }).catch(V.fail); } }); });
     if (!items.length) items.push({ label: location.protocol === 'https:' ? V.t('No cast devices found') : V.t('Casting needs the https address'), fn: function () {} });
     V.menu(btn, items);
   }).catch(function () { V.menu(btn, items.length ? items : [{ label: V.t('No cast devices found') }]); });
@@ -714,7 +758,7 @@ V.cast = function (btn) {
 
 V.chromecast = function () {
   var p = V.player, it = V.watch.it;
-  var ctx = cast.framework.CastContext.getInstance();
+  var ctx = cast.framework.CastContext.getInstance(), freed = 0;
   var send = function (full, type, from) {
     var info = new chrome.cast.media.MediaInfo(full, type);
     info.metadata = new chrome.cast.media.GenericMediaMetadata();
@@ -727,7 +771,15 @@ V.chromecast = function () {
     // (from: where a conversion made just for the Chromecast begins — it starts at the point asked for, not where
     // this device's own copy began: the Chromecast used to jump that far again, past the end of a film.)
     req.currentTime = p.vod ? Math.max(0, p.position - (from === undefined ? p.base : from)) : 0;
-    return ctx.getCurrentSession().loadMedia(req).then(function () { p.video.pause(); V.toast(V.t('Casting {n}', { n: it.n })); });
+    return ctx.getCurrentSession().loadMedia(req).then(function () {
+      if (V.castRemote) V.castRemote();
+      if (freed && freed === p.token) p._msg({ title: V.t('Casting {n}', { n: it.n }), actions: [{ label: V.t('Play here instead'), primary: true, fn: function () {
+        // (A moment for the provider to see the Chromecast gone.)
+        V.castStop(); p._msg({ spin: true });
+        setTimeout(function () { if (freed === p.token) p.load(it, { quiet: true, alt: p.alt }); }, 800);
+      } }] });
+      else { if (V.watch.it === it) p.video.pause(); V.toast(V.t('Casting {n}', { n: it.n })); }
+    });
   };
   var go = function (pq, type, from) { return V.api('/api/cast/link', { body: { path: pq, cast: true } }).then(function (r) { return send(location.origin + r.url, type, from); }); };
   var viaServer = function () {
@@ -752,7 +804,22 @@ V.chromecast = function () {
       return go(r.url, r.kind === 'hls' ? 'application/x-mpegURL' : r.kind === 'dash' ? 'application/dash+xml' : 'video/mp4');
     });
   };
-  ctx.requestSession().then(function () {
+  // (3.0.10: a channel being played here is let go first: the Chromecast's own stream is another one from the provider,
+  // and with an account of one connection it was refused while the paused one here still had it. Not a conversion that's
+  // passed on: that is the one stream for both.)
+  var letGo = function () {
+    var si = p.sessionInfo || {};
+    if (p.vod || V.watch.it !== it || (p.sessionId && si.seg !== 'fmp4' && (si.mode === 'transcode' || !si.vcodec || si.vcodec === 'h264'))) return null;
+    freed = ++p.token;
+    if (p._failNow) p._failNow(new Error('Stopped.')); // (still starting)
+    p.started = false;
+    p._teardownMedia();
+    var pb = V.$('[data-a=play]', p.host); if (pb) pb.innerHTML = V.icon('play');
+    p._msg({ spin: true, title: V.t('Casting {n}', { n: it.n }) });
+    return new Promise(function (ok) { setTimeout(ok, 500); });
+  };
+  // (Casting already: this one there instead. Asked for a session again, Chrome only shows its "Stop casting" window.)
+  (ctx.getCurrentSession() ? Promise.resolve() : ctx.requestSession()).then(letGo).then(function () {
     // Straight from the provider when the Chromecast can take it: a plain video file needs no permission, and
     // HLS/DASH do when the provider allows web players. If the Chromecast can't load it, the server relays it.
     var a = p.attempt, hdrs = p.headers || {};
@@ -762,7 +829,52 @@ V.chromecast = function () {
       a.kind === 'dash' && !it.dr ? 'application/dash+xml' : '';
     if (type && !p.sessionId) return send(a.url, type).catch(function () { return viaServer(); });
     return viaServer();
-  }).catch(function (e) { if (e && e !== 'cancel' && e.code !== 'cancel') V.toast(V.t('Casting failed:') + ' ' + (e.description || e.code || e), { error: true }); });
+  }).catch(function (e) {
+    if (freed && freed === p.token) p.load(it, { quiet: true, alt: p.alt }); // (back to how it was)
+    if (e && e !== 'cancel' && e.code !== 'cancel') V.toast(V.t('Casting failed:') + ' ' + (e.description || e.code || e), { error: true });
+  });
+};
+/** Ends what a Chromecast is showing for this page. */
+V.castStop = function () { try { cast.framework.CastContext.getInstance().endCurrentSession(true); } catch (e) {} };
+/**
+ * What a Chromecast is playing, worked from here: the bar that "Play on the TV" has (remote.js), with back and forward,
+ * pause, how loud, and stop. (3.0.10: once it was casting, only the TV's own remote or the Google Home app could.)
+ */
+V.castRemote = function () {
+  if (V._castRp || !cast.framework.RemotePlayer) return;
+  var rp = V._castRp = new cast.framework.RemotePlayer(), ctl = new cast.framework.RemotePlayerController(rp), was = '';
+  V.castBar = function (bar) {
+    if (!rp.isConnected || !rp.isMediaLoaded) return '';
+    var b = function (a, icon, label) { return '<button class="icon-btn" data-cast="' + a + '" aria-label="' + label + '">' + icon + '</button>'; };
+    var skip = rp.canSeek && rp.duration > 0;
+    if (bar) {
+      bar.innerHTML = V.icon('cast') + '<span class="truncate">' + V.esc((rp.mediaInfo && rp.mediaInfo.metadata && rp.mediaInfo.metadata.title) || rp.title || 'Chromecast') + '</span>' +
+        (skip ? b('back', V.skipIcon('back'), V.t('Back {skipLen} seconds', { skipLen: V.skipLen('back') })) : '') + (rp.canPause ? b('play', V.icon(rp.isPaused ? 'play' : 'pause'), V.t('Play or pause')) : '') + (skip ? b('fwd', V.skipIcon('fwd'), V.t('Forward {skipLen} seconds', { skipLen: V.skipLen('fwd') })) : '') +
+        (rp.canControlVolume ? '<input type="range" min="0" max="100" value="' + Math.round((rp.isMuted ? 0 : rp.volumeLevel) * 100) + '" data-cast="vol" aria-label="' + V.t('Volume') + '">' : '') + b('stop', V.icon('x'), V.t('Stop casting'));
+      bar.onclick = function (e) {
+        var x = e.target.closest('[data-cast]'), a = x && x.getAttribute('data-cast');
+        if (a === 'play') ctl.playOrPause();
+        else if (a === 'stop') V.castStop();
+        else if (a === 'back' || a === 'fwd') { rp.currentTime = V.clamp(rp.currentTime + (a === 'back' ? -1 : 1) * V.skipLen(a), 0, rp.duration); ctl.seek(); }
+      };
+      var vol = V.$('[data-cast=vol]', bar);
+      if (vol) vol.oninput = function () { rp.volumeLevel = vol.value / 100; ctl.setVolumeLevel(); if (rp.isMuted && +vol.value) ctl.muteOrUnmute(); };
+    }
+    return [rp.isPaused, skip, rp.canPause, rp.canControlVolume, rp.title].join('|');
+  };
+  // (It says something every second, where it is: drawn again only when something else changed, or the button under a
+  // finger, and the focus, went with every one.)
+  ctl.addEventListener(cast.framework.RemotePlayerEventType.ANY_CHANGE, function () {
+    var is = V.castBar(), vol = V.$('#remote-bar [data-cast=vol]');
+    if (vol && vol !== document.activeElement) vol.value = Math.round((rp.isMuted ? 0 : rp.volumeLevel) * 100);
+    if (is === was) return;
+    was = is;
+    var ae = document.activeElement, on = ae && ae.getAttribute && ae.getAttribute('data-cast');
+    V.drawRemoteBar();
+    var f = on && V.$('#remote-bar [data-cast=' + on + ']');
+    if (f) f.focus();
+  });
+  V.drawRemoteBar();
 };
 
 // ---------------------------------------------------------------- are you still watching?

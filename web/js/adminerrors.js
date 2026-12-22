@@ -26,7 +26,7 @@
     var ex = s.extra || {};
     var attempts = ex.attempts || [];
     return '<div class="er-sample">' +
-      '<p class="small"><b>' + esc(new Date(s.at).toLocaleString()) + '</b> ' + V.t('· {esc}{x} · app {esc2} · server', { esc: esc(s.device || '?'), x: (s.profile ? ' · ' + esc(s.profile) : ''), esc2: esc(s.v || '?') }) + ' ' + esc(s.server || '?') + (s.count > 1 ? ' ' + V.t('· <b>{count}×</b> on that page', { count: s.count }) : '') + '</p>' +
+      '<p class="small"><b>' + esc(new Date(s.at).toLocaleString(V.locale)) + '</b> ' + V.t('· {esc}{x} · app {esc2} · server', { esc: esc(s.device || '?'), x: (s.profile ? ' · ' + esc(s.profile) : ''), esc2: esc(s.v || '?') }) + ' ' + esc(s.server || '?') + (s.count > 1 ? ' ' + V.t('· <b>{count}×</b> on that page', { count: s.count }) : '') + '</p>' +
       (s.page ? '<p class="small dim">' + V.t('Page: <code>{page}</code>', { page: esc(s.page) }) + '</p>' : '') +
       (s.kind === 'user' ? '<h4>' + V.t('The viewer said') + '</h4>' + said(ex.choiceLabel || ex.choice, ex.note) : '<p class="er-msg">' + esc((s.name && s.message.indexOf(s.name) !== 0 ? s.name + ': ' : '') + s.message) + '</p>') +
       (s.kind === 'user' && ex.final ? '<p class="er-msg">' + V.t('It couldn’t be played: {final}', { final: esc(ex.final) }) + '</p>' : '') +
@@ -36,7 +36,7 @@
       (Object.keys(ex).filter(function (k) { return ['attempts', 'item', 'note', 'choice', 'choiceLabel'].indexOf(k) < 0; }).length ? '<h4>' + V.t('Details') + '</h4>' + kv(ex, ['attempts', 'item', 'note', 'choice', 'choiceLabel']) : '') +
       (c.player ? '<h4>' + V.t('Player') + '</h4>' + kv(c.player) : '') +
       '<h4>' + V.t('Device') + '</h4><p class="small">' + esc(dev) + '</p>' + kv(c, ['player', 'device', 'screen', 'viewport', 'conn', 'online', 'tv', 'touch']) +
-      ((s.crumbs || []).length ? '<h4>' + V.t('Before it happened') + '</h4><ol class="er-crumbs">' + s.crumbs.map(function (b) { return '<li><span class="dim">−' + ((b.t || 0) / 1000).toFixed(1) + ' s</span> <b>' + esc(b.k) + '</b> ' + esc(b.m) + '</li>'; }).join('') + '</ol>' : '') +
+      ((s.crumbs || []).length ? '<h4>' + V.t('Before it happened') + '</h4><ol class="er-crumbs">' + s.crumbs.map(function (b) { return '<li><span class="dim">−' + V.num((b.t || 0) / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s</span> <b>' + esc(b.k) + '</b> ' + esc(b.m) + '</li>'; }).join('') + '</ol>' : '') +
       '</div>';
   };
 
@@ -88,7 +88,7 @@
         '<p class="dim">' + V.t('When something goes wrong on a device — a bug in the app, a title that won’t play, a page that freezes — the device tells the server, with what’s needed to fix it: the error and the line of code, the device and browser, what was playing and how, and what happened just before. Server errors are here too. Passwords, PINs and stream logins are never included. The same list is kept in <code>error-reports.txt</code> in the data folder.') + '</p>' +
         '<label class="switch adm-only"><input type="checkbox" data-on' + (R.on ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Collect error reports') + '</b><small>' + V.t('From every device, automatically') + '</small></span></label></section>' +
         '<div class="chips" role="group" aria-label="' + V.t('Show') + '">' +
-        [['open', V.t('Open'), open.length], ['fixed', V.t('Fixed'), fixed.length], ['all', V.t('All'), all.length]].map(function (c) { return '<button class="chip' + (state.show === c[0] ? ' on' : '') + '" data-show="' + c[0] + '" aria-pressed="' + (state.show === c[0]) + '">' + c[1] + ' <small>' + c[2] + '</small></button>'; }).join('') +
+        [['open', V.tc('reports', 'Open'), open.length], ['fixed', V.t('Fixed'), fixed.length], ['all', V.t('All'), all.length]].map(function (c) { return '<button class="chip' + (state.show === c[0] ? ' on' : '') + '" data-show="' + c[0] + '" aria-pressed="' + (state.show === c[0]) + '">' + c[1] + ' <small>' + c[2] + '</small></button>'; }).join('') +
         (Object.keys(kinds).length > 1 ? '<select class="input sm er-kind" aria-label="' + V.t('Kind') + '"><option value="">' + V.t('Every kind') + '</option>' + Object.keys(kinds).map(function (k) { return '<option value="' + k + '"' + (state.kind === k ? ' selected' : '') + '>' + esc(V.tm(R.kinds[k] || k)) + ' (' + kinds[k] + ')</option>'; }).join('') + '</select>' : '') +
         '</div>' +
         (list.length ? '<div class="er-list">' + list.map(function (x) {
@@ -114,7 +114,7 @@
         var cl = e.target.closest('[data-clear]');
         if (cl) V.confirm(cl.dataset.clear === 'all' ? V.t('Delete every error report?') : V.t('Delete the ones marked fixed?'), { ok: V.t('Delete'), danger: true }).then(function (ok) { if (ok) V.del('/api/admin/errors/' + cl.dataset.clear).then(function () { draw(body); }).catch(V.fail); });
       };
-    }).catch(function (e) { body.innerHTML = '<p class="err">' + esc(V.tm(e.message)) + '</p>'; });
+    }).catch(function (e) { body.innerHTML = V.failed(e); });
   };
   V.adminTabs.errors = function (body) { body.innerHTML = '<div class="spinner"></div>'; draw(body); };
 })();

@@ -43,9 +43,9 @@
   // ------------------------------------------------------------ Admin → Channel health
   var esc = V.esc;
   var mem = { list: '', show: '', q: '' };
-  var STATE = { up: [V.t('Up'), 'ok'], down: [V.t('Down'), 'bad'], problems: [V.t('Problems'), 'warn'], unknown: [V.t('Not enough plays yet'), ''] };
+  var STATE = { up: [V.tc('state', 'Up'), 'ok'], down: [V.t('Down'), 'bad'], problems: [V.t('Problems'), 'warn'], unknown: [V.t('Not enough plays yet'), ''] };
   var hh = function (h) { return (h < 10 ? '0' : '') + h + ':00'; };
-  var dur = function (s) { return s < 90 ? V.t('{s} seconds', { s: Math.round(s) }) : s < 5400 ? V.t('{n} minutes', { n: Math.round(s / 60) }) : V.t('{n} hours', { n: (Math.round(s / 360) / 10) }); };
+  var dur = function (s) { return s < 90 ? V.t('{s} seconds', { s: Math.round(s) }) : s < 5400 ? V.t('{n} minutes', { n: Math.round(s / 60) }) : V.t('{n} hours', { n: V.num(Math.round(s / 360) / 10) }); };
 
   var bars = function (p) {
     var max = 1;
@@ -104,7 +104,7 @@
         A = r; draw();
         clearTimeout(timer);
         if (r.providers.some(function (p) { return (p.job && !p.job.done) || p.current; })) timer = setTimeout(load, 3000);
-      }).catch(function (e) { if (body.isConnected && mine === seq) body.innerHTML = '<p class="err">' + esc(V.tm(e.message)) + '</p>'; });
+      }).catch(function (e) { if (body.isConnected && mine === seq) body.innerHTML = V.failed(e); });
     };
     var draw = function () {
       var o = A.opts, sm = A.summary;
@@ -165,10 +165,11 @@
         });
       }
     };
+    var notSaved = function (x) { V.fail(x); if (A && body.isConnected) draw(); }; // (the switches as they are saved)
     body.onchange = function (e) {
       var t = e.target;
-      if (t.dataset.o) { var p = {}; p[t.dataset.o] = t.type === 'checkbox' ? t.checked : +t.value; V.put('/api/admin/health', p).then(function () { V.toast(V.t('Saved')); load(); }).catch(V.fail); }
-      else if (t.hasAttribute('data-gentle')) { var g = {}; g[t.closest('[data-id]').dataset.id] = t.checked; V.put('/api/admin/health', { gentle: g }).then(function () { V.toast(t.checked ? V.t('This provider is checked gently') : V.t('Saved')); load(); }).catch(V.fail); }
+      if (t.dataset.o) { var p = {}; p[t.dataset.o] = t.type === 'checkbox' ? t.checked : +t.value; V.put('/api/admin/health', p).then(function () { V.toast(V.t('Saved')); load(); }).catch(notSaved); }
+      else if (t.hasAttribute('data-gentle')) { var g = {}; g[t.closest('[data-id]').dataset.id] = t.checked; V.put('/api/admin/health', { gentle: g }).then(function () { V.toast(t.checked ? V.t('This provider is checked gently') : V.t('Saved')); load(); }).catch(notSaved); }
       else if (t.dataset.f === 'list' || t.dataset.f === 'show') { mem[t.dataset.f] = t.value; load(); }
     };
     body.addEventListener('toggle', function (e) { if (e.target.classList && e.target.classList.contains('hl-set')) mem.setOpen = e.target.open; }, true);

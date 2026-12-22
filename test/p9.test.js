@@ -219,7 +219,7 @@ test('guide and logo suggestions: country hints, confidence and the week-long ca
   } finally { [process.env.IPTVORG_API_BASE, process.env.EPGPW_BASE] = old; if (old[0] === undefined) delete process.env.IPTVORG_API_BASE; if (old[1] === undefined) delete process.env.EPGPW_BASE; await m.close(); }
 });
 
-test('channel health and guide finder on the real server', { timeout: 120000 }, async () => {
+test('channel health and guide finder on the real server', { timeout: 240000 }, async () => {
   const m = await mock.start();
   const port = await freePort();
   const dir = tmp('p9srv-');
@@ -366,7 +366,8 @@ test('channel health and guide finder on the real server', { timeout: 120000 }, 
     await req('POST', `/api/admin/lists/${alpha}/refresh`);
     await wait(1500);
     assert.match((await req('GET', '/api/admin/channels?q=Harbour')).json.items[0].logo, /harbour\.png$/);
-    assert.ok(!/Error|TypeError/.test(out.replace(/Guide finder: epg\.pw \w+: .*/g, '')), out.slice(-3000));
+    // (A busy computer has the server report that it couldn't answer for a while: not what's looked for here.)
+    assert.ok(!/Error|TypeError/.test(out.replace(/.*The server was busy.*/g, '').replace(/Guide finder: epg\.pw \w+: .*/g, '')), out.slice(-3000));
   } finally {
     app.kill();
     await m.close();

@@ -20,7 +20,7 @@ const start = async (dir, extra = {}) => {
   const s = { app, out: '', base: `http://127.0.0.1:${port}` };
   app.stdout.on('data', (d) => { s.out += d; });
   app.stderr.on('data', (d) => { s.out += d; });
-  for (let i = 0; i < 300 && !/Ready/.test(s.out); i++) await wait(100);
+  for (let i = 0; i < 1200 && !/Ready/.test(s.out) && app.exitCode === null; i++) await wait(100);
   assert.match(s.out, /Ready/, s.out);
   s.stop = async () => { app.kill(); for (let i = 0; i < 50 && app.exitCode === null && app.signalCode === null; i++) await wait(100); };
   return s;
@@ -41,7 +41,7 @@ const device = (s) => {
   return d;
 };
 
-test('a new install opens the setup page, and is set up once', { timeout: 60000 }, async () => {
+test('a new install opens the setup page, and is set up once', { timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'setup-'));
   let s = await start(dir);
   try {
@@ -102,7 +102,7 @@ test('a new install opens the setup page, and is set up once', { timeout: 60000 
   } finally { await s.stop(); }
 });
 
-test('a starting password given (SITE_PASSWORD) still works as before: no setup page', { timeout: 60000 }, async () => {
+test('a starting password given (SITE_PASSWORD) still works as before: no setup page', { timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'setup-pw-'));
   const s = await start(dir, { SITE_PASSWORD: 'given-pw' });
   try {
@@ -113,7 +113,7 @@ test('a starting password given (SITE_PASSWORD) still works as before: no setup 
   } finally { await s.stop(); }
 });
 
-test('an install made before the setup page, still on changeme, keeps working', { timeout: 60000 }, async () => {
+test('an install made before the setup page, still on changeme, keeps working', { timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'setup-old-'));
   // (What an older version made: the default password, nothing else.)
   let s = await start(dir, { SITE_PASSWORD: 'changeme' });

@@ -7,8 +7,9 @@
   var inDoc = function (el) { return !!el && document.documentElement.contains(el); };
   var money = function (n) {
     if (!n) return '';
-    var v = n >= 1e9 ? V.t('{n} billion', { n: (n / 1e9).toFixed(n >= 1e10 ? 0 : 1) }) : n >= 1e6 ? V.t('{n} million', { n: (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) }) : V.t('{n} thousand', { n: Math.round(n / 1000) });
-    return '$' + v.replace(/\.0 /, ' ');
+    // (3.0.10: "$1.5 millions" in French, which writes 1,5 million $.)
+    var one = function (d) { var x = n / d; return Number(x.toFixed(x >= 10 ? 0 : 1)); }, b = one(1e9), m = one(1e6);
+    return V.t('${amount}', { amount: n >= 1e9 ? V.tn(b, '{n} billion', '{n} billion') : n >= 1e6 ? V.tn(m, '{n} million', '{n} million') : V.tn(Math.round(n / 1000), '{n} thousand', '{n} thousand') });
   };
   var personHref = function (c, people) { return people && c.id ? '#/person/' + c.id : '#/search?q=' + encodeURIComponent(c.name); };
   var faceHtml = function (c) {
@@ -139,10 +140,11 @@
         var by = {}, order = [];
         m.crew.forEach(function (c) { if (!by[c.job]) { by[c.job] = []; order.push(c.job); } by[c.job].push(c); });
         var plural = { Director: V.t('Directors'), Writer: V.t('Writers'), Creator: V.t('Created by'), Music: V.t('Music'), Photography: V.t('Photography'), Book: V.t('From the book by') };
+        var one = { Director: V.t('Director'), Writer: V.t('Writer') }; // (3.0.10: one of them was in English in every language)
         var crew = V.$('.tp-crew', view);
         if (crew) crew.innerHTML = '<dl class="facts tp-crew-l">' + order.map(function (job) {
           var l = by[job];
-          return '<div><dt>' + V.esc(job === 'Creator' || job === 'Book' || job === 'Music' || job === 'Photography' ? plural[job] : l.length > 1 ? plural[job] : job) + '</dt><dd>' + l.map(link).join(', ') + '</dd></div>';
+          return '<div><dt>' + V.esc(job === 'Creator' || job === 'Book' || job === 'Music' || job === 'Photography' ? plural[job] : l.length > 1 ? plural[job] : one[job] || job) + '</dt><dd>' + l.map(link).join(', ') + '</dd></div>';
         }).join('') + '</dl>';
         var lead = by.Creator || by.Director;
         var made = V.$('.tp-made', view);
@@ -163,7 +165,7 @@
       // The cast, with faces (in place of the provider's names).
       var castHost = V.$('.tp-cast-host', view);
       if ((m.cast || []).length && castHost) {
-        castHost.innerHTML = '<section class="tp-cast"><h2 class="sr-only">' + V.t('Cast') + '</h2><ul class="pc-grid">' + m.cast.map(function (c) {
+        castHost.innerHTML = '<section class="tp-cast"><h2 class="sr-only">' + V.tc('people', 'Cast') + '</h2><ul class="pc-grid">' + m.cast.map(function (c) {
           return '<li><a class="pc" href="' + personHref(c, m.people) + '"><span class="pc-face" style="--tint:' + V.tint(c.name) + '">' + faceHtml(c) + '</span><span class="pc-n">' + V.esc(c.name) + '</span>' +
             (c.as ? '<span class="pc-as">' + V.esc(c.as) + '</span>' : '') + (c.n ? '<span class="pc-as">' + V.plural(c.n, 'episode') + '</span>' : '') + '</a></li>';
         }).join('') + '</ul></section>';
@@ -176,8 +178,8 @@
       var f = m.facts || {}, rows = [];
       var row = function (k, v) { if (v) rows.push([k, v]); };
       row(V.t('Status'), V.esc(V.tm(f.status)));
-      row(V.t('Original title'), f.original ? V.esc(f.original) + (f.lang && V.langName(f.lang) && V.langName(f.lang) !== f.lang ? ' <span class="dim">(' + V.esc(V.langName(f.lang)) + ')</span>' : '') : '');
-      if (!f.original && f.lang && f.lang !== 'en') row(V.t('Original language'), V.esc(V.langName(f.lang) || f.lang));
+      row(V.t('Original title'), f.original ? V.esc(f.original) + (f.lang && V.langShown(f.lang) && V.langShown(f.lang) !== f.lang ? ' <span class="dim">(' + V.esc(V.langShown(f.lang)) + ')</span>' : '') : '');
+      if (!f.original && f.lang && f.lang !== 'en') row(V.t('Original language'), V.esc(V.langShown(f.lang) || f.lang));
       (m.dates || []).forEach(function (x) { row(V.esc(V.tm(x.what)), V.esc(date(x.date))); });
       if (isShow) {
         row(V.t('First shown'), f.first ? V.esc(date(f.first)) + (f.last && f.last !== f.first ? ' <span class="dim">' + V.t('· last {date}', { date: V.esc(date(f.last)) }) + '</span>' : '') : '');
@@ -231,7 +233,7 @@
             '<p class="rv-t' + (long ? ' clamped' : '') + '" id="rv' + i + '">' + V.esc(r.text).replace(/\n+/g, '<br>') + '</p>' + (long ? '<button class="linkish" data-rv="' + i + '" aria-expanded="false" aria-controls="rv' + i + '">' + V.t('Read it all') + '</button>' : '') + '</article>';
         }).join('') +
         '<div class="rv-more">' + (moreLeft() ? '<button class="btn" data-rv-more>' + (busy ? '<span class="spinner sm"></span> ' : '') + V.t('More reviews') + '</button>' : '') +
-        (list.length > 1 ? '<span class="dim small">' + V.plural(list.length, 'review') + (total > list.length ? ' ' + V.t('of {total}', { total: total.toLocaleString() }) : '') + '</span>' : '') + '</div></section>';
+        (list.length > 1 ? '<span class="dim small">' + V.plural(list.length, 'review') + (total > list.length ? ' ' + V.t('of {total}', { total: total.toLocaleString(V.locale) }) : '') + '</span>' : '') + '</div></section>';
       var f = focus && V.$(focus, host);
       if (f) f.focus();
     };
@@ -340,7 +342,7 @@
         return '<button class="card poster hl-miss' + (w ? ' wished' : '') + '" data-miss="' + i + '" aria-label="' + V.esc(label) + '" aria-pressed="' + !!w + '"' + (can ? '' : ' disabled') + '>' +
           '<div class="card-art" style="--tint:' + V.tint(x.title) + '">' + (x.poster ? '<img src="' + V.esc(x.poster) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="' + V.esc(V.initials(x.title)) + '" data-title="' + V.esc(x.title) + '">' : '<span class="card-tt big">' + V.esc(x.title) + '</span>') +
           '<span class="badges"><span class="badge">' + V.t('Not here') + '</span></span>' + (can ? '<span class="hl-wish">' + V.icon(w ? 'check' : 'plus') + '<span>' + V.t('Wishlist') + '</span></span>' : '') + '</div>' +
-          '<div class="card-meta"><div class="card-t truncate">' + V.esc(x.title) + '</div><div class="card-s truncate">' + V.esc([x.year, x.as || (x.type === 'tv' ? V.t('Series') : V.t('Film'))].filter(Boolean).join(' · ')) + '</div></div></button>';
+          '<div class="card-meta"><div class="card-t truncate">' + V.esc(x.title) + '</div><div class="card-s truncate">' + V.esc([x.year, x.as || (x.type === 'tv' ? V.t('Series') : V.t('Movie'))].filter(Boolean).join(' · ')) + '</div></div></button>';
       };
       var long = (p.bio || '').length > 520;
       view.innerHTML = '<article class="person-page"><header class="pp-h"><div class="pp-face" style="--tint:' + V.tint(p.name) + '">' + (p.img ? '<img src="' + V.esc(p.img) + '" alt="" referrerpolicy="no-referrer" data-rm>' : '<span class="pc-in" aria-hidden="true">' + V.esc(V.initials(p.name)) + '</span>') + '</div>' +
@@ -357,8 +359,9 @@
         // (Who they play, under each title — in place of its year and genre.)
         var roles = {};
         here.forEach(function (h) { roles[h.it.k] = h.as + (h.n ? (h.as ? ' · ' : '') + V.plural(h.n, 'episode') : ''); });
-        V.grid(grid, here.map(function (h) { return h.it; }), { cardOpts: { showName: true } });
-        V.$$('.card', grid).forEach(function (c) { var k = c.getAttribute('data-k'), s = k && roles[k] && V.$('.card-s', c); if (s) { s.textContent = roles[k]; s.title = roles[k]; } });
+        // (3.0.10: said as each card is drawn. The grid draws sixty at a time: of an actor in more than that, the rest
+        // had their year and length there.)
+        V.grid(grid, here.map(function (h) { return h.it; }), { cardOpts: function (it) { return { showName: true, sub: roles[it.k] || undefined }; } });
       }
       var miss = V.$('.pp-miss', view);
       if (miss) miss.onclick = function (e) {
@@ -390,7 +393,9 @@
       }
     }).catch(function (e) {
       if (!inDoc(view)) return;
-      view.innerHTML = V.empty(V.t('Couldn’t find them'), V.esc(V.tm(e.message)), '<div class="btn-row empty-acts">' + (name ? '<a class="btn" href="#/search?q=' + encodeURIComponent(name) + '">' + V.t('Search for') + ' ' + V.esc(name) + '</a>' : '') + '<a class="btn" href="#/home">' + V.t('Home') + '</a></div>');
+      view.innerHTML = V.empty(V.t('Couldn’t find them'), V.esc(V.tm(e.message)), '<div class="btn-row empty-acts">' + (e && e.status === 404 ? '' : '<button class="btn primary" data-again>' + V.t('Try again') + '</button>') + (name ? '<a class="btn" href="#/search?q=' + encodeURIComponent(name) + '">' + V.t('Search for') + ' ' + V.esc(name) + '</a>' : '') + '<a class="btn" href="#/home">' + V.t('Home') + '</a></div>');
+      // (3.0.10: the server away for a moment, or TMDB: again by itself once it's back, main.js loadFailed.)
+      var ag = V.$('[data-again]', view); if (ag) ag.onclick = V.router.refresh;
     });
   });
   /** Where a person's name leads: their page when those are on, a search otherwise. */

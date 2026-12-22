@@ -99,3 +99,106 @@ html.tv.theme-light .pf:focus .pf-n { color: var(--text); }
 html.tv.theme-light .card:focus .card-art { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--text), 0 12px 40px rgba(0,0,0,.3); }
 html.tv.theme-light .src-row:focus, html.tv.theme-light .ev-card:focus, html.tv.theme-light .ol-card:focus,
 html.tv.theme-light .ol-b:focus, html.tv.theme-light .fol-mine .x:focus { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--text); }
+
+/* (3.0.10. A TV's Live TV: the list of groups cuts off what sticks out of it, so the ring round a group had no left side,
+   and round the first one no top either. Drawn inside there.) */
+html.tv .groups .grp:focus { box-shadow: inset 0 0 0 4px var(--text); } /* (its ring is this shadow, not an outline: pages.css) */
+/* (And the time left in the player, a button on its row: the remote on it showed as nothing but a faint tint.) */
+html.tv .vp button.vp-t2:focus { background: #fff; color: #000; }
+/* (Home's "Right now" where display: contents isn't known — Chrome before 65: Tizen up to 5, webOS up to 4 — its channels
+   were a column under each other.) */
+@supports not (display: contents) {
+  .rn.rn-strip .rn-sec.rn-now { display: flex; flex-direction: row; width: auto; padding: 0; border: 0; background: none; }
+  .rn.rn-strip .rn-sec.rn-now > * { margin: 0 .75rem 0 0; }
+  /* (On a TV — the only place with such a browser — the width TVs give a tile won: the channels lay over what comes after them.) */
+  html.tv .rn.rn-strip .rn-sec.rn-now { width: auto; }
+  .pt-links { display: flex; }
+}
+
+/* Slow to draw (html.lite: TVs, games consoles): what the remote is on is marked at once. (3.0.10: colours and the ring
+   round a poster went over in an eighth of a second, which has the page worked out and painted again for each picture of
+   it — six or seven times a press, on top of the press itself; and the wide soft shadow under the poster, hardly seen on
+   these dark pages, was painted anew each time. The poster grows, and its name makes way for it, in one drawing too:
+   that went on being drawn after each press.) */
+html.lite .card .card-art, html.lite .card .card-meta { transition: none; }
+html.lite .card:focus-visible .card-art { box-shadow: 0 0 0 3px var(--text); }
+.lite.tv .card:focus .card-art { box-shadow: 0 0 0 4px #fff; }
+html.lite .btn, html.lite .icon-btn, html.lite .tp-pill, html.lite .chip, html.lite .chip-b, html.lite .mainnav a, html.lite .switch .sw, html.lite .pf .avatar { transition: none; }
+/* (3.0.10, looked at page by page on a computer.) */
+/* (The guide's bell stood against the first letter of the programme's name.) */
+.gp b > .i.tiny { margin-right: .35em; }
+/* (Home's "Right now": the name of what's on had two short lines beside its time left — "Premier League:…".) */
+@media (min-width: 1000px) { .rn.rn-strip .rn-ch, html.tv .rn.rn-strip .rn-ch { width: 19rem; } .rn.rn-strip .rn-guide { width: 17rem; } }
+.rn-logo .ini { font-weight: 800; font-size: .8rem; color: var(--dim); }
+/* (Admin and Settings: text stood against the box, the table or the heading above or below it.) */
+.admin-body > p { margin: .8rem 0 1rem; }
+.card-sec > .sec-h + p { margin-top: .6rem; }
+.card-sec table + p { margin-top: .6rem; }
+.card-sec > .kv + .field { margin-top: 1rem; }
+.lang-stats { margin-top: .6rem; }
+.btn-row > span.small { align-self: center; }
+/* (Signed-in devices: a bulleted list with each "Sign out" wherever its line ended.) */
+.devs { list-style: none; padding: 0; margin-top: .5rem; }
+.devs li { display: flex; align-items: center; gap: .5rem; min-height: 2.9rem; margin: 0; border-top: 1px solid var(--line); }
+.devs li:first-child { border-top: 0; }
+.devs li > .dim { flex: 1; min-width: 0; }
+/* (A message's button was in capitals; no other button here is.) */
+.toast-act { text-transform: none; font-size: .92rem; }
+/* (Settings: a row of choices next to another setting had half the width, and broke into two or three lines; on its own row
+   it fits. Browsers without :has() keep it as it was.) */
+.settings .grid2 > .field:has(.seg) { grid-column: 1 / -1; }
+.admin-body > .page-tools { margin-bottom: 1rem; }
+/* (A film's page is its parts one under another, but each kept the height a tab has: one bookmark stood over a hand's
+   breadth of nothing.) */
+.tp-stacked .tp-panel { min-height: 0; }
+/* (An error's note: white on a light red couldn't be read well — 3.0 to 1, and 2.2 in Ocean, Forest, Mint and others.) */
+.toast.error { background: #b8242a; color: #fff; }
+/* (Your viewing: a long title's time broke into two lines.) */
+.vw-li .num { flex: none; white-space: nowrap; }
+.err > .btn.sm { margin-left: .6rem; color: var(--text); }
+/* (A title that isn't there any more: its page starts under the top bar, for the big picture, and the note's icon was behind it.) */
+body[data-page=title] #view > .empty { padding-top: calc(var(--top, 4rem) + 3rem); }
+/* (Room kept for the first row of "More like this": what's under it — About — moved down the page when it came.) */
+.tp-stacked .tp-panel[data-panel=more]:has(.tp-alike .spinner) { min-height: 24rem; }
+/* (In French "Nouveau message" beside "Messages" ran under the conversation next to it.) */
+html:not([lang^=en]) .convs-h { flex-wrap: wrap; }
+/* (The boxes to find a channel or a listing cut off their own words, in French.) */
+@media (min-width: 1200px) { .view-live .page-tools .input[type=search], .view-radio .page-tools .input[type=search] { min-width: 19rem; } .view-guide .page-tools .input[type=search] { min-width: 15.5rem; } }
+/* (A channel with nothing known to come next — every radio station: its name has that room too, rather than an empty column.) */
+@supports selector(:has(*)) { @media (min-width: 761px) {
+  html:not(.tv) .chr-main:has(+ .chr-next:empty) { grid-column: 3 / span 2; }
+  html:not(.tv) .chr-next:empty { display: none; }
+} }
+/* ("What do you like?": a title with no picture was two letters in a corner of nothing.) */
+.onb .art { background: var(--card2); }
+.onb .art .ini { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; }
+/* (A button that can't be pressed lit up and gave way under the mouse like one that can; a message's own two did neither.) */
+.btn[disabled]:active { transform: none; }
+.btn[disabled]:not(.primary):hover { background: var(--card2); }
+.btn.primary[disabled]:hover { filter: none; }
+.toast-x:hover { opacity: 1; }
+.toast-act:hover { text-decoration-thickness: 2px; }
+@media (min-width: 761px) { html:not(.tv) .settings .seg-b { padding: .45rem .7rem; } }
+/* ("Add a list": the last of its six ways was cut off at the edge.) */
+@media (min-width: 761px) { html:not(.tv) dialog.dlg .tabs .tab { padding-left: .65rem; padding-right: .65rem; } }
+/* (Light looks: white on white. The hours nobody watched in "When it's busiest", Channel health's days, and the plate behind
+   a small channel logo.) */
+html.theme-light .cc-c:not([style*="--a"]), html.theme-light .hl-bar { background: var(--card2); }
+html.theme-light .ce-row .art.sm, html.theme-light .ce-gi .art.sm, html.theme-light .mych .art.sm, html.theme-light .ol-i .art.sm, html.theme-light .ol-card .art.sm,
+html.theme-light .ce-logo, html.theme-light .hl-row .art.sm, html.theme-light .gf-row .art.sm { background: var(--card2); }
+/* (Who to send something to: a longer name broke into three lines beside its picture.) */
+@media (min-width: 761px) { .pick-people { grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); } }
+/* ("How about this?", with no picture: its two letters were in the corner. And a list's name stood against "New shared list".) */
+.surprise .sp-art .art { display: flex; align-items: center; justify-content: center; }
+.surprise .sp-art .ini { font-size: 1.6rem; }
+.tab-body > .page-tools:first-child { margin-bottom: 1rem; }
+/* (A phone. Messages: a last message longer than the screen made the whole list wider than it, its times and counts cut off.
+   Signed-in devices: the name on a line of its own.) */
+@media (max-width: 760px) {
+  .msg-page { grid-template-columns: minmax(0, 1fr); }
+  .devs li { flex-wrap: wrap; padding: .5rem 0; gap: .1rem .5rem; }
+  .devs li > b { flex: 0 0 100%; }
+}
+/* (3.0.10: the player's settings: a name that doesn't fit takes a second line, as on a phone. Five of them were cut in
+   French ("Amplification du…", "Ouvrir dans une aut…"), and "Brightness & co…" in English.) */
+.vp-menu.big .mi .mtx .ml { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }

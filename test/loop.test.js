@@ -93,7 +93,7 @@ test('a doubtful match is looked up again once — what that finds stays', () =>
   assert.strictEqual(m.rc, 1);
   t.meta.data.m.C = { tmdb: 998122, y: 2022 };
   assert.strictEqual(t.doubtful(it), false, 'not dropped again');
-  delete t.map.data.m.C.rc;
+  delete t.map.data.m.C.rc; delete t.map.data.m.C.q; // (q: found by the same name and year — 3.0.10)
   assert.strictEqual(t.doubtful(it), true, '(without the mark it would be)');
   // A provider's wrong number stays off when nothing is found by name.
   t.map.data.m.Z = { badList: 42, rc: 1 };

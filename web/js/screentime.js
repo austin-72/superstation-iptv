@@ -13,6 +13,7 @@
     return h + ' h' + (r ? ' ' + r + ' min' : '');
   };
   var limited = function () { return !!(st && st.limited && S.profile && !S.profile.admin); };
+  var says = function () { return limited() && !!(st.blocked || st.left !== null || st.bedtime); };
   /** "45 min of TV left today", "Bedtime at 19:30 · 20 min left". */
   var leftText = function (s) {
     if (s.blocked) return s.reason === 'limit' ? V.t('No more TV today') : s.reason === 'early' ? V.t('TV from') + ' ' + (s.nextAtText || s.from) : V.t('It’s past bedtime');
@@ -61,7 +62,8 @@
     placeNote();
     var hn = V.$('#st-home');
     if (hn) {
-      if (!limited()) hn.remove();
+      // (3.0.10: on a day with nothing to say — no limit, no bedtime — a bar across the page said just that.)
+      if (!says()) hn.remove();
       else {
         hn.className = 'st-note' + (hn.classList.contains('top') ? ' top' : '') + (st.blocked ? ' done' : st.left !== null && st.left < 15 ? ' low' : '');
         V.$('.st-t', hn).textContent = leftText(st);
@@ -79,7 +81,7 @@
     pn.innerHTML = V.icon('clock') + '<span>' + V.esc(st.reason === 'bedtime' ? fmtMin(st.left) + ' ' + V.t('until bedtime') : fmtMin(st.left) + ' ' + V.t('left today')) + '</span>';
   }
   var homeNote = function () {
-    if (!limited()) return null;
+    if (!says()) return null;
     var d = document.createElement('div');
     d.id = 'st-home';
     d.setAttribute('role', 'status');

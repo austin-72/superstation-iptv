@@ -42,7 +42,7 @@ test('the ban list: one address however it is written, an end, and never this ma
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('the admin removes a viewer: playback stops, the address is turned away for the time chosen, then let back in', { timeout: 90000 }, async () => {
+test('the admin removes a viewer: playback stops, the address is turned away for the time chosen, then let back in', { timeout: 240000 }, async () => {
   const port = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kick-'));
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test', TRUST_PROXY: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -80,7 +80,7 @@ test('the admin removes a viewer: playback stops, the address is turned away for
   };
   const until = async (fn, ms = 3000) => { for (let i = 0; i < ms / 50 && !fn(); i++) await wait(50); return fn(); };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out);
 
     const admin = device('198.51.100.1');

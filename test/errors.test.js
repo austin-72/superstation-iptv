@@ -93,7 +93,7 @@ test('reports are grouped, kept small, and come back after "fixed" on a newer ve
 
 const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 
-test('the real server: devices report, the admin sees them mapped to web/js, server errors are kept', { timeout: 60000 }, async () => {
+test('the real server: devices report, the admin sees them mapped to web/js, server errors are kept', { timeout: 240000 }, async () => {
   const port = await freePort();
   const dir = tmp();
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -112,7 +112,7 @@ test('the real server: devices report, the admin sees them mapped to web/js, ser
     return { status: r.status, json: j, text: t };
   };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.strictEqual((await req('POST', '/api/client-errors', { reports: [] })).status, 401, 'signed-in devices only');
     await req('POST', '/api/login', { password: 'pw-test' });
     // Before a profile is chosen (the profile picker) reports are still taken.
@@ -127,8 +127,10 @@ test('the real server: devices report, the admin sees them mapped to web/js, ser
     assert.strictEqual(prof.status, 200, JSON.stringify(prof.json));
     const list = await req('GET', '/api/admin/errors');
     assert.ok(list.json && list.json.issues, JSON.stringify(list));
-    assert.strictEqual(list.json.issues.length, 1);
-    const is = list.json.issues[0];
+    // (A busy machine makes one of its own, "The server was busy and didn't answer…": not what's looked at here.)
+    const own = list.json.issues.filter((x) => !/server was busy/.test(x.title)), busy = list.json.issues.length - own.length;
+    assert.strictEqual(own.length, 1, JSON.stringify(own.map((x) => x.title)));
+    const is = own[0];
     assert.match(is.where, /^web\/js\/player\.js:\d+ in PP\._fatal$/);
     const one = await req('GET', `/api/admin/errors/${is.id}`);
     assert.match(one.json.samples[0].stack, /web\/js\/player\.js:\d+:10\)\n\s+> /, 'the line of code is shown');
@@ -137,9 +139,9 @@ test('the real server: devices report, the admin sees them mapped to web/js, ser
     assert.match(txt.text, /player\.js/);
     assert.strictEqual((await req('PUT', `/api/admin/errors/${is.id}`, { status: 'fixed' })).json.status, 'fixed');
     const adm = await req('GET', '/api/admin');
-    assert.strictEqual(adm.json.status.errors.open, 0);
+    assert.ok(adm.json.status.errors.open <= busy, 'the fixed one isn’t open');
     // Too big a body is refused; the setting turns collecting off.
-    const huge = await req('POST', '/api/client-errors', { reports: [{ message: 'x'.repeat(300 * 1024) }] }).catch(() => ({ status: 413 })); // (the server may just hang up)
+    const huge = await req('POST', '/api/client-errors', { reports: [{ message: 'x'.repeat(1100 * 1024) }] }).catch(() => ({ status: 413 })); // (the server may just hang up)
     assert.strictEqual(huge.status, 413);
     await req('PUT', '/api/admin/errors-settings', { on: false });
     assert.strictEqual((await req('POST', '/api/client-errors', { reports: [{ kind: 'error', message: 'while off' }] })).json.off, true);

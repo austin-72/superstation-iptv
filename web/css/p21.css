@@ -80,3 +80,50 @@ html.tv .vp-stats { left: 48px; top: 6rem; }
 html.tv .vp-menu:not(.big) { right: 48px; bottom: 7rem; }
 html.tv .vp-menu.big { bottom: 7rem; max-height: calc(100% - 10rem); }
 html.tv .vp-t1, html.tv .vp-t2 { font-size: 1rem; }
+
+/* ---- 3.0.10: a phone held sideways and a tablet are touched as well. The sizes above stopped at 760px, so there the menu,
+   buttons, chips and switches were 21 to 39px tall. (Not a TV, whose browser may call its remote a coarse pointer.) */
+@media (pointer: coarse) and (min-width: 761px) {
+  html:not(.tv) .btn.sm, html:not(.tv) .chip:not(.sm), html:not(.tv) .grp { min-height: 2.5rem; }
+  html:not(.tv) .toast-x { min-width: 2.5rem; min-height: 2.5rem; align-items: center; justify-content: center; }
+  html:not(.tv) #topbar .mainnav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  html:not(.tv) #topbar .mainnav a.on::after { bottom: .35rem; }
+  html:not(.tv) #topbar .brand { min-height: 2.75rem; }
+  html:not(.tv) .hs-in { height: 2.6rem; }
+  html:not(.tv) .adm-l { padding-top: .65rem; padding-bottom: .65rem; }
+}
+@media (pointer: coarse) {
+  html:not(.tv) .check { padding: .5rem 0; margin-top: 0; margin-bottom: 0; }
+  html:not(.tv) summary { min-height: 2.5rem; align-content: center; }
+  /* a row's title and "See all" keep their look; only the place that can be tapped grows */
+  html:not(.tv) .row-h h2 a, html:not(.tv) .row-more { position: relative; }
+  html:not(.tv) .row-h h2 a::before, html:not(.tv) .row-more::before { content: ''; position: absolute; top: -10px; bottom: -10px; left: -6px; right: -6px; }
+}
+/* (small round buttons — up and down in lists that are put in order — look the same and are 40px to a finger; so are the
+   headings that fold in a sheet of categories) */
+@media (pointer: coarse) {
+  html:not(.tv) .icon-btn.sm::after { content: ''; position: absolute; top: -4px; bottom: -4px; left: -4px; right: -4px; }
+  html:not(.tv) .icon-btn.xs::after { content: ''; position: absolute; top: -7px; bottom: -7px; left: -5px; right: -5px; }
+  html:not(.tv) .lib-kh, html:not(.tv) .st-back { min-height: 2.5rem; }
+}
+/* (the little cross that takes a search or a filter away: 14px, with the chip's own tap all round it) */
+@media (pointer: coarse) {
+  html:not(.tv) .chip .x { position: relative; }
+  html:not(.tv) .chip .x::after { content: ''; position: absolute; top: -.8rem; bottom: -.8rem; left: -.6rem; right: -.85rem; }
+}
+/* (iPhones and iPads zoom the whole page into a box or list of choices written smaller than 16px, and leave it there.) */
+@media (pointer: coarse) {
+  html:not(.tv) .input, html:not(.tv) .hs-in, html:not(.tv) select { font-size: max(16px, 1em); }
+}
+/* ---- 3.0.10: a phone held sideways: the page's edges stay clear of the camera's notch and the rounded corners. The side
+   margin was 4% of the width, 34px on an iPhone whose notch takes 59: the first letters and pictures were under it. The
+   same for the player's side panels. An iPad's app has the clock's row above the page: the top bar makes room for it. */
+@media (pointer: coarse) {
+  html:not(.tv) { --gutter: max(clamp(16px, 4vw, 56px), env(safe-area-inset-left), env(safe-area-inset-right)); }
+  .vp-side { padding-right: max(.8rem, env(safe-area-inset-right)); }
+}
+@media (pointer: coarse) and (min-width: 761px) { html:not(.tv) { --top: calc(64px + env(safe-area-inset-top)); } }
+/* The keyboard is up (web/js/core.js): a dialog fits in what's left of the screen, its buttons above the keys. */
+html.kb dialog.dlg { margin-top: calc(var(--vvt, 0px) + 8px); margin-bottom: auto; max-height: calc(var(--vvh, 100vh) - 16px); }
+/* (Safari's 100vh is the screen without its own bars: a long dialog's last buttons were under them.) */
+@supports (height: 100dvh) { html:not(.kb) dialog.dlg:not(.palette-dlg):not(.lib-sheet) { max-height: calc(100dvh - 32px); } }

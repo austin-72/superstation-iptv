@@ -3,6 +3,92 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.0.10
+
+A night of improvements across the whole app, then checks of the result, with a real browser and a pretend provider.
+Nothing here was tried on real phones, TVs or a Chromecast.
+
+**Playing**
+- A device that loses its connection says so, waits, and carries on by itself. It used to try every copy in half a
+  second, give up, and file an error report.
+- Channels with Dolby sound are remembered as needing conversion: later starts take about a second. A copy the provider
+  refuses isn't asked for a second way when there is another one.
+- Films with Dolby sound that the browser converts itself start in 2 seconds instead of 6 on a fast line, and .ts films
+  can be resumed and jumped in.
+- "Your connection is fine" is only said when it was measured to be; a line too slow for the picture is called that, and
+  a lower quality offered where the server can convert.
+- Films converted for their container only keep their AAC stereo sound as it is: a twentieth of the work, and a jump
+  starts in a third of the time. Two people whose live channel is converted the same way share one conversion and one
+  connection.
+- The app's own work (subtitles, seek pictures, finding intros, downloads, checks) is counted against a provider's
+  connections, starts only where there's room, and gives way to somebody watching.
+- Subtitles inside a film come as they're read, from where you are: seconds instead of up to minutes. Lines shown at the
+  same time no longer cover each other, and long ones fit a phone.
+- Commentary, audio description and "signs only" tracks don't start by themselves; tracks say their language. A film
+  starts in the audio language the profile chose, also where that means converting it.
+- Watch party: when two people press at once, everybody ends up at the same place; a converted film catches up by
+  playing a little faster instead of starting again. Films can be scrubbed on the lock screen.
+- Chromecast: a second film goes to the same session, and the bar has pause, back, forward and volume.
+- An error could show a film's address with the account's name and password in it. Those are taken out now.
+
+**Finding things**
+- Search understands numbers and roman numerals ("rocky four", "oceans 11"), "dr who", "xmen", words together or apart,
+  and names a letter wrong; when nothing has that name, it shows what comes closest, if anything does.
+- The guide scrolls with a quarter of the work, comes up fast after a long drag, and has Earlier, Later and Evening
+  buttons. The channel list in the player reaches every channel, not the first 400.
+- Several guides: one whose listings have run out gives way to another, and "No information" to real programmes.
+- Followed teams no longer get another team's games; a game on many stations is listed once; reminders and recordings
+  move when the guide moves the programme.
+- "Shuffled" channels of your own draw from everything that matches (they get a new line-up once).
+
+**Catalogue and server**
+- Less memory with a big catalogue: a tenth to a quarter less in a trial with a million entries. Guides, TMDB's details
+  and the lists' own items are kept packed until they're needed.
+- Guides are put together in small steps: with seven big ones that held everybody up for over two seconds at a time.
+- Fewer builds of the catalogue: a doubtful TMDB match, or a list that came in during a build, no longer means another.
+  Films TMDB didn't know are asked about again by themselves, a few hundred a day at most.
+- Titles keep their identity when a list changes its order or a copy goes, and what was watched, listed or locked stays
+  with them. "Season 1 Episode 2" is an episode, not a film. "Charmed (1998)" and "Charmed (2018)" are two series when
+  they come from an Xtream login; from a playlist they are still one.
+- A list, or one part of an Xtream list, that suddenly comes back less than half its size keeps its copy for up to six
+  hours, and says so in Admin → Lists; refreshing it by hand doesn't take the short one sooner. Lists that fail say why
+  in plain words. Odd answers from providers are read as far as they can be.
+- Channel checks stop when a whole provider is away, instead of marking its channels one by one.
+- A folder on a disk that isn't there keeps its titles.
+
+**Your data**
+- A full disk, a stop in the middle of a write or a folder that refuses a rename no longer damages a data file and its
+  spare copy both. Admin → Overview says what was damaged, what can't be saved, and when the disk is nearly full.
+- What was watched, listed or locked goes along when a title's name is read better now. Should you go back to 3.0.9,
+  some of it doesn't show there until 3.0.10 is installed again.
+- Recordings under way go on after a restart, wait while less than 500 MB is free, and can be stopped and kept. Admin →
+  DVR asks before a lower limit deletes recordings.
+- Backups leave out what can be fetched again, are put back as a whole or not at all, and only nightly ones are ever
+  deleted by themselves. An update cut off half-way is finished at the next start.
+- Admin → Backups & updates says that the exported playlist includes locked channels and films, with a switch to leave
+  them out (off until you turn it on), and has "Restart now" when an update waits for a restart.
+
+**The app**
+- Starting on a slow line with a big catalogue: the first page is about an eighth of the size on phones and computers,
+  and has films and series in it everywhere; TVs began with channels only.
+- After an update, a page still showing the old version finds out and loads the new one, but not during a film, a
+  message or a dialog.
+- TVs: what has the focus stays in view and is kept when you come back; TVs without modern layout get the same pages.
+- Phones: buttons that were off the screen or too small, dialogs above the keyboard, pages clear of the notch; readable
+  colours in every look; a start without a connection opens the saved app and its downloads after a few seconds.
+- Children's profiles: the wishlist's search shows only titles for families and children.
+- Many pages tidied: dates and sizes in your language, "Try again" where something didn't load, clearer empty pages.
+
+**Everything else**
+- Other apps with an Xtream login: sign-ins that were refused, wrong addresses and changing channel numbers are fixed;
+  their lists are sent compressed, a tenth of the size. The tuner can keep to a profile's screen time (off by default).
+- Jellyfin no longer signs out whoever is watching at each refresh; services that ask to wait are waited for.
+- Signing in and PINs no longer hold the others up. Wrong passwords for other apps are counted per address and login
+  name: one app left with an old password no longer locks out the others.
+- A server that can't start says why. In a container with a memory limit it keeps to 60% of it, unless MAX_MEMORY_MB
+  says otherwise.
+- The relay is still version 9: nothing to update.
+
 ## 3.0.9
 
 A long round of bug fixes and speed-ups: a household's own log and statistics gone through, the app used in a real

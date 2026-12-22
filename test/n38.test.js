@@ -29,5 +29,5 @@ test('Xtream login: many addresses trying don\'t lift every lockout', async () =
   assert.strictEqual(await out._auth({}, 'x', 'y'), null);
   assert.ok(out.fails.get('ip0') && out.fails.get('ip0').blockedUntil === until, 'a locked address stays locked');
   assert.ok(!out.fails.has('old'), 'unlocked entries are dropped');
-  assert.ok(out.fails.has('10.0.0.1'));
+  assert.strictEqual(out.fails.get('10.0.0.1|').n, 1); // (3.0.10: counted for each address and login; names that aren't one together)
 });

@@ -122,6 +122,7 @@ services:
     image: ghcr.io/austin-72/superstation-iptv:latest
     container_name: iptv
     restart: unless-stopped
+    stop_grace_period: 30s   # time to save everything when it's stopped
     ports:
       - "8080:8080"
     volumes:
@@ -150,6 +151,11 @@ node server.js            # or: npm start
 ```
 
 It needs nothing from npm. When it starts it prints the addresses to open, with a QR code for a phone. Options can go on the command line (`--port 9000 --data /srv/iptv`) or in environment variables (see [Configuration](#configuration)).
+
+**Updating it:** either way, your settings and data are left alone.
+
+- *From the command line:* `git pull` in its folder, then stop the server (Ctrl+C) and start it again.
+- *From the browser:* download this repository as a zip (on GitHub: *Code → Download ZIP*), choose it in **Admin → Backups & updates → Update from a .zip**, then press *Restart now* there. Both ask for the admin's PIN.
 
 ### First run (about 5 minutes)
 
@@ -274,7 +280,7 @@ At home, plain `http://` is fine. To watch away from home, and for a few things 
 - **A manager:** the admin can make a second grown-up’s profile a *manager* (Admin → Profiles; the profile needs a PIN). A manager gets a small *Manage* page: fix channels (names, logos, numbers, guide, hiding), fetch a list or guide again, see which channels are failing, deal with error reports, and answer requests for more screen time. Everything else stays the admin’s — settings, the lists’ addresses and sign-in details, profiles, PINs and parental locks, devices, backups, updates — and the server refuses it, not just the page.
 - **Parental locks:** lock channels or whole categories behind a PIN. The server enforces it, and Kids profiles can't unlock.
 - **Screen time and bedtime:** a daily limit (the same every day, school days and weekends, or each day), the hours watching is allowed and a bedtime, set in Admin → Profiles. The server counts and enforces it (all devices, parties and multiview together); viewers see what's left, get a 5- and 1-minute warning and a friendly *That's all for today* screen. They can *Ask for more time*: the admin gets one pop-up with *Give* / *Not today* on whatever device they're using (or the next time they open the app), and can also give extra time in Admin → Profiles.
-- **Alerts** for new episodes of series you watch (or follow with the bell on the series page) and for wishlist arrivals: one per title, grouped when several arrive at once. They wait in Messages → *New for you* when no device is open. Each kind can be turned off.
+- **Alerts** for new episodes of series you watch (or follow with the bell on the series page) and for wishlist arrivals: one per title, grouped when several arrive at once. They wait in Messages → *Updates* when no device is open. Each kind can be turned off.
 - **Your viewing:** time watched by week, month and year, by type, top series, films, channels and genres, streaks and when you watch, compared with the period before, plus a **Year in review**. The admin sees household totals.
 - **Play on another device:** send what you're watching to any signed-in screen, or use your phone as a remote. The remote has play/pause, seek, volume, subtitles, audio, channels and a sleep timer. You can also choose *Pick things to play here* on a phone so its Play buttons start on the TV. While another of your screens has the app open, a remote button appears at the top of the app on your phone (with a dot while it plays). The phone remote also has arrows, OK and Back for moving around on the TV, buttons for Home, Live TV, Guide, Movies and Series, a number pad for channels, searching by typing on the phone, and previous/next episode. Your own profile's screens connect straight away. To use someone else's screen as a remote (the admin's phone, a parent's on the kids' TV, anyone's), the phone asks first: the screen shows *Allow* / *Don't allow*. Until it's allowed, the phone doesn't see what's playing there. An allowed phone can control the screen for 12 hours, or until that screen switches profile. The screen can stop it from the toast that confirms it, and a *Don't allow* holds for a minute. On a TV, Profile menu → *Control from your phone* shows a QR code that opens that TV's remote on your phone.
 
@@ -290,9 +296,9 @@ At home, plain `http://` is fine. To watch away from home, and for a few things 
 
 ### Look and accessibility
 
-<img src="docs/screenshots/themes.jpg" alt="The Look settings: 25 themes, including dark, OLED black, high contrast and light themes" width="560">
+<img src="docs/screenshots/themes.jpg" alt="The Look settings: 26 themes, including dark, OLED black, high contrast and light themes" width="560">
 
-- 25 themes (dark, OLED black, high contrast, light and more), or match the device.
+- 26 themes (dark, OLED black, high contrast, light and more), or match the device.
 - **Checked for accessibility:** 47 pages and states (every main page, every Admin section, a title, the player and its menu, sign-in and the profile picker) are run through the axe checker against WCAG 2.2 A and AA in dark and light looks, on a desktop, a phone and a TV layout, and come back clean. What that covers: names for every control, roles and states a screen reader can follow, contrast, and keyboard reach. What it can't: how it actually sounds in a screen reader, which hasn't been tested with one.
 - **Posters with a little life:** a poster settles in with a small rock when its picture arrives, and the posters in a row lean gently as you scroll it left or right, then nod back when it stops. Settings → *Reduce motion* (or the system's reduced-motion setting) turns it off.
 - **An idle screen on TVs:** after 10 minutes with nothing pressed and nothing playing, big pictures of titles here, one after another, with the time (easier on the screen than a still page). Any button brings the page back; OK opens the title. Settings → Look sets it for any device, or never.
@@ -328,7 +334,7 @@ The detail of what changed and was fixed, release by release, is in [CHANGELOG.m
 - **Backups:** nightly backups (kept in `data/backups`), plus one-click backup and restore of all settings and profiles.
 - **Quick restarts:** the finished catalogue is saved (`data/catalog.snapshot`, left out of backups), so a restart puts it back in seconds instead of reading every list and putting millions of entries together again; devices that already have it don't download it again. When something it's made from changed (a list, a setting, an update), it's built again in the background while the saved one is used. Big lists are read on a separate thread and guides in the background, reading only the channels your lists use, so the server keeps answering while they load (guides over 512 MB used to be skipped and downloaded again at every start).
 - **Never a blank page:** a small front process holds the web port. While the server starts or restarts, visitors see “Back in a moment” (the page carries on by itself), and when the server stops after an update the front starts it again straight away. `NO_RESPAWN=1` turns it off.
-- **Updates without restarts:** when new files arrive in the app folder (an update `.zip` uploaded in Admin, or files copied into the folder when running from source), new web-app files are picked up and open pages reload. (In Docker the app folder is part of the image: update by pulling the new image, `docker compose pull && docker compose up -d`.) New server files wait until *you* restart; the server never restarts on its own unless you set `SELF_RESTART=1`.
+- **Updates without restarts:** when new files arrive in the app folder (an update `.zip` uploaded in Admin, or files copied into the folder when running from source), new web-app files are picked up and open pages reload. (In Docker the app folder is part of the image: update by pulling the new image, `docker compose pull && docker compose up -d`.) New server files wait until *you* restart the server (Admin → Backups & updates has a *Restart now* button); it never restarts on its own unless you set `SELF_RESTART=1`.
 
 **More detail:** [Watching: player extras, multiview and watch parties](docs/watching.md) · [Channels, the guide, your lists and parental locks](docs/channels-and-guide.md) · [More lists, 24/7 channels and other apps (Xtream login, HDHomeRun)](docs/sources-and-other-apps.md) · [Subtitles, rows from lists, wishlist and alerts, your viewing, dashboard, speed test, error reports and automations (Home Assistant)](docs/integrations.md) · [The stream relay: direct streams without showing your address](docs/stream-relay.md)
 
@@ -371,7 +377,7 @@ Before playing, the server asks the provider exactly what the browser would be t
 
 **Downloads, casting and audio tracks.** Downloads come straight from the provider when it allows it, either as they are or converted to MP4 in the browser. Casting gives the Chromecast the provider's own address when it can play it. Sound tracks are switched by the browser itself, or by the in-browser conversion.
 
-**Provider accounts that allow one connection.** The server never opens a second connection while someone might be watching. Preview pictures, track reading and intro detection are switched off for those titles; intro detection needs 3 or more connections.
+**Provider accounts that allow few connections.** What the server itself reads beside the video (seek-bar pictures, the tracks and subtitles inside a film, intros, downloads) is counted with what people watch. It only starts where the account has a connection to spare, and stops when somebody presses Play and needs it. So on an account that allows one, there is none of it while a film plays from it, unless the stream relay already has the whole film. Intro detection needs 3 or more connections.
 
 Still needing the server: streams that need headers browsers can't send, an admin's proxy for video, RTMP/RTSP/UDP, DTS sound, subtitles stored inside a file (picture ones are only copied out; the browser draws them), your own media folders, and background work such as preview pictures and intro detection.
 </details>
@@ -389,7 +395,7 @@ Almost everything is set in the **Admin** screen and saved in `data/`. These are
 | `DATA_DIR` | `./data` (`/data` in Docker) | Where accounts, lists, caches and history are stored |
 | `SITE_PASSWORD` | — | A starting site password, to skip the setup page's (for example when setting it up for someone else). The admin can change it in Admin → Security. Without it, the password is chosen on the setup page |
 | `TZ` | — | The time zone, e.g. `Europe/London`. Not needed: it's taken from the browser that sets the server up, and Admin → Security changes it. Set here, it wins |
-| `ALLOWED_HOSTS` | — | Extra host names to answer to before the server is set up, or while an older install still has the default password (see [Security](#security)) |
+| `ALLOWED_HOSTS` | — | Extra host names to answer to before the server is set up, or while an older install still has the default password (see [Security](#security)). Only for names with a dot in them, such as `tv.example.com`: IP addresses and a computer's one-word name always work |
 | `CSP` | on | Set to `off` to stop sending the Content-Security-Policy and frame-protection headers (or `"csp": false` in `defaults.json`). Only if a device or a proxy in front ever needs it (see [Security](#security)) |
 | `WHISPER_BIN`, `WHISPER_MODEL` | — | A speech-to-text program and its model, for [subtitles made from the sound](docs/integrations.md#subtitles-made-from-the-sound). Not needed when they are in the data folder's `whisper` folder ([one script puts them there for Docker](docs/integrations.md#setting-it-up-with-docker)). Without a program that part is simply off. |
 | `TRUST_PROXY` | off | Set to `1` behind a reverse proxy, so the real client IP and https are used (the last address in X-Forwarded-For that isn’t local or Cloudflare’s) |
@@ -397,7 +403,7 @@ Almost everything is set in the **Admin** screen and saved in `data/`. These are
 | `HWACCEL` | — | `vaapi`, `qsv`, `nvenc` or `videotoolbox` for hardware transcoding. Tested when the server starts; falls back to software if it fails. Docker Desktop on Windows or Mac can't pass Intel or AMD graphics through |
 | `VAAPI_DEVICE` | `/dev/dri/renderD128` | Render device for VAAPI |
 | `FFMPEG_PATH`, `FFPROBE_PATH` | `ffmpeg`, `ffprobe` | Where ffmpeg is installed if it isn't on the PATH |
-| `MAX_MEMORY_MB` | 60% of RAM (4–12 GB) | Memory limit for the server; big catalogues and guides need room |
+| `MAX_MEMORY_MB` | 60% of the computer's memory (4–12 GB) | How much memory the server may use for its own work; big catalogues and guides need room. In a container with a memory limit of its own it's 60% of that limit. It never goes under 4 GB by itself, so for a container limited to less than about 7 GB, set it here to about 60% of the limit |
 | `SELF_RESTART` | off | Set to `1` to let the server restart itself after an update |
 | `PUID`, `PGID` | — | Docker only: the host user and group to run as (the data folder is given to them on start-up) |
 | `NO_RESPAWN` | off | Set to `1` to run the server without the small front process (no “Back in a moment” page, and nothing starts it again after an update) |
@@ -419,7 +425,7 @@ Almost everything is set in the **Admin** screen and saved in `data/`. These are
 
 - The site password and PINs are hashed (scrypt). Sessions are http-only cookies, and sign-in attempts are rate-limited.
 - Every API request needs a custom header, so other websites can't act on your behalf (CSRF).
-- **A new install has no password at all** until its admin chooses one on the setup page, which only answers devices on the home network (and only until it's done). Until then, and while an older install still has the default password `changeme`, the server only answers on localhost, private IP addresses and `.local` names, plus any names in `ALLOWED_HOSTS`. After that, any host name works.
+- **A new install has no password at all** until its admin chooses one on the setup page, which only answers devices on the home network (and only until it's done). Until then, and while an older install still has the default password `changeme`, the server only answers to addresses a home network uses: localhost, IP addresses, a computer's one-word name (`http://nas:8080`), names ending in `.local`, `.lan` or `.home.arpa`, and Tailscale's `.ts.net`, plus any names in `ALLOWED_HOSTS`. After that, any host name works.
 - Streams are relayed through signed, expiring links only.
 - **A Content-Security-Policy on every page:** script runs only from the server itself (and Google's Cast library) — never from text written into a page. Titles, channel names and guide entries come from providers and are escaped wherever they're shown; this is the backstop should one ever be missed. Other sites can't show the app in a frame. Pictures, video and requests may go anywhere, since that's the providers. If something is ever stopped by it, it's reported in Admin → Error reports; `CSP=off` turns it off. (A proxy in front that adds scripts of its own to pages — Cloudflare's Web Analytics or bot checks — will find those stopped; the app doesn't need them.)
 - The bundled players are pinned releases, listed with their versions and checksums in [VENDOR.md](VENDOR.md) and checked by the tests. To report a vulnerability, see [SECURITY.md](SECURITY.md).
@@ -427,7 +433,20 @@ Almost everything is set in the **Admin** screen and saved in `data/`. These are
 
 ## Data
 
-Everything lives in `DATA_DIR`: `accounts.json`, `settings.json`, `lists/`, `epg/`, `users/<profile>.json` (with saved recommendations in `users/<profile>.recs.json`), `markers.json`, `social.json`, `channels.json` (channel edits and locks), `mychannels.json` (24/7 channels), `outputs.json` (Xtream logins and tuner), `integrations.json`, `apikeys.json`, `webhooks.json`, `error-reports.json` (with a readable copy, `error-reports.txt`), `screentime.json` (screen time rules, today's minutes and requests for more time), `homelists.json` (home rows from lists), `wishlist.json` (wishlists, followed series and alerts), `viewing/<profile>.json` (daily viewing totals), `follow.json` (teams and competitions each profile follows, and the event-channel setting), `health.json` (channel health counters and settings), `concurrency.json` (streams at once per provider: every minute for 48 hours, hourly for 120 days), `guidefinder.json`, `dvr.json` (recordings, series rules and DVR settings; the recordings themselves go in `recordings/` unless Admin → DVR names another folder), `catalog.snapshot` (the finished catalogue, for quick restarts; rebuilt by itself, safe to delete), `tmdb-map.json`, `meta/` and `meta-eps/` (which TMDB entry each title is, and its details and episodes) and `cache/` (including `cache/homelists/` and `cache/publicdb/`, the public guide and logo lists, refreshed weekly). Secrets in these are stored hashed where they only need checking (passwords, API keys). Files are written atomically, with a `.bak` copy. Back up the folder, or use Admin → Other apps & backup.
+Everything lives in `DATA_DIR`. What only this server has, and a backup holds:
+
+| | |
+|---|---|
+| People and settings | `accounts.json` (profiles, PINs, signed-in devices), `settings.json`, `avatars/` (uploaded photos), `users/` (each profile's history, My List and settings, with its saved recommendations in `<profile>.recs.json`), `viewing/` (daily viewing totals), `screentime.json` (screen time rules, today's minutes and requests for more), `social.json` (messages), `wishlist.json` (wishlists, followed series and alerts), `shows-seen.json` (the episodes already here, so alerts are for new ones), `follow.json` (teams and competitions, and the event-channel setting), `homelists.json` (Home rows from lists), `bans.json` (addresses the admin has turned away for a while) |
+| Lists and channels | `lists/` (your lists; the copies of what providers sent are left out of backups, uploaded playlists aren't), `channels.json` (channel edits and locks) and `logos/`, `mychannels.json` (24/7 channels) and `mychannels-logos/`, `health.json` (channel health), `guidefinder.json`, `concurrency.json` (streams at once per provider: every minute for 48 hours, hourly for 120 days) |
+| Titles put right | `tmdb-map.json` (which TMDB entry each title is), `tmdb-fixes.json` (matches corrected by themselves), `copy-splits.json` (copies that were another film of the same name), `bad-copies.json` (copies you've hidden), `copy-lens/` (how long each copy really runs), `episode-names.json` (what series were called, so what was watched is found again after a new name), `markers.json` (intros and credits) |
+| Other apps and services | `outputs.json` (Xtream logins and tuner) with `outputs-ids.json`, `integrations.json`, `apikeys.json`, `webhooks.json`, `mdblist.json` (ratings from MDBList), `sd-cache.json` (the Schedules Direct sign-in), `subtitles/` and `gen-subs/` (subtitles fetched, and made from the sound) with `sub-sync.json` (their timing) |
+| Statistics and errors | `stats.json` (playback statistics), `error-reports.json` (with a readable copy, `error-reports.txt`) |
+| Recording | `dvr.json` (recordings, series rules and DVR settings) |
+
+Backups leave out what's too big or can be fetched again: `recordings/` (the recordings themselves, unless Admin → DVR names another folder), `backups/` (the nightly backups), `epg/` (TV guides), `meta/` and `meta-eps/` (titles' and episodes' details from TMDB), `people/` (actors' and directors' pages), `catalog.snapshot` (the finished catalogue, for quick restarts), `cache/`, `tmp/` and `whisper/` (the speech-to-text program, if you put one there). Of these, all but `recordings/`, `backups/` and `whisper/` are safe to delete while the server is stopped: they're made again by themselves, though fetching the details of a big catalogue takes hours.
+
+Passwords, PINs and API keys are stored hashed. What the server has to send on is stored as it is (your providers' logins, keys for TMDB and others), so keep the folder and its backups private. Files are written to one side and then put in place, with a `.bak` of the last good one. Copy the folder to back it up, or use Admin → Backups & updates.
 
 ## Limits
 
@@ -450,7 +469,7 @@ No. You add your own M3U playlists, Xtream Codes accounts or video folders.
 Very little bandwidth or CPU when streams play directly: any machine that runs Node.js 20 or later or Docker, such as a mini PC or a NAS. Memory depends on the size of your lists: a few GB for very large provider catalogues and TV guides. Server-side conversion needs ffmpeg and some CPU, or a GPU with hardware acceleration.
 
 **Will it use up my provider's connections?**
-It's careful with them. It never opens a second connection while someone might be watching, shows who is using each one, and lets you test the real limit (Admin → Lists → pulse button). Priority profiles get first claim.
+It's careful with them. What the server reads for itself only takes a connection that's free, and gives it up when somebody wants to watch. It shows who is using each one, and lets you test the real limit (Admin → Lists → pulse button). Priority profiles get first claim.
 
 **Which browsers work?**
 Current Chrome, Edge, Firefox and Safari on computers and phones, and smart-TV browsers (Samsung Tizen, LG webOS, Android TV, Fire TV) back to about 2015.

@@ -2,6 +2,7 @@
 'use strict';
 V.epg = (function () {
   var now = {}; // key -> [programmes] (about −3 h … +8 h)
+  var ver = 0; // (goes up whenever `now` changes)
   var anyNow = false; // (is there anything in it: asked on every draw of Home, and even starting to go through 8,000 keys takes a TV a while)
   var loadedAt = 0;
   var ranges = new Map(); // key -> {from, to, list}
@@ -19,9 +20,12 @@ V.epg = (function () {
    * a channel playing. Without workers, or for any answer but a plain 200, asked the usual way.
    */
   var SRC = 'onmessage=function(e){fetch(e.data,{credentials:"same-origin",headers:{"X-App":"1"}}).then(function(r){if(r.status!==200)throw 0;return r.json();}).then(function(j){var p=j.p||{},ks=Object.keys(p);' +
-    'for(var i=0;i<ks.length;i+=250){var o={};for(var q=i;q<i+250&&q<ks.length;q++)o[ks[q]]=p[ks[q]];postMessage({p:o});}postMessage({done:1});}).catch(function(){postMessage({no:1});});};';
+    'for(var i=0;i<ks.length;i+=250){var o={};for(var q=i;q<i+250&&q<ks.length;q++)o[ks[q]]=p[ks[q]];postMessage({p:o});}postMessage({done:1,same:j.same});}).catch(function(){postMessage({no:1});});};';
+  // Channels with another's guide (same: {key: the one its listings came with}) have that one's list itself, not a copy of it.
+  // (3.0.10: a station's five copies had five: 29 MB of a TV's memory for the guide alone, now a quarter of it.)
+  function whole(p, same) { for (var k in same) if (p[same[k]]) p[k] = p[same[k]]; return p; }
   function fetchNow() {
-    var usual = function () { return V.api('/api/epg/now'); };
+    var usual = function () { return V.api('/api/epg/now?once=1').then(function (j) { return { p: whole((j && j.p) || {}, j && j.same) }; }); };
     return new Promise(function (ok) {
       var w = null, url = '', p = {}, end = function (v) { if (w) { try { w.terminate(); URL.revokeObjectURL(url); } catch (e) {} w = null; } ok(v); };
       try {
@@ -31,10 +35,10 @@ V.epg = (function () {
         w.onmessage = function (e) {
           var m = e.data;
           if (!w) return;
-          if (m.p) { for (var k in m.p) p[k] = m.p[k]; } else end(m.done ? { p: p } : usual());
+          if (m.p) { for (var k in m.p) p[k] = m.p[k]; } else end(m.done ? { p: whole(p, m.same) } : usual());
         };
         w.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); if (w) end(usual()); };
-        w.postMessage(location.protocol + '//' + location.host + '/api/epg/now');
+        w.postMessage(location.protocol + '//' + location.host + '/api/epg/now?once=1');
       } catch (e) { end(usual()); }
     });
   }
@@ -44,7 +48,7 @@ V.epg = (function () {
     // after a kids' profile, every channel it can't see showed nothing on for twenty minutes.)
     var mine = loading = fetchNow().then(function (j) {
       if (loading !== mine) return;
-      now = (j && j.p) || {};
+      now = (j && j.p) || {}; ver++;
       anyNow = false; for (var k in now) { anyNow = true; break; }
       shifted = {};
       loadedAt = Date.now();
@@ -82,9 +86,12 @@ V.epg = (function () {
     /** Is there anything from the guide yet? (Until it comes, looking through every channel for what's on finds nothing.) */
     any: function () { return anyNow; },
     has: function (it) { return !!(it && (it.E || now[it.k])); },
+    /** Its listings as they came, moved by its time shift, or null (nothing made up); the same list until version() goes up. */
+    listed: function (it) { return it && now[it.k] ? listFor(it) : null; },
+    version: function () { return ver; },
     placeholders: function (it, from, to) { return phOn(it) ? placeholders(it, from, to) : []; },
     /** Listings sent separately (a locked channel's, once the parental PIN is entered). */
-    inject: function (map) { Object.keys(map || {}).forEach(function (k) { anyNow = true; now[k] = map[k]; delete shifted[k]; ranges.delete(k); }); },
+    inject: function (map) { ver++; Object.keys(map || {}).forEach(function (k) { anyNow = true; now[k] = map[k]; delete shifted[k]; ranges.delete(k); }); },
     nowNext: function (it, t) {
       t = t || Date.now();
       var list = listFor(it);
@@ -146,6 +153,6 @@ V.epg = (function () {
       });
     },
     search: function (q) { return V.api('/api/epg/search?q=' + encodeURIComponent(q)); },
-    clear: function () { now = {}; anyNow = false; shifted = {}; ranges.clear(); loadedAt = 0; loading = null; },
+    clear: function () { now = {}; ver++; anyNow = false; shifted = {}; ranges.clear(); loadedAt = 0; loading = null; },
   };
 })();

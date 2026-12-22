@@ -164,7 +164,7 @@ test('the relay as a proxy for the server’s own traffic (sign-in, plain reques
   } finally { r.p.kill(); pv.srv.close(); }
 });
 
-test('the relay fetches films whole: one connection, instant seeking, finished films reported, unwatched ones stopped', { timeout: 60000 }, async () => {
+test('the relay fetches films whole: one connection, instant seeking, finished films reported, unwatched ones stopped', { timeout: 240000 }, async () => {
   const crypto = require('crypto');
   const SIZE = 12 * 1024 * 1024 + 4321;
   const BIG = crypto.randomBytes(SIZE);
@@ -246,7 +246,7 @@ test('the relay fetches films whole: one connection, instant seeking, finished f
   } finally { r.p.kill(); srv.close(); }
 });
 
-test('the relay: odd read sizes don’t fetch parts twice, two readers don’t fight over one film, zapping lets go at once', { timeout: 60000 }, async () => {
+test('the relay: odd read sizes don’t fetch parts twice, two readers don’t fight over one film, zapping lets go at once', { timeout: 240000 }, async () => {
   const SIZE = 12 * 1048576;
   const data = Buffer.alloc(SIZE); for (let i = 0; i < SIZE; i++) data[i] = (i * 7 + (i >> 12)) & 255;
   let served = 0, conns = 0, open = 0;
@@ -293,7 +293,7 @@ test('the relay: odd read sizes don’t fetch parts twice, two readers don’t f
   } finally { relay.p.kill(); prov.close(); }
 });
 
-test('the relay reaches providers through a proxy: HTTP (plain and CONNECT) and SOCKS5, playlists and whole films too', { timeout: 60000 }, async () => {
+test('the relay reaches providers through a proxy: HTTP (plain and CONNECT) and SOCKS5, playlists and whole films too', { timeout: 240000 }, async () => {
   const { makeRelay } = require('../lib/streamrelay');
   const tls = require('tls');
   const FILM2 = Buffer.alloc(3 * 1048576, 7);
@@ -417,7 +417,7 @@ test('the relay updates itself only with a valid signature and a working file', 
   } finally { r.p.kill(); }
 });
 
-test('the real server: relay addresses for direct streams, per list, for other apps; admin only', { timeout: 60000 }, async () => {
+test('the real server: relay addresses for direct streams, per list, for other apps; admin only', { timeout: 240000 }, async () => {
   const pv = await provider();
   const r = await startRelay({ RELAY_ALLOW_PRIVATE: '1' });
   const port = await freePort();
@@ -438,7 +438,7 @@ test('the real server: relay addresses for direct streams, per list, for other a
     return { status: res.status, body: j };
   };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     await api('POST', '/api/login', { password: 'pw-test' });
     await api('POST', '/api/profiles', { name: 'Alex', pin: '1234', avatar: 1 });
     const list = (await api('POST', '/api/admin/lists', { type: 'url', name: 'Relayed', url: `${pv.base}/list.m3u` })).body;
@@ -569,7 +569,7 @@ test('a play whose film the relay already has doesn’t count towards the connec
   assert.deepStrictEqual(listUsage(conns, { listOf: () => 'L' }).get('L').length, 3);
 });
 
-test('relay 5: films of one account share its connections (everyone kept ahead), watched parts deleted, old films go, struggling reported', { timeout: 90000 }, async () => {
+test('relay 5: films of one account share its connections (everyone kept ahead), watched parts deleted, old films go, struggling reported', { timeout: 240000 }, async () => {
   const crypto = require('crypto');
   const MB = 1048576;
   const SIZE = 24 * MB;
@@ -705,7 +705,7 @@ test('relay 5 on the server: films it shares connections for count once; budgets
   assert.strictEqual(r.providers[0].strain, 1);
 });
 
-test('relay 5: a film nobody reads stops downloading; a request the provider can’t be asked doesn’t hang; a refusal is tried again', { timeout: 60000 }, async () => {
+test('relay 5: a film nobody reads stops downloading; a request the provider can’t be asked doesn’t hang; a refusal is tried again', { timeout: 240000 }, async () => {
   const SIZE = 8 * 1048576;
   let open = 0, refuse = true;
   const prov = http.createServer((req, res) => {

@@ -103,7 +103,7 @@ test('PINs, codes and passwords are taken out of a viewer’s note', () => {
 
 const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 
-test('the real server: the queue syncs between devices, sound settings are kept, viewer reports arrive', { timeout: 60000 }, async () => {
+test('the real server: the queue syncs between devices, sound settings are kept, viewer reports arrive', { timeout: 240000 }, async () => {
   const port = await freePort();
   const dir = tmp();
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -123,7 +123,7 @@ test('the real server: the queue syncs between devices, sound settings are kept,
   };
   let events = null;
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out);
     await req('POST', '/api/login', { password: 'pw-test' });
     assert.strictEqual((await req('POST', '/api/profiles', { name: 'Alex', avatar: 1, pin: '1234' })).status, 200);

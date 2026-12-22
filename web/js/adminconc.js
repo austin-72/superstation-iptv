@@ -35,7 +35,7 @@
     var anyData = ps.some(function (p) { return p.mins; });
     var html = '<section class="card-sec cc"><div class="st-head"><h2>' + V.t('Watching at once') + '</h2></div>' +
       '<p class="dim">' + V.t('Streams each provider served at the same time, counted every minute (each device and multiview tile, a watch party once, recordings too). Compare it with each account’s connection limit to see when you’re running out.') + '</p>';
-    if (!anyData) html += '<p class="dim">' + V.t('Counting started {esc} — check back after people have watched for a while.', { esc: esc(new Date(d.since).toLocaleString()) }) + '</p>';
+    if (!anyData) html += '<p class="dim">' + V.t('Counting started {esc} — check back after people have watched for a while.', { esc: esc(new Date(d.since).toLocaleString(V.locale)) }) + '</p>';
     // The table: every provider.
     html += '<div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table cc-table"><thead><tr><th>' + V.t('Provider') + '</th><th class="r">' + V.t('Now') + '</th><th class="r hide-sm">' + V.t('Limit') + '</th><th class="r">' + V.t('Busiest') + '</th><th class="r hide-sm">' + V.t('On average') + '</th><th class="r">' + V.t('At the limit') + '</th><th class="r">' + V.t('Turned away') + '</th></tr></thead><tbody>' +
       ps.map(function (p) {
@@ -53,7 +53,7 @@
       '<p class="dim small">' + V.t('“At the limit”: every connection the account allows was in use. “Turned away”: someone pressed play and every copy was busy. Pick a provider to see when.') + '</p>';
     // The stream relay: the times it couldn't keep up with the films being watched (relay 5).
     if (d.strain && d.strain.length) {
-      var mbit = function (b) { return b > 0 ? (Math.round(b * 8 / 1e5) / 10) + ' Mbit/s' : '?'; };
+      var mbit = function (b) { return b > 0 ? V.num(Math.round(b * 8 / 1e5) / 10) + ' Mbit/s' : '?'; };
       html += '<h3>' + V.t('When the stream relay couldn’t keep up') + '</h3><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table cc-strain"><thead><tr><th>' + V.t('When') + '</th><th>' + V.t('Provider') + '</th><th class="r">' + V.t('Watching') + '</th><th class="r">' + V.t('Connections') + '</th><th class="r hide-sm">' + V.t('Least ready') + '</th><th class="r hide-sm">' + V.t('Needed / got') + '</th></tr></thead><tbody>' +
         d.strain.map(function (e) {
           return '<tr><td>' + esc(when(e.t)) + '</td><td class="truncate">' + esc(e.name) + '</td><td class="r num">' + e.viewers + (e.stalled ? '<br><small class="dim">' + V.t('{stalled} waiting to start', { stalled: e.stalled }) + '</small>' : '') + '</td>' +

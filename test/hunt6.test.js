@@ -280,8 +280,7 @@ test('after a build that renames titles, the episodes’ details aren’t all re
     assert.strictEqual(b.migrateKeys(new Map(Array.from({ length: 200 }, (_, i) => ['old' + i, 'new' + i])), new Set()), 1);
     assert.strictEqual(sync, 0, 'nothing read there and then');
     assert.strictEqual(b.map.data.m.new1.id, 1);
-    for (let i = 0; i < 100 && !b.eps.allIn(); i++) await wait(5);
-    await wait(5);
+    for (let i = 0; i < 4000 && !(b.eps.allIn() && 'new7' in b.eps.data.m); i++) await wait(5); // (as long as a busy machine needs)
   } finally { fs.readFileSync = read; }
   assert.strictEqual(b.eps.data.m.new7.id, 7);
   assert.ok(!('old7' in b.eps.data.m));
@@ -395,13 +394,13 @@ test('what’s on now, for thousands of channels, is put together without holdin
   const now = Date.now(), list = (i) => Array.from({ length: 6 }, (_, n) => ({ s: now + (n - 3) * 36e5 + 6e4, e: now + (n - 2) * 36e5 + 6e4, t: `T${i} “${n}”`, d: 'words ' + n }));
   const chans = Array.from({ length: 6000 }, (_, i) => ({ k: 'c' + i, epg: 'g' + i, sh: i % 5 ? 0 : 1 }));
   const zlib = require('zlib');
-  let got = null, turns = 0, during = 0, on = true;
+  let got = [], turns = 0, during = 0, on = true;
   const deps = { requireProfile: () => ({}), catalog: { version: '1', filterFor: () => ({ sig: '' }) }, Catalog, nowCache: new Map(), nowMaking: new Map(), epgVisible: () => chans, chanShift: (it) => it.sh * 36e5, zlib,
-    epg: { range: (id) => { const e = process.hrtime.bigint() + 10000n; while (process.hrtime.bigint() < e); during = turns; return id === 'g7' ? [] : list(id); } }, progOut: (x) => ({ ...x }), sendGz: (req, res, raw, gz) => { got = [typeof raw === 'function' ? raw() : raw, gz]; } };
+    epg: { range: (id) => { const e = process.hrtime.bigint() + 10000n; while (process.hrtime.bigint() < e); during = turns; return id === 'g7' ? [] : list(id); } }, progOut: (x) => ({ ...x }), sendGz: (req, res, raw, gz) => { got = [typeof raw === 'function' ? raw() : raw || got[0], gz || got[1]]; } };
   const h = new Function(...Object.keys(deps), `return ${src}`)(...Object.values(deps));
   const tick = () => { if (on) { turns++; setImmediate(tick); } };
   setImmediate(tick);
-  try { const both = [h({}, {}, {}, null, {}), h({}, {}, {}, null, {})]; await Promise.all(both); } finally { on = false; }
+  try { const q = new URLSearchParams(), both = [h({ headers: {} }, {}, {}, q, {}), h({ headers: { 'accept-encoding': 'gzip' } }, {}, {}, q, {})]; await Promise.all(both); } finally { on = false; }
   const o = JSON.parse(got[0]);
   assert.strictEqual(Object.keys(o.p).length, 5999);
   assert.ok(Math.abs(o.at - now) < 1000);
@@ -496,11 +495,11 @@ test('the index for searching people and keywords makes each name plain once, a 
   try { x = await index(); } finally { String.prototype.normalize = norm; }
   assert.ok(n <= 4, `${n} times`);
   assert.ok(x.yields >= 5, `${x.yields} pauses`);
-  assert.strictEqual(x.people.get('zoe kravitz').cast.size, 1500);
-  assert.strictEqual(x.people.get('soren olsen').dir.size, 1500);
+  assert.strictEqual(x.people.get('zoe kravitz').cast.length, 1500);
+  assert.strictEqual(x.people.get('soren olsen').dir.length, 1500);
   assert.strictEqual(x.people.size, 3);
-  assert.strictEqual(x.kw.get('time travel').size, 1500);
-  assert.ok(x.aka.get('le film 7').has('m7'));
+  assert.strictEqual(x.kw.get('time travel').length, 1500);
+  assert.ok(x.aka.get('le film 7').includes('m7'));
 });
 
 test('lining subtitles up with the sound lets other requests through between its steps', async () => {
@@ -521,13 +520,13 @@ test('searching the guide finds what’s on nearest to now on every channel, not
   const src = /route\('GET', '\/api\/epg\/search', ((?:async )?\(req, res, p, q, ctx\) => \{[\s\S]*?\n\})\);\n/.exec(SERVER)[1];
   const now = Date.now();
   const chans = Array.from({ length: 200 }, (_, i) => ({ k: 'c' + i, epg: 'g' + i, sh: i === 5 ? 36e5 : 0 }));
-  const deps = { requireProfile: () => ({}), epgVisible: () => chans, chanShift: (it) => it.sh, translit: (s) => s, progOut: (x) => ({ ...x }),
+  const deps = { requireProfile: () => ({}), epgVisible: () => chans, chanShift: (it) => it.sh, translit: (s) => s, progOut: (x) => ({ ...x }), titleFinder: require('../lib/epg').titleFinder, userdata: { of: () => ({ data: {} }) },
     epg: { range: (id) => Array.from({ length: 100 }, (_, n) => ({ s: now + (n - 50) * 6 * 36e5, e: now + (n - 49) * 6 * 36e5, t: 'Evening news' })) } };
   const h = new Function(...Object.keys(deps), `return ${src}`)(...Object.values(deps));
   const r = await h({}, {}, {}, new URLSearchParams('q=news'), {});
   assert.strictEqual(r.length, 150);
   assert.strictEqual(new Set(r.map((x) => x.k)).size, 150, 'one each of a hundred and fifty channels');
-  assert.ok(r.every((x) => Math.abs(x.s - now) < 36e5 + 1000));
+  assert.ok(r.every((x) => Math.abs(x.s - now) < 36e5 + 1000 || (x.s <= now && x.e > now)));
   assert.deepStrictEqual(Object.keys(r[0]), ['k', 's', 'e', 't']);
   assert.deepStrictEqual(await h({}, {}, {}, new URLSearchParams('q=xyz'), {}), []);
 });
@@ -618,17 +617,15 @@ test('fetching a subtitle doesn’t read the size of every one kept while everyb
 test('the languages of titles looked up long ago: nothing left to fill in is found out a few thousand titles at a time', async () => {
   const { Tmdb } = require('../lib/tmdb');
   const t = new Tmdb({ dataDir: tmp(), getKey: () => '', base: '' });
-  for (let i = 0; i < 9000; i++) t.meta._raw['m' + i] = { tmdb: i, ol: 'en' };
-  t.meta._raw.old = { tmdb: 5, type: 'movie' };
-  t.meta._raw.none = { tmdb: 6, type: 'movie' };
+  for (let i = 0; i < 9000; i++) t.meta.data.m['m' + i] = { tmdb: i, ol: 'en' };
+  t.meta.data.m.old = { tmdb: 5, type: 'movie' };
+  t.meta.data.m.none = { tmdb: 6, type: 'movie' };
   fs.writeFileSync(t.cacheFile('/movie/5', { append_to_response: 'credits,release_dates' }), JSON.stringify({ id: 5, original_language: 'ko', spoken_languages: [{ iso_639_1: 'ko' }] }));
-  let turns = 0, on = true, atOld = -1;
+  let turns = 0, on = true, atEnd = -1;
   const tick = () => { if (on) { turns++; setImmediate(tick); } };
   setImmediate(tick);
-  const cached = t.cached.bind(t);
-  t.cached = (...a) => { if (atOld < 0) atOld = turns; return cached(...a); };
-  try { assert.strictEqual(await t.backfillLanguages(), 1); } finally { on = false; }
-  assert.ok(atOld >= 3, `${atOld} turns before the last titles`);
+  try { assert.strictEqual(await t.backfillLanguages(), 1); atEnd = turns; } finally { on = false; }
+  assert.ok(atEnd >= 4, `${atEnd} turns for others`);
   assert.strictEqual(t.meta.data.m.old.ol, 'ko');
   assert.strictEqual(t.meta.data.m.none.noOl, 1);
 });

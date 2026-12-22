@@ -80,7 +80,7 @@
     '</dl></details>';
   var KINDS = [['', V.t('All')], ['full', V.t('Everything spoken')], ['sdh', V.t('With sounds described')], ['foreign', V.t('Foreign parts only')]];
   var rowHtml = function (x, left) {
-    var meta = [x.from, x.pack ? V.t('whole season') : '', x.downloads ? V.plural(x.downloads, 'download') : '', x.votes >= 2 ? V.t('rated {n}/10', { n: (Math.round(x.rating * 10) / 10) }) : '', x.fromTrusted ? V.t('trusted uploader') : '', x.cached ? V.t('saved here') : x.costly ? V.t('uses 1 of today’s OpenSubtitles downloads') : ''].filter(Boolean).join(' · ');
+    var meta = [x.from, x.pack ? V.t('whole season') : '', x.downloads ? V.plural(x.downloads, 'download') : '', x.votes >= 2 ? V.t('rated {n}/10', { n: V.num(Math.round(x.rating * 10) / 10) }) : '', x.fromTrusted ? V.t('trusted uploader') : '', x.cached ? V.t('saved here') : x.costly ? V.t('uses 1 of today’s OpenSubtitles downloads') : ''].filter(Boolean).join(' · ');
     return '<li data-kind="' + V.esc(x.kind || 'full') + '"><button class="btn ghost block os-pick' + (x.bad ? ' os-bad' : '') + '" data-f="' + V.esc(x.id || x.fileId) + '" data-l="' + V.esc(x.lang) + '" data-s="' + V.esc(x.from || '') + '"' + (x.costly && left === 0 ? ' disabled' : '') + '>' +
       '<span class="os-top"><span class="os-head"><b>' + V.esc(V.langName(x.lang) || x.lang) + '</b> <span class="os-what os-k-' + V.esc(x.kind || 'full') + '">' + V.esc(V.tm(x.what) || (x.hi ? V.t('With sounds described (SDH)') : V.t('Everything spoken'))) + '</span></span>' +
       (x.best ? '<span class="os-tag best">' + V.t('Best match') + '</span>' : '') + (x.tags || []).map(function (t) { return '<span class="os-tag">' + V.esc(V.tm(t)) + '</span>'; }).join('') + '</span>' +
@@ -115,7 +115,7 @@
       var good = r.list.filter(function (x) { return !x.bad; }), bad = r.list.filter(function (x) { return x.bad; });
       box.innerHTML = chips + '<ul class="os-ul">' + good.map(function (x) { return rowHtml(x, left); }).join('') +
         (bad.length ? '<li class="os-sep" data-kind="">' + V.t('Probably not for this video') + '</li>' + bad.map(function (x) { return rowHtml(x, left); }).join('') : '') + '</ul>' + warn +
-        (anyCostly ? '<p class="dim small">' + (left !== null ? V.t('OpenSubtitles: {count} left today.', { count: V.plural(left, 'download') }) : V.t('OpenSubtitles allows only a few downloads a day.')) + ' ' + V.t('The others are free.') + '</p>' : '') + HELP;
+        (anyCostly ? '<p class="dim small">' + (left !== null ? V.tn(left, 'OpenSubtitles: {count} left today.', 'OpenSubtitles: {count} left today.', { count: V.plural(left, 'download') }) : V.t('OpenSubtitles allows only a few downloads a day.')) + ' ' + V.t('The others are free.') + '</p>' : '') + HELP;
       box.onclick = function (e) {
         var c = e.target.closest('.os-kinds .chip');
         if (c) {
@@ -143,7 +143,7 @@
     if (!m) return V.t('Subtitles checked against the sound: in time');
     if (m.speed) return V.t('Subtitles re-timed to this copy’s speed');
     var s = Math.abs(m.secs);
-    return V.t('Subtitles moved {x} s {x2} to match the sound', { x: (s >= 10 ? Math.round(s) : s.toFixed(1)), x2: (m.secs > 0 ? V.t('later') : V.t('earlier')) });
+    return V.t('Subtitles moved {x} s {x2} to match the sound', { x: V.num(s, { maximumFractionDigits: s >= 10 ? 0 : 1 }), x2: (m.secs > 0 ? V.t('later') : V.t('earlier')) });
   };
 
   // ------------------------------------------------------------ subtitles made from the film's sound (lib/subgen.js)
@@ -202,15 +202,22 @@
     V.api('/api/subgen?k=' + encodeURIComponent(d.k)).then(function (r) { if (r.state === 'done' && p.it && p.it.k === d.k) V.addExtSub(p, r.url, genLabel(r.lang), r.lang || 'und', false, true); }).catch(function () {});
   });
 
-  /** Does the player already have subtitles in this language (from the stream, the file, or fetched)? */
+  /**
+   * Does the player already have subtitles in this language (from the stream, the file, or fetched)? Whole ones: only the
+   * foreign parts, signs or a commentary don't count, nor a track in the file that couldn't be read (an account of one
+   * connection). (3.0.10: they did, and nothing was fetched; and a file's "ger", "spa", "dut" weren't seen to be "de",
+   * "es", "nl": others were fetched and shown over them.)
+   */
   var hasSubsIn = function (p, lang) {
-    lang = String(lang || '').slice(0, 2).toLowerCase();
-    var v = p.video, i;
-    for (i = 0; i < v.textTracks.length; i++) if (String(v.textTracks[i].language || '').slice(0, 2).toLowerCase() === lang) return true;
-    var hs = p.hls && p.hls.subtitleTracks ? p.hls.subtitleTracks : [];
-    for (i = 0; i < hs.length; i++) if (String(hs[i].lang || '').slice(0, 2).toLowerCase() === lang) return true;
+    lang = String(lang || '').toLowerCase();
+    var same = function (l) { l = String(l || '').toLowerCase(); return !!l && (l.slice(0, 2) === lang.slice(0, 2) || V.langName(l) === V.langName(lang)); };
+    var v = p.video, i, whole = function (x) { return !x.bad && V.subRank(x) < 2; };
     var fs = (p._fileTracks && p._fileTracks.subs) || [];
-    for (i = 0; i < fs.length; i++) if (String(fs[i].lang || '').slice(0, 2).toLowerCase() === lang) return true;
+    for (i = 0; i < fs.length; i++) if (same(fs[i].lang) && whole(fs[i])) return true;
+    // (The file's track that's on is one of these too: judged above.)
+    for (i = 0; i < v.textTracks.length; i++) if (same(v.textTracks[i].language) && !(fs.length && p._fileSub >= 0 && v.textTracks[i] === p._fileSubTrack) && whole(v.textTracks[i])) return true;
+    var hs = p.hls && p.hls.subtitleTracks ? p.hls.subtitleTracks : [];
+    for (i = 0; i < hs.length; i++) if (same(hs[i].lang) && whole(hs[i])) return true;
     return false;
   };
   /*
@@ -436,7 +443,7 @@
         return readFor('/api/speedtest/down?mb=2', {}, 3000, 2e6).then(function () { return readFor('/api/speedtest/down?mb=40', {}, 5000, 40e6); });
       }).then(function (x) {
         out.down = mbps(x.bytes, x.ms);
-        row('down', V.t('Download from this server'), out.down + ' Mbit/s');
+        row('down', V.t('Download from this server'), V.num(out.down) + ' Mbit/s');
         row('up', V.t('Upload to this server'), spin);
         var size = /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 4 : 10;
         var blob = new Blob([new Uint8Array(size * 1024 * 1024)]);
@@ -451,13 +458,13 @@
         // (A list behind the stream relay: this device mustn't contact the provider itself — the server measures.)
         return ((S.settings.relayLists || []).indexOf(t.id) >= 0 ? Promise.reject(new Error('relay')) : directProbe(t)).then(function (x) {
           out.prov = mbps(x.bytes, x.ms);
-          row('prov', V.t('From {name} (straight to this device)', { name: t.name }), out.prov + ' ' + V.t('Mbit/s · first byte after {ttfb} ms', { ttfb: x.ttfb }));
+          row('prov', V.t('From {name} (straight to this device)', { name: t.name }), V.num(out.prov) + ' ' + V.t('Mbit/s · first byte after {ttfb} ms', { ttfb: x.ttfb }));
         }, function () {
           return V.api('/api/speedtest/provider', { body: { list: id } }).then(function (r) {
             if (!r.ok) { row('prov', V.t('From {name}', { name: t.name }), V.esc(V.tm(r.error) || V.t('failed'))); return; }
             out.prov = r.mbps;
             out.provByServer = true;
-            row('prov', V.t('From {name} (measured by the server)', { name: t.name }), r.mbps + ' ' + V.t('Mbit/s · first byte after {ttfb} ms', { ttfb: r.ttfb }));
+            row('prov', V.t('From {name} (measured by the server)', { name: t.name }), V.num(r.mbps) + ' ' + V.t('Mbit/s · first byte after {ttfb} ms', { ttfb: r.ttfb }));
           });
         });
       }).then(function () {
@@ -483,7 +490,7 @@
     if (st) st.addEventListener('click', function () { V.speedTest(); });
   };
   // ------------------------------------------------------------ Admin → Overview: watching now, live
-  var fmtK = function (kbps) { return kbps >= 1000 ? (Math.round(kbps / 100) / 10) + ' Mbit/s' : kbps ? kbps + ' kbit/s' : '–'; };
+  var fmtK = function (kbps) { return kbps >= 1000 ? V.num(Math.round(kbps / 100) / 10) + ' Mbit/s' : kbps ? kbps + ' kbit/s' : '–'; };
   var ROUTE = { local: V.t('Your own file (from this server)'), direct: V.t('Direct from the provider'), browser: V.t('Converted in the browser'), relay: V.t('Through this server'), convert: V.t('Converted on this server'), helper: V.t('Direct (helper)') };
   // Why this server carries a stream (Admin → Statistics has the same words).
   var WHY = { format: V.t('a format this device can’t play'), picture: V.t('no picture the direct way'), 'direct-failed': V.t('the direct way didn’t start'), chosen: V.t('quality chosen by the viewer'), headers: V.t('needs headers browsers can’t send'), https: V.t('plain http on an https page'), setting: V.t('admin setting'), blocked: V.t('the provider blocks web players'), library: V.t('your own file') };
@@ -562,7 +569,7 @@
     return '<article class="pv pv-bans"><header class="pv-h"><b class="pv-name">' + V.t('Removed') + '</b><span class="sp"></span><span class="pv-conn">' + V.plural(list.length, 'address', 'addresses') + '</span></header><ul class="pv-list">' +
       list.map(function (b) {
         return '<li class="pv-row"><span class="pv-dot ban" aria-hidden="true"></span><div class="pv-who"><div><b>' + V.esc(b.who || V.t('Someone')) + '</b>' + (b.device ? ' <span class="dim">' + V.t('on {device}', { device: V.esc(b.device) }) + '</span>' : '') + ' · <code>' + V.esc(b.ip) + '</code></div>' +
-          '<div class="dim small">' + (b.until ? V.t('Back {when}', { when: V.esc(b.when) }) : V.t('Until you let them back in')) + ' ' + V.t('· removed') + ' ' + V.fmtAgo(b.at) + (b.reason ? ' · “' + V.esc(b.reason) + '”' : '') + '</div></div>' +
+          '<div class="dim small">' + (b.until ? V.t('Back {when}', { when: V.esc(V.locale ? V.fmtDay(b.until) + ', ' + V.fmtClock(b.until) : b.when) }) : V.t('Until you let them back in')) + ' ' + V.t('· removed') + ' ' + V.fmtAgo(b.at) + (b.reason ? ' · “' + V.esc(b.reason) + '”' : '') + '</div></div>' +
           '<button class="btn sm pv-kick" data-unban="' + V.esc(b.id) + '">' + V.t('Let back in') + '</button></li>';
       }).join('') + '</ul></article>';
   };
@@ -637,17 +644,19 @@
     try { el = sel && V.$(sel, body); } catch (e) {}
     if (el) try { el.focus({ preventScroll: true }); } catch (e) {}
   };
-  V.adminTabs.integrations = function (body, A, refocus) {
+  // (typed: what's in the other section's fields and not saved yet, put back in once the page is drawn again.)
+  V.adminTabs.integrations = function (body, A, refocus, typed) {
     // (Reloading after a save: keep the page as it is until the new one is ready, rather than a spinner.)
     if (!refocus) body.innerHTML = '<div class="spinner"></div>';
     V.api('/api/admin/integrations').then(function (I) {
       var o = I.opensubtitles, sd = I.subdl || {}, src = I.sources || {};
-      var left = o.quota && o.quota.remaining !== undefined ? '<p class="dim small">' + V.t('{count} left today (checked {at}). Fetching automatically leaves the last {x} for choosing by hand.', { count: V.plural(o.quota.remaining, 'download'), at: V.fmtAgo(o.quota.at), x: (o.reserve || 2) }) + '</p>' : '';
+      var left = o.quota && o.quota.remaining !== undefined ? '<p class="dim small">' + V.tn(o.quota.remaining, '{count} left today (checked {at}). Fetching automatically leaves the last {x} for choosing by hand.', '{count} left today (checked {at}). Fetching automatically leaves the last {x} for choosing by hand.', { count: V.plural(o.quota.remaining, 'download'), at: V.fmtAgo(o.quota.at), x: (o.reserve || 2) }) + '</p>' : '';
       body.innerHTML = '<section class="card-sec"><h2>' + V.t('Subtitles found online') + '</h2><p class="dim">' + V.t('Lets anyone find subtitles for a film or episode that has none in their language (the subtitles button → Find subtitles), or fetch them automatically. Sources are searched together; the free ones are used first.') + '</p>' +
         '<h3>SubDL <span class="dim small">' + V.t('· main source') + '</span></h3><p class="dim small">' + V.t('Free: sign up at subdl.com, then your account → API key. 2,000 searches a day; downloads aren’t counted.') + '</p>' +
         '<div class="int-fields">' + secretField('sd.apiKey', V.t('API key'), sd.apiKey) + '</div>' +
         '<label class="switch"><input type="checkbox" data-src="gestdown"' + (src.gestdown !== false ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Addic7ed (through Gestdown)') + '</b><small>' + V.t('Free, no key needed. TV episodes only — often the quickest after an episode airs.') + '</small></span></label>' +
-        '<div class="btn-row"><button class="btn primary" data-save="sd">' + V.t('Save') + '</button><button class="btn" data-test="all">' + V.t('Test all sources') + '</button></div><div class="all-test small"></div>' +
+        '<div class="btn-row"><button class="btn primary" data-save="sd">' + V.t('Save') + '</button><button class="btn" data-test="all">' + V.t('Test all sources') + '</button></div>' +
+        (I.trouble || []).map(function (x) { return '<p class="note warn">' + V.icon('info') + ' <span>' + V.t('{source} didn’t work the last time it was asked ({ago}): {error}', { source: V.esc(x.source), ago: V.fmtAgo(x.at), error: V.esc(V.tm(x.error)) }) + '</span></p>'; }).join('') + '<div class="all-test small"></div>' +
         '<h3>' + V.t('Checking them against the sound') + '</h3><p class="dim small">' + V.t('Subtitles found online are often timed for another copy, or are for another episode. The server can listen to a few minutes of the film’s sound, line the subtitles up with the speech, move them if they are off, and drop ones that don’t match at all. Only the sound is read; nothing about how the film plays changes. Reading it from a provider uses one of that provider’s connections for about a minute.') + '</p>' +
         (I.canListen ? '<label class="field"><span>' + V.t('Listen') + '</span><select class="input" data-sub-listen>' + [['spare', V.t('When it costs no provider connection, or one is known to be free (recommended)')], ['always', V.t('Whenever the provider isn’t known to be full')], ['never', V.t('Never')]].map(function (o) { return '<option value="' + o[0] + '"' + (I.subListen === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>'
           : '<p class="note">' + V.icon('info') + ' <span>' + V.t('This needs ffmpeg, which isn’t on this server.') + '</span></p>') + '</section>' +
@@ -656,6 +665,7 @@
         left +
         '<div class="btn-row"><button class="btn primary" data-save="os">' + V.t('Save') + '</button><button class="btn" data-test="os">' + V.t('Test') + '</button></div><p class="os-test small"></p></section>' +
         '<section class="card-sec" data-subgen><h2>' + V.t('Subtitles made from the sound') + '</h2><div class="spinner"></div></section>';
+      if (typed) Object.keys(typed).forEach(function (k) { var el = V.$('[data-f="' + k + '"]', body); if (el) el.value = typed[k]; });
       focusBack(body, refocus);
       // Subtitles written by the server from what's said (lib/subgen.js): what was found, and who may ask.
       var drawGen = function (g) {
@@ -672,7 +682,7 @@
       if (!body._subgenWired) {
         body._subgenWired = true;
         body.addEventListener('change', function (e) {
-          if (e.target.hasAttribute('data-sub-listen')) { V.put('/api/admin/integrations', { subListen: e.target.value }).then(function () { S.settings.subListen = e.target.value !== 'never'; V.toast(V.t('Saved')); }).catch(V.fail); return; }
+          if (e.target.hasAttribute('data-sub-listen')) { V.put('/api/admin/integrations', { subListen: e.target.value }).then(function () { S.settings.subListen = e.target.value !== 'never'; V.toast(V.t('Saved')); I.subListen = e.target.value; }).catch(function (x) { e.target.value = I.subListen; V.fail(x); }); return; }
           if (!e.target.hasAttribute('data-subgen-mode')) return;
           V.adminSave({ subGen: e.target.value }).then(function () { S.settings.subGen = e.target.value === 'off' ? '' : e.target.value; }).catch(function () {});
         });
@@ -689,10 +699,16 @@
           var patch = s.dataset.save === 'os' ? { opensubtitles: { apiKey: val('os.apiKey'), username: val('os.username'), password: val('os.password') } }
             : { subdl: { apiKey: val('sd.apiKey') }, sources: { gestdown: on('gestdown') } };
           s.disabled = true;
-          V.put('/api/admin/integrations', patch).then(function () { V.toast(V.t('Saved — reload other open pages to see the change')); V.adminTabs.integrations(body, A, '[data-save="' + s.dataset.save + '"]'); }).catch(function (err) { s.disabled = false; V.fail(err); });
+          V.put('/api/admin/integrations', patch).then(function () { 
+            V.toast(V.t('Saved — reload other open pages to see the change'));
+            var rest = {};
+            V.$$('[data-f]', body).forEach(function (el) { if (el.dataset.f.indexOf(s.dataset.save + '.') !== 0 && el.value !== el.defaultValue) rest[el.dataset.f] = el.value; });
+            V.adminTabs.integrations(body, A, '[data-save="' + s.dataset.save + '"]', rest);
+          }).catch(function (err) { s.disabled = false; V.fail(err); });
         }
         var tb = e.target.closest('[data-test]');
         if (tb && tb.disabled) return;
+        if (tb && !V.testsSaved(V.$$('[data-f]', body).filter(function (el) { return tb.dataset.test === 'all' || el.dataset.f.indexOf('os.') === 0; }))) return;
         if (tb) tb.disabled = true;
         var again = function () { tb.disabled = false; };
         if (tb && tb.dataset.test === 'all') {

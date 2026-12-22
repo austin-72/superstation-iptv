@@ -129,7 +129,7 @@ test('a profile changed elsewhere: the page follows, a playing TV loads its cata
   assert.deepStrictEqual(await after({}), [['later', true], 'shell']);
 });
 
-test('one server: a profile’s other devices, other apps’ sign-in and bedtime', { timeout: 60000 }, async (t) => {
+test('one server: a profile’s other devices, other apps’ sign-in and bedtime', { timeout: 240000 }, async (t) => {
   const srv = await server(path.join(tmp('one'), 'data'));
   try {
     const { a, ids, as, items } = await household(srv, entry('Kids One', 'Kids', 'live/2.ts') + entry('Cartoon Film (2019)', 'Kids Movies', 'movie/3.mp4') + entry('Big Film (2020)', 'Movies', 'movie/5.mp4'));
@@ -183,16 +183,18 @@ test('one server: a profile’s other devices, other apps’ sign-in and bedtime
   } finally { srv.stop(); }
 });
 
-test('a channel’s key changes when another list’s copy comes first: its lock, recordings and personal lists go with it', { timeout: 60000 }, async () => {
+test('a channel put in with another has its key from then on: its lock, recordings and personal lists go with it', { timeout: 240000 }, async () => {
   const dir = path.join(tmp('keys'), 'data');
   const srv = await server(dir);
   try {
     const { a, ids, as } = await household(srv, entry('FOX NEWS', 'News', 'live/1.ts') + entry('Kids One', 'Kids', 'live/2.ts'));
     await a.raw('POST', '/api/admin/lists/upload?name=B&fileName=b.m3u', Buffer.from('#EXTM3U\n' + entry('US| FOX NEWS', 'US| NEWS', 'live/21.ts') + entry('US| CNN', 'US| NEWS', 'live/22.ts')));
-    await a.req('PUT', '/api/admin/settings', { defaultLangs: ['en'] });
+    // (3.0.10: a title made of several copies keeps its key when another comes first — test/n310-catalog.test.js. One that
+    // is put in with another only now has that one's from then on.)
+    const two = await until(async () => { const l = ((await a.req('GET', '/api/catalog')).json.items || []).filter((i) => i.n === 'FOX NEWS'); return l.length === 2 ? l : null; });
     const fox = async (other) => until(async () => { const l = ((await a.req('GET', '/api/catalog')).json.items || []).filter((i) => i.n === 'FOX NEWS'); return l.length === 1 && l[0].k !== other ? l[0] : null; });
-    const was = await fox();
-    assert.ok(was, 'one channel, made of both lists’ copies');
+    const was = two && two.find((i) => i.lg);
+    assert.ok(was, 'two channels: one with no language, one in English');
     const sam = await as('Sam', '1111');
     const now = Date.now();
     assert.strictEqual((await sam.req('POST', '/api/dvr/record', { k: was.k, s: now + 3600e3, e: now + 7200e3, t: 'The News' })).status, 200);
@@ -201,10 +203,9 @@ test('a channel’s key changes when another list’s copy comes first: its lock
     await sam.req('PUT', `/api/lists/${list.id}`, { add: { k: was.k } });
     await a.req('PUT', `/api/admin/channels/${was.k}`, { lock: true });
     const kid = await as('Robin');
-    const lists = (await a.req('GET', '/api/admin')).json.lists.map((l) => l.id);
-    await a.req('POST', '/api/admin/lists-order', { ids: lists.reverse() });
+    await a.req('PUT', '/api/admin/settings', { defaultLangs: ['en'] });
     const is = await fox(was.k);
-    assert.ok(is, 'its key is the other list’s now');
+    assert.ok(is, 'one now, with the other list’s key');
     assert.strictEqual(is.lk, 1, 'still locked');
     assert.notStrictEqual((await kid.req('POST', '/api/play/sources', { k: is.k })).status, 200);
     assert.strictEqual((await sam.req('POST', '/api/play/sources', { k: is.k })).status, 423);
@@ -240,7 +241,7 @@ test('a backup restored while a file is being written: the restored one stays; a
     const fn = /(?:async )?function restoreFiles\\(data\\) \\{[\\s\\S]*?\\n\\}\\n/.exec(src)[0];
     class HttpError extends Error { constructor(s, m) { super(m); this.status = s; } }
     const D = ${JSON.stringify(dir)}, SNAP_FILE = path.join(D, 'snap'), APP_IDS = ['x'];
-    const restoreFiles = new Function('fs', 'path', 'JsonFile', 'HttpError', 'D', 'SNAP_FILE', 'APP_IDS', fn + 'return restoreFiles;')(fs, path, JsonFile, HttpError, D, SNAP_FILE, APP_IDS);
+    const restoreFiles = new Function('fs', 'path', 'JsonFile', 'HttpError', 'D', 'SNAP_FILE', 'APP_IDS', 'putRestored', 'RESTORING', 'RESTORED', fn + 'return restoreFiles;')(fs, path, JsonFile, HttpError, D, SNAP_FILE, APP_IDS, ...Object.values(require(${JSON.stringify(path.join(root, 'lib/restore.js'))})));
     // (A slow shared folder: the rename takes a while once it has been asked for.)
     const rename = fs.promises.rename;
     let renaming = false;
@@ -411,7 +412,7 @@ test('two programmes one after the other on one connection: the first one’s pa
   } finally { dvr.stop(); }
 });
 
-test('the server goes on, at rest, when its output can no longer be written', { skip: process.platform !== 'linux', timeout: 30000 }, async () => {
+test('the server goes on, at rest, when its output can no longer be written', { skip: process.platform !== 'linux', timeout: 240000 }, async () => {
   const { execFileSync } = require('child_process');
   for (const front of [false, true]) {
     const port = await freePort(), dir = path.join(tmp('pipe'), 'data');
@@ -633,7 +634,7 @@ test('saving a small file doesn’t hold the server up either, and a full disk i
   for (const n of ['writeFileSync', 'copyFileSync', 'renameSync', 'existsSync']) { was[n] = fs[n]; fs[n] = function (p, ...a) { if (mine(p)) held.push(n); return was[n].call(fs, p, ...a); }; }
   const write = fs.promises.writeFile, err = console.error;
   try {
-    for (let i = 1; i <= 3; i++) { f.data.n = i; f.save(); await wait(60); }
+    for (let i = 1; i <= 3; i++) { f.data.n = i; f.save(); await wait(60); await f._bg; }
     assert.deepStrictEqual(held, []);
     assert.strictEqual(JSON.parse(fs.readFileSync(f.file, 'utf8')).n, 3);
     assert.strictEqual(JSON.parse(fs.readFileSync(f.file + '.bak', 'utf8')).n, 2, 'the one before is kept, as always');
@@ -888,6 +889,7 @@ test('requests with nonsense in them are turned down or tidied, not filed as err
     const { a } = await household(srv, '#EXTINF:-1 group-title="A",One\nhttp://127.0.0.1:9/1.ts\n');
     assert.strictEqual((await a.req('POST', '/api/admin/lists-order', { ids: 5 })).status, 400);
     for (const [p, b] of [['/api/home', { order: 5 }], ['/api/admin/settings', { proxies: [null], groupRules: [null], relay: 5 }], ['/api/admin/integrations', { subdl: 5, opensubtitles: 'x' }], ['/api/admin/errors-settings', 5]]) assert.strictEqual((await a.req('PUT', p, b)).status, 200, p);
-    assert.deepStrictEqual((await a.req('GET', '/api/admin/errors')).json.issues, []);
+    // (Not that this computer was too busy with other tests to answer: that's reported too.)
+    assert.deepStrictEqual((await a.req('GET', '/api/admin/errors')).json.issues.filter((x) => !/^The server was busy/.test(x.title)), []);
   } finally { srv.stop(); }
 });

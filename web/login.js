@@ -35,7 +35,10 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
     go.disabled = true; err.textContent = '';
     fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App': '1' }, body: JSON.stringify({ password: pw.value }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || (r.status >= 500 ? t('The server isn’t answering properly right now ({status}). Try again in a moment.', { status: r.status }) : 'Sign-in failed')); into(); }); })
-      .catch(function (x) { err.textContent = t(x instanceof TypeError ? 'Can’t reach the server.' : x.message); go.disabled = false; pw.select(); }); // (the server's own words are English: t() has them in the page's language)
+      .catch(function (x) {
+        // (3.0.10: with a number in it — "Wait 5 min and try again" — it was looked for as it is, so never found.)
+        var n = /(\d+) min\b/.exec(x.message || '');
+        err.textContent = t(x instanceof TypeError ? 'Can’t reach the server.' : n ? x.message.replace(n[0], '{a} min') : x.message, { a: n && n[1] }); go.disabled = false; pw.select(); }); // (the server's own words are English: t() has them in the page's language)
   };
 
   // Sign in with a phone: show a code (and QR code); a signed-in phone approves it.

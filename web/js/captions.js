@@ -102,11 +102,15 @@
   }
   V.on('prefs', function (k) { if (k === 'subStyle') { styleTtx(); var p = V.player; if (p && p._ttxEl) p._ttxEl._sig = null; } });
   function showText(p, text) {
-    var el = ttxBox(p), h = p.el.getBoundingClientRect().height, size = ((V.pref('subStyle') || {}).size || 100) / 100;
-    var sig = text + '|' + Math.round(h) + '|' + size;
+    // (As big as the other subtitles, and on the picture: from the picture's height, not its box's — on a phone held
+    // upright the box is the whole screen, and three huge words stood in the black at its foot. 3.0.10)
+    var el = ttxBox(p), H = p.el.getBoundingClientRect().height, W = p.el.getBoundingClientRect().width, v = p.video, size = (V.pref('subStyle') || {}).size || 100, h = H;
+    if (v && v.videoWidth && v.videoHeight && (!p.fit || p.fit === 'contain')) h = Math.min(H, W * v.videoHeight / v.videoWidth);
+    var sig = text + '|' + Math.round(H) + 'x' + Math.round(h) + '|' + size;
     if (el._sig === sig) return;
     el._sig = sig;
-    el.style.fontSize = Math.max(12, h * 0.045 * size) + 'px';
+    el.style.fontSize = p._cuePx(size) + 'px';
+    el.style.bottom = Math.round((H - h) / 2 + h * 0.09) + 'px';
     el.innerHTML = '';
     if (!text) return;
     text.split('\n').forEach(function (line) { var s = document.createElement('span'); s.textContent = line; el.appendChild(s); });

@@ -34,7 +34,7 @@ test('an English-only household: French and Arabic titles are left out, unknown 
   assert.deepStrictEqual(names(catalog(lists, null)), names(all), 'null keeps everything');
 });
 
-test('the catalogue is sent in pages: live channels first, every item once', async () => {
+test('the catalogue is sent in pages: channels first in each part, every item once', async () => {
   process.env.CATALOG_PAGE = '10';
   delete require.cache[require.resolve('../lib/catalog')];
   const { Catalog: C2 } = require('../lib/catalog');
@@ -51,7 +51,8 @@ test('the catalogue is sent in pages: live channels first, every item once', asy
   const got = pages.flatMap((p) => p.items);
   assert.strictEqual(got.length, 32);
   assert.strictEqual(new Set(got.map((x) => x.k)).size, 32);
-  assert.ok(got.slice(0, 7).every((x) => x.t === 'live'), 'live channels come first');
+  // (3.0.10: some films in the first page too, whatever the number of channels; then the rest, channels first: Catalog.someOfEach.)
+  assert.deepStrictEqual(got.slice(0, 11).map((x) => x.t), ['live', 'live', 'live', 'live', 'live', 'live', 'movie', 'movie', 'movie', 'movie', 'live']);
   assert.deepStrictEqual(JSON.parse(out.raw(2)).items, pages[2].items);
   delete process.env.CATALOG_PAGE;
 });

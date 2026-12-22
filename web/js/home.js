@@ -79,6 +79,17 @@ V.shuffle = function (arr, seed) {
   return a;
 };
 
+/** Nothing in the catalogue: because the very first one is still being put together? Said, then, and not "add your playlists".
+ *  (It's loaded and Home drawn again when it's there: main.js catalog-stale. Asked again in case that word got lost.) */
+function firstCatalog(rows) {
+  V.api('/api/catalog/state').then(function (st) {
+    if (!rows.isConnected || S.items.length) return;
+    if (!st.building) { if (st.total && rows._wait) V.emit('catalog-stale', {}); return; }
+    if (!rows._wait) rows.innerHTML = V.empty(V.t('Getting the channels and films ready…'), V.t('A big playlist takes a minute or two the first time. This page fills by itself.'), '<div class="spinner"></div>');
+    rows._wait = true;
+    setTimeout(function () { firstCatalog(rows); }, 5000);
+  }).catch(function () {});
+}
 V.route('home', function (view) {
   var recs = S.recs || { top: [], rows: [], household: [] };
   var hid = new Set(S.data.home.hidden || []);
@@ -116,7 +127,7 @@ V.route('home', function (view) {
     if (resumeIt) inBanner[resumeIt.k] = 1;
     html += '<section class="hero" style="--tint:' + V.tint(heroIt.n) + '"><div class="hero-bg">' + (heroIt.bd || heroIt.i ? '<img src="' + V.esc(heroIt.bd || heroIt.i) + '" alt="" referrerpolicy="no-referrer"' + (heroIt.bd ? '' : ' class="blur"') + '>' : '') + '</div>' +
       '<div class="hero-body"><div class="hero-kicker">' + (resumeIt ? V.t('Continue watching') : V.esc(heroIt.t === 'show' ? V.t('Series') : V.t('Movie')) + (recs.hero === heroIt.k ? ' ' + V.t('· Picked for you') : '')) + '</div><h2 class="hero-t">' + V.esc(heroIt.n) + '</h2>' +
-      '<div class="hero-meta">' + (resumeIt ? resumeMeta() : [heroIt.y, heroIt.c, heroIt.r ? '★ ' + heroIt.r : '', (heroIt.gn || []).slice(0, 3).join(' · ')].filter(Boolean)).map(function (x) { return '<span class="hm-i">' + V.esc(x) + '</span>'; }).join('') + '</div>' +
+      '<div class="hero-meta">' + (resumeIt ? resumeMeta() : [heroIt.y, heroIt.c, heroIt.r ? '★ ' + heroIt.r : '', (heroIt.gn || []).slice(0, 3).map(function (g) { return V.t(g); }).join(' · ')].filter(Boolean)).map(function (x) { return '<span class="hm-i">' + V.esc(x) + '</span>'; }).join('') + '</div>' +
       (resumeIt && !resumeNext && V.pctOf(resumeIt.k) > 0 ? '<div class="hero-prog" role="presentation"><i style="width:' + Math.round(V.pctOf(resumeIt.k) * 100) + '%"></i></div>' : '') +
       '<p class="hero-plot" hidden></p>' +
       '<div class="hero-acts"><button class="btn primary lg" data-hero="play">' + V.icon('play') + (resumeIt ? (resumeNext ? ' ' + V.t('Play') + ' ' : ' ' + V.t('Resume') + ' ') + (resumeIt.t === 'episode' ? V.esc(V.epLabel(resumeIt)) : '') : ' ' + V.t('Play')) + '</button><a class="btn lg hero-more" href="' + V.hrefOf(heroIt) + '" aria-label="' + V.t('More info') + '">' + V.icon('info') + '<span> ' + V.t('More info') + '</span></a>' +
@@ -186,7 +197,7 @@ V.route('home', function (view) {
     ontv: function () {
       if (!S.live.length) return;
       V.ON_TV.forEach(function (kind) {
-        var items = V.onTvNow(kind.id).slice(0, 30);
+        var items = V.onTvOnce(kind.id, 30);
         if (items.length >= 3) add({ id: 'ontv:' + kind.id, title: kind.label, items: items, play: true, more: '#/guide?kind=' + kind.id }); // (only those channels: guide.js)
       });
     },
@@ -210,7 +221,7 @@ V.route('home', function (view) {
       var seen = new Set(), items = [];
       favs.concat(recent).forEach(function (c) { if (!seen.has(c.k)) { seen.add(c.k); items.push(c); } });
       // (The first 40 with something on: not a look at every channel.)
-      if (items.length < 12) for (var i = 0, got = 0; got < 40 && i < S.live.length; i++) { var c = S.live[i]; if (V.epg.nowNext(c).now) { got++; if (!seen.has(c.k)) { seen.add(c.k); items.push(c); } } }
+      if (items.length < 12) for (var i = 0, got = 0; got < 40 && i < S.live.length; i++) { var c = S.live[i], np = V.epg.has(c) ? V.epg.nowNext(c).now : null; /* (a made-up block of a channel without a guide isn't something on) */ if (np && !np.ph) { got++; if (!seen.has(c.k)) { seen.add(c.k); items.push(c); } } }
       if (!items.length) items = S.live.slice(0, 30);
       // (Not again the eight channels the "Right now" row above already shows: the same ones, in the same order.)
       var inStrip = V.rightNow && V.rightNow.stripChannels ? V.rightNow.stripChannels().map(function (c) { return c.k; }) : [];
@@ -335,12 +346,19 @@ V.route('home', function (view) {
     var sec = e.target.closest('.card, .ol-card') && e.target.closest('section.row, section');
     if (sec && sec._hid) V.homeUsed(sec._hid);
   });
-  if (!rows.children.length) {
-    rows.innerHTML = S.items.length ? V.empty(V.t('Nothing here yet'), V.t('Start watching something and this page fills up with picks for you.')) : V.empty(V.t('No channels or videos yet'), S.profile.admin ? V.t('Add your playlists in Admin → Lists. Everyone sees them as soon as they’re loaded.') : V.t('The admin hasn’t added any playlists yet.'), S.profile.admin ? '<a class="btn primary" href="#/admin/lists?add=1">' + V.t('Add a list') + '</a>' + (S.admin && S.admin.settings && S.admin.settings.setupDone ? '' : ' <a class="btn" href="#/setup">' + V.t('The setup guide') + '</a>') : '');
+  if (V.homeBare(rows)) {
+    rows.innerHTML = S.items.length ? V.empty(V.t('Nothing here yet'), V.t('Start watching something and this page fills up with picks for you.')) : V.empty(V.t('No channels or videos yet'), S.profile.admin ? V.t('Add your playlists in Admin → Lists. Everyone sees them as soon as they’re loaded.') : V.t('The admin hasn’t added any playlists yet.'), S.profile.admin ? '<div class="btn-row empty-acts"><a class="btn primary" href="#/admin/lists?add=1">' + V.t('Add a list') + '</a>' + (S.admin && S.admin.settings && S.admin.settings.setupDone ? '' : ' <a class="btn" href="#/setup">' + V.t('The setup guide') + '</a>') + '</div>' : '');
+    if (!S.items.length) firstCatalog(rows);
   }
   if (!S.recs || Date.now() - (S.recsAt || 0) > 5 * 60e3) V.loadRecs();
   if (V.loadHomeLists) V.loadHomeLists();
 });
+
+/**
+ * Home has nothing to show, and says so. (3.0.10: "Right now" waits on the page, hidden, until there's something for it, and
+ * counted as a row: a new server's first page, before any list is added, was blank — no word of what to do, and no "Add a list".)
+ */
+V.homeBare = function (rows) { return !S.items.length || !rows.children.length; };
 
 /* How this profile uses Home on this device: which rows it picks from, and whether it watches live TV or films and
    series at each time of day. Kept on the device (so a TV and a phone each get their own order); halved every two
@@ -405,7 +423,10 @@ V.loadRecs = function () {
     if (!S.profile || S.profile.id !== who) return; // (someone else picked their profile meanwhile)
     var changed = JSON.stringify(r.top) !== JSON.stringify((S.recs || {}).top);
     S.recs = r;
-    if (changed && /^(home|foryou)$/.test(document.body.dataset.page)) V.redraw();
+    var draw = function () { if (changed && /^(home|foryou)$/.test(document.body.dataset.page)) V.redraw(); };
+    // (The banner's film and the first picks, while the rest of a big catalogue is still coming: store.js V.wantItems.)
+    if (S.catalogLoading && V.wantItems) return V.wantItems([r.hero].concat((r.top || []).slice(0, 20))).then(draw);
+    draw();
   }).catch(function () {}).then(function () { if (V._recsLoading === mine) V._recsLoading = null; });
   return mine;
 };
@@ -500,6 +521,10 @@ V.ON_TV = [
   { id: 'kids', label: V.t('Kids’ TV on now'), cat: /kids|children|animation|cartoon|preschool|family/i, grp: /kids|cartoon|disney junior|nick jr|nickelodeon|boomerang|baby/i },
   { id: 'news', label: V.t('News on now'), cat: /news|current affairs/i, grp: /news|cnn|msnbc|fox news|bbc news|sky news|cnbc|bloomberg/i },
 ];
+/** Does an event channel's name say it's live, and is it still? (3.0.10: the name is only read again with its list, hours
+ *  later: a game over since the afternoon was still marked Live, and in "Sports on now". Its listing, from the same
+ *  name, knows when it ends.) */
+V.liveEvent = function (c) { return c.es === 'live' && !(c.E && V.epg.any() && !V.epg.nowNext(c).now); };
 // All four kinds in one pass over the channels (tens of thousands of them), kept for the minute: the home page is drawn
 // several times as things load.
 var onTvMemo = null;
@@ -511,31 +536,72 @@ V.onTvNow = function (kind) {
   if (!onTvMemo || onTvMemo.stamp !== stamp) onTvMemo = { stamp: stamp, by: onTvAll() };
   return onTvMemo.by[kind].slice();
 };
-function onTvAll() {
-  var by = {};
-  V.ON_TV.forEach(function (k) { by[k.id] = []; });
-  var favs = new Set(S.data.favs), hidden = new Set(S.data.hidden); // (a Set: thousands of channels × the hidden list)
+/** The same, each programme once, on the first of its channels, a favourite before others. (3.0.10: one game on thirty
+ *  stations of a network was the whole of "Sports on now". "See all" has every channel.) max: the first so many of them
+ *  (a row's worth: the names of thousands of programmes were gone through for 30, four times over at every draw of Home). */
+V.onTvOnce = function (kind, max) {
+  var once = {}, all = V.onTvNow(kind), out = [];
+  for (var i = 0; i < all.length && !(max && out.length >= max); i++) {
+    var c = all[i], p = V.epg.nowNext(c).now, t = p && !p.ph ? V.norm(p.t) : '', k = t && t + '|' + V.norm(p.st) + '|' + p.s;
+    if (k && once[k]) continue;
+    if (k) once[k] = 1;
+    out.push(c);
+  }
+  // (Only a final on, on five stations: those, as before, not a row too short to be shown.)
+  return out.length < 3 ? out.concat(all.filter(function (c) { return out.indexOf(c) < 0; })) : out;
+};
+// The channels that can be in them, each with where in its listings it was last found to be. (3.0.10: every one of 33,000
+// was looked up in the guide again for each new minute Home was drawn in: half of what drawing it took, half a second on a
+// TV. Now only whether what was on is still on; a programme's kinds are worked out when it begins.)
+var onTvSet = null;
+function onTvChannels() {
+  var hid = S.data.hidden, stamp = [V.epg.version ? V.epg.version() : '', S.catalogStamp, S.live.length, hid.length, hid[0], hid[hid.length - 1]].join('|');
+  if (onTvSet && onTvSet.stamp === stamp && onTvSet.live === S.live && V.epg.listed) return onTvSet.list;
+  var hidden = new Set(hid), out = []; // (a Set: thousands of channels × the hidden list)
   var any = V.epg.any(); // (the guide not here yet: 33,000 channels asked in vain, on every draw of Home until it was)
   for (var i = 0; i < S.live.length; i++) {
     var c = S.live[i];
     if (hidden.has(c.k)) continue;
     // (No guide for it: nothing on, without making up the placeholder blocks to find that out.)
-    var now = any && V.epg.has(c) ? V.epg.nowNext(c).now : null;
-    if (now && now.ph) now = null; // (a placeholder block isn't a programme)
-    // (Off the air — "SIGN OFF" on four beIN channels at 2 AM was a third of "Sports on now" — or an advert.)
-    if (now && OFF_AIR.test(now.t || '')) continue;
-    if (!now && c.es !== 'live') continue; // (nothing on: in none of them)
-    var cats = now && now.c ? [].concat(now.c).join(' ') : '';
-    var gn = cats ? '' : c.g + ' ' + c.n;
-    for (var j = 0; j < V.ON_TV.length; j++) {
-      var k = V.ON_TV[j], hit = false;
-      if (cats) hit = k.cat.test(cats);
-      else if (!k.needCat) hit = k.grp.test(gn) && (k.id !== 'kids' || c.kd || /kids|cartoon|junior|nick/i.test(gn));
-      if (hit) by[k.id].push([c, (favs.has(c.k) ? 2 : 0) + (now ? 1 : 0)]);
-    }
+    var has = any && V.epg.has(c), l = has && V.epg.listed ? V.epg.listed(c) : null;
+    if (l || (has && !V.epg.listed) || c.es === 'live') out.push({ c: c, l: l, i: 0, p: undefined, hit: null, ask: has && !V.epg.listed });
   }
-  Object.keys(by).forEach(function (id) { by[id] = by[id].sort(function (a, b) { return b[1] - a[1]; }).map(function (x) { return x[0]; }); });
+  onTvSet = { stamp: stamp, live: S.live, list: out, at: 0 };
+  return out;
+}
+function onTvAll() {
+  var by = {}, favs = new Set(S.data.favs), t = Date.now(), list = onTvChannels(), ofCats = {}, sorted = {};
+  V.ON_TV.forEach(function (k) { sorted[k.id] = [[], [], [], []]; });
+  var back = t < onTvSet.at; onTvSet.at = t; // (the clock put back: looked for from the start again)
+  for (var i = 0; i < list.length; i++) {
+    var x = list[i], c = x.c, now = null, l = x.l;
+    if (l) {
+      if (back) x.i = 0;
+      while (x.i < l.length && l[x.i].e <= t) x.i++;
+      if (x.i < l.length && l[x.i].s <= t) now = l[x.i];
+    } else if (x.ask) now = V.epg.nowNext(c).now;
+    if (now && now.ph) now = null; // (a placeholder block isn't a programme)
+    if (x.p !== now) { x.p = now; x.hit = onTvKinds(c, now, ofCats); }
+    if (x.hit) for (var h = 0; h < x.hit.length; h++) sorted[x.hit[h]][3 - (favs.has(c.k) ? 2 : 0) - (now ? 1 : 0)].push(c);
+  }
+  V.ON_TV.forEach(function (k) { var s = sorted[k.id]; by[k.id] = s[0].concat(s[1], s[2], s[3]); }); // (favourites first, then those with a programme)
   return by;
+}
+/** The kinds (ids of V.ON_TV) a channel is in with this programme on (null: none known), or null. */
+function onTvKinds(c, now, ofCats) {
+  // (Off the air — "SIGN OFF" on four beIN channels at 2 AM was a third of "Sports on now" — or an advert.)
+  if (now && OFF_AIR.test(now.t || '')) return null;
+  if (!now && !V.liveEvent(c)) return null; // (nothing on: in none of them)
+  var cats = now && now.c ? [].concat(now.c).join(' ') : '', out = null;
+  // (A guide's few hundred categories: each looked at once, not for each of ten thousand channels.)
+  var gn = cats ? '' : c.g + ' ' + c.n, fit = cats && (ofCats['|' + cats] || (ofCats['|' + cats] = V.ON_TV.map(function (x) { return x.cat.test(cats); })));
+  for (var j = 0; j < V.ON_TV.length; j++) {
+    var k = V.ON_TV[j], hit = false;
+    if (cats) hit = fit[j];
+    else if (!k.needCat) hit = k.grp.test(gn) && (k.id !== 'kids' || c.kd || /kids|cartoon|junior|nick/i.test(gn));
+    if (hit) (out || (out = [])).push(k.id);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- surprise me
@@ -584,8 +650,8 @@ V.route('together', function (view, r) {
   var seq = 0;
   var draw = function () {
     var mine = ++seq;
-    if (!people.length) { host.innerHTML = V.empty(V.t('Nobody else here yet'), V.t('This needs more than one profile. The admin can add them in Admin → Profiles.')); return; }
-    if (!chosen.length) { host.innerHTML = V.empty(V.t('Who’s with you?'), V.t('Tap the people watching with you.')); return; }
+    if (!people.length) { host.innerHTML = V.empty(V.t('Nobody else here yet'), V.t('This needs more than one profile. The admin can add them in Admin → Profiles.'), '', 'users'); return; }
+    if (!chosen.length) { host.innerHTML = V.empty(V.t('Who’s with you?'), V.t('Pick the people watching with you.'), '', 'users'); return; }
     host.innerHTML = '<div class="spinner"></div>';
     V.api('/api/recs/group?ids=' + chosen.join(',')).then(function (res) {
       if (mine !== seq) return; // (someone else was picked meanwhile)
@@ -595,7 +661,7 @@ V.route('together', function (view, r) {
       var g = document.createElement('div');
       host.appendChild(g);
       V.grid(g, items, { empty: V.t('Nothing yet — watch a few things first.') });
-    }).catch(function (e) { if (mine === seq) host.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
+    }).catch(function (e) { if (mine === seq) host.innerHTML = V.failed(e); });
   };
   // Picking someone updates the picks in place (focus and scroll stay where they are — easier with a remote).
   V.$$('[data-p]', view).forEach(function (b) {
@@ -615,7 +681,13 @@ V.route('together', function (view, r) {
 V.onboard = function () {
   var pid = S.profile && S.profile.id;
   if (!pid) return;
+  // (3.0.10: only on Home, and nothing playing: someone quick had it open over the film or the title's page they'd gone to.
+  // Back on Home, it's asked.)
+  var elsewhere = function () { return document.body.dataset.page !== 'home' || !!(V.watch && V.watch.it); };
+  var later = function () { if (V._onboardWait) return; V._onboardWait = true; var off = V.on('route', function (r) { if (r.name === 'home') setTimeout(function () { if (elsewhere() || !V._onboardWait) return; V._onboardWait = false; off(); if (S.profile && S.profile.id === pid && S.data && !S.data.history.length && !Object.keys(S.data.ratings || {}).length) V.onboard(); }, 1500); }); };
+  if (elsewhere()) return later();
   V.api('/api/onboard').then(function (r) {
+    if (elsewhere()) return later();
     // (Not of another profile — switched while this was on its way — nor twice: the profile left and opened again
     // quickly started a second ask.)
     if (!S.profile || S.profile.id !== pid || !S.data || S.data.prefs.onboarded || V.$('dialog.onboard-dlg')) return;

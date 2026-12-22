@@ -99,9 +99,9 @@ V.fmtDur = function (sec) {
 V.fmtLen = function (sec) {
   if (!sec) return '';
   var m = Math.max(1, Math.round(sec / 60));
-  return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60 ? (m % 60) + ' min' : '') : m + ' min';
+  return m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';
 };
-V.fmtLeft = function (sec) { var m = Math.max(1, Math.round(sec / 60)); return m >= 60 ? V.t('{h} h {m} min left', { h: Math.floor(m / 60), m: m % 60 }) : V.t('{m} min left', { m: m }); };
+V.fmtLeft = function (sec) { var m = Math.max(1, Math.round(sec / 60)); return m >= 60 && !(m % 60) ? V.tn(m / 60, '{n} h left', '{n} h left') /* (not "1 h 0 min left") */ : m >= 60 ? V.t('{h} h {m} min left', { h: Math.floor(m / 60), m: m % 60 }) : V.t('{m} min left', { m: m }); };
 V.fmtAgo = function (ms) {
   if (!ms) return V.t('never');
   var s = (Date.now() - ms) / 1000;
@@ -109,7 +109,10 @@ V.fmtAgo = function (ms) {
   if (s < 3600) return V.t('{n} min ago', { n: Math.floor(s / 60) });
   if (s < 86400) return V.t('{n} h ago', { n: Math.floor(s / 3600) });
   if (s < 7 * 86400) return V.t('{n} d ago', { n: Math.floor(s / 86400) });
-  return new Date(ms).toLocaleDateString(V.locale);
+  // (3.0.10: "Dec 15", as every other date here is written, not "12/15/2026"; the year only when it's another one.)
+  var d = new Date(ms), o = { month: 'short', day: 'numeric' };
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
+  return d.toLocaleDateString(V.locale || [], o);
 };
 V.fmtDay = function (ms) {
   var today = new Date(); today.setHours(0, 0, 0, 0);
@@ -119,8 +122,10 @@ V.fmtDay = function (ms) {
   if (diff === -1) return V.t('Yesterday');
   return new Date(ms).toLocaleDateString(V.locale || [], { weekday: 'short', month: 'short', day: 'numeric' });
 };
-V.fmtBits = function (bps) { if (!bps) return '–'; return bps >= 1e6 ? (bps / 1e6).toFixed(1) + ' Mbps' : Math.round(bps / 1e3) + ' kbps'; };
-V.fmtSize = function (b) { if (!b) return '0 B'; var u = ['B', 'KB', 'MB', 'GB', 'TB']; var i = Math.min(4, Math.floor(Math.log(b) / Math.log(1024))); return (b / Math.pow(1024, i)).toFixed(i > 1 ? 1 : 0) + ' ' + u[i]; };
+V.fmtBits = function (bps) { if (!bps) return '–'; return bps >= 1e6 ? V.num(bps / 1e6, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' Mbit/s' : Math.round(bps / 1e3) + ' kbit/s'; };
+// (3.0.10: written the language's way — 1,4 Go in French, whose own texts say Go and Mo — not always 1.4 GB.)
+V.sizeUnits = function () { return [V.t('B'), V.t('KB'), V.t('MB'), V.t('GB'), V.t('TB')]; };
+V.fmtSize = function (b) { var u = V.sizeUnits(); if (!b) return '0 ' + u[0]; var i = Math.min(4, Math.floor(Math.log(b) / Math.log(1024))), dg = i > 1 ? 1 : 0; return V.num(b / Math.pow(1024, i), { minimumFractionDigits: dg, maximumFractionDigits: dg }) + ' ' + u[i]; };
 V.initials = function (s) {
   // Numbered channels keep their number, so "NFL 05", "EVENT 12" and "PPV 03" read "NFL 5", "E 12", "PPV 3" (not "N0", "E1", "P0").
   var m = /^([A-Za-zÀ-￿][\wÀ-￿+&']*(?:\s+[A-Za-zÀ-￿][\wÀ-￿+&']*)*)\s*[#-]?\s*0*(\d{1,3})$/.exec(String(s || '').replace(/\s+(?:HD|FHD|UHD|4K|SD)$/i, '').trim());
@@ -193,6 +198,13 @@ V.off = function (n, fn) { V._ev[n] = (V._ev[n] || []).filter(function (x) { ret
 V.emit = function (n, d) { (V._ev[n] || []).slice().forEach(function (fn) { try { fn(d); } catch (e) { console.error(e); } }); };
 
 // ---------- server calls
+/** What was asked before the app was here to ask it (early.js), once: the answer that's coming, or null. */
+V.askedAhead = function (path) {
+  var q = window._ahead, p = q && q[path];
+  if (!p) return null;
+  delete q[path];
+  return Date.now() - q.at < 30000 ? p : null;
+};
 V.api = function (path, opts) {
   opts = opts || {};
   var offline = function (e) { var err = new Error(navigator.onLine === false ? V.en('You’re offline.') : V.en('Can’t reach the server.')); err.offline = true; err.cause = e; return err; };
@@ -204,7 +216,10 @@ V.api = function (path, opts) {
   // until its series is read again — can read it: server.js itemAsync.)
   if (body && typeof body === 'object' && body.k && body.sk === undefined && /^\/api\/play\//.test(path) && V.entry) { var ent = V.entry(body.k); if (ent && ent.sk) body.sk = ent.sk; }
   if (body !== undefined && !(body instanceof Blob) && !(body instanceof ArrayBuffer) && typeof body !== 'string') { h['Content-Type'] = 'application/json'; body = JSON.stringify(body); }
-  return fetch(path, { method: opts.method || (body !== undefined ? 'POST' : 'GET'), headers: Object.assign(h, opts.headers || {}), body: body, keepalive: !!opts.keepalive, credentials: 'same-origin', signal: opts.signal })
+  var send = function () { return fetch(path, { method: opts.method || (body !== undefined ? 'POST' : 'GET'), headers: Object.assign(h, opts.headers || {}), body: body, keepalive: !!opts.keepalive, credentials: 'same-origin', signal: opts.signal }); };
+  // (Anything but a plain answer — another profile was chosen since, the server just restarting: asked as usual.)
+  var ahead = body === undefined && !opts.method && V.askedAhead(path);
+  return (ahead ? ahead.then(function (r) { return r.ok ? r : send(); }, send) : send())
     .catch(function (e) { if (e && e.name === 'AbortError') throw e; throw offline(e); }) // (a cancelled request stays a cancel, which V.fail says nothing about)
     .then(function (r) {
       if (opts.raw) return r;
@@ -349,9 +364,25 @@ V.dialog = function (o) {
     }
     if (o.onOpen) o.onOpen(d, finish);
     var f = d.querySelector('[autofocus]') || d.querySelector('.dlg-b input, .dlg-b select, .dlg-b textarea, .dlg-b button, .dlg-f .primary');
-    if (f) setTimeout(function () { f.focus(); }, 30);
+    // (3.0.10: on a phone, without scrolling to it: "Customise your home page" opened in the middle of what explains it.)
+    if (f) setTimeout(function () { if (V.device && V.device.touch && !V.tvMode) f.focus({ preventScroll: true }); else f.focus(); }, 30);
   });
 };
+// (3.0.10: a phone's keyboard covers the page rather than making it shorter, and a dialog stayed in the middle of the whole
+// screen: what was being typed, or Save and Send under it, was behind the keys. While it's up, dialogs keep to what's left:
+// web/css/p21.css.)
+(function () {
+  var vv = window.visualViewport, de = document.documentElement;
+  if (!vv || !vv.addEventListener || !de.style.setProperty) return;
+  var look = function () {
+    // (A page zoomed in with two fingers shows less of itself too: that's no keyboard.)
+    var up = Math.abs((vv.scale || 1) - 1) < 0.05 && window.innerHeight - vv.height > 140;
+    de.classList.toggle('kb', up);
+    if (up) { de.style.setProperty('--vvh', Math.round(vv.height) + 'px'); de.style.setProperty('--vvt', Math.round(vv.offsetTop) + 'px'); }
+  };
+  vv.addEventListener('resize', look);
+  vv.addEventListener('scroll', look);
+})();
 V.confirm = function (text, o) {
   o = o || {};
   return V.dialog({ title: o.title || V.t('Are you sure?'), body: '<p>' + V.esc(text) + '</p>', actions: [{ label: o.cancel || V.t('Cancel'), value: false }, { label: o.ok || V.t('OK'), primary: !o.danger, danger: !!o.danger, value: true }] }).then(function (v) { return !!v; });
@@ -401,7 +432,11 @@ V.menu = function (anchor, items, o) {
     return '<button class="pm-i' + (it.danger ? ' danger' : '') + '" role="' + (it.checked !== undefined ? 'menuitemcheckbox' : 'menuitem') + '"' + (it.checked !== undefined ? ' aria-checked="' + !!it.checked + '"' : '') + ' data-i="' + i + '">' +
       (it.icon ? V.icon(it.icon) : '') + '<span>' + V.esc(it.label) + '</span>' + (it.checked ? V.icon('check', 'pm-c') : '') + (it.hint ? '<small>' + V.esc(it.hint) + '</small>' : '') + '</button>';
   }).join('');
-  document.body.appendChild(m);
+  // (Opened from something in a dialog: in that dialog, which is on top of the whole page — a menu on the page was drawn
+  // behind it. 3.0.10. A browser without <dialog> has it as part of the page: there, just higher.)
+  var dlg = anchor.closest && anchor.closest('dialog[open]');
+  if (dlg && !dlg.showModal) m.style.zIndex = 1002;
+  (dlg && dlg.showModal ? dlg : document.body).appendChild(m);
   var r = anchor.getBoundingClientRect();
   var mw = m.offsetWidth, mh = m.offsetHeight;
   var left = o.align === 'left' ? r.left : r.right - mw;
@@ -411,6 +446,7 @@ V.menu = function (anchor, items, o) {
   m.style.left = left + 'px';
   m.style.top = top + 'px';
   m.addEventListener('click', function (e) {
+    if (dlg) e.stopPropagation(); // (a press for the menu, not for what the dialog does with its own)
     var b = e.target.closest('[data-i]');
     if (!b) return;
     var it = items.filter(Boolean)[+b.dataset.i];
@@ -435,10 +471,11 @@ V.menu = function (anchor, items, o) {
  * A drop-down list (<select>) as one of the app's menus, for a TV remote: a TV's browser — or an app wrapped around
  * the site — often can't open a page's drop-down list with the remote, or walks it without saying so. OK on one opens
  * this instead: its choices (under their headings), the current one ticked and focused; picking one sets the list and
- * tells the page, as choosing in the drop-down would. (Not inside a dialog: the menu would be drawn behind it.)
+ * tells the page, as choosing in the drop-down would. (3.0.10: in a dialog too, so Filter's genre and years can be chosen
+ * with a TV's remote: OK did nothing there on TVs that don't open a page's own list.)
  */
 V.selectMenu = function (sel) {
-  if (!sel || sel.disabled || sel.closest('dialog')) return false;
+  if (!sel || sel.disabled) return false;
   var items = [], cur = null;
   Array.prototype.forEach.call(sel.children, function (n) {
     var add = function (o) {
@@ -465,7 +502,7 @@ V.closeMenus = function (by) { V.$$('.popmenu').forEach(function (m) { var a = m
 (function () {
   var own = function (e) {
     var sel = e.target && e.target.closest && e.target.closest('select');
-    if (!sel || !V.tvMode || sel.multiple || sel.disabled || sel.closest('dialog')) return;
+    if (!sel || !V.tvMode || sel.multiple || sel.disabled) return;
     if (e.type === 'mousedown' && e.button !== 0) return;
     e.preventDefault();
     var c = V._menuClosed;

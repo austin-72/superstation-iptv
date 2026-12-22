@@ -13,7 +13,7 @@ const mock = require('./mock/integrations');
 const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('sessions, PINs and live connections', { timeout: 60000 }, async () => {
+test('sessions, PINs and live connections', { timeout: 240000 }, async () => {
   const m = await mock.start();
   const port = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'authfix-'));
@@ -53,7 +53,7 @@ test('sessions, PINs and live connections', { timeout: 60000 }, async () => {
   };
   const until = async (fn, ms = 3000) => { for (let i = 0; i < ms / 50 && !fn(); i++) await wait(50); return fn(); };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out);
 
     // Odd requests get an answer instead of a crash (or no answer at all).

@@ -112,7 +112,7 @@ dialog.dlg.trl-dlg .dlg-b { padding: 0; }
 }
 
 /* "Why?" beside an empty guide, and guide rows that can be asked. */
-button.link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); color: color-mix(in srgb, var(--accent) 60%, var(--text)); font: inherit; cursor: pointer; text-decoration: underline; }
 .gp.none.why { cursor: pointer; }
 .gp.none.why:hover, .gp.none.why:focus-visible { color: var(--text, #fff); }
 
@@ -187,6 +187,8 @@ body.off-themes [data-area~="themes"] { display: none !important; }
 /* Light looks (Daylight, Paper, Arctic…): the status colours were chosen for dark backgrounds and came out at about
    2:1 on white — notes, "online", failures and warnings in tables were hard to read. Darker ones there (5:1 or
    better); the player and the pictures behind a title stay dark whatever the look, so they keep the bright ones. */
+/* (3.0.10: and in the dark looks whose cards are lighter, "Delete" and failures were 3.3:1 to 4.1:1 on them.) */
+html[data-theme=nordic], html[data-theme=vampire], html[data-theme=ocean], html[data-theme=forest], html[data-theme=mint], html[data-theme=slate] { --danger: #ff9096; }
 html.theme-light { --ok: #0e6b35; --warn: #7d4e00; --danger: #b01e24; }
 html.theme-light #player-layer, html.theme-light .hero, html.theme-light .tp-hero { --ok: #3ccf7a; --warn: #f5a524; --danger: #ff5a5f; }
 /* A table wider than a phone scrolls sideways: reachable with the keyboard too (web/js/adminstats.js, adminconc.js). */
@@ -414,8 +416,10 @@ button.rn-row:hover, a.rn-row:hover { background: rgba(255,255,255,.08); }
 .tp-a .tp-acts { display: flex; flex-direction: column; align-items: flex-start; gap: .8rem; margin: .5rem 0 1.1rem; }
 .tp-primary { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; }
 .tp-play .tp-pl { display: inline-flex; flex-direction: column; align-items: flex-start; gap: .35rem; }
-.tp-bar { display: block; width: 8rem; height: 4px; border-radius: 2px; background: rgba(0,0,0,.22); overflow: hidden; }
-.tp-bar i { display: block; height: 100%; background: var(--accent); }
+/* (3.0.10: how far one is, on "Resume": red on what has been a red button since 2.9.9, so only what's left of it could be
+   seen — a dark line that began in the middle.) */
+.tp-bar { display: block; width: 8rem; height: 4px; border-radius: 2px; background: rgba(0,0,0,.35); overflow: hidden; }
+.tp-bar i { display: block; height: 100%; background: var(--on); }
 .tp-left { font-size: .9rem; color: rgba(255,255,255,.85); }
 .tp-pills { display: flex; flex-wrap: wrap; gap: .5rem; }
 .tp-pill { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.5rem; padding: 0 .95rem 0 .75rem; border: 1px solid rgba(255,255,255,.32); border-radius: 999px; background: rgba(12,14,20,.62); color: #fff; font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; }
@@ -665,7 +669,7 @@ html.tv .vp-center .pbtn:focus { background: #fff; color: #000; }
 .ple-ph { width: 3px; align-self: stretch; background: #9fb4ff; border-radius: 2px; }
 .ple-tray { margin-top: .8rem; display: flex; flex-direction: column; gap: .3rem; }
 .ple-z.tray { flex-wrap: wrap; background: #0f1218; border-radius: 10px; padding: 5px; min-height: 48px; }
-.ple-z.tray.empty::before { content: 'Drag a control here to leave it out of this layout'; color: #a7afbd; font-size: .8rem; padding: 0 .5rem; }
+.ple-z.tray.empty::before { content: attr(data-hint); color: #a7afbd; font-size: .8rem; padding: 0 .5rem; }
 
 .ple-c { position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 34px; height: 34px; padding: 0 3px; border-radius: 50%; border: 1px solid transparent; background: transparent; color: #fff; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; flex: none; }
 .ple-c .i { width: 20px; height: 20px; }

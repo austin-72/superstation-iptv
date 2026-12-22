@@ -70,11 +70,14 @@
         if (stopped) throw new Error('stopped');
         ctl.duration = dur || 0;
         // Which sound track: the one asked for, else the viewer's language, else the file's main one.
-        ctl.audioTracks = all.map(function (t, i) { return { i: i, lang: t.languageCode && t.languageCode !== 'und' ? t.languageCode : '', title: t.name || '', codec: t.codec || '', channels: t.numberOfChannels || 0 }; });
+        ctl.audioTracks = all.map(function (t, i) { return { i: i, lang: t.languageCode && t.languageCode !== 'und' ? t.languageCode : '', title: t.name || '', codec: t.codec || '', channels: t.numberOfChannels || 0, side: V.sideSound({ title: t.name, disposition: t.disposition }) }; });
+        // (Never a commentary or an audio description by itself.)
+        var ti = -1;
+        if (at && ctl.audioTracks[all.indexOf(at)] && ctl.audioTracks[all.indexOf(at)].side) { ti = V.soundIn(ctl.audioTracks, function () { return true; }); if (ti >= 0) at = all[ti]; }
         if (opts.audioTrack >= 0 && all[opts.audioTrack]) at = all[opts.audioTrack];
         // (Files mostly say "ger", "dut", "spa": the first two letters aren't those of "de", "nl", "es" — the viewer's
         // language was there and the file's main track, in another one, played. As player.js sameLang. 3.0.9)
-        else if (opts.lang && all.length > 1) { var want = String(opts.lang).slice(0, 2).toLowerCase(), same = function (c) { c = String(c || '').toLowerCase(); return !!c && c !== 'und' && (c.slice(0, 2) === want || V.langName(c) === V.langName(want)); }; for (var ti = 0; ti < all.length; ti++) if (same(all[ti].languageCode)) { at = all[ti]; break; } }
+        else if (opts.lang && all.length > 1) { var want = String(opts.lang).slice(0, 2).toLowerCase(), same = function (c) { c = String(c || '').toLowerCase(); return !!c && c !== 'und' && (c.slice(0, 2) === want || V.langName(c) === V.langName(want)); }; ti = V.soundIn(ctl.audioTracks, function (t) { return same(t.lang); }); if (ti >= 0) at = all[ti]; }
         ctl.audioTrack = at ? all.indexOf(at) : -1;
         return Promise.all([
           vt ? vt.getCodecParameterString() : null, at ? at.getCodecParameterString() : null,
@@ -146,7 +149,10 @@
                 });
               },
             });
-            output = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'fragmented' }), target: new M.StreamTarget(writable, { chunked: true }) });
+            // (Handed over a quarter of a megabyte at a time. The converter's own size is 16: that much of the film had to be
+            // fetched and converted before the first of it reached the video — 27 seconds of a film of 5 Mbit/s, for the 2
+            // that a start needs — so it seldom began within its 8 seconds, and every jump waited for as much again. 3.0.10)
+            output = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'fragmented' }), target: new M.StreamTarget(writable, { chunked: true, chunkSize: 256 * 1024 }) });
             var copt = {
               input: input, output: output, tracks: 'all', showWarnings: false,
               video: function (t) { return t === vt ? videoOpt : { discard: true }; },

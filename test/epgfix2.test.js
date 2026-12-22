@@ -116,7 +116,7 @@ test('TMDB: an automatic match whose entry is gone (404) is dropped; a household
   try {
     const t = new Tmdb({ dataDir: tmp('tmdb404-'), getKey: () => 'k', base: f.base });
     assert.strictEqual(await t.details({ k: 'a', t: 'movie', n: 'Gone film' }), null);
-    assert.strictEqual(t.map.data.m.a, undefined, 'looked up again next time');
+    assert.ok(t.map.data.m.a.gone && t.map.data.m.a.none && !t.map.data.m.a.id, 'the match is gone, and looked up again in a week (3.0.10: not at every build)');
     t.map.data.m.b = { id: 222, type: 'movie', manual: 1 };
     assert.strictEqual(await t.details({ k: 'b', t: 'movie', n: 'Picked film' }), null);
     assert.deepStrictEqual(t.map.data.m.b, { id: 222, type: 'movie', manual: 1 });

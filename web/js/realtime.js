@@ -97,7 +97,7 @@ V.rt = (function () {
     on('devstate', function (d) { V.emit('devstate', d); });
     on('remote-ask', function (d) { V.emit('remote-ask', d); }); // (remote.js: someone asks to use this screen as a remote)
     on('remote-answer', function (d) { V.emit('remote-answer', d); });
-    on('app-updated', function () { V.appUpdated(); });
+    on('app-updated', function (d) { if (d && d.v) V.checkApp(d.v); else V.appUpdated(); });
     on('screentime', function (d) { V.emit('screentime', d); });
     on('dvr', function (d) { V.emit('dvr', d); });
     on('subgen', function (d) { V.emit('subgen', d); }); // (subtitles made from a film's sound: integrations.js)
@@ -174,6 +174,7 @@ V.noteText = function (d) {
     if ((m = /^Season (\d+), episode (\d+)$/.exec(b))) b = V.t('Season {season}, episode {episode}', { season: m[1], episode: m[2] });
   } else if (d && d.kind === 'wish') {
     if ((m = /^([\s\S]+) is here$/.exec(t))) t = V.t('{name} is here', { name: m[1] });
+    else if ((m = /^(\d+) titles from your wishlist are here$/.exec(t))) t = V.t('{count} titles from your wishlist are here', { count: m[1] }); // (3.0.10: in English for everyone)
     b = V.tm(b);
   } else if (d && d.kind === 'subs') {
     if ((m = /^Subtitles for “([\s\S]+)” are ready$/.exec(t))) t = V.t('Subtitles for “{name}” are ready', { name: m[1] });
@@ -204,40 +205,87 @@ V.systemNote = function (title, opts, hash, open) {
   } catch (e) {}
 };
 /** The page loaded again, once the place in what was just watched has been sent (2 seconds at most): asked for by the new
- *  page before it had arrived, the older one came back. */
+ *  page before it had arrived, the older one came back.
+ *  (3.0.10: and once all of the new app can be had — the page, its script, its styles, each saying itself which version it
+ *  is. Loaded sooner, the service worker gave the old ones it kept, under the new one's address: the page took itself for
+ *  the new app, and a TV went on with the old one until somebody closed it. And over plain http, with no saved copy to
+ *  stand in, a page asked for just as the server or the proxy in front of it failed was a TV on "Bad gateway" for good.
+ *  Everything that opens the new version comes through here.) */
 V.loadNewApp = function () {
-  var go = function () { location.reload(); };
-  Promise.race([V.flushProgress ? V.flushProgress(true) : null, new Promise(function (ok) { setTimeout(ok, 2000); })]).then(go, go);
+  if (V._loadingNew) return;
+  V._loadingNew = true;
+  var n = 0, sent = Promise.race([V.flushProgress ? V.flushProgress(true) : null, new Promise(function (ok) { setTimeout(ok, 2000); })]).catch(function () {});
+  var look = function () {
+    var v = V._newApp;
+    Promise.all([v ? V.newAppThere(v) : true, sent]).then(function (a) {
+      if (!a[0] || v !== V._newApp) { setTimeout(look, n > 20 ? 600000 : Math.min(60000, 3000 * Math.pow(2, n))); n++; return; }
+      V._loadingNew = false;
+      // (Looked at again just before: a film started, a message begun or a dialog opened meanwhile was cut off by the
+      // page loading again.)
+      if (V.inUse()) return V.offerNewApp();
+      location.reload();
+    });
+  };
+  look();
+};
+/** Can all of version `v` be had now? (Asked past what's kept: an answer kept under its address may be the old one. One that
+ *  never comes — a line that swallowed the question — is no, after a minute and a half: it was waited for as long as the page was open.) */
+V.newAppThere = function (v) {
+  var has = function (u, mark) { return fetch(u, { cache: 'no-cache', credentials: 'same-origin' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { return t.indexOf(mark) >= 0; }); };
+  var late = new Promise(function (ok) { setTimeout(function () { ok(false); }, 90000); });
+  return Promise.race([late, Promise.all([has('/', '/app.js?v=' + v), has('/app.js?v=' + v, 'APP_V="' + v + '"'), has('/app.css?v=' + v, '--app-v:' + v)]).then(function (a) { return a[0] && a[1] && a[2]; }, function () { return false; })]);
 };
 /** Something loading the page again would lose: a message half written, an admin form, a download into the app. */
 V.typing = function () {
   if (V.downloads && V.downloads.busy && V.downloads.busy()) return true;
   return V.$$('#view input, #view textarea').some(function (x) { return x.type === 'checkbox' || x.type === 'radio' ? x.checked !== x.defaultChecked : x.value !== x.defaultValue; });
 };
+/** Is this page in the middle of something that loading it again would cut off? (3.0.10: also several channels at once,
+ *  which are no film to the player, and letters typed in the top bar's search box on their way to the Search page.) */
+V.inUse = function () {
+  return !!((V.watch && V.watch.it) || document.querySelector('dialog[open]') || V.searchTypeAhead || document.body.dataset.page === 'multiview' || V.typing());
+};
 /**
  * v: the app the server has now, said with each connection. (3.0.9: an update that restarts the server was never told to
  * the pages open at the time — only one of the web app alone was — so a TV or a phone left open went on with the old app
  * for days.) Once for each version: if the page still comes back as the old one (kept somewhere on the way), it's offered
  * rather than loaded over and over.
+ * (3.0.10: and asked of the script and the styles themselves, not only of the page: after an update a new page can have the
+ * old ones the service worker kept. Opened again once the new ones can be had: V.loadNewApp.)
  */
 V.checkApp = function (v) {
   var el = V.$('script[src*="/app.js?v="]'), mine = el && (/[?&]v=([^&]+)/.exec(el.getAttribute('src')) || [])[1];
-  if (!v || !mine || v === mine) return;
-  var again = V.ls.session('appFor') === v;
+  var css = '';
+  try { css = getComputedStyle(document.documentElement).getPropertyValue('--app-v').trim(); } catch (e) {}
+  if (!v || !mine) return;
+  if (v === mine && (window.APP_V || v) === v && (css || v) === v) return;
+  if (V._newApp === v) return; // (on its way already: said again with each connection)
+  // (3.0.10: another one than was on its way or offered: a page that had given up on the version before never took the next.)
+  V._newApp = v; V._updToast = false;
+  var again = V.ls.session('appFor') === v, n = again ? (+V.ls.session('appTries') || 0) + 1 : 0;
   V.ls.session('appFor', v);
+  V.ls.session('appTries', n);
   V.appUpdated(again);
+  // (3.0.10: and tried again by itself later on, a few times, further and further apart. The server slow to answer just
+  // after its restart, the page saved here opens instead — sw.js — which is the old one; it was offered for half a minute
+  // then, and a TV or a tablet on the wall stayed with the old app until somebody closed it.)
+  if (!again || n > 6) return;
+  setTimeout(function retry() { if (V.inUse()) return setTimeout(retry, 60000); V.loadNewApp(); }, [2, 5, 15, 60, 240, 720][n - 1] * 60000);
 };
 /** A new version of the app is on the server. (ask: offered, whatever the page is doing.) */
 V.appUpdated = function (ask) {
   if (V._updToast) return;
   V._updToast = true;
   // Not in the middle of something: just reload. Otherwise offer it.
-  if (!ask && !(V.watch && V.watch.it) && !document.querySelector('dialog[open]') && !V.typing()) { setTimeout(V.loadNewApp, 1500); return; }
+  if (!ask && !V.inUse()) { setTimeout(V.loadNewApp, 1500); return; }
+  V.offerNewApp(ask);
+};
+V.offerNewApp = function (ask) {
   V.toast(V.t('A new version is ready.'), { action: { label: V.t('Reload'), fn: function () { location.reload(); } }, ms: 30000 });
   V._updWait = !ask;
 };
 // (Offered during a film, on a TV nobody presses it: loaded once that's over, with the next page opened.)
-V.on('route', function () { if (V._updWait && !(V.watch && V.watch.it) && !document.querySelector('dialog[open]') && !(V.downloads && V.downloads.busy && V.downloads.busy())) { V._updWait = false; V.loadNewApp(); } });
+V.on('route', function () { if (V._updWait && !V.inUse()) { V._updWait = false; V.loadNewApp(); } });
 
 // ---------------------------------------------------------------- connection status
 // A small note while this device is offline or can't reach the server (things keep working where they can).

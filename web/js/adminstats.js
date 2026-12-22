@@ -41,12 +41,12 @@
     return h ? h + ' h' + (m ? ' ' + m + ' min' : '') : m + ' min';
   };
   var hours = function (s) { var h = Math.round(s / 360) / 10; // (to the tenth first: 3590 s read "60 min", 35990 s "10.0 h")
-   return h >= 10 ? Math.round(h) + ' h' : h >= 1 ? h.toFixed(1) + ' h' : Math.round(s / 60) + ' min'; };
+   return h >= 10 ? Math.round(h) + ' h' : h >= 1 ? V.num(h, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' h' : Math.round(s / 60) + ' min'; };
   var size = function (b) {
     if (!b) return '0';
-    var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0;
+    var u = V.sizeUnits(), i = 0;
     while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
-    return (b >= 100 || i === 0 ? Math.round(b) : b.toFixed(1)) + ' ' + u[i];
+    return (b >= 100 || i === 0 ? V.num(Math.round(b)) : V.num(b, { minimumFractionDigits: 1, maximumFractionDigits: 1 })) + ' ' + u[i];
   };
   var dayName = function (k, long) {
     var p = k.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
@@ -71,14 +71,14 @@
       var html = '<div class="st-conc"></div><section class="card-sec"><div class="st-head"><h2>' + V.t('How streams reached viewers') + '</h2><div class="chips" role="group" aria-label="' + V.t('Period') + '">' +
         [[7, V.t('7 days')], [30, V.t('30 days')], [90, V.t('90 days')]].map(function (o) { return '<button class="chip' + (o[0] === days ? ' on' : '') + '" aria-pressed="' + (o[0] === days) + '" data-days="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
       if (empty) {
-        html += '<p class="dim">' + V.t('Nothing has been watched in this period yet. Statistics start counting from the moment this version is running{x}. Try a longer period, or come back once people have watched something.', { x: (d.since ? ' (' + V.esc(new Date(d.since).toLocaleDateString()) + ')' : '') }) + '</p></section>';
+        html += '<p class="dim">' + V.t('Nothing has been watched in this period yet. Statistics start counting from the moment this version is running{x}. Try a longer period, or come back once people have watched something.', { x: (d.since ? ' (' + V.esc(new Date(d.since).toLocaleDateString(V.locale)) + ')' : '') }) + '</p></section>';
         body.innerHTML = html; focusBack(); if (V.statsConc) V.statsConc(V.$('.st-conc', body), days); return;
       }
       html += '<div class="stats st-tiles">' +
         '<div class="stat st-hero"><b class="num">' + Math.round(directShare * 100) + '%</b><span>' + V.t('watched straight from the provider') + '</span></div>' +
         '<div class="stat"><b class="num">' + hours(allSecs) + '</b><span>' + V.t('watched, {hours} through this server', { hours: hours(gSecs[2]) }) + '</span></div>' +
         '<div class="stat"><b class="num">' + size(served) + '</b><span>' + V.t('sent by this server') + '</span></div>' +
-        '<div class="stat"><b class="num">' + allPlays.toLocaleString() + '</b><span>' + V.t('plays') + (d.fails ? V.t(', {fails} couldn’t play', { fails: d.fails }) : '') + '</span></div></div>';
+        '<div class="stat"><b class="num">' + allPlays.toLocaleString(V.locale) + '</b><span>' + V.t('plays') + (d.fails ? V.t(', {fails} couldn’t play', { fails: d.fails }) : '') + '</span></div></div>';
       html += '<div class="st-legend" aria-hidden="true">' + GROUPS.map(function (g, i) { return '<span><i class="sw s' + (i + 1) + '"></i>' + V.esc(g.name) + '</span>'; }).join('') + '</div>' +
         '<div class="st-chart" role="img" aria-label="' + V.t('Hours watched per day, by how the stream reached the viewer. The same numbers are in the table view.') + '"></div>' +
         '<div class="st-tip" hidden></div>' +
@@ -89,18 +89,18 @@
       html += '<section class="card-sec"><h2>' + V.t('Routes') + '</h2><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table"><thead><tr><th>' + V.t('Route') + '</th><th class="r">' + V.t('Plays') + '</th><th class="r">' + V.t('Watch time') + '</th><th class="r">' + V.t('Share') + '</th></tr></thead><tbody>' +
         ROUTES.filter(function (r) { return plays[r[0]] || secs[r[0]]; }).map(function (r) {
           var gi = GROUPS.map(function (g) { return g.id; }).indexOf(r[3]) + 1;
-          return '<tr><td><i class="sw s' + gi + '"></i><b>' + V.esc(r[1]) + '</b><br><small class="dim">' + V.esc(r[2]) + '</small></td><td class="r num">' + (plays[r[0]] || 0).toLocaleString() + '</td><td class="r num">' + dur(secs[r[0]]) + '</td><td class="r num">' + pct(secs[r[0]] || 0, allSecs) + '</td></tr>';
+          return '<tr><td><i class="sw s' + gi + '"></i><b>' + V.esc(r[1]) + '</b><br><small class="dim">' + V.esc(r[2]) + '</small></td><td class="r num">' + (plays[r[0]] || 0).toLocaleString(V.locale) + '</td><td class="r num">' + dur(secs[r[0]]) + '</td><td class="r num">' + pct(secs[r[0]] || 0, allSecs) + '</td></tr>';
         }).join('') + '</tbody></table></div></section>';
 
       // Time to start: from pressing Play to the picture (player.js) — overall, and per provider (slowest first).
       var stt = d.start || {};
       if (stt.n) {
-        var secOf = function (ms, n) { return (Math.round(ms / n / 100) / 10).toLocaleString() + ' s'; };
+        var secOf = function (ms, n) { return (Math.round(ms / n / 100) / 10).toLocaleString(V.locale) + ' s'; };
         var slowHosts = (d.hosts || []).filter(function (h) { return h.starts >= 3; }).sort(function (a, b) { return b.startMs / b.starts - a.startMs / a.starts; }).slice(0, 12);
-        html += '<section class="card-sec"><h2>' + V.t('Time to start') + '</h2><p>' + V.t('From pressing Play to the picture: <b>{secOf}</b> on average over {n} plays. {pct} started within 5 seconds; {x} took over 15 seconds{x2}.', { secOf: secOf(stt.ms, stt.n), n: stt.n.toLocaleString(), pct: pct(stt.n - (stt.s5 || 0), stt.n), x: (stt.s15 || 0).toLocaleString(), x2: (stt.s30 ? V.t(', {s30} over 30', { s30: stt.s30.toLocaleString() }) : '') }) + '</p>' +
+        html += '<section class="card-sec"><h2>' + V.t('Time to start') + '</h2><p>' + V.t('From pressing Play to the picture: <b>{secOf}</b> on average over {n} plays. {pct} started within 5 seconds; {x} took over 15 seconds{x2}.', { secOf: secOf(stt.ms, stt.n), n: stt.n.toLocaleString(V.locale), pct: pct(stt.n - (stt.s5 || 0), stt.n), x: (stt.s15 || 0).toLocaleString(V.locale), x2: (stt.s30 ? V.t(', {s30} over 30', { s30: stt.s30.toLocaleString(V.locale) }) : '') }) + '</p>' +
           (slowHosts.length ? '<div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table"><thead><tr><th>' + V.t('Provider') + '</th><th class="r">' + V.t('Plays') + '</th><th class="r">' + V.t('Average start') + '</th><th class="r">' + V.t('Over 15 s') + '</th></tr></thead><tbody>' +
-            slowHosts.map(function (h) { return '<tr><td>' + V.esc(h.name) + '</td><td class="r num">' + h.starts.toLocaleString() + '</td><td class="r num">' + secOf(h.startMs, h.starts) + '</td><td class="r num">' + (h.slow || 0).toLocaleString() + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') +
-          (stt.cn ? '<p>' + V.t('Where a converted start’s time goes (average of {cn}): <b>{secOf}</b> before the server is asked (finding the copy, trying to play it directly) · <b>{secOf2}</b> the server looking inside the file · <b>{secOf3}</b> getting the conversion going · <b>{secOf4}</b> the answer travelling back · <b>{secOf5}</b> the device loading and showing the first picture.', { cn: stt.cn.toLocaleString(), secOf: secOf(stt.c_pre || 0, stt.cn), secOf2: secOf(stt.c_look || 0, stt.cn), secOf3: secOf(stt.c_conv || 0, stt.cn), secOf4: secOf(stt.c_net || 0, stt.cn), secOf5: secOf(stt.c_play || 0, stt.cn) }) + '</p>' : '') +
+            slowHosts.map(function (h) { return '<tr><td>' + V.esc(h.name) + '</td><td class="r num">' + h.starts.toLocaleString(V.locale) + '</td><td class="r num">' + secOf(h.startMs, h.starts) + '</td><td class="r num">' + (h.slow || 0).toLocaleString(V.locale) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') +
+          (stt.cn ? '<p>' + V.t('Where a converted start’s time goes (average of {cn}): <b>{secOf}</b> before the server is asked (finding the copy, trying to play it directly) · <b>{secOf2}</b> the server looking inside the file · <b>{secOf3}</b> getting the conversion going · <b>{secOf4}</b> the answer travelling back · <b>{secOf5}</b> the device loading and showing the first picture.', { cn: stt.cn.toLocaleString(V.locale), secOf: secOf(stt.c_pre || 0, stt.cn), secOf2: secOf(stt.c_look || 0, stt.cn), secOf3: secOf(stt.c_conv || 0, stt.cn), secOf4: secOf(stt.c_net || 0, stt.cn), secOf5: secOf(stt.c_play || 0, stt.cn) }) + '</p>' : '') +
           '<p class="dim small">' + V.t('Slow starts are also in Admin → Error reports (as “Slow to start”), with what each step took.') + '</p></section>';
       }
 
@@ -108,7 +108,7 @@
       var reasons = Object.keys(d.reasons).sort(function (a, b) { return d.reasons[b] - d.reasons[a]; });
       if (reasons.length) {
         html += '<section class="card-sec"><h2>' + V.t('Why streams went through this server') + '</h2><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table"><thead><tr><th>' + V.t('Reason') + '</th><th class="r">' + V.t('Plays') + '</th></tr></thead><tbody>' +
-          reasons.map(function (k) { return '<tr><td>' + V.esc(REASONS[k] || k) + '</td><td class="r num">' + d.reasons[k].toLocaleString() + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+          reasons.map(function (k) { return '<tr><td>' + V.esc(REASONS[k] || k) + '</td><td class="r num">' + d.reasons[k].toLocaleString(V.locale) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
           (d.reasons.blocked || d.reasons['direct-failed'] ? '<p class="dim small">' + V.t('Viewers on a computer can make these direct with the direct-streams helper (Settings → Direct streaming).') + '</p>' : '') +
           (d.reasons.https ? '<p class="dim small">' + V.t('Opening the site by its home address (<code>http://</code> + this computer’s IP) at home lets these go direct.') + '</p>' : '') + '</section>';
       }
@@ -124,13 +124,13 @@
         return '<section class="card-sec"><h2>' + title + '</h2><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table"><thead><tr><th>' + first + '</th><th class="r hide-sm">' + V.t('Plays') + '</th><th class="r">' + V.t('Watch time') + '</th><th class="r">' + V.t('Direct') + '</th></tr></thead><tbody>' +
           rows.map(function (r) {
             var share = r.secs ? r.dsecs / r.secs : r.plays ? r.direct / r.plays : 0;
-            return '<tr><td class="truncate">' + V.esc(r.name) + '</td><td class="r num hide-sm">' + r.plays.toLocaleString() + '</td><td class="r num">' + dur(r.secs) + '</td><td class="r num"><span class="st-bar" aria-hidden="true"><i style="width:' + Math.round(share * 100) + '%"></i></span>' + Math.round(share * 100) + '%</td></tr>';
+            return '<tr><td class="truncate">' + V.esc(r.name) + '</td><td class="r num hide-sm">' + r.plays.toLocaleString(V.locale) + '</td><td class="r num">' + dur(r.secs) + '</td><td class="r num"><span class="st-bar" aria-hidden="true"><i style="width:' + Math.round(share * 100) + '%"></i></span>' + Math.round(share * 100) + '%</td></tr>';
           }).join('') + '</tbody></table></div>' + (note ? '<p class="dim small">' + note + '</p>' : '') + '</section>';
       };
       html += breakdown(V.t('By address people used'), d.places, V.t('Address'), V.t('“Direct” counts “video direct” too. People using an https address can’t get plain-http streams directly.'));
       html += breakdown(V.t('By provider'), d.hosts, V.t('Provider'));
       html += breakdown(V.t('By profile'), d.profiles, V.t('Profile'));
-      html += '<section class="card-sec"><h2>' + V.t('Reset') + '</h2><p class="dim">' + V.t('Counting since {esc}. Statistics are kept for 120 days.', { esc: V.esc(new Date(d.since).toLocaleString()) }) + '</p><button class="btn danger" data-reset>' + V.t('Reset statistics') + '</button></section>';
+      html += '<section class="card-sec"><h2>' + V.t('Reset') + '</h2><p class="dim">' + V.t('Counting since {esc}. Statistics are kept for 120 days.', { esc: V.esc(new Date(d.since).toLocaleString(V.locale)) }) + '</p><button class="btn danger" data-reset>' + V.t('Reset statistics') + '</button></section>';
       body.innerHTML = html;
       chart(V.$('.st-chart', body), V.$('.st-tip', body), d.series);
       focusBack();
@@ -158,7 +158,7 @@
       V.api('/api/admin/stats?days=' + days).then(function (d) {
         if (my !== seq) return; // (an older period answered late)
         data = d; draw();
-      }).catch(function (e) { if (my === seq) body.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; }).then(function () {
+      }).catch(function (e) { if (my === seq) body.innerHTML = V.failed(e); }).then(function () {
         if (my !== seq) return;
         body.classList.remove('st-loading'); body.removeAttribute('aria-busy');
       });

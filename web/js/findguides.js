@@ -114,7 +114,7 @@
       if (!items.length) return;
       once(b, function () {
         return V.api('/api/admin/findguides/apply', { body: { items: items } }).then(function (r) {
-          V.toast(V.t('Added {count} and linked', { count: V.plural(r.logos, 'logo') }) + ' ' + V.plural(r.guides, 'guide') + (r.added.length ? V.tn(r.added.length, '. Adding the guide {added} — listings appear once it’s downloaded.', '. Adding the guides {added} — listings appear once they’ve downloaded.', { added: r.added.join(' ' + V.t('and') + ' ') }) : '.'), { ms: 7000 });
+          V.toast(V.tn(r.logos, 'Added {count} and linked', 'Added {count} and linked', { count: V.plural(r.logos, 'logo') }) + ' ' + V.plural(r.guides, 'guide') + (r.added.length ? V.tn(r.added.length, '. Adding the guide {added} — listings appear once it’s downloaded.', '. Adding the guides {added} — listings appear once they’ve downloaded.', { added: r.added.join(' ' + V.t('and') + ' ') }) : '.'), { ms: 7000 });
           return load();
         });
       });

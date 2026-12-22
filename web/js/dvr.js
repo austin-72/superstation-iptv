@@ -50,8 +50,11 @@
       return D.load();
     }).catch(V.fail);
   };
+  // (Under way, also while it waits to go on — the stream dropped, the disk is full: what's been recorded can be kept.
+  // Only "Don’t record" was offered then, which deleted it without a word. 3.0.10)
+  var begun = function (r) { return r.state === 'recording' || (r.state === 'waiting' && r.started > 0); };
   D.cancel = function (r) {
-    var running = r.state === 'recording' || r.state === 'saving';
+    var running = begun(r) || r.state === 'saving';
     var failed = r.state === 'failed';
     return V.confirm(running ? V.t('Stop recording “{t}” and delete what’s been recorded?', { t: r.t }) : r.state === 'done' ? V.t('Delete the recording of “{t}”?', { t: r.t }) : failed ? V.t('Remove “{t}” from the list?', { t: r.t }) : V.t('Don’t record “{t}”?', { t: r.t }), { ok: running || r.state === 'done' ? V.t('Delete') : failed ? V.t('Remove') : V.t('Don’t record'), danger: running || r.state === 'done' }).then(function (ok) {
       if (!ok) return;
@@ -68,7 +71,7 @@
   D.progActions = function (c, p, acts) {
     if (!D.can() || p.e <= Date.now() || (c.t !== 'live' && c.t !== 'radio')) return;
     var r = D.find(c, p);
-    if (r) acts.splice(1, 0, { label: r.state === 'recording' ? V.t('Stop recording') : V.t('Don’t record'), fn: function () { if (r.state === 'recording') D.stop(r); else D.cancel(r); } });
+    if (r) acts.splice(1, 0, { label: begun(r) ? V.t('Stop recording') : V.t('Don’t record'), fn: function () { if (begun(r)) D.stop(r); else D.cancel(r); } });
     else acts.splice(1, 0, { label: p.s <= Date.now() ? V.t('Record the rest') : V.t('Record'), fn: function () { D.record(c, p); } });
     var hasRule = D.state.rules.some(function (x) { return x.k === c.k && !x.who && x.t.toLowerCase() === String(p.t).toLowerCase(); });
     if (!hasRule) acts.splice(2, 0, { label: V.t('Record every episode'), fn: function () { D.series(c, p); } });
@@ -97,7 +100,8 @@
   })(V.playerMenuExtras);
 
   // ------------------------------------------------------------ the Recordings page
-  var stateText = { scheduled: V.t('Coming up'), waiting: V.t('Waiting for a free connection'), recording: V.t('Recording'), saving: V.t('Saving…'), done: '', failed: V.t('Didn’t work') };
+  // (3.0.10: nothing for the ones that are simply scheduled: they stand under the heading "Coming up", which each said again.)
+  var stateText = { scheduled: '', waiting: V.t('Waiting for a free connection'), recording: V.t('Recording'), saving: V.t('Saving…'), done: '', failed: V.t('Didn’t work') };
   function row(r) {
     var c = V.entry(r.k);
     var logo = c && c.i ? '<img class="dvr-logo" src="' + V.esc(V.imgSrc ? V.imgSrc(c.i) : c.i) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<span class="dvr-logo dvr-ph">' + V.icon('tv') + '</span>';
@@ -106,11 +110,11 @@
     if (r.who) meta.unshift(r.who);
     var acts = '';
     if (r.state === 'done') acts = '<button class="btn sm primary" data-d="play" data-id="' + V.esc(r.id) + '">' + V.icon('play') + ' ' + V.t('Play') + '</button><button class="icon-btn sm' + (r.keep ? ' on' : '') + '" data-d="keep" data-id="' + V.esc(r.id) + '" aria-pressed="' + !!r.keep + '" aria-label="' + V.t('Keep (never delete automatically)') + '" title="' + (r.keep ? V.t('Kept') : V.t('Keep')) + '">' + V.icon('bookmark') + '</button>';
-    else if (r.state === 'recording') acts = '<button class="btn sm" data-d="stop" data-id="' + V.esc(r.id) + '">' + V.t('Stop') + '</button>';
+    else if (begun(r)) acts = '<button class="btn sm" data-d="stop" data-id="' + V.esc(r.id) + '">' + V.t('Stop') + '</button>';
     acts += '<button class="icon-btn sm" data-d="del" data-id="' + V.esc(r.id) + '" aria-label="' + (r.state === 'done' ? V.t('Delete') : r.state === 'failed' ? V.t('Remove') : V.t('Cancel')) + ' ' + V.esc(r.t) + '" title="' + (r.state === 'done' ? V.t('Delete') : r.state === 'failed' ? V.t('Remove') : V.t('Don’t record')) + '">' + V.icon(r.state === 'done' || r.state === 'failed' ? 'trash' : 'x') + '</button>';
     return '<li class="dvr-row s-' + r.state + '">' + logo + '<div class="grow"><b>' + V.esc(r.t) + '</b>' + (r.st ? ' <span class="dim">· ' + V.esc(r.st) + '</span>' : '') +
       '<div class="dim small">' + meta.filter(Boolean).map(V.esc).join(' · ') + '</div>' +
-      (stateText[r.state] ? '<div class="small dvr-st">' + (r.state === 'recording' ? '<span class="dvr-dot"></span>' : '') + V.esc(stateText[r.state]) + (r.state === 'failed' && r.err ? ': ' + V.esc(V.tm(r.err)) : r.state === 'waiting' && r.err && !/^Waiting/.test(r.err) ? ' (' + V.esc(V.tm(r.err)) + ')' : '') + '</div>' : '') +
+      (r.full ? '<div class="small dvr-st">' + V.esc(V.tm(r.err)) + '</div>' : stateText[r.state] ? '<div class="small dvr-st">' + (r.state === 'recording' ? '<span class="dvr-dot"></span>' : '') + V.esc(stateText[r.state]) + (r.state === 'failed' && r.err ? ': ' + V.esc(V.tm(r.err)) : r.state === 'waiting' && r.err && !/^Waiting/.test(r.err) ? ' (' + V.esc(V.tm(r.err)) + ')' : '') + '</div>' : '') +
       '</div><div class="dvr-acts">' + acts + '</div></li>';
   }
   V.route('recordings', function (view) {
@@ -118,7 +122,7 @@
     var body = V.$('.dvr-body', view);
     var draw = function () {
       var s = D.state;
-      if (!s) { body.innerHTML = '<p class="err">' + V.t('Couldn’t load your recordings. Check the connection and open this page again.') + '</p>'; return; }
+      if (!s) { body.innerHTML = V.failed({ message: V.t('Couldn’t load your recordings. Check the connection.') }); return; }
       // (It's drawn again every 15 seconds while something records: the focus stays on the same button, or the one
       // in the same place, so a remote isn't thrown back to the top.)
       var ae = document.activeElement, keep = null;
@@ -165,9 +169,10 @@
       var n = +sel.value, id = sel.dataset.keepn;
       var rule = (D.state.rules || []).filter(function (x) { return x.id === id; })[0];
       var have = (D.state.recs || []).filter(function (x) { return x.rule === id && x.state === 'done' && !x.keep; }).length;
-      var go = function () { return V.put('/api/dvr/rules/' + encodeURIComponent(id), { keepN: n }).then(D.load).then(function () { V.toast(n ? V.t('Only the latest {n} will be kept', { n: n }) : V.t('Every episode will be kept')); draw(); var s2 = V.$('[data-keepn="' + id + '"]', body); if (s2) s2.focus(); }).catch(V.fail); };
+      var go = function () { return V.put('/api/dvr/rules/' + encodeURIComponent(id), { keepN: n }).then(D.load).then(function () { V.toast(n === 1 ? V.t('Only the latest one will be kept') : n ? V.t('Only the latest {n} will be kept', { n: n }) : V.t('Every episode will be kept')); draw(); var s2 = V.$('[data-keepn="' + id + '"]', body); if (s2) s2.focus(); }).catch(V.fail); };
       // (It deletes recordings straight away when there are already more than that: ask first.)
-      if (n && have > n) V.confirm(V.t('Keep only the latest {n} of “{x}”? {count} will be deleted now. Ones marked “keep” stay.', { n: n, x: (rule ? rule.t : V.t('this series')), count: V.plural(have - n, 'older recording') }), { ok: V.t('Delete the older ones'), danger: true }).then(function (ok) { if (ok) go(); else sel.value = String((rule && rule.keepN) || 0); });
+      if (n && have > n) V.confirm((n === 1 ? V.t('Keep only the latest one of “{x}”?', { x: rule ? rule.t : V.t('this series') }) : V.t('Keep only the latest {n} of “{x}”?', { n: n, x: rule ? rule.t : V.t('this series') })) + ' ' + // (3.0.10: "the latest 1 of")
+        V.tn(have - n, '{count} will be deleted now.', '{count} will be deleted now.', { count: V.plural(have - n, 'older recording') }) + ' ' + V.t('Ones marked “keep” stay.'), { ok: V.t('Delete the older ones'), danger: true }).then(function (ok) { if (ok) go(); else sel.value = String((rule && rule.keepN) || 0); });
       else go();
     };
     D.load().then(draw);
@@ -182,7 +187,9 @@
   (V.adminExtraTabs = V.adminExtraTabs || []).push(['dvr', 'DVR', 'playback']);
   V.adminTabs.dvr = function (body) {
     body.innerHTML = '<div class="spinner"></div>';
+    var last = null; // (what the server has now)
     var draw = function (a) {
+      last = a;
       var c = a.config, u = a.usage;
       var opt = function (v, label, hint) { return '<label class="check"><input type="radio" name="dvr-access" value="' + v + '"' + (c.access === v ? ' checked' : '') + '><span><b>' + label + '</b> — ' + hint + '</span></label>'; };
       body.innerHTML = '<section class="card-sec"><h2>' + V.t('Who can record') + '</h2>' + (!a.ffmpeg ? '<p class="note warn">' + V.icon('info') + ' <span>' + V.t('Recording needs ffmpeg on the server (the Docker image includes it).') + '</span></p>' : '') +
@@ -197,17 +204,24 @@
         '<label class="field"><span>' + V.t('End late (minutes)') + '</span><input class="input" type="number" min="0" max="120" data-dvr="post" value="' + c.post + '"></label></div>' +
         '<div class="btn-row"><button class="btn primary" data-dvr-save>' + V.t('Save') + '</button><a class="btn" href="#/recordings">' + V.t('All recordings') + '</a></div></section>';
     };
-    var load = function () { return V.api('/api/admin/dvr').then(draw).catch(function (e) { body.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; }); };
+    var load = function () { return V.api('/api/admin/dvr').then(draw).catch(function (e) { body.innerHTML = V.failed(e); }); };
     body.onchange = function (e) {
-      if (e.target.name === 'dvr-access') V.put('/api/admin/dvr', { access: e.target.value }).then(function (a) { V.toast({ everyone: V.t('Everyone can record'), priority: V.t('Only priority profiles can record'), off: V.t('Recording is off') }[a.config.access]); draw(a); D.load(); }).catch(V.fail);
+      if (e.target.name === 'dvr-access') V.put('/api/admin/dvr', { access: e.target.value }).then(function (a) { V.toast({ everyone: V.t('Everyone can record'), priority: V.t('Only priority profiles can record'), off: V.t('Recording is off') }[a.config.access]); last = a; D.load(); }) // (not drawn again: what's typed below and not saved yet would go)
+        .catch(function (err) { var r = last && V.$('[name="dvr-access"][value="' + last.config.access + '"]', body); if (r) r.checked = true; V.fail(err); });
     };
     body.onclick = function (e) {
       var sb = e.target.closest('[data-dvr-save]');
       if (!sb || sb.disabled) return;
       var patch = {};
       V.$$('[data-dvr]', body).forEach(function (x) { patch[x.dataset.dvr] = x.dataset.dvr === 'dir' ? x.value.trim() : Number(x.value) || 0; });
+      // (Limits below what's there now delete recordings within the minute: asked first, as for "keep only the latest".)
+      var c = last.config, less = function (k) { return patch[k] && (!+c[k] || patch[k] < +c[k]); };
+      var loses = last.usage.count && ((less('maxGB') && patch.maxGB * 1e9 < last.usage.bytes) || less('keepDays') || less('watchedDays'));
+      (loses ? V.confirm(V.t('Recordings already made that are past these limits will be deleted now. Ones marked “keep” stay.'), { ok: V.t('Save'), danger: true }) : Promise.resolve(true)).then(function (ok) {
+      if (!ok) return;
       sb.disabled = true;
       V.put('/api/admin/dvr', patch).then(function (a) { V.toast(V.t('Saved')); draw(a); var nb = V.$('[data-dvr-save]', body); if (nb) nb.focus(); }).catch(function (err) { sb.disabled = false; V.fail(err); });
+      });
     };
     load();
   };
@@ -218,6 +232,6 @@
   V.on('dvr', function (d) {
     D.load();
     if (d.what === 'done') V.toast(V.t('Recorded “{t}”', { t: d.t }), { action: { label: V.t('Play'), fn: function () { var r = ((D.state && D.state.recs) || []).filter(function (x) { return x.id === d.id; })[0]; if (r) D.play(r); } } });
-    else if (d.what === 'failed') V.toast(V.t('Couldn’t record “{t}”', { t: d.t }) + (d.err ? ': ' + V.tm(d.err) : ''), { error: true, ms: 9000 });
+    else if (d.what === 'full' || d.what === 'failed') V.toast(V.t('Couldn’t record “{t}”', { t: d.t }) + (d.err ? ': ' + V.tm(d.err) : ''), { error: true, ms: 9000 });
   });
 })();

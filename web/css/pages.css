@@ -94,7 +94,7 @@
 .tp-acts .btn.primary { background: #fff; color: #000; border-color: #fff; }
 .tp-acts .btn:not(.primary) { background: rgba(110,110,110,.6); color: #fff; border-color: transparent; }
 .tp-acts .icon-btn { background: rgba(0,0,0,.45); border-color: rgba(255,255,255,.5); color: #fff; }
-.tp-acts .icon-btn[aria-pressed=true] { color: #fff; background: var(--accent); border-color: var(--accent); }
+.tp-acts .icon-btn[aria-pressed=true] { color: var(--on); background: var(--accent); border-color: var(--accent); }
 .tp-plot { font-size: 1.05rem; max-width: 44rem; color: rgba(255,255,255,.92); }
 .tp-credits { font-size: .92rem; color: rgba(255,255,255,.75); }
 .tp-credits a { color: #fff; }
@@ -190,6 +190,9 @@
 .danger-zone { border-color: color-mix(in srgb, var(--danger) 50%, var(--line)); }
 .prof-row { display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: flex-start; }
 .prof-row { margin-bottom: 1.4rem; }
+/* (3.0.10: under the picture when there isn't room beside it: with big text "Change PIN" stuck out of its card.) */
+.prof-row > .grow { flex-basis: 12rem; }
+.prof-row .btn { max-width: 100%; white-space: normal; }
 /* On a big screen, keep admin pages and their text at a readable width. */
 .admin-body { max-width: 1240px; }
 .card-sec p, .card-sec .hint { max-width: 92ch; }
@@ -369,7 +372,7 @@ ol.steps code { background: var(--card2); padding: .1rem .35rem; border-radius: 
 .together-who .who:hover, .together-who .who:focus-visible { opacity: 1; background: var(--card2); }
 .together-who .who.on { opacity: 1; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .who-av { position: relative; display: block; }
-.who-ok { position: absolute; right: -6px; bottom: -6px; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--accent); color: #fff; display: none; align-items: center; justify-content: center; box-shadow: 0 0 0 3px var(--bg); }
+.who-ok { position: absolute; right: -6px; bottom: -6px; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--accent); color: var(--on); display: none; align-items: center; justify-content: center; box-shadow: 0 0 0 3px var(--bg); }
 .who-ok svg { width: 1rem; height: 1rem; }
 .who.on .who-ok { display: flex; }
 .onb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.2rem, 1fr)); gap: .7rem; max-height: 60vh; overflow: auto; padding: .2rem; }
@@ -415,6 +418,10 @@ ol.steps code { background: var(--card2); padding: .1rem .35rem; border-radius: 
 .rm-chl { display: grid; gap: .2rem; max-height: 40vh; overflow: auto; }
 .rm-chl .side-ch { color: var(--text); }
 #remote-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab) + 12px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; gap: .6rem; max-width: calc(100vw - 24px); padding: .5rem .5rem .5rem .9rem; border-radius: 999px; background: var(--card2); border: 1px solid var(--line); box-shadow: var(--shadow); }
+/* (3.0.10: a Chromecast's: over the player as well, where it has just been started from, below its top row) */
+#remote-bar.casts input { width: 5.5rem; min-width: 3rem; margin: 0 .4rem; }
+#remote-bar.casts > .icon-btn { margin-left: -.35rem; }
+body.watching #remote-bar.casts { z-index: 101; bottom: auto; top: calc(4.5rem + env(safe-area-inset-top)); }
 .code-input { font: 700 1.6rem/1.2 ui-monospace, Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; text-align: center; }
 
 /* ---- admin additions */

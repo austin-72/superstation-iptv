@@ -33,7 +33,7 @@ V.route('title', function (view, r) {
   // (Light catalogue: a film's stream address fetched while its page is read, so Play doesn't wait for it.)
   if (!isShow && it.lz && !it.u && V.fetchAddresses) V.fetchAddresses([it.k]).catch(function () {});
   var p = V.progressOf(it.k);
-  var TABS = [[isShow ? 'eps' : 'bm', isShow ? V.t('Episodes') : V.t('Bookmarks')], ['details', V.t('Details')], ['cast', V.t('Cast')], ['reviews', V.t('Reviews')], ['more', V.t('More like this')]];
+  var TABS = [[isShow ? 'eps' : 'bm', isShow ? V.t('Episodes') : V.t('Bookmarks')], ['details', V.t('Details')], ['cast', V.tc('people', 'Cast')], ['reviews', V.t('Reviews')], ['more', V.t('More like this')]];
   // 2.9: on a TV — and for a film on every device — no tabs: the parts one under another, each with its heading, so a
   // remote goes straight down them (and a film's page, with no episodes, isn't mostly one tab). A series on a computer
   // or phone keeps its tabs: the episodes are what it's for.
@@ -49,7 +49,7 @@ V.route('title', function (view, r) {
     '<div class="tabs tp-tabs" role="tablist" aria-label="' + V.t('About {n}', { n: V.esc(it.n) }) + '">' + TABS.map(function (t) {
       return '<button type="button" class="tab" role="tab" id="tpt-' + t[0] + '" data-tab="' + t[0] + '" aria-controls="tpp-' + t[0] + '" aria-selected="false"' + (t[0] === 'bm' || t[0] === 'cast' || t[0] === 'reviews' ? ' hidden' : '') + '>' + t[1] + '<span class="tab-n"></span></button>';
     }).join('') + '</div>' +
-    (isShow ? panel('eps', '<div class="tp-eps"><div class="eps-h"><h2 class="sr-only">' + V.t('Episodes') + '</h2><select class="input" data-season aria-label="' + V.t('Season') + '" hidden></select><span class="tp-order"></span><span class="sp"></span>' + ((S.settings.allowDownloads || S.profile.admin) && !V.device.tv ? '<button class="btn sm" data-a="dlseason" title="' + V.t('Download this season') + '">' + V.icon('download') + ' ' + V.t('Season') + '</button>' : '') + '</div><div class="eps"><div class="spinner"></div></div></div><section class="tp-bm" hidden></section>')
+    (isShow ? panel('eps', '<div class="tp-eps"><div class="eps-h"><h2 class="sr-only">' + V.t('Episodes') + '</h2><select class="input" data-season aria-label="' + V.t('Season') + '" hidden></select><button class="btn sm" data-epgo hidden></button><span class="tp-order"></span><span class="sp"></span>' + ((S.settings.allowDownloads || S.profile.admin) && !V.device.tv ? '<button class="btn sm" data-a="dlseason" title="' + V.t('Download this season') + '">' + V.icon('download') + ' ' + V.t('Season') + '</button>' : '') + '</div><div class="eps"><div class="spinner"></div></div></div><section class="tp-bm" hidden></section>')
       : panel('bm', '<section class="tp-bm" hidden></section>')) +
     panel('details', '<dl class="facts tp-facts"></dl><div class="tp-links"></div>') +
     panel('cast', '<div class="tp-crew"></div><div class="tp-cast-host"></div>') +
@@ -107,8 +107,8 @@ V.route('title', function (view, r) {
   view._tpShowTab = showTab;
 
   var meta = function (d) {
-    var bits = [d.y, d.c ? '<span class="cert">' + V.esc(d.c) + '</span>' : '', d.r ? '★ ' + d.r : '', !isShow && d.d ? V.fmtLen(d.d) : '', isShow && d.ne ? V.plural(d.ne, 'episode') : '', (d.lg || []).map(V.langName).join(', '), d.nt || it.nt ? '<span class="note">' + V.esc(d.nt || it.nt) + '</span>' : ''].filter(Boolean);
-    V.$('.tp-meta', view).innerHTML = bits.map(function (b) { return '<span class="hm-i">' + b + '</span>'; }).join('') + (d.gn && d.gn.length ? '<div class="tp-genres">' + d.gn.map(function (g) { var sid = V.smart && V.smart.genreIdOf ? V.smart.genreIdOf(g) : ''; return '<a class="chip sm" href="#/' + (isShow ? 'series' : 'movies') + (sid ? '?g=' + encodeURIComponent(sid) : '?genre=' + encodeURIComponent(g)) + '">' + V.esc(g) + '</a>'; }).join('') + '</div>' : '');
+    var bits = [d.y, d.c ? '<span class="cert">' + V.esc(d.c) + '</span>' : '', d.r ? '★ ' + d.r : '', !isShow && d.d ? V.fmtLen(d.d) : '', isShow && d.ne ? V.plural(d.ne, 'episode') : '', (d.lg || []).map(V.langShown).join(', '), d.nt || it.nt ? '<span class="note">' + V.esc(d.nt || it.nt) + '</span>' : ''].filter(Boolean);
+    V.$('.tp-meta', view).innerHTML = bits.map(function (b) { return '<span class="hm-i">' + b + '</span>'; }).join('') + (d.gn && d.gn.length ? '<div class="tp-genres">' + d.gn.map(function (g) { var sid = V.smart && V.smart.genreIdOf ? V.smart.genreIdOf(g) : ''; return '<a class="chip sm" href="#/' + (isShow ? 'series' : 'movies') + (sid ? '?g=' + encodeURIComponent(sid) : '?genre=' + encodeURIComponent(g)) + '">' + V.esc(V.t(g)) + '</a>'; }).join('') + '</div>' : '');
   };
   meta(it);
 
@@ -198,7 +198,7 @@ V.route('title', function (view, r) {
     var out = [];
     if (!isShow && d.d) out.push([V.t('Length'), V.esc(V.fmtLen(d.d))]);
     if (isShow && d.ne) out.push([V.t('Here'), V.esc(V.plural(d.ne, 'episode'))]);
-    if (d.lg && d.lg.length) out.push([V.t('Language'), V.esc(d.lg.map(V.langName).join(', '))]);
+    if (d.lg && d.lg.length) out.push([V.t('Language'), V.esc(d.lg.map(V.langShown).join(', '))]);
     if (d.c) out.push([V.t('Age rating'), V.esc(d.c)]);
     if (it.g) out.push([V.t('In your lists under'), V.esc(it.g)]);
     if (it.ad) { try { out.push([V.t('Added'), V.esc(new Date(it.ad * 1000).toLocaleDateString(V.locale, { day: 'numeric', month: 'short', year: 'numeric' }))]); } catch (e) {} }
@@ -286,7 +286,14 @@ V.route('title', function (view, r) {
     else reveal();
   }).catch(function (e) {
     reveal();
-    if (!isShow) return;
+    // (3.0.10: a film's page opened with the server away said nothing, and stayed without its story, cast and trailer.)
+    if (!isShow) {
+      var pl = V.$('.tp-plot', view);
+      if (!pl || (e && e.status === 404)) return;
+      pl.innerHTML = '<span class="dim">' + V.esc(V.tm(e.message)) + '</span> <button class="btn sm" data-again>' + V.t('Try again') + '</button>';
+      V.$('[data-again]', pl).onclick = V.router.refresh;
+      return;
+    }
     V.$('.eps', view).innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p><button class="btn" data-eps-retry>' + V.icon('refresh') + ' ' + V.t('Try again') + '</button>';
     V.$('[data-eps-retry]', view).onclick = function () { V.router.refresh(); };
   });
@@ -314,10 +321,21 @@ V.route('title', function (view, r) {
           '<div class="ep-body"><div class="ep-t"><b>' + (c.et ? '<span class="ep-tn num">' + c.e + ' · </span>' + V.esc(c.et) : V.esc(V.epLabel({ t: 'episode', s: c.s, e: c.e }))) + '</b><span class="dim">' + [c.air ? (c.out ? V.t('Aired {epAirDate} · not on your lists yet', { epAirDate: V.epAirDate(c.air) }) : V.airsOn(c.air)) : V.t('Date not known yet'), c.d ? V.fmtLen(c.d) : ''].filter(Boolean).join(' · ') + '</span></div>' + (c.plot ? '<p class="dim clamp3">' + V.esc(c.plot) + '</p>' : '') + '</div></div>';
       }).join('');
     };
-    var render = function (s) {
-      // (Worked out again each time: an episode marked watched or not from its menu moves where Play starts.)
-      rp = V.resumePoint(it, eps);
-      box.innerHTML = eps.filter(function (e) { return e.s === s; }).map(function (e) {
+    // Drawn sixty at a time, more as they're scrolled to (3.0.10: all 550 of a season at once was a second of work on a
+    // computer, several on a TV, each time the page opened or an episode was marked watched).
+    var now = [], n = 0, shownS = null, io = null;
+    var more = function (to) {
+      var end = n ? V.$('.eps-end', box) : null;
+      if (n >= now.length) return;
+      to = Math.min(now.length, Math.max(to || 0, n + 60));
+      var h = now.slice(n, to).map(epRow).join('') + (to >= now.length ? comingRows(shownS) : '');
+      if (end) end.insertAdjacentHTML('beforebegin', h); else box.innerHTML = h + '<div class="eps-end"></div>';
+      n = to;
+      end = V.$('.eps-end', box);
+      if (io) { io.disconnect(); io = null; }
+      if (n < now.length && end && window.IntersectionObserver) { io = new IntersectionObserver(function (es) { if (!document.documentElement.contains(box)) io.disconnect(); else if (es[es.length - 1].isIntersecting) more(); }, { rootMargin: '1500px' }); io.observe(end); }
+    };
+    var epRow = function (e) {
         var pct = V.pctOf(e.k);
         var img = e.i || it.i;
         var isNew = V.isNewEpisode(it.k, e.k);
@@ -325,8 +343,23 @@ V.route('title', function (view, r) {
         return '<div class="ep' + (rp.ep && rp.ep.k === e.k ? ' cur' : '') + '" data-k="' + V.esc(e.k) + '"><button class="ep-play" data-ep="play" aria-label="' + V.t('Play {esc}', { esc: V.esc(V.epLabel(e) + ' ' + (e.et || '')) }) + '"><span class="ep-n num">' + e.e + '</span><span class="ep-art" style="--tint:' + V.tint(e.n) + '">' + (img ? '<img src="' + V.esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '<span class="ep-pl">' + V.icon('play') + '</span>' + (pct > 0 && pct < 1 ? '<span class="bar"><i style="width:' + pct * 100 + '%"></i></span>' : '') + '</span></button>' +
           '<div class="ep-body"><div class="ep-t"><b>' + (e.et && e.e != null ? '<span class="ep-tn num">' + e.e + ' · </span>' : '') + V.esc(e.et || V.epLabel(e)) + '</b>' + (isNew ? ' <span class="badge new">' + V.t('New') + '</span>' : '') + (pct >= 1 ? ' ' + V.icon('check', 'tiny ok') : '') + '<span class="dim">' + [e.air ? V.epAirDate(e.air) : '', e.d ? V.fmtLen(e.d) : '', e.r ? '★ ' + e.r : ''].filter(Boolean).join(' · ') + '</span></div>' + (e.plot ? '<p class="dim clamp3">' + V.esc(e.plot) + '</p>' : '') + '</div>' +
           '<button class="icon-btn" data-ep="menu" aria-label="' + V.t('More for this episode') + '">' + V.icon('dots') + '</button></div>';
-      }).join('') + comingRows(s);
     };
+    var render = function (s) {
+      // (Worked out again each time: an episode marked watched or not from its menu moves where Play starts.)
+      rp = V.resumePoint(it, eps);
+      var keep = s === shownS ? n : 0;
+      now = eps.filter(function (e) { return e.s === s; }); n = 0; shownS = s;
+      box.innerHTML = '';
+      if (now.length) more(window.IntersectionObserver ? keep : now.length); else box.innerHTML = comingRows(s);
+      // (3.0.10: the episode Play goes to, a long way down — the 300th of a season of 550 — in one press.)
+      var go = V.$('[data-epgo]', view), at = now.map(function (e) { return e.k; }).indexOf(rp.ep ? rp.ep.k : '');
+      if (!go) return;
+      go.hidden = at < 12;
+      if (at >= 0) go.innerHTML = V.t('Go to {ep}', { ep: V.esc(V.epLabel(rp.ep)) });
+      go.onclick = function () { if (n < at + 10) more(at + 10); var c = V.$('.ep.cur', box), b = c && V.$('[data-ep]', c); if (!b) return; c.scrollIntoView({ block: 'center' }); b.focus({ preventScroll: true }); };
+    };
+    // Drawn again after its menu changed an episode: the focus stays on that episode's menu button (it was lost).
+    var redraw = function (ep) { render(ep.s); var b = V.$$('.ep', box).filter(function (x) { return x.getAttribute('data-k') === ep.k; })[0], m = b && V.$('[data-ep=menu]', b); if (m) m.focus({ preventScroll: true }); };
     render(cur);
     sel.onchange = function () { render(+sel.value); };
     box.onclick = function (e) {
@@ -340,7 +373,7 @@ V.route('title', function (view, r) {
         V.menu(b, [
           { label: V.t('Play'), icon: 'play', fn: function () { V.play(ep); } },
           p2 ? { label: V.t('Play from the start'), icon: 'restart', fn: function () { V.play(ep, { startAt: 0 }); } } : null,
-          { label: p2 && p2.w ? V.t('Mark as not watched') : V.t('Mark as watched'), icon: 'check', fn: function () { if (p2 && p2.w) { V.del('/api/history?k=' + encodeURIComponent(ep.k)).then(function () { delete S.data.progress[ep.k]; render(ep.s); drawActs(eps); }).catch(V.fail); } else { V.saveProgress(ep, ep.d || 1, ep.d || 1, true); render(ep.s); drawActs(eps); } } },
+          { label: p2 && p2.w ? V.t('Mark as not watched') : V.t('Mark as watched'), icon: 'check', fn: function () { if (p2 && p2.w) { V.del('/api/history?k=' + encodeURIComponent(ep.k)).then(function () { delete S.data.progress[ep.k]; redraw(ep); drawActs(eps); }).catch(V.fail); } else { V.saveProgress(ep, ep.d || 1, ep.d || 1, true); redraw(ep); drawActs(eps); } } },
           { label: V.t('Send to someone…'), icon: 'send', area: 'messages', fn: function () { V.shareDialog(ep); } },
           S.settings.allowDownloads || S.profile.admin ? { label: V.t('Download'), icon: 'download', fn: function () { V.downloads.start(ep); } } : null,
           { label: V.t('Watch together…'), icon: 'party', fn: function () { V.party.startDialog(ep); } },
@@ -585,7 +618,7 @@ V.titleRatingsHtml = function (list) {
   return list.map(function (r) {
     var v = r.src === 'imdb' || r.src === 'letterboxd' || r.src === 'rogerebert' || r.src === 'myanimelist' ? String(r.value) : r.src === 'metacritic' ? String(r.value) : r.value + '%';
     var cls = r.src + (r.src === 'tomatoes' ? (r.value >= 60 ? ' fresh' : ' rotten') : r.src === 'metacritic' ? (r.value >= 61 ? '' : r.value >= 40 ? ' mixed' : ' bad') : '');
-    var title = r.label + ': ' + v + (r.src === 'imdb' || r.src === 'letterboxd' || r.src === 'rogerebert' ? ' ' + V.t('out of') + ' ' + (r.src === 'imdb' ? 10 : r.src === 'rogerebert' ? 4 : 5) : r.src === 'metacritic' ? ' ' + V.t('out of 100') : '') + (r.votes ? ' ' + V.t('({n} ratings)', { n: r.votes.toLocaleString() }) : '');
+    var title = r.label + ': ' + v + (r.src === 'imdb' || r.src === 'letterboxd' || r.src === 'rogerebert' ? ' ' + V.t('out of') + ' ' + (r.src === 'imdb' ? 10 : r.src === 'rogerebert' ? 4 : 5) : r.src === 'metacritic' ? ' ' + V.t('out of 100') : '') + (r.votes ? ' ' + V.t('({n} ratings)', { n: r.votes.toLocaleString(V.locale) }) : '');
     var inner = '<span class="rt-src">' + V.esc(SHORT[r.src] || r.label) + '</span>' + V.esc(v) + (r.src === 'imdb' && r.votes ? ' <span class="rt-votes">' + votes(r.votes) + '</span>' : '');
     return links && r.url ? '<a class="rt-chip ' + cls + '" href="' + V.esc(r.url) + '" target="_blank" rel="noopener noreferrer" title="' + V.esc(title) + '">' + inner + '</a>' : '<span class="rt-chip ' + cls + '" title="' + V.esc(title) + '">' + inner + '</span>';
   }).join('');

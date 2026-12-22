@@ -95,19 +95,26 @@
   // ---------------------------------------------------------------- tracks inside files (index + packets from the server)
   function fileTrack(p, s) {
     var it = p.it, alt = p.alt, base = '/api/picsubs/' + encodeURIComponent(it.k) + '/' + s.i;
-    var tr = new PicTrack({ label: s.title || V.langName(s.lang) || V.t('Subtitles'), lang: s.lang, kind: s.pic });
+    var tr = new PicTrack({ label: V.trackName(s) || V.t('Subtitles'), lang: s.lang, kind: s.pic });
     tr.key = it.k + '|' + alt + '|' + s.i;
     tr.done = false; tr.busy = false; tr.failed = '';
-    tr.gen = 0;
+    tr.gen = 0; tr.got = 0;
     var poll = function () {
       if (tr.stopped) { tr.running = false; return; }
       var gen = tr.gen;
-      V.api(base + '?alt=' + alt + '&from=' + tr.ents.length).then(function (r) {
+      V.api(base + '?alt=' + alt + '&from=' + tr.got + '&at=' + Math.max(0, Math.floor((V.player && V.player.position) || 0))).then(function (r) {
         if (gen !== tr.gen) return; // (stopped and started again meanwhile: that one carries on)
         if (r.err && !(r.idx && r.idx.length) && r.done) { tr.failed = r.err; tr.running = false; if (V.player && V.player._pic === tr) V.player.osd(V.t('Subtitles: {err}', { err: r.err }), 4000); return; }
+        // (Another reading than the one its places in the list are from — the page slept, the first one was stopped: afresh.)
+        if (r.id && tr.readId && r.id !== tr.readId) { tr.readId = r.id; tr.ents = []; tr.got = 0; tr.bytes = 0; tr.dec = null; tr.decAt = tr.cacheAt = -1; return poll(); }
+        tr.readId = r.id;
         if (r.codec) tr.kind = r.codec;
         if (r.priv && !tr.palette) { var ix = D.parseIdx(r.priv); tr.palette = ix.palette; tr.plane = { w: ix.w, h: ix.h }; }
-        (r.idx || []).forEach(function (x) { tr.ents.push({ t: x[0], d: x[1], off: x[2], len: x[3], f: x[4], data: null }); });
+        var last = tr.ents.length ? tr.ents[tr.ents.length - 1].t : -1, back = false;
+        (r.idx || []).forEach(function (x) { if (x[0] < last) back = true; last = x[0]; tr.ents.push({ t: x[0], d: x[1], off: x[2], len: x[3], f: x[4], data: null }); });
+        tr.got += (r.idx || []).length;
+        // (What's before where the viewer started comes after the rest: lib/picsubs.js. What was decoded is by place in the list.)
+        if (back) { tr.ents.sort(function (a, b) { return a.t - b.t; }); tr.dec = null; tr.decAt = -1; }
         tr.done = !!r.done;
         tr.cacheAt = -1;
         if (!tr.done) tr.pollT = setTimeout(poll, tr.ents.length ? 4000 : 1500); else tr.running = false;
@@ -120,9 +127,12 @@
     // Packets: the ones needed now and the next minute or so, in one request.
     tr.loader = function (t, from, to) {
       if (t.busy || Date.now() < (t.retryAt || 0)) return; // (a failed fetch isn't retried ten times a second)
-      var last = to, size = 0, e0 = t.ents[from];
-      while (last + 1 < t.ents.length && t.ents[last + 1].t < t.ents[to].t + 60 && last - to < 80 && size < 2e6) { last++; size += t.ents[last].len; }
-      var o = e0.off, n = t.ents[last].off + t.ents[last].len - o;
+      // (Only ones that lie one after the other in what the server kept: where the part before the viewer's start meets
+      // the rest, they don't. The others at the next call.)
+      while (from < to && t.ents[from].data) from++;
+      var last = from, e0 = t.ents[from], size = e0.len, nx;
+      while ((nx = t.ents[last + 1]) && nx.off === t.ents[last].off + t.ents[last].len && size + nx.len < 12e6 && (last < to || (nx.t < t.ents[to].t + 60 && last - to < 80 && size < 2e6))) { last++; size += nx.len; }
+      var o = e0.off, n = t.ents[last].off + t.ents[last].len - o, es = t.ents.slice(from, last + 1);
       if (n <= 0 || n > 16e6) return;
       t.busy = true;
       var x = new XMLHttpRequest();
@@ -132,7 +142,7 @@
         t.busy = false;
         if (x.status !== 200 || !x.response || !x.response.byteLength) { t.retryAt = Date.now() + 5000; return; }
         var buf = new Uint8Array(x.response);
-        for (var q = from; q <= last; q++) { var e = t.ents[q]; if (!e.data && e.off - o + e.len <= buf.length) { e.data = buf.subarray(e.off - o, e.off - o + e.len); t.bytes += e.len; } }
+        for (var q = 0; q < es.length; q++) { var e = es[q]; if (!e.data && e.off - o + e.len <= buf.length) { e.data = buf.subarray(e.off - o, e.off - o + e.len); t.bytes += e.len; } }
       };
       x.onerror = function () { t.busy = false; t.retryAt = Date.now() + 5000; };
       x.send();

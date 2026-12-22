@@ -23,7 +23,7 @@ h1 { font-weight: 800; }
 .chip.accent .i { color: var(--accent); }
 .badge.new { background: rgba(255,255,255,.94); color: #111; }
 .badge-n { background: var(--text); color: var(--bg); }
-.unread-badge { background: var(--accent); color: #fff; }
+.unread-badge { background: var(--accent); color: var(--on); }
 /* (Light themes and High contrast keep their own: their accent is chosen for that.) */
 .theme-light .chip-check input:checked + span, html[data-theme=contrast] .chip-check input:checked + span { background: var(--accent); color: var(--on); border-color: var(--accent); }
 
@@ -67,6 +67,9 @@ h1 { font-weight: 800; }
 /* ---- TVs: everything is drawn to the screen's width (V.applyLook), kept 5% in from the edges the TV may crop, with no
    scroll bars (a remote can't use them) and one strong focus: a white pill in the top bar, a ring on everything else. */
 html.tv { --gutter: 5vw; --top: calc(3.4rem + 3vh); scrollbar-width: none; }
+/* (3.0.10: TV mode "On" goes with the profile, to its phone too, where the top bar has two rows: the sections lay over the
+   search box, which couldn't be tapped, and over the title of every page.) */
+@media (max-width: 760px) { html.tv { --top: calc(100px + 2.2vh + env(safe-area-inset-top)); } }
 html.tv *, html.tv { scrollbar-width: none; }
 html.tv ::-webkit-scrollbar { display: none; width: 0; height: 0; }
 html.tv #topbar { padding-top: 2.2vh; gap: .35rem; }
@@ -88,7 +91,10 @@ html.tv .card .card-art { transition: transform .12s ease-out, box-shadow .12s; 
 .tv-tip.out { opacity: 0; }
 
 /* ---- Home's lower rows: drawn when they come near (web/js/look.js). */
-.rows > .row.cv { content-visibility: auto; }
+/* (3.0.10: what content-visibility draws ends at the row's own box, so from the fourth row on the posters were cut off at
+   the page's margins, left and right, where the first three run on to the screen's edge; "More ›" lost the side of its ring
+   on a TV. The box takes the margins in.) */
+.rows > .row.cv { content-visibility: auto; margin-left: calc(var(--gutter) * -1); margin-right: calc(var(--gutter) * -1); padding-left: var(--gutter); padding-right: var(--gutter); }
 
 /* =================================================================================================== part 2: pages */
 
@@ -97,6 +103,10 @@ html.tv .card .card-art { transition: transform .12s ease-out, box-shadow .12s; 
 .rn.rn-strip { position: static; z-index: auto; flex: none; width: auto; max-width: none; margin: 0 0 1.8rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .rn.rn-strip .rn-secs { display: flex; gap: .75rem; overflow-x: auto; scrollbar-width: none; padding: .2rem 0 .4rem; scroll-snap-type: x proximity; }
 .rn.rn-strip .rn-secs::-webkit-scrollbar { display: none; }
+/* (3.0.10: the strip reaches the screen's edges, and starts where the page's text does, like the rows of posters under it.
+   Its padding was lost above: on a phone the first tile sat flush against the edge, or under the notch of an iPhone held
+   sideways; on a computer and a TV the tiles were cut off at the page's margin, and so was the ring round the first one.) */
+.rn.rn-strip .rn-secs { margin: 0 calc(var(--gutter) * -1); padding: .4rem var(--gutter) .5rem; scroll-padding: 0 var(--gutter); }
 .rn.rn-strip .rn-sec, .rn.rn-strip .rn-sec:first-child, .rn.rn-strip .rn-sec:last-child { flex: none; display: flex; flex-direction: column; justify-content: center; gap: .4rem; width: min(22rem, 82vw); padding: .85rem 1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--card); scroll-snap-align: start; }
 .rn.rn-strip .rn-sec.rn-now { display: contents; }
 .rn.rn-strip .rn-ch, .rn.rn-strip .rn-guide { position: relative; flex: none; width: min(17rem, 70vw); min-height: 5.2rem; margin: 0; padding: .85rem 1rem 1.1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--card); cursor: pointer; scroll-snap-align: start; overflow: hidden; }
@@ -119,7 +129,7 @@ html.tv .rn.rn-strip .rn-ch:focus, html.tv .rn.rn-strip .rn-guide:focus { outlin
 html.tv .rn.rn-strip .rn-sec, html.tv .rn.rn-strip .rn-ch, html.tv .rn.rn-strip .rn-guide { width: 15rem; }
 
 /* ---- Home: the moods are a row of their own (under My List), Surprise me and Pick for several of us first. */
-.moods-row .moods { margin: 0; }
+.moods-row .moods { margin: 0 calc(var(--gutter) * -1); padding-left: var(--gutter); padding-right: var(--gutter); scroll-padding: 0 var(--gutter); } /* (to the screen's edges as well: 3.0.10) */
 .row-more { margin-left: auto; font-size: .9rem; font-weight: 650; color: var(--dim); text-decoration: none; display: inline-flex; align-items: center; gap: .2rem; }
 .row-more:hover { color: var(--text); }
 .row-more .i { width: 1rem; height: 1rem; }
@@ -128,10 +138,13 @@ html.tv .moods .chip { font-size: 1rem; padding: .6rem 1.2rem; }
 
 /* ---- Home on a phone: the banner takes about half the screen, so Continue watching shows without scrolling. */
 @media (max-width: 760px) {
-  .view-home .hero { min-height: 0; height: auto; max-height: 58vh; padding-top: calc(var(--top) + 1rem); padding-bottom: 1.6rem; }
-  .view-home .hero .hero-t { font-size: clamp(1.6rem, 8vw, 2.3rem); }
-  .view-home .hero-acts { flex-wrap: nowrap; }
-  .view-home .hero-acts .btn.primary { flex: 1; }
+  .view-home .hero { min-height: 0; height: auto; padding-top: calc(var(--top) + 1rem); padding-bottom: 1.6rem; }
+  /* (3.0.10: as high as its words and buttons are, which is mostly less than that. It was held to 58% of the screen: a phone
+     held sideways lost Resume, and with big text a long title lost its first lines.) */
+  .view-home .hero .hero-t { font-size: clamp(1.6rem, 8vw, 2.3rem); overflow-wrap: break-word; }
+  /* (On one line, unless big text makes them wider than the phone: More info and My List were off the screen then.) */
+  .view-home .hero-acts { flex-wrap: wrap; }
+  .view-home .hero-acts .btn.primary { flex: 1 1 5.5rem; }
   .view-home .hero-more span { display: inline !important; }
 }
 
@@ -272,7 +285,7 @@ html.tv .tp-plot { font-size: 1rem; max-width: 42rem; -webkit-line-clamp: 3; }
   .tp-acts .tp-play { width: 100%; justify-content: center; min-height: 3.25rem; }
 }
 /* (Play is red — the one thing on the page to do, what's switched on — In My List, Liked, Alerts on — is white.) */
-.tp-acts .btn.primary, .hero-acts .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.tp-acts .btn.primary, .hero-acts .btn.primary { background: var(--accent); color: var(--on); border-color: var(--accent); }
 .hero-acts .btn.primary { box-shadow: 0 6px 24px color-mix(in srgb, var(--accent) 35%, transparent); }
 .tp-pill[aria-pressed=true] { background: rgba(255,255,255,.94); color: #111; border-color: #fff; }
 @media (max-width: 760px) {
@@ -311,7 +324,7 @@ html.tv .vp-seek { height: 2rem; }
 /* (A phone held upright, the video on top of its page — the YouTube way: the channel's page under live TV says
    "Start over" rather than Watch, which is already happening.) */
 body.docked .view-channel .acts [data-a=play] { display: none; }
-body.docked .view-channel .acts [data-a=start] { background: var(--accent); color: #fff; border-color: var(--accent); }
+body.docked .view-channel .acts [data-a=start] { background: var(--accent); color: var(--on); border-color: var(--accent); }
 body.docked .tp-a .tp-bg { display: none; }
 /* (A film playing on top of its own page: no Play button under it — it's playing. A series keeps its, for another
    episode. A phone's volume is its own buttons: no volume button on the video.) */
@@ -402,7 +415,7 @@ input[type=radio], input[type=checkbox] { accent-color: var(--text); }
 .route-cards .route-card { display: flex; gap: .6rem; align-items: flex-start; margin: 0; padding: .9rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); cursor: pointer; font-size: .88rem; color: var(--dim); }
 .route-cards .route-card b { display: block; font-size: 1rem; color: var(--text); margin-bottom: .2rem; }
 .route-cards .route-card:has(input:checked) { border-color: var(--text); background: var(--card2); }
-.route-cards .route-card.rec b::after { content: 'Recommended'; margin-left: .5rem; padding: .05rem .45rem; border-radius: 999px; background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ok); font-size: .7rem; font-weight: 750; vertical-align: .12em; }
+.route-cards .route-card.rec b[data-rec]::after { content: attr(data-rec); margin-left: .5rem; padding: .05rem .45rem; border-radius: 999px; background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ok); font-size: .7rem; font-weight: 750; vertical-align: .12em; }
 .adm-adv { margin: .4rem 0 1rem; }
 .adm-adv > summary { cursor: pointer; color: var(--dim); font-weight: 600; }
 html.tv .route-card:focus-within { box-shadow: 0 0 0 4px #fff; }
@@ -417,7 +430,7 @@ html.tv .route-card:focus-within { box-shadow: 0 0 0 4px #fff; }
 .convs-h { display: flex; align-items: center; gap: .6rem; margin-bottom: .6rem; }
 .convs-h h1 { flex: 1; margin: 0; }
 .msg-tabs { margin: 0 0 .8rem; }
-.msg-upd-n { color: var(--accent); font-weight: 700; }
+.msg-upd-n { color: var(--accent); color: color-mix(in srgb, var(--accent) 60%, var(--text)); font-weight: 700; }
 .conv-top { display: flex; align-items: baseline; gap: .5rem; min-width: 0; }
 .conv-top b { flex: 1; min-width: 0; }
 .conv-at { flex: none; font-size: .75rem; }
@@ -432,6 +445,7 @@ html.tv .route-card:focus-within { box-shadow: 0 0 0 4px #fff; }
 .msg-watching { display: flex; flex-direction: column; gap: .4rem; margin: .4rem 0 1.2rem; }
 .msg-w { display: flex; align-items: center; gap: .7rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .msg-w span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.msg-w .avatar { flex: none; } /* (it was as wide as the text beside it) */
 .msg-w > .i:last-child { color: var(--accent); }
 html.tv .msg-page { grid-template-columns: 24rem 1fr; }
 html.tv .conv:focus, html.tv .conv-face:focus { outline: none; box-shadow: 0 0 0 4px #fff; }
@@ -538,3 +552,46 @@ body.guest .ev-empty, body.guest .ev-h .btn { display: none !important; }
 .src-first { display: inline-block; margin-left: .35rem; padding: .02rem .4rem; border-radius: 999px; background: var(--card2); color: var(--dim); font-size: .7rem; font-weight: 700; vertical-align: .1em; }
 .src-go { opacity: .5; flex: none; }
 .tv .src-row:focus { box-shadow: 0 0 0 4px #fff; outline: none; }
+/* 3.0.10: the guide's Earlier and Later, beside the day; on a phone the grid is swiped, and Evening is under Options. */
+.g-corner { gap: .2rem; padding-right: .3rem; }
+.g-steps { display: flex; flex: none; margin-left: auto; }
+.g-steps .icon-btn:focus-visible { outline-offset: -3px; }
+@media (max-width: 760px) { .g-steps, .page-tools .g-eve { display: none; } }
+/* A channel's name in the guide on two lines when it's long: on a phone the column showed "Sister S…" of most. */
+.g-ch .g-ch-t > .truncate { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .g-ch { gap: .35rem; padding: 0 .4rem; font-size: .82rem; } .g-ch .num { width: auto; min-width: 1.1rem; font-size: .72rem; } }
+/* ---- 3.0.10: a small phone: a "Right now" tile leaves its programme's name room beside the time left ("Ev…" before). */
+@media (max-width: 480px) { .rn.rn-strip .rn-ch { width: min(17rem, 84vw); } .rn.rn-strip .rn-ch .rn-logo { width: 2.5rem; height: 2.5rem; } .rn.rn-strip .rn-ch .rn-left { max-width: 4.6rem; } }
+/* A phone held sideways: all the sections fit in the top bar in French too (the last one was cut off). */
+@media (pointer: coarse) and (min-width: 761px) and (max-height: 500px) { html:not(.tv) #topbar .mainnav a { padding: .45rem .36rem; font-size: .84rem; } html:not(.tv) #topbar .mainnav { gap: 0; } html:not(.tv) #topbar .mainnav a.on::after { left: .36rem; right: .36rem; } }
+/* ---- 3.0.10: the player's top right buttons keep their place. A channel's name with its times and what's next took the
+   room they needed: on a phone "Cast" and "Settings" were off the side of the screen, with no other way to them. */
+.vp-top > [data-z=top-right] { flex: none; }
+.vp-top > [data-z=top-left] .vp-titles { flex: 0 1 auto; }
+.vp-pprog { max-width: 100%; }
+/* A finger's up and down on the picture is the player's (channel up and down): with
+   the page scrolled under a phone held upright, the browser took it for scrolling that page, and the channel stayed. And dragging down
+   there, in a dialog, the trailers, multiview or the remote doesn't load the whole page again (Android's pull to refresh). */
+#player-layer:not(.mini) .vp { touch-action: pinch-zoom; }
+html:has(body.watching), html:has(body.docked), html:has(dialog[open]), html:has(body[data-page=trailers]), html:has(body[data-page=multiview]), html:has(body[data-page=remote]) { overscroll-behavior-y: contain; }
+/* A channel's programmes on a phone: "Watch" is its picture alone, not across the programme's name. */
+@media (max-width: 480px) { .prog > .btn.sm { font-size: 0; gap: 0; padding: 0 .8rem; min-width: 2.75rem; } .prog > .btn.sm .i { width: 1.15rem; height: 1.15rem; } }
+/* ---- 3.0.10: text made big (the browser's own size, or Settings → Appearance): the top bar keeps to one row. On a computer
+   Search, Messages and your profile went off the right side; on a phone they dropped onto the sections. */
+@media (min-width: 1101px) {
+  html:not(.tv) #topbar .brand { flex: none; }
+  html:not(.tv) #topbar .mainnav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  html:not(.tv) #topbar .mainnav::-webkit-scrollbar { display: none; }
+}
+html:not(.tv) #topbar .mainnav a { flex: none; }
+html:not(.tv) #topbar .mainnav a:focus-visible { outline-offset: -3px; }
+html:not(.tv) #topbar > .icon-btn, html:not(.tv) #topbar > .me-btn { flex: none; }
+@media (max-width: 760px) { #topbar > .brand { flex: 1 1 0; min-width: 0; } #topbar > .icon-btn { border-radius: 14px; } }
+/* "Who's watching?" on a phone: long names (and "Ajouter un profil") were written across each other. Two lines each now. */
+@media (max-width: 600px) {
+  .pf-grid > li { min-width: 0; }
+  .pf { max-width: 100%; min-width: 0; padding: 6px 2px; }
+  .pf-n { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.2; }
+}
+/* (The quick launcher's note about keys, where there are none.) */
+@media (hover: none) and (pointer: coarse) { html:not(.tv) .pal-foot { display: none; } }

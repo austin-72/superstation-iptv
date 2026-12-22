@@ -118,6 +118,9 @@
     rw.innerHTML = V.skipIcon('back', b); rw.setAttribute('aria-label', V.t('Back {b} seconds', { b: b }));
     ff.innerHTML = V.skipIcon('fwd', f); ff.setAttribute('aria-label', V.t('Forward {f} seconds', { f: f }));
   };
+  // (3.0.10: from the moment it's asked for, not once it plays: while the first title connected the button said 30, whatever
+  // it was set to, and then changed under the finger.)
+  V.on('playing', function () { if (V.player && V.player.host) V.drawSkipButtons(V.player.host); });
   V.on('player-started', function (p) { V.drawSkipButtons(p.host); });
   V.on('prefs', function (k) { if ((k === 'skipBack' || k === 'skipFwd') && V.player) V.drawSkipButtons(V.player.host); });
 })();

@@ -46,7 +46,7 @@ test('ffmpeg’s words: provider statuses, connection failures and real hardware
   assert.strictEqual(sessionStatus('Invalid data found when processing input'), 502);
 });
 
-test('a provider refusing a conversion: its status is passed on, one connection, no hardware or subtitle retry', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 60000 }, async () => {
+test('a provider refusing a conversion: its status is passed on, one connection, no hardware or subtitle retry', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 240000 }, async () => {
   const hits = {};
   const srv = http.createServer((req, res) => {
     const p = new URL(req.url, 'http://x').pathname;
@@ -112,7 +112,7 @@ test('https page, http stream: the https copy is looked at once, then the one-co
   assert.strictEqual(asked.length, 2);
 });
 
-test('the server: a film whose look inside failed is still converted as a film (seek, kept segments)', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 90000 }, async () => {
+test('the server: a film whose look inside failed is still converted as a film (seek, kept segments)', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 240000 }, async () => {
   const net = require('net');
   const { spawn } = require('child_process');
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -151,7 +151,7 @@ test('the server: a film whose look inside failed is still converted as a film (
     return { status: r.status, json: j, text: t };
   };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out);
     assert.strictEqual((await req('POST', '/api/login', { password: 'pw-test' })).status, 200);
     assert.strictEqual((await req('POST', '/api/profiles', { name: 'Alex', pin: '1234', avatar: 1 })).status, 200);

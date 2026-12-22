@@ -62,7 +62,8 @@ function remoteList(view) {
         return '<a class="remote-dev" href="#/remote/' + encodeURIComponent(d.conn) + '">' + V.icon(d.tv ? 'tv' : 'devices') + '<span><b>' + V.esc(d.name) + '</b>' + (d.profile ? ' <span class="chip sm">' + V.esc(d.profile) + '</span>' : '') + '<small class="dim">' + (d.playing ? V.t('Playing {esc}', { esc: V.esc(d.playing.n || '') }) : V.t('Nothing playing')) + '</small></span>' + V.icon('next') + '</a>';
       }).join('') : V.empty(V.t('No other screens open'), '', '<ol class="rm-steps"><li>' + V.t('Open the app on your TV or computer.') + '</li><li>' + V.t('Pick <b>{name}</b> there — it shows up here in a few seconds.', { name: V.esc(S.profile.name) }) + '</li></ol><p class="dim small">' + V.t('TV not signed in yet? Choose “Sign in with your phone” on it, then <b>Sign in a TV</b> below.') + '</p>');
       if (html !== shown) { shown = html; box.innerHTML = html; } // (not redrawn every 5 seconds when nothing changed)
-    }).catch(V.fail);
+      // (3.0.10: the wheel turned for ever, and the reason came up as a note again every five seconds.)
+    }).catch(function (e) { var box = V.$('.remote-devs', view); if (box && shown === null) box.innerHTML = V.failed(e); });
   };
   draw();
   var t = setInterval(draw, 5000);
@@ -138,8 +139,8 @@ function remotePadOpen(view, conn) {
     '<div class="rm-msg" hidden></div>' +
     // Working the TV's screen itself: arrows, OK, Back, the main pages, and searching by typing on the phone.
     '<details class="rm-nav"' + (V.ls.get('rm.nav', true) ? ' open' : '') + '><summary>' + V.t('Move around on the TV') + '</summary>' +
-      '<div class="rm-dpad"><button class="rm-k up" data-key="ArrowUp" aria-label="' + V.t('Up') + '">' + V.icon('next') + '</button><button class="rm-k left" data-key="ArrowLeft" aria-label="' + V.t('Left') + '">' + V.icon('back') + '</button>' +
-      '<button class="rm-k ok" data-key="Enter">OK</button><button class="rm-k right" data-key="ArrowRight" aria-label="' + V.t('Right') + '">' + V.icon('next') + '</button><button class="rm-k down" data-key="ArrowDown" aria-label="' + V.t('Down') + '">' + V.icon('next') + '</button></div>' +
+      '<div class="rm-dpad"><button class="rm-k up" data-key="ArrowUp" aria-label="' + V.tc('key', 'Up') + '">' + V.icon('next') + '</button><button class="rm-k left" data-key="ArrowLeft" aria-label="' + V.t('Left') + '">' + V.icon('back') + '</button>' +
+      '<button class="rm-k ok" data-key="Enter">OK</button><button class="rm-k right" data-key="ArrowRight" aria-label="' + V.t('Right') + '">' + V.icon('next') + '</button><button class="rm-k down" data-key="ArrowDown" aria-label="' + V.tc('key', 'Down') + '">' + V.icon('next') + '</button></div>' +
       '<div class="rm-row"><button class="btn" data-key="GoBack">' + V.icon('back') + ' ' + V.t('Back') + '</button><button class="btn" data-tvnav="home">' + V.icon('home') + ' ' + V.t('Home') + '</button><button class="btn" data-tvnav="live">' + V.icon('tv') + ' ' + V.t('Live TV') + '</button><button class="btn" data-tvnav="guide">' + V.icon('clock') + ' ' + V.t('Guide') + '</button><button class="btn" data-tvnav="movies">' + V.icon('film') + ' ' + V.t('Movies') + '</button><button class="btn" data-tvnav="series">' + V.icon('stack') + ' ' + V.t('Series') + '</button></div>' +
       '<div class="inline"><input class="input" type="search" data-tvq placeholder="' + V.t('Search on the TV') + '" enterkeyhint="search"><button class="btn" data-tvsearch>' + V.icon('search') + '</button></div>' +
     '</details>' +
@@ -148,7 +149,10 @@ function remotePadOpen(view, conn) {
   var $ = function (q) { return V.$(q, view); };
   var draw = function () {
     if (!st) return;
-    if (st.idle) { $('.rm-t').textContent = V.t('Nothing playing'); $('.rm-s').textContent = V.t('Pick something below or on any page, and choose “Play on…”.'); $('.rm-art').innerHTML = ''; artOf = ''; $('.rm-seek').hidden = true; return; }
+    if (st.idle) { $('.rm-t').textContent = V.t('Nothing playing'); $('.rm-s').textContent = V.t('Pick something below or on any page, and choose “Play on…”.'); $('.rm-art').innerHTML = ''; artOf = ''; $('.rm-seek').hidden = true;
+      // (And what goes with a channel or an episode: after Stop, "Connecting…", Channel up and Next episode stayed. 3.0.10)
+      ['.rm-live', '[data-c=next]', '[data-c=prev]', '.rm-msg'].forEach(function (q) { $(q).hidden = true; });
+      return; }
     // (Only when the picture changes: put in again with every update from the screen — once a second — it flashed.)
     var artNow = (st.i || '') + '|' + (st.n || '');
     if (artNow !== artOf) { artOf = artNow; $('.rm-art').innerHTML = V.art(st.i, st.n, 'art'); }
@@ -215,7 +219,7 @@ function remotePadOpen(view, conn) {
     if (nu) {
       var nv = $('.rm-numval');
       if (nu.dataset.num === 'go') { if (nv.textContent) cmd('channel', { n: +nv.textContent }); nv.textContent = ''; return; }
-      nv.textContent = (nv.textContent + nu.dataset.num).slice(-4);
+      nv.textContent = (nv.textContent + nu.dataset.num).slice(-6); // (up to 6 digits, as on the player: with several providers "12345" went to channel 2345)
       clearTimeout(numT); numT = setTimeout(function () { if (nv.textContent) { cmd('channel', { n: +nv.textContent }); nv.textContent = ''; } }, 2000);
       return;
     }
@@ -263,9 +267,13 @@ V.setRemoteTarget = function (t) {
 V.drawRemoteBar = function () {
   var bar = V.$('#remote-bar');
   var t = V.remote.target;
-  if (!t) { if (bar) bar.remove(); document.body.classList.remove('remote-on'); return; }
+  var casts = !t && !!V.castBar && !!V.castBar(); // (a Chromecast: watch.js)
+  if (!t && !casts) { if (bar) bar.remove(); document.body.classList.remove('remote-on'); return; }
   if (!bar) { bar = document.createElement('div'); bar.id = 'remote-bar'; document.body.appendChild(bar); }
   document.body.classList.add('remote-on');
+  bar.classList.toggle('casts', casts);
+  if (casts) { V.castBar(bar); return; }
+  bar.onclick = null;
   bar.innerHTML = V.icon('cast') + '<span class="truncate">' + V.t('Playing on <b>{name}</b>', { name: V.esc(t.name) }) + '</span><a class="btn sm" href="#/remote/' + encodeURIComponent(t.conn) + '">' + V.icon('remote') + ' ' + V.t('Remote') + '</a><button class="icon-btn" data-off aria-label="' + V.t('Play here instead') + '">' + V.icon('x') + '</button>';
   V.$('[data-off]', bar).onclick = function () { V.setRemoteTarget(null); V.toast(V.t('Playing on this device again')); };
 };
@@ -285,7 +293,7 @@ V.playOnTarget = function (it, opts, again) {
   var t = V.remote.target;
   if (!t || (opts && opts.here)) return false;
   var k = it.t === 'catchup' ? it.catchupOf : it.k;
-  V.api('/api/devices/' + encodeURIComponent(t.conn) + '/command', { body: { cmd: 'play', k: k, pos: opts && opts.startAt } }).then(function () {
+  V.api('/api/devices/' + encodeURIComponent(t.conn) + '/command', { body: { cmd: 'play', k: k, sk: it.sk || undefined, pos: opts && opts.startAt } }).then(function () {
     V.toast(V.t('Playing “{n}” on {name}', { n: it.n, name: t.name }), { action: { label: V.t('Remote'), fn: function () { V.router.go('#/remote/' + encodeURIComponent(t.conn)); } } });
   }).catch(function (e) {
     if (e.status !== 404) return V.fail(e);

@@ -13,7 +13,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const day = (n) => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10);
 
-test('a series’ coming episodes and the next one’s date; trailers from TMDB', { timeout: 60000 }, async () => {
+test('a series’ coming episodes and the next one’s date; trailers from TMDB', { timeout: 240000 }, async () => {
   const m3u = '#EXTM3U\n' +
     '#EXTINF:-1 group-title="Series",Night Desk S01 E01\nhttp://127.0.0.1:1/series/u/p/1.mkv\n' +
     '#EXTINF:-1 group-title="Series",Night Desk S01 E02\nhttp://127.0.0.1:1/series/u/p/2.mkv\n' +
@@ -47,7 +47,7 @@ test('a series’ coming episodes and the next one’s date; trailers from TMDB'
     return { status: r.status, body: j };
   };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out);
     await api('POST', '/api/login', { password: 'pw-test' });
     const me = await api('POST', '/api/profiles', { name: 'Alex', avatar: 1, pin: '1234' });

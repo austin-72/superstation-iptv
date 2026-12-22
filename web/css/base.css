@@ -23,7 +23,7 @@ code, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 kbd { background: var(--card2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; }
 [hidden] { display: none !important; }
 .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.skip-link { position: fixed; left: 8px; top: -60px; z-index: 1000; background: var(--accent); color: var(--on); padding: 10px 14px; border-radius: 8px; }
+.skip-link { position: fixed; left: 8px; top: -7rem; z-index: 1000; background: var(--accent); color: var(--on); padding: 10px 14px; border-radius: 8px; }
 .skip-link:focus { top: 8px; }
 .dim { color: var(--dim); }
 .faint { color: var(--faint); }
@@ -36,6 +36,7 @@ kbd { background: var(--card2); border: 1px solid var(--line); border-bottom-wid
 .sp { flex: 1 1 auto; }
 .grow { flex: 1; min-width: 0; }
 .err { color: var(--danger); }
+.err.busy { color: var(--dim); } /* (something under way, said where what's wrong with it would be) */
 .ok { color: var(--ok); }
 .i { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: middle; }
 .i.tiny { width: .95em; height: .95em; vertical-align: -0.12em; }
@@ -86,7 +87,7 @@ input[type=color] { width: 3rem; height: 2.4rem; border: 1px solid var(--line); 
 .field { display: block; margin: 0 0 .9rem; }
 .field > span:first-child { display: block; font-size: .85rem; color: var(--dim); margin-bottom: .3rem; font-weight: 600; }
 .field small { display: block; margin-top: .3rem; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1rem; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: 0 1rem; } /* (min: with big text a column was wider than a phone, its right end out of reach) */
 .check { display: flex; gap: .6rem; align-items: flex-start; margin: .5rem 0; cursor: pointer; }
 .check input { width: 1.15rem; height: 1.15rem; margin-top: .15rem; accent-color: var(--accent); flex: none; }
 .switch { display: flex; align-items: center; gap: .8rem; margin: .7rem 0; cursor: pointer; }
@@ -160,7 +161,7 @@ dialog.dlg::backdrop { background: rgba(0,0,0,.6); }
 
 /* Toasts */
 #netbar { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: calc(16px + var(--tab) + env(safe-area-inset-bottom)); z-index: 401; display: flex; align-items: center; gap: .55rem; max-width: calc(100vw - 32px); padding: .5rem .9rem; border-radius: 999px; background: var(--card2); border: 1px solid var(--line); color: var(--text); font-size: .9rem; font-weight: 600; box-shadow: var(--shadow); animation: toastIn .2s ease-out; }
-#netbar a { color: var(--accent); font-weight: 700; }
+#netbar a { color: var(--accent); color: color-mix(in srgb, var(--accent) 50%, var(--text)); font-weight: 700; }
 #netbar .nb-dot { width: .6rem; height: .6rem; border-radius: 50%; background: #e0a800; flex: none; animation: nbPulse 1.4s ease-in-out infinite; }
 #netbar.off .nb-dot { background: var(--danger); animation: none; }
 @keyframes nbPulse { 50% { opacity: .35; } }
@@ -194,5 +195,9 @@ body.mini-playing #netbar { bottom: auto; top: calc(var(--top) + 12px); }
 .avatar.xl { width: clamp(5.5rem, 12vw, 9rem); height: clamp(5.5rem, 12vw, 9rem); border-radius: 12%; }
 .avatar.all { display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--on); }
 
-.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: .001s !important; transition-duration: .001s !important; scroll-behavior: auto !important; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; transition-duration: .001s !important; } }
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; scroll-behavior: auto !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; } }
+/* (3.0.10: played once. The ones that go on for ever — loading, "recording", "can't reach the server" — went round in a
+   thousandth of a second instead: a flicker, for the very people who asked for less movement. Loading breathes slowly.) */
+.reduce-motion .spinner, .reduce-motion .bar i.indet { animation: nbPulse 2.4s ease-in-out infinite !important; }
+@media (prefers-reduced-motion: reduce) { .spinner, .bar i.indet { animation: nbPulse 2.4s ease-in-out infinite !important; } }

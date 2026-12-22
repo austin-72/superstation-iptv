@@ -32,7 +32,7 @@ test('liteItem: smaller, and read back to the same addresses and categories', ()
   assert.ok(JSON.stringify(lf).length < JSON.stringify(film).length / 2);
 });
 
-test('the server: ?lite=1 in small pages; a film’s address when it’s played', { timeout: 60000 }, async () => {
+test('the server: ?lite=1 in small pages; a film’s address when it’s played', { timeout: 240000 }, async () => {
   let m3u = '#EXTM3U\n';
   for (let i = 0; i < 30; i++) m3u += `#EXTINF:-1 tvg-logo="http://127.0.0.1:1/logos/${i}.png" group-title="News",Channel ${i}\nhttp://127.0.0.1:1/live/u/p/${i}.ts\n`;
   for (let i = 0; i < 30; i++) m3u += `#EXTINF:-1 group-title="Movies",Film Number ${i} (20${10 + (i % 15)})\nhttp://127.0.0.1:1/movie/u/p/${i}.mp4\n`;
@@ -52,7 +52,7 @@ test('the server: ?lite=1 in small pages; a film’s address when it’s played'
     return { status: r.status, body: j, etag: r.headers.get('etag') };
   };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     await api('/api/login', { method: 'POST', body: { password: 'pw-test' } });
     await api('/api/profiles', { method: 'POST', body: { name: 'Alex', avatar: 1, pin: '1234' } });
     await api('/api/admin/lists', { method: 'POST', body: { type: 'url', name: 'L', url: `http://127.0.0.1:${pl.address().port}/list.m3u` } });

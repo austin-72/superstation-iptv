@@ -14,11 +14,14 @@
   var MAX_PAGE = 40; // reports per page load
   var userSent = []; // when this device sent a viewer's own report (kind "user")
 
-  var appV = (function () {
+  var askedV = (function () {
     var s = document.querySelectorAll('script[src*="app.js"]');
     var m = s.length && /[?&]v=([\w-]+)/.exec(s[s.length - 1].src);
     return m ? m[1] : '';
   })();
+  // (3.0.10: the version this script says it is. An older one, kept by the service worker, can have come under the new
+  // one's address: its errors were filed under the new version, and pointed at the wrong lines.)
+  var appV = window.APP_V || askedV;
 
   /** Passwords, user names and tokens out of anything that may hold a stream address. */
   var scrub = V.scrubText = function (s) {
@@ -26,7 +29,11 @@
     return String(s)
       .replace(/(\/\/)[^\/@\s:]+:[^\/@\s]+@/g, '$1…:…@')
       .replace(/(\/(?:live|movie|movies|series|timeshift|timeshifts|play|hls|stream)\/)[^\/\s?#]+\/[^\/\s?#]+\//gi, '$1…/…/')
-      .replace(/([?&;](?:username|user|password|pass|pwd|token|access_token|auth|key|api_key|apikey|api-key|sig|signature|mac|sn|serial|e|hash|session|sid)=)[^&#\s"']+/gi, '$1…')
+      // (3.0.10: the short way most playlists write a channel, http://host/user/pass/123; an address inside another one; a portal's play_token.)
+      .replace(/(\bhttps?:\/\/[^\/\s"'<>]+\/)(?!(?:api|[ckhr])\/)[^\/\s?#"'<>]+\/[^\/\s?#"'<>]+\/(?=\d+(?:\.\w{2,5})?(?![\w\/.-]))/gi, '$1…/…/')
+      .replace(/(%2F(?:live|movies?|series|timeshifts?|play|hls|stream)%2F)(?:(?!%2F)[^\s&"'])+%2F(?:(?!%2F)[^\s&"'])+%2F/gi, '$1…%2F…%2F')
+      .replace(/((?:%3F|%26)(?:username|password|token|mac|auth|key)%3D)(?:(?!%26)[^\s&"'])+/gi, '$1…')
+      .replace(/([?&;](?:username|user|password|pass|pwd|token|access_token|play_token|auth|key|api_key|apikey|api-key|sig|signature|mac|sn|serial|e|hash|session|sid)=)[^&#\s"']+/gi, '$1…')
       .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]{8,}/g, '$1 …')
       .replace(/([A-Za-z0-9_-]{48,})/g, function (m) { return m.slice(0, 6) + '…'; });
   };
@@ -184,6 +191,7 @@
       // (Not a viewer's own report: their words may well say "AbortError" — it's still sent.)
       if (!mine && /AbortError|ResizeObserver loop|The play\(\) request was interrupted|NotAllowedError: play\(\) failed/i.test((err.name || '') + ': ' + message)) return false;
       var stack = clip(scrub(err.stack || ''), 12000);
+      if (askedV && askedV !== appV) stack = stack.split('app.js?v=' + askedV).join('app.js?v=' + appV);
       var top = (/(app\.js[^\s)]*:\d+:\d+)/.exec(stack) || [])[1] || (err.source ? err.source.line : '');
       var fp = kind + '|' + message.replace(/\d+/g, '#').slice(0, 160) + '|' + String(top).replace(/\?v=[\w-]+/, '');
       var s = seen[fp];

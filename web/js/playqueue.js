@@ -142,7 +142,7 @@
     if (it.missing) return it.t === 'episode' ? V.t('Episode') : V.TYPE_NAMES[it.t] || '';
     if (it.t === 'episode') return [V.epLabel(it), it.et].filter(Boolean).join(' · ');
     if (it.t === 'show') return V.t('Series · carries on where you left off');
-    return [V.t('Film'), it.y, it.d ? V.fmtLen(it.d) : ''].filter(Boolean).join(' · ');
+    return [V.t('Movie'), it.y, it.d ? V.fmtLen(it.d) : ''].filter(Boolean).join(' · ');
   };
   var titleOf = function (it) { return it.t === 'episode' ? ((V.showOf(it) || {}).n || it.n) : it.n; };
   var rows = function (compact) {
@@ -171,7 +171,7 @@
     var keep = focus && focus.closest('[data-k]') ? { k: focus.closest('[data-k]').dataset.k, q: focus.dataset.q } : null;
     host.innerHTML = (l.length ? '<div class="page-tools q-tools">' + (compact ? '' : '<span class="dim">' + V.plural(l.length, 'title') + ' ' + V.t('· plays in this order') + '</span><span class="sp"></span>') +
       '<button class="btn sm primary" data-q="start">' + V.icon('play') + ' ' + V.t('Play the queue') + '</button><button class="btn sm" data-q="clear">' + V.icon('trash') + ' ' + V.t('Clear') + '</button></div>' + rows(compact)
-      : (compact ? '<p class="dim">' + V.t('Your queue is empty.') + '</p><p class="dim small">' + EMPTY_TEXT + '</p>' : V.empty(V.t('Your queue is empty'), EMPTY_TEXT, '<div class="btn-row empty-acts"><a class="btn" href="#/movies">' + V.t('Browse movies') + '</a><a class="btn" href="#/series">' + V.t('Browse series') + '</a></div>')));
+      : (compact ? '<p class="dim">' + V.t('Your queue is empty.') + '</p><p class="dim small">' + EMPTY_TEXT + '</p>' : V.empty(V.t('Your queue is empty'), EMPTY_TEXT, '<div class="btn-row empty-acts"><a class="btn" href="#/movies">' + V.t('Browse movies') + '</a><a class="btn" href="#/series">' + V.t('Browse series') + '</a></div>', 'playlist')));
     // Keep the focus where it was (a remote moving something up several times in a row).
     if (keep) {
       var row = V.$('[data-k="' + (window.CSS && CSS.escape ? CSS.escape(keep.k) : keep.k) + '"]', host);

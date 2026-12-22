@@ -132,7 +132,7 @@ function client(port) {
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('the server enforces locks and applies channel edits', { timeout: 60000 }, async () => {
+test('the server enforces locks and applies channel edits', { timeout: 240000 }, async () => {
   const m3u = '#EXTM3U\n#EXTINF:-1 tvg-id="n.uk" group-title="News",Daily News\nhttp://127.0.0.1:1/news.m3u8\n#EXTINF:-1 group-title="Late Night",After Dark\nhttp://127.0.0.1:1/late.m3u8\n#EXTINF:-1 group-title="News",World Desk\nhttp://127.0.0.1:1/world.m3u8\n';
   const pl = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'audio/x-mpegurl' }); r.end(m3u); }).listen(0, '127.0.0.1');
   await new Promise((r) => pl.once('listening', r));

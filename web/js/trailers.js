@@ -64,7 +64,7 @@
     try { muted = V.ls.get('trl.sound') !== '1'; } catch (e) {}
     view.innerHTML = '<div class="trl">' +
       '<div class="trl-top"><a class="icon-btn" href="#/' + (type === 'show' ? 'series' : 'movies') + '" aria-label="' + V.t('Back') + '">' + V.icon('back') + '</a><h1>' + V.t('Trailers') + '</h1>' +
-      '<div class="chips">' + [['', V.t('All')], ['movie', V.t('Films')], ['show', V.t('Series')]].map(function (c) { return '<a class="chip' + (c[0] === type ? ' on' : '') + '" href="#/trailers' + (c[0] ? '?t=' + c[0] : '') + '">' + c[1] + '</a>'; }).join('') + '</div></div>' +
+      '<div class="chips">' + [['', V.t('All')], ['movie', V.t('Movies')], ['show', V.t('Series')]].map(function (c) { return '<a class="chip' + (c[0] === type ? ' on' : '') + '" href="#/trailers' + (c[0] ? '?t=' + c[0] : '') + '">' + c[1] + '</a>'; }).join('') + '</div></div>' +
       '<div class="trl-stage"><div class="trl-vid"><div class="spinner"></div></div>' +
       '<div class="trl-info"></div>' +
       '<div class="trl-nav"><button class="icon-btn trl-up" data-prev aria-label="' + V.t('Previous trailer') + '">' + V.icon('back') + '</button><button class="icon-btn trl-down" data-next aria-label="' + V.t('Next trailer') + '">' + V.icon('back') + '</button></div></div></div>';
@@ -82,7 +82,7 @@
         keys.forEach(function (k) { var t = res && res[k]; var it = V.entry(k); if (t && t.v && it) found.push({ it: it, v: t.v, p: t.p || '' }); });
         // (Nothing among these: on to the next few, a little way at most.)
         if (found.length <= cur && asked < list.length && asked < 120) return more();
-      }, function (e) { busy = null; ended = true; throw e; });
+      }, function (e) { busy = null; asked -= keys.length; throw e; }); // (asked for again at the next press: 3.0.10, one that failed — the server restarting — was the end of the trailers)
       return busy;
     };
 
@@ -97,7 +97,7 @@
       // (Its picture behind, until the video has loaded.)
       vid.style.backgroundImage = it.bd || it.i ? 'url("' + String(it.bd || it.i).replace(/["\\]/g, '') + '")' : '';
       vid.innerHTML = frame(f.v, muted, it.n);
-      info.innerHTML = '<div class="trl-t"><h2>' + V.esc(it.n) + '</h2><div class="trl-meta dim">' + [it.y || '', it.t === 'show' ? V.t('Series') : V.t('Film'), it.r ? '★ ' + it.r : '', (it.gn || []).slice(0, 3).join(', ')].filter(Boolean).map(V.esc).join(' · ') + '</div>' +
+      info.innerHTML = '<div class="trl-t"><h2>' + V.esc(it.n) + '</h2><div class="trl-meta dim">' + [it.y || '', it.t === 'show' ? V.t('Series') : V.t('Movie'), it.r ? '★ ' + it.r : '', (it.gn || []).slice(0, 3).map(function (g) { return V.t(g); }).join(', ')].filter(Boolean).map(V.esc).join(' · ') + '</div>' +
         (f.p ? '<p class="trl-plot clamp3">' + V.esc(f.p) + '</p>' : '') + '</div>' +
         '<div class="trl-acts"><button class="btn primary" data-a="play">' + V.icon('play') + ' ' + (it.t === 'show' ? V.t('Episodes') : V.t('Play')) + '</button>' +
         '<button class="btn" data-a="list" aria-pressed="' + mine + '">' + V.icon(mine ? 'check' : 'plus') + ' ' + V.t('My List') + '</button>' +
@@ -113,7 +113,7 @@
       if (n >= found.length) {
         if (ended) return;
         var p = more();
-        if (p) p.then(function () { if (found.length > n) { cur = n; show(); } else if (!V.$('.trl-frame', vid)) show(); else { var cn = V.$('.trl-count', view); if (cn && ended && found.length) cn.textContent = (cur + 1) + ' ' + V.t('of {count}', { count: found.length }); } }, function () {}); // (couldn't load more: stay on this one — and nothing more found: just the count, as drawing it again restarted this trailer)
+        if (p) p.then(function () { if (found.length > n) { cur = n; show(); } else if (!V.$('.trl-frame', vid)) show(); else { var cn = V.$('.trl-count', view); if (cn && ended && found.length) cn.textContent = (cur + 1) + ' ' + V.t('of {count}', { count: found.length }); } }, function (e) { V.toast(V.tm(e.message), { error: true }); }); // (couldn't load more: stay on this one — and nothing more found: just the count, as drawing it again restarted this trailer)
         return;
       }
       cur = n;

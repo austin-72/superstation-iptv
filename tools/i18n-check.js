@@ -27,6 +27,7 @@ function sources(root = ROOT) {
   for (const f of ['login.js', 'setup.js', 'index.html', 'login.html', 'setup.html']) out.push({ file: 'web/' + f, text: rd('web', f) });
   out.push({ file: 'server.js', text: rd('server.js') });
   for (const f of fs.readdirSync(path.join(root, 'lib')).filter((x) => x.endsWith('.js')).sort()) out.push({ file: 'lib/' + f, text: rd('lib', f) });
+  out.push({ file: 'lib/shared/m3u.js', text: rd('lib', 'shared', 'm3u.js') }); // (what's wrong with a playlist)
   return out;
 }
 

@@ -210,14 +210,14 @@ test('an update is downloaded once: the service worker keeps the copy the page h
   assert.ok(asked.includes('/app.js?v=v1') && asked.includes('/app.css?v=v1') && asked.includes('/'), asked.join());
   assert.ok(put.includes('/app.js') && put.includes('/app.css'), 'kept under the name it’s looked up by');
 });
-test('the app’s files, asked for by version, are kept by the browser; without it, or by another, checked each time', { timeout: 30000 }, async () => {
+test('the app’s files, asked for by version, are kept by the browser; without it, or by another, checked each time', { timeout: 240000 }, async () => {
   const net = require('net'), os = require('os'), { spawn } = require('child_process');
   const port = await new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'h5-')), NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = ''; app.stdout.on('data', (d) => { out += d; }); app.stderr.on('data', (d) => { out += d; });
   const base = `http://127.0.0.1:${port}`;
   try {
-    for (let i = 0; i < 200 && !/Ready/.test(out); i++) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < 2400 && !/Ready/.test(out) && app.exitCode === null; i++) await new Promise((r) => setTimeout(r, 50));
     const r = await fetch(base + '/api/login', { method: 'POST', headers: { 'X-App': '1', 'Content-Type': 'application/json' }, body: '{"password":"pw-test"}' });
     const h = { Cookie: r.headers.get('set-cookie').split(';')[0] };
     const v = /app\.js\?v=([\w-]+)/.exec(await (await fetch(base + '/', { headers: h })).text())[1];
@@ -352,7 +352,7 @@ test('until the guide is here, Home doesn’t ask every channel what’s on; wit
   let asked = 0, guide = {};
   const now = Date.now(), epg = { any: () => Object.keys(guide).length > 0, has: () => true, nowNext: (c) => { asked++; return { now: guide[c.k] || null, next: null }; } };
   const S = { live: Array.from({ length: 5000 }, (_, i) => ({ k: 'c' + i, t: 'live', n: 'C' + i, g: i % 2 ? 'Sports' : 'News', E: 1 })), movies: [{ k: 'm1', ad: 5 }, { k: 'm2', ad: 9 }], shows: [], data: { favs: [], hidden: [], history: [], home: { hidden: [] } }, profile: { id: 'me' }, catalogStamp: 1 };
-  S.live[7].es = 'live'; // (an event channel that says it's live, without the guide)
+  S.live[7].es = 'live'; S.live[7].E = 0; // (an event channel that says it's live, without the guide)
   const base = { S, epg, t: (s) => s, on() {}, route() {}, areaOff: () => false, entry: () => null, recentChannels: () => [], ls: { get: (k, d) => d }, debounce: (f) => f };
   const V = new Proxy(base, { get: (t, k) => t[k], set: (t, k, v) => { t[k] = v; return true; } });
   const ctx = vm.createContext({ V, S, console, Date, Set, setInterval() {}, setTimeout() {}, window: {}, document: { addEventListener() {} } });

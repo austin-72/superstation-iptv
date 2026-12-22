@@ -63,7 +63,7 @@
   var findItem = function (v, k, s) { return v.items.filter(function (x) { return String(x.s) === String(s) && (x.k === k || (x.ks || []).indexOf(k) >= 0); })[0]; };
 
   V.route('onlater', function (view, r) {
-    var kinds = (r.q.get('k') || V.ls.get('onlater.k', 'sport,film')).split(',').filter(function (k) { return LABELS[k]; });
+    var kinds = (r.q.get('k') || V.ls.get('onlater.k', S.profile.kids ? 'kids,film' : 'sport,film')).split(',').filter(function (k) { return LABELS[k]; });
     if (!kinds.length) kinds = ['sport', 'film'];
     view.innerHTML = V.pageHead(V.t('On later'), '<div class="page-tools"><a class="btn" href="#/guide">' + V.icon('clock') + ' ' + V.t('TV guide') + '</a><a class="btn" href="#/live">' + V.icon('tv') + ' ' + V.t('Live TV') + '</a></div>') +
       '<div class="chips" role="group" aria-label="' + V.t('What to show') + '">' + Object.keys(LABELS).map(function (k) { return '<button class="chip' + (kinds.indexOf(k) >= 0 ? ' on' : '') + '" data-kind="' + k + '" aria-pressed="' + (kinds.indexOf(k) >= 0) + '">' + LABELS[k] + '</button>'; }).join('') + '</div>' +
@@ -94,7 +94,7 @@
         return parts.length ? '<section class="ol-day"><h2>' + V.esc(day.name) + '</h2>' + parts.join('') + '</section>' : '';
       }).join('');
     };
-    load(kinds).then(draw, function (e) { body.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
+    load(kinds).then(draw, function (e) { body.innerHTML = V.failed(e); });
     view.addEventListener('click', function (e) {
       var ch = e.target.closest('[data-kind]');
       if (ch) {
@@ -133,6 +133,8 @@
         return '<button class="ol-card k-' + x.kind + '" data-k="' + V.esc(c.k) + '" data-s="' + x.s + '"><span class="ol-when">' + V.esc(dayName(x.s) === V.t('Today') ? '' : dayName(x.s) + ' ') + V.fmtClock(x.s) + '</span><b class="clamp2">' + V.esc(x.t) + '</b><span class="ol-ch">' + V.art(c.i, c.n, 'art sm') + '<small class="truncate">' + V.esc(lab) + (lab ? ' · ' : '') + V.esc(c.n) + '</small></span></button>';
       }).join('') + '</div></div>';
       sec.hidden = false;
+      // (What has started isn't on later any more: ui.js V.cardsMoveOn. Not the one a remote is on.)
+      sec._tick = function () { V.$$('.ol-card', sec).forEach(function (b) { if (+b.getAttribute('data-s') <= Date.now() && b !== document.activeElement) b.parentNode.removeChild(b); }); if (!V.$('.ol-card', sec)) sec.hidden = true; };
       sec.addEventListener('click', function (e) { var b = e.target.closest('.ol-card'); if (!b) return; var c = V.entry(b.dataset.k), x = findItem(v, b.dataset.k, b.dataset.s); if (c && x) V.programmeDialog(c, x); });
     }).catch(function () { sec.remove(); });
     return sec;

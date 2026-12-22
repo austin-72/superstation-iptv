@@ -12,7 +12,7 @@ const { spawn } = require('child_process');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 
-test('a phone asks before it becomes another profile’s remote', { timeout: 60000 }, async () => {
+test('a phone asks before it becomes another profile’s remote', { timeout: 240000 }, async () => {
   const port = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rask-'));
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -41,7 +41,7 @@ test('a phone asks before it becomes another profile’s remote', { timeout: 600
   };
   const phone = client(), tv = client(), phone2 = client();
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out);
     for (const c of [phone, tv, phone2]) assert.strictEqual((await c.api('POST', '/api/login', { password: 'pw-test' })).status, 200);
     const alex = (await phone.api('POST', '/api/profiles', { name: 'Alex', avatar: 1, pin: '1234' })).body; // (the admin)

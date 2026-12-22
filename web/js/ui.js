@@ -61,18 +61,22 @@ V.router = {
     if (!keepScroll) place = back ? V.router.place[r.hash] : null;
     if (keepScroll || back) { y = drawTo(view, y, place); placeRows(view, place); }
     window.scrollTo(0, y);
-    if (keepScroll && (!document.activeElement || document.activeElement === document.body) && !placeFocus(view, place) && mark) V.focusBack(view, mark); // (not out of a dialog or a box being typed in)
+    if (keepScroll && (!document.activeElement || document.activeElement === document.body) && !placeFocus(view, place) && mark) { V.focusBack(view, mark); V.focusNear(); } // (not out of a dialog or a box being typed in)
     // A row of tabs wider than the screen (Admin on a phone): bring the current one into view.
     var tab = V.$('.tabs .tab.on', view);
     if (tab && tab.parentNode.scrollWidth > tab.parentNode.clientWidth) tab.parentNode.scrollLeft = Math.max(0, tab.offsetLeft - tab.parentNode.offsetLeft - (tab.parentNode.clientWidth - tab.offsetWidth) / 2);
     if (!keepScroll) {
       var h1 = V.$('h1', view);
       V.announce(V.t('{name} page', { name: h1 ? h1.textContent : r.name }));
+      var had = document.activeElement;
       if (!V.tvMode) view.focus({ preventScroll: true });
       // (Back on a TV: the remote carries on from the card it left, not from the first one on the page.)
       else if (back && placeFocus(view, place)) { /* it has it */ }
       // (Unless the page has already put focus somewhere itself, like the guide on what's on now.)
-      else setTimeout(function () { var a = document.activeElement, vw = V.$('#view'); if (a && a !== document.body && vw && vw.contains(a)) return; if (a && a.closest && a.closest('#topbar') && Date.now() - (V._homeTabAt || 0) < 1000) return; /* (just put on Home in the top bar: V.focusHomeTab) */ var pick = ['#view .hero-acts .btn', '#view .tp-acts .btn', '#view .grp.on', '#view .card', '#view button', '#view a']; var f = null; for (var i = 0; i < pick.length && !f; i++) f = V.$(pick[i]); if (f) f.focus({ preventScroll: true }); }, 60); // (in that order: Play on a title page, not the first genre chip)
+      // (Nor from Home in the top bar when V.focusHomeTab has just put it there, nor from what the remote has moved to in
+      // the bar since. 3.0.10: this went by the clock, a second; a slow TV takes longer than that to draw Home, and the
+      // focus went from the bar to whichever card was drawn first.)
+      else setTimeout(function () { var a = document.activeElement, vw = V.$('#view'); if (a && a !== document.body && vw && vw.contains(a)) return; if (a && a.closest && a.closest('#topbar') && (V._homeTabAt && r.name === 'home' || a !== had)) return; var pick = ['#view .hero-acts .btn', '#view .tp-acts .btn', '#view .grp.on', '#view .card', '#view button', '#view a']; var f = null; for (var i = 0; i < pick.length && !f; i++) f = V.$$(pick[i]).filter(function (x) { return x.offsetParent !== null; })[0]; /* (one that shows: Movies and Series have the chosen category in a list that's hidden, and after a sort, a filter or a category nothing had the focus. 3.0.10) */ if (f) f.focus({ preventScroll: true }); }, 60); // (in that order: Play on a title page, not the first genre chip)
     }
   },
 };
@@ -292,7 +296,7 @@ V.profileMenu = function (btn) {
     V.canManage() ? { label: S.profile.admin ? V.t('Admin') : V.t('Manage'), icon: 'shield', fn: function () { V.router.go('#/admin'); } } : null,
     { sep: true },
     { label: V.t('Switch profile'), icon: 'users', fn: function () { V.leaveProfile(); } },
-    S.profile.hasPin ? { label: V.t('Lock profile'), icon: 'shield', hint: V.t('Ask for the PIN next time'), fn: function () { V.leaveProfile(true); } } : null,
+    S.profile.hasPin ? { label: V.t('Lock profile'), icon: 'lock', hint: V.t('Ask for the PIN next time'), fn: function () { V.leaveProfile(true); } } : null,
     { label: V.t('Sign out of this device'), icon: 'logout', fn: function () { V.confirm(V.t('Sign out of this device? You’ll need the site password to come back.'), { ok: V.t('Sign out') }).then(function (ok) { if (ok) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }).catch(V.fail); }); } },
   ];
   V.menu(btn, items);
@@ -312,13 +316,14 @@ V.card = function (it, o) {
   if (o.next) badges += '<span class="badge">' + V.t('Next') + '</span>';
   else if (ne) badges += '<span class="badge new">' + (ne.n > 1 ? V.t('{n} new', { n: ne.n }) : V.t('New episode')) + '</span>';
   else if (V.isNew(it) && t !== 'live' && t !== 'radio') badges += '<span class="badge new">' + V.t('New') + '</span>';
-  if (it.es === 'live') badges += '<span class="badge live">' + V.t('Live') + '</span>';
+  if (it.es === 'live' && (!V.liveEvent || V.liveEvent(it))) badges += '<span class="badge live">' + V.t('Live') + '</span>';
   if (it.cu) badges += '<span class="badge" title="' + V.t('Catch-up') + '">' + V.icon('archive') + '</span>';
   if (it.cam) badges += '<span class="badge warn" title="' + V.t('Recorded in a cinema: poor picture and sound') + '">CAM</span>';
   if (it.lo) badges += '<span class="badge" title="' + V.t('On the server') + '">' + V.icon('server') + '</span>';
   if (it.lk && V.parental && !V.parental.open(it)) badges += '<span class="badge" title="' + V.t('Locked: needs the parental PIN') + '">' + V.icon('lock') + '</span>';
-  var sub = o.sub;
+  var sub = o.sub, onNow = '';
   if (sub === undefined) {
+    if (t === 'live' || t === 'radio') { var n0 = V.epg.nowNext(it).now; onNow = ' data-nn="' + (n0 ? n0.s : 0) + '"'; } // (its line under the name moves on: V.cardsMoveOn)
     if (t === 'live' || t === 'radio') { var nn = V.epg.nowNext(it); sub = nn.now ? nn.now.t : it.ev ? (it.es === 'ended' ? V.t('Ended ·') + ' ' : '') + it.ev : it.es === 'none' ? V.t('No event right now') : V.catLabel ? V.catLabel(it) : it.g; }
     else if (t === 'episode') sub = V.epLabel(it) + (it.et ? ' · ' + it.et : '');
     else sub = [it.y, t === 'show' ? (it.ne ? V.plural(it.ne, 'episode') : V.t('Series')) : it.d ? V.fmtLen(it.d) : ''].filter(Boolean).join(' · ');
@@ -329,12 +334,35 @@ V.card = function (it, o) {
   if (t === 'live' && !o.noLive) { var n2 = V.epg.nowNext(it); if (n2.now) bar = '<div class="bar live"><i style="width:' + V.clamp((Date.now() - n2.now.s) / (n2.now.e - n2.now.s), 0, 1) * 100 + '%"></i></div>'; }
   var watched = pct >= 1 ? '<span class="watched" title="' + V.t('Watched') + '">' + V.icon('check') + '</span>' : '';
   var label = title + (sub ? ', ' + sub : '') + (pct > 0 && pct < 1 ? ', ' + V.t('{n}% watched', { n: Math.round(pct * 100) }) : '');
-  return '<a class="card ' + shape + '" href="' + V.hrefOf(it) + '" data-k="' + V.esc(it.k) + '" aria-label="' + V.esc(label) + '" draggable="false">' +
+  return '<a class="card ' + shape + '" href="' + V.hrefOf(it) + '" data-k="' + V.esc(it.k) + '"' + onNow + ' aria-label="' + V.esc(label) + '" draggable="false">' +
     '<div class="card-art" style="--tint:' + V.tint(it.n) + '">' + (o.rank ? '<span class="rank">' + o.rank + '</span>' : '') +
-    (img ? '<img src="' + V.esc(img) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fallback="' + V.esc(V.initials(title)) + '"' + (alt && alt !== img ? ' data-alt="' + V.esc(alt) + '"' : '') + (shape === 'poster' ? ' data-title="' + V.esc(title) + '"' : '') + '>' : '<span class="ini">' + V.esc(V.initials(title)) + '</span>') +
-    (shape === 'poster' && !img ? '<span class="card-tt">' + V.esc(title) + '</span>' : '') +
+    (img ? '<img src="' + V.esc(img) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fallback="' + V.esc(V.initials(title)) + '"' + (alt && alt !== img ? ' data-alt="' + V.esc(alt) + '"' : '') + (shape === 'poster' ? ' data-title="' + V.esc(title) + '"' : '') + '>' : shape === 'poster' ? '<span class="card-tt big">' + V.esc(title) + '</span>' : '<span class="ini">' + V.esc(V.initials(title)) + '</span>') + // (3.0.10: one with no poster looks like one whose poster didn't load — core.js: two sorts of empty tile stood side by side)
     '<span class="badges">' + badges + '</span>' + watched + (t === 'live' || t === 'radio' ? (it.no ? '<span class="chno num">' + it.no + '</span>' : '') : '') + bar + '</div>' +
     '<div class="card-meta"><div class="card-t truncate">' + V.esc(title) + '</div>' + (sub ? '<div class="card-s truncate">' + V.esc(sub) + '</div>' : '') + '</div></a>';
+};
+/**
+ * Each minute, on a page left open: channels' cards say what's on now, and how far it is, as the Live TV page does; rows
+ * with times in them (events, on later: sec._tick) move on too. (3.0.10: a TV left on Home at eight still said at ten
+ * what was on at eight, and a game that had ended was still Live.)
+ */
+V.cardsMoveOn = function () {
+  if (document.hidden) return;
+  V.$$('#view a.card[data-nn]').forEach(function (el) {
+    var it = V.entry(el.getAttribute('data-k'));
+    if (!it) return;
+    var now = V.epg.nowNext(it).now, bar = V.$('.bar.live i', el);
+    if (String(now ? now.s : 0) === el.getAttribute('data-nn')) { if (bar && now) bar.style.width = V.clamp((Date.now() - now.s) / (now.e - now.s), 0, 1) * 100 + '%'; return; }
+    var tmp = document.createElement('div');
+    tmp.innerHTML = V.card(it);
+    var fresh = tmp.firstElementChild;
+    ['.card-meta', '.badges'].forEach(function (q) { var a = V.$(q, el), b = V.$(q, fresh); if (a && b) a.innerHTML = b.innerHTML; });
+    var was = V.$('.bar.live', el), is = V.$('.bar.live', fresh);
+    if (was) was.parentNode.removeChild(was);
+    if (is) V.$('.card-art', el).appendChild(is);
+    el.setAttribute('data-nn', fresh.getAttribute('data-nn'));
+    el.setAttribute('aria-label', fresh.getAttribute('aria-label'));
+  });
+  V.$$('#view section.row').forEach(function (sec) { if (sec._tick) sec._tick(); });
 };
 V.hrefOf = function (it) {
   if (it.t === 'movie' || it.t === 'show') return '#/title/' + encodeURIComponent(it.k);
@@ -560,7 +588,7 @@ V.grid = function (host, items, o) {
   g._items = items;
   host.appendChild(g);
   var st = { from: 0, n: 0 };
-  var html = function (a, b) { var h = ''; for (; a < b; a++) h += V.card(items[a], o.cardOpts); return h; };
+  var html = function (a, b) { var h = ''; for (; a < b; a++) h += V.card(items[a], typeof o.cardOpts === 'function' ? o.cardOpts(items[a]) : o.cardOpts); return h; };
   var more = function () {
     var end = Math.min(items.length, st.n + (o.batch || 60));
     g.insertAdjacentHTML('beforeend', html(st.n, end));
@@ -660,37 +688,55 @@ V.trackImpressions = function (el) {
 };
 
 // ---------------------------------------------------------------- page helpers
+/**
+ * What a page (or its main part) says when it couldn't be loaded, with a way to try again. (3.0.10: only the reason was
+ * there, in red, on a page with nothing else: one had to know to go away and come back. main.js's loadFailed still finds
+ * it, and draws the page again by itself when the server is back.)
+ */
+V.failed = function (e) { return '<p class="err">' + V.esc(V.tm(e.message)) + ' <button type="button" class="btn sm" data-page-again>' + V.t('Try again') + '</button></p>'; };
+document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-page-again]')) V.router.refresh(); });
 V.pageHead = function (title, extra) { return '<header class="page-h"><h1>' + V.esc(title) + '</h1>' + (extra || '') + '</header>'; };
 V.chips = function (list, current, attr) {
   return '<div class="chips" role="toolbar">' + list.map(function (c) { return '<button class="chip' + (c.v === current ? ' on' : '') + '" data-' + attr + '="' + V.esc(c.v) + '" aria-pressed="' + (c.v === current) + '">' + V.esc(c.l) + (c.n !== undefined ? ' <small>' + c.n + '</small>' : '') + '</button>'; }).join('') + '</div>';
 };
-V.empty = function (title, text, action) {
-  return '<div class="empty">' + V.icon('tv', 'empty-i') + '<h2>' + V.esc(title) + '</h2>' + (text ? '<p>' + text + '</p>' : '') + (action || '') + '</div>';
+// (icon, 3.0.10: what the page is about. A television stood over "No downloads" and "No bookmarks yet" too.)
+V.empty = function (title, text, action, icon) {
+  return '<div class="empty">' + V.icon(icon || 'tv', 'empty-i') + '<h2>' + V.esc(title) + '</h2>' + (text ? '<p>' + text + '</p>' : '') + (action || '') + '</div>';
 };
 
 // ---------------------------------------------------------------- sharing
 V.shareDialog = function (it, opts) {
   opts = opts || {};
   if (V.areaOff('messages')) { V.toast(V.t('Messages are switched off on this server.')); return Promise.resolve(); }
-  return V.api('/api/social').then(function (soc) {
-    var others = soc.profiles.filter(function (p) { return p.id !== S.profile.id; });
-    if (!others.length) return V.toast(V.t('There’s nobody else to send it to yet. Add more profiles first.'));
-    var pos = opts.pos || 0;
-    V.dialog({
-      title: V.t('Send “{n}”', { n: it.n }),
-      body: '<div class="pick-people">' + [{ id: 'all', name: V.t('Everyone'), all: true }].concat(others).map(function (p) { return '<label class="person"><input type="checkbox" value="' + p.id + '">' + (p.all ? '<span class="avatar sm all">' + V.icon('users') + '</span>' : V.avatar(p.avatar, 'sm')) + '<span>' + V.esc(p.name) + '</span></label>'; }).join('') + '</div>' +
-        '<label class="field"><span>' + V.t('Message (optional)') + '</span><textarea class="input" rows="2" data-msg maxlength="2000" placeholder="' + V.t('You have to watch this!') + '"></textarea></label>' +
-        (pos ? '<label class="check"><input type="checkbox" data-pos checked><span>' + V.t('Start at {pos}', { pos: V.fmtDur(pos) }) + '</span></label>' : ''),
-      actions: [{ label: V.t('Cancel') }, { label: V.t('Send'), primary: true, fn: function (d) {
-        var to = V.$$('.person input:checked', d).map(function (x) { return x.value; });
-        if (!to.length) { V.toast(V.t('Pick who to send it to'), { error: true }); return false; }
-        if (to.indexOf('all') >= 0) to = ['all'];
-        var text = V.$('[data-msg]', d).value;
-        var usePos = V.$('[data-pos]', d) && V.$('[data-pos]', d).checked;
-        return Promise.all(to.map(function (id) { return V.api('/api/messages', { body: { to: id, text: text, item: { k: it.k, n: it.n, t: it.t, i: it.i || (V.showOf(it) || {}).i || '', pos: usePos ? pos : 0 } } }); })).then(function () { V.toast(V.t('Sent')); });
-      } }],
-    });
-  }).catch(V.fail);
+  // (3.0.10: opened at once, the people in it once they're known: with a busy server nothing at all happened for seconds,
+  // and a second press opened a second one.)
+  var pos = opts.pos || 0;
+  return V.dialog({
+    title: V.t('Send “{n}”', { n: it.n }),
+    body: '<div class="pick-people" tabindex="-1" autofocus><div class="spinner" role="progressbar" aria-label="' + V.t('Loading') + '"></div></div>' +
+      '<label class="field"><span>' + V.t('Message (optional)') + '</span><textarea class="input" rows="2" data-msg maxlength="2000" placeholder="' + V.t('You have to watch this!') + '"></textarea></label>' +
+      (pos ? '<label class="check"><input type="checkbox" data-pos checked><span>' + V.t('Start at {pos}', { pos: V.fmtDur(pos) }) + '</span></label>' : ''),
+    actions: [{ label: V.t('Cancel') }, { label: V.t('Send'), primary: true, fn: function (d) {
+      var to = V.$$('.person input:checked', d).map(function (x) { return x.value; });
+      if (!to.length) { V.toast(V.t('Pick who to send it to'), { error: true }); return false; }
+      if (to.indexOf('all') >= 0) to = ['all'];
+      var text = V.$('[data-msg]', d).value;
+      var usePos = V.$('[data-pos]', d) && V.$('[data-pos]', d).checked;
+      return Promise.all(to.map(function (id) { return V.api('/api/messages', { body: { to: id, text: text, item: { k: it.k, sk: it.sk || undefined, n: it.n, t: it.t, i: it.i || (V.showOf(it) || {}).i || '', pos: usePos ? pos : 0 } } }); })).then(function () { V.toast(V.t('Sent')); });
+    } }],
+    onOpen: function (d, finish) {
+      var send = V.$('.dlg-f .primary', d);
+      if (send) send.disabled = true;
+      V.api('/api/social').then(function (soc) {
+        var others = soc.profiles.filter(function (p) { return p.id !== S.profile.id; });
+        if (!others.length) { finish(); V.toast(V.t('There’s nobody else to send it to yet. Add more profiles first.')); return; }
+        V.$('.pick-people', d).innerHTML = [{ id: 'all', name: V.t('Everyone'), all: true }].concat(others).map(function (p) { return '<label class="person"><input type="checkbox" value="' + p.id + '">' + (p.all ? '<span class="avatar sm all">' + V.icon('users') + '</span>' : V.avatar(p.avatar, 'sm')) + '<span>' + V.esc(p.name) + '</span></label>'; }).join('');
+        if (send) send.disabled = false;
+        // (A remote goes on from the first name; a message begun meanwhile isn't interrupted.)
+        if (!V.$('[data-msg]', d).value) V.$('.person input', d).focus({ preventScroll: true });
+      }).catch(function (e) { finish(); V.fail(e); });
+    },
+  });
 };
 
 // ---------------------------------------------------------------- shared watchlists

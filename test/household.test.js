@@ -34,7 +34,7 @@ async function server(dataDir, port) {
     return d;
   };
   me.stop = () => { try { app.kill('SIGKILL'); } catch {} };
-  for (let i = 0; i < 300 && !/Ready/.test(me.out) && me.code === undefined; i++) await wait(100);
+  for (let i = 0; i < 1200 && !/Ready/.test(me.out) && me.code === undefined; i++) await wait(100);
   assert.match(me.out, /Ready/, me.out.slice(-600));
   return me;
 }
@@ -56,7 +56,7 @@ async function household(srv) {
   return { a, id, cat };
 }
 
-test('parts of the app the admin switches off: gone from the settings every device gets, and their requests refused', { timeout: 60000 }, async () => {
+test('parts of the app the admin switches off: gone from the settings every device gets, and their requests refused', { timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'areas-'));
   const srv = await server(path.join(dir, 'data'), await freePort());
   try {
@@ -105,7 +105,7 @@ test('parts of the app the admin switches off: gone from the settings every devi
   } finally { srv.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('a manager: channels, fetching lists again, error reports and screen-time requests — and nothing else in Admin', { timeout: 60000 }, async () => {
+test('a manager: channels, fetching lists again, error reports and screen-time requests — and nothing else in Admin', { timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'manager-'));
   const srv = await server(path.join(dir, 'data'), await freePort());
   try {
@@ -218,7 +218,7 @@ test('a manager: channels, fetching lists again, error reports and screen-time r
   } finally { srv.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('a watchlist exported from Letterboxd or IMDb goes onto the wishlist: not what’s here already, nor twice', { timeout: 60000 }, async () => {
+test('a watchlist exported from Letterboxd or IMDb goes onto the wishlist: not what’s here already, nor twice', { timeout: 240000 }, async () => {
   const { parseWatchlist, parseCsv } = require('../lib/watchlist-import');
   // The files themselves.
   assert.deepStrictEqual(parseCsv('a,"b,1"\r\n"x ""q"" y","l1\nl2"\n'), [['a', 'b,1'], ['x "q" y', 'l1\nl2']]);

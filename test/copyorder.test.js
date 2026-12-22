@@ -49,7 +49,7 @@ function fakeTmdb() {
   return new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok({ base: `http://127.0.0.1:${srv.address().port}`, close: () => { srv.close(); srv.closeAllConnections(); } })));
 }
 
-test('copies closest to TMDB’s length first; a title nothing fits says so', { timeout: 120000 }, async () => {
+test('copies closest to TMDB’s length first; a title nothing fits says so', { timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'copyorder-'));
   // "Zero" (2026) runs 135 minutes on TMDB: provider A's copy runs 86 (another film), provider B's 135.
   // "Lone" (2025) runs 110: its only copy runs 62.
@@ -68,7 +68,7 @@ test('copies closest to TMDB’s length first; a title nothing fits says so', { 
     return { status: r.status, body: j };
   };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out.slice(-500));
     await api('POST', '/api/login', { password: 'pw-test' });
     await api('POST', '/api/profiles', { name: 'Alex', pin: '4821' });

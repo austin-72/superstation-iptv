@@ -20,7 +20,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 test('SRT becomes WebVTT', () => {
   const v = srtToVtt('﻿1\r\n00:00:01,5 --> 00:00:02,250\r\n{\\an8}Hello\r\n<font color="red">there</font>\r\n\r\n2\r\n0:01:00,000 --> 0:01:02,000\r\nBye\r\n');
   assert.match(v, /^WEBVTT\n/);
-  assert.match(v, /00:00:01\.500 --> 00:00:02\.250\nHello\nthere/);
+  assert.match(v, /00:00:01\.500 --> 00:00:02\.250 line:0\nHello\nthere/);
   assert.match(v, /00:01:00\.000 --> 00:01:02\.000\nBye/);
   assert.doesNotMatch(v, /\n1\n|\n2\n/, 'cue numbers dropped');
   assert.strictEqual(srtToVtt('WEBVTT\n\n00:00.000 --> 00:01.000\nx'), 'WEBVTT\n\n00:00.000 --> 00:01.000\nx\n');

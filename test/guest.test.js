@@ -12,7 +12,7 @@ const { spawn } = require('child_process');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 
-test('a guest: offered when allowed, watches without anything kept or shared', { timeout: 60000 }, async () => {
+test('a guest: offered when allowed, watches without anything kept or shared', { timeout: 240000 }, async () => {
   const m3u = '#EXTM3U\n#EXTINF:-1 group-title="Movies",Big Film (2020)\nhttp://127.0.0.1:1/movie/u/p/1.mp4\n#EXTINF:-1 group-title="News",Daily News\nhttp://127.0.0.1:1/news.m3u8\n';
   const pl = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'audio/x-mpegurl' }); r.end(m3u); }).listen(0, '127.0.0.1');
   await new Promise((r) => pl.once('listening', r));
@@ -33,7 +33,7 @@ test('a guest: offered when allowed, watches without anything kept or shared', {
   };
   const admin = client(), guest = client(), guest2 = client();
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     assert.match(out, /Ready/, out);
     assert.strictEqual((await admin('POST', '/api/login', { password: 'pw-test' })).status, 200);
     const alex = (await admin('POST', '/api/profiles', { name: 'Alex', avatar: 1, pin: '1234' })).body;

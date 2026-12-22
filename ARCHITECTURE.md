@@ -35,37 +35,39 @@ Three tables in `server.js` decide, at the one place requests are matched to rou
 |---|---|
 | **Sign-in, profiles, PINs, guests** | `accounts.js` · per-profile data (history, My List, settings): `userdata.js` · screen time: `screentime.js` · parental locks and channel edits: `overrides.js` |
 | **Lists from providers** | `lists.js` (M3U, Xtream, files; fetching, caching, refreshing) · parsing: `parse.js`, `listworker.js` · Stalker portals: `stalker.js` · Jellyfin/Emby/Plex: `mediaserver.js` · media folders: `library.js` |
-| **The catalogue** (every list merged into films, series, channels) | `catalog.js` · saved for a quick start: `catsnap.js` · tidy names: `titles.js` · languages: `langs.js` · categories: `smartcats.js` |
+| **The catalogue** (every list merged into films, series, channels) | `catalog.js` · saved for a quick start: `catsnap.js` · tidy names: `titles.js` · languages: `langs.js` · categories: `smartcats.js` · reading a big provider's answers on another thread: `xtworker.js` |
+| **Copies that aren't the title** | how long each copy runs against its film: `copyfit.js` · copies that are another film of that name, made a title of their own: `copysplit.js` · copies the admin hid: `badcopies.js` · wrong TMDB matches found and put right: `tmdbcheck.js`, `tmdbfix.js` |
 | **TV guide** | `epg.js` · reading XMLTV: `xmltv.js` · a Schedules Direct lineup as a guide: `schedulesdirect.js` · saved guide files: `guidefile.js` · suggestions for missing guides and logos: `publicdb.js` · event channels: `events.js` · followed teams: `follow.js` |
-| **Film and series details** | `tmdb.js` · recommendations: `recs.js` · Home rows from TMDB lists: `homelists.js` · Wishlist: `wishlist.js` · a Letterboxd or IMDb watchlist file into it: `watchlist-import.js` |
+| **Film and series details** | `tmdb.js` · recommendations: `recs.js` · Home rows from TMDB lists: `homelists.js` · ratings and lists from MDBList: `mdblist.js` · Wishlist: `wishlist.js` · a Letterboxd or IMDb watchlist file into it: `watchlist-import.js` |
 | **Playing** | how a browser can reach a stream itself: `reach.js` · passing a stream through: `proxy.js` · converting with ffmpeg (HLS sessions, probing, thumbnails): `media.js` · one connection shared by a watch party: `fanout.js` · the stream relay's side here: `streamrelay.js` · outgoing connections and proxies: `net.js` |
-| **More from TMDB, on demand** | a title's logo, cast with photos, facts, release dates and reviews; people; episode orders; rows made by choosing: `tmdbmore.js`, `routes-p14.js` · in the browser: `titlemore.js` |
+| **More from TMDB, on demand** | a title's logo, cast with photos, facts, release dates and reviews; people; episode orders; rows made by choosing: `tmdbmore.js`, `routes-p14.js` · people's pages got ready ahead: `people.js` · in the browser: `titlemore.js` |
 | **More like this** | everything here alike to a title (TMDB's own picks, then genres, makers, cast, language, decade), and what's like those: `alike.js`, `routes-p15.js` · in the browser: `title.js` |
 | **Setting up a new install** | the setup page (site password and admin profile, home network only), then a guide a step at a time: `setup.html`/`setup.js`, `/api/setup` in `server.js`, `accounts.js` (site.setup) · in the browser: `setupguide.js` |
-| **Subtitles** | found online: `subtitles.js`, `subsources.js`; what a listing is, read from its name and comment: `subnames.js`; the right episode, the video's length and lining a file up with the sound: `subcheck.js` · picture subtitles (PGS, VobSub, DVB): `picsubs.js` · made from a film's sound by an optional whisper on the server: `subgen.js` (the program for a Docker install is built by `tools/whisper`) |
+| **Subtitles** | found online: `subtitles.js`, `subsources.js`; what a listing is, read from its name and comment: `subnames.js`; the right episode, the video's length and lining a file up with the sound: `subcheck.js` · text subtitles inside a film, given as they are read: `textsubs.js` · picture subtitles (PGS, VobSub, DVB): `picsubs.js` · made from a film's sound by an optional whisper on the server: `subgen.js` (the program for a Docker install is built by `tools/whisper`) |
 | **Skip intro / credits** | `intro.js`, `markers.js` |
 | **Recording** | `dvr.js` |
 | **Channels the admin makes, and other apps** | 24/7 "My channels": `mychannels.js` · playlists, guide and an HDHomeRun tuner for other apps: `outputs.js` |
-| **Provider connections** | who's using which now: `usage.js` · over time: `concurrency.js` · measuring a list's real limit: `conntest.js` · which channels are dead: `health.js` |
+| **Provider connections** | who's using which now: `usage.js` · what the server itself holds beside what's watched, and lets go of first: `held.js` · over time: `concurrency.js` · measuring a list's real limit: `conntest.js` · which channels are dead: `health.js` |
 | **Household** | messages and watch parties: `social.js` · play queue: `playqueue.js` · "Your viewing": `viewing.js` |
-| **For the admin** | playback statistics: `stats.js` · error reports from devices: `errors.js` · API keys: `apikeys.js` · webhooks: `webhooks.js` |
+| **For the admin** | playback statistics: `stats.js` · addresses turned away for a while: `bans.js` · putting a backup back: `restore.js` · error reports from devices: `errors.js` · API keys: `apikeys.js` · webhooks: `webhooks.js` |
 | **The app in other languages** | which language a device gets, the pages and `/lang/<code>.js`: `i18n.js` · the texts: `web/lang/<code>.json` · in the browser: `web/js/i18n.js` (`V.t`; first in `web/order.json`, since the rest uses it as it loads) · how far along each is: `tools/i18n-check.js` · see `docs/translating.md` |
-| **Plumbing** | JSON files written safely: `store.js` · start-up options: `config.js` · small helpers: `util.js` · zip, QR codes: `zip.js`, `qr.js`, `qrcode.js` · CSS for old TV browsers: `cssfallbacks.js` |
+| **Plumbing** | JSON files written safely: `store.js` · reading the server's own files quickly at the start: `quickload.js` · pictures from plain-http addresses, for pages on https: `imgproxy.js` · start-up options: `config.js` · small helpers: `util.js` · zip, QR codes: `zip.js`, `qr.js`, `qrcode.js` · CSS for old TV browsers: `cssfallbacks.js` |
 
-`lib/routes-p1.js` … `routes-p13.js` hold the routes of features added later; each begins with a comment saying which
+`lib/routes-p1.js` … `routes-p15.js` hold the routes of features added later; each begins with a comment saying which
 (open in another app, watch-party streaming, channel editing, Stalker and outputs, integrations, picture subtitles,
-play queue, following and events, channel health, Home lists and the Wishlist, screen time, the DVR, subtitles made from the sound).
+play queue, following and events, channel health, Home lists and the Wishlist, screen time, the DVR, subtitles made from the sound,
+more from TMDB, titles alike).
 
 ## The app in the browser (`web/js/`)
 
 | Area | Files |
 |---|---|
-| **Start-up and shell** | `main.js` (who's watching → load → show) · `core.js` (helpers, `V.api`, dialogs, menus) · `ui.js` (navigation, router, cards and rows) · `motion.js` · `store.js` (the profile's data and the catalogue, kept in step with the server) · `realtime.js` (the live connection) · `compat.js` (fill-ins for old TV browsers) · `errors.js` (error reports) |
+| **Start-up and shell** | `web/early.js` (before the app: tells the server when it can't start, and asks ahead for what it asks first) · `main.js` (who's watching → load → show) · `core.js` (helpers, `V.api`, dialogs, menus) · `ui.js` (navigation, router, cards and rows) · `look.js` (the top bar; rows drawn when they're near) · `motion.js` · `store.js` (the profile's data and the catalogue, kept in step with the server) · `realtime.js` (the live connection) · `compat.js` (fill-ins for old TV browsers) · `errors.js` (error reports) |
 | **The player** | `player.js` (picks hls.js, mpegts.js, Shaka or the browser's own player, and falls back from one way of playing to the next) · `watch.js` (the full-screen layer, mini player, up next, zapping, keys) · `playerlayout.js` (which control sits where, per screen; Admin → Player layout) · `inbrowser.js` (converting in the browser) · `tune.js`, `playprefs.js`, `avsync.js`, `soundfx.js`, `audioonly.js` · subtitles: `captions.js`, `picsubs.js`, `picsubdec.js`, `subtiming.js` · `endcard.js`, `trailers.js`, `extplayer.js`, `catchup.js`, `multiview.js`, `problem.js` (report a problem) |
-| **Finding something** | `home.js`, `rightnow.js` · `browse.js` (Movies, Series, Live TV, Radio) · `guide.js`, `epg.js`, `onlater.js` · `search.js`, `searchpage.js`, `palette.js` · `title.js` · `mine.js`, `chanlists.js`, `playqueue.js`, `homelists.js`, `follow.js`, `viewing.js` |
-| **Profiles and the household** | `profiles.js`, `guest.js`, `settings.js`, `parental.js`, `screentime.js`, `social.js`, `avatars.js`, `themes.js` |
+| **Finding something** | `home.js`, `rightnow.js`, `ambient.js` (the banner's trailer, the TV's idle screen) · `browse.js` (Movies, Series, Live TV, Radio) · `guide.js`, `epg.js`, `onlater.js` · `search.js`, `searchpage.js`, `palette.js` · `title.js`, `titlemore.js`, `sources.js` (which copy to play) · `mine.js`, `chanlists.js`, `playqueue.js`, `homelists.js`, `follow.js`, `viewing.js` |
+| **Profiles and the household** | `profiles.js`, `guest.js`, `settings.js`, `settingsnav.js` (its sections), `parental.js`, `screentime.js`, `social.js`, `avatars.js`, `themes.js` |
 | **Other screens and devices** | `tv.js` (arrow-key navigation) · `keymap.js` · `remote.js`, `easy.js` (phone as a remote, TV sign-in) · `downloads.js` · `dvr.js` |
-| **Admin** | `admin.js` (most tabs) · `adminsources.js`, `adminstats.js`, `adminconc.js`, `adminerrors.js`, `channeleditor.js`, `smartcats.js`, `mychannels.js`, `health.js`, `findguides.js`, `integrations.js` |
+| **Admin** | `admin.js` (most tabs) · `adminnav.js` (the phone's section list, the Overview's "Needs attention") · `adminsources.js`, `adminstats.js`, `adminconc.js`, `adminerrors.js`, `channeleditor.js`, `smartcats.js`, `mychannels.js`, `health.js`, `findguides.js`, `integrations.js` |
 
 CSS is in `web/css/`, joined the same way; new rules go in the last file listed in `web/order.json`.
 
@@ -74,8 +76,8 @@ CSS is in `web/css/`, joined the same way; new rules go in the last file listed 
 Everything the server keeps is a JSON file written through `lib/store.js` (written to a temporary file, then renamed,
 with a `.bak` of the last good one): `accounts.json`, `settings.json`, `lists.json` and each list's saved copy in
 `lists/`, one file per profile in `users/`, guides in `epg/`, TMDB details in `meta/`, and caches that can always be
-thrown away (`cache/`, `tmp/`, `catalog.snapshot`). A backup (Admin → Backups) is all of it except what can be
-downloaded again.
+thrown away (`cache/`, `tmp/`, `catalog.snapshot`). A backup (Admin → Backups & updates) is all of it except what can
+be downloaded again, and the recordings. The README's [Data](README.md#data) section says what each file is.
 
 ## TV apps (`tv-apps/`)
 

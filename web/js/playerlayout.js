@@ -222,7 +222,7 @@
         '<div class="ple-groups">' + groups + '</div>' +
         '<div class="ple-head"><h3>' + V.esc(l.g + ' · ' + l.name) + '</h3><span class="dim small">' + V.esc(l.note) + '</span></div>' +
         '<div class="ple-stage">' + frame() + '</div>' +
-        '<div class="ple-tray"><span class="ple-gh">' + V.t('Not shown here') + '</span>' + zone('hidden', 'tray') + '</div>' +
+        '<div class="ple-tray"><span class="ple-gh">' + V.t('Not shown here') + '</span>' + zone('hidden', 'tray').replace('<div ', '<div data-hint="' + V.t('Drag a control here to leave it out of this layout') + '" ') + '</div>' +
         '<div class="ple-insp" aria-live="polite">' + (d ? '<div class="grow"><b>' + V.esc(d.n) + '</b> <span class="dim small">· ' + V.esc(ZN[at]) + '</span><div class="dim small">' + V.esc(d.when) + (d.lock ? ' ' + V.t('Can’t be left out.') : '') + '</div></div>' +
           '<div class="ple-acts"><button type="button" class="btn sm" data-mv="-1"' + (z[at].indexOf(sel) === 0 ? ' disabled' : '') + '>' + V.t('◀ Earlier') + '</button><button type="button" class="btn sm" data-mv="1"' + (z[at].indexOf(sel) === z[at].length - 1 ? ' disabled' : '') + '>' + V.t('Later ▶') + '</button>' +
           '<label class="sr-only" for="ple-to">' + V.t('Move to') + '</label><select class="input sm" id="ple-to">' + Object.keys(z).filter(function (k) { return k !== 'hidden' || !d.lock; }).map(function (k) { return '<option value="' + k + '"' + (k === at ? ' selected' : '') + '>' + (k === at ? V.t('Move to…') : ZN[k]) + '</option>'; }).join('') + '</select>' +

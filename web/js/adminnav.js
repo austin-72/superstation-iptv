@@ -86,7 +86,11 @@
       var cards = document.createElement('div');
       cards.className = 'route-cards';
       first.parentNode.insertBefore(cards, first);
-      radios.forEach(function (r) { var l = r.closest('label'); l.classList.add('route-card'); if (r.value === 'direct-first') l.classList.add('rec'); cards.appendChild(l); });
+      radios.forEach(function (r) { var l = r.closest('label'); l.classList.add('route-card'); if (r.value === 'direct-first') { l.classList.add('rec'); var rb = V.$('b', l); if (rb) rb.setAttribute('data-rec', V.t('Recommended choice')); /* (3.0.10: the word stood in the style sheet, in English for everyone) */ }
+        // (3.0.10: in the card the name has its own line: what came after it on one began with the dash between them.)
+        var b2 = V.$('b', l), tx = b2 && b2.nextSibling;
+        if (tx && tx.nodeType === 3) tx.nodeValue = tx.nodeValue.replace(/^\s*[—–:]\s*(\S)/, function (m, c) { return c.toUpperCase(); });
+        cards.appendChild(l); });
     }
     // The User-Agent: under Advanced.
     var ua = V.$('[data-s=userAgent]', body), ual = ua && ua.closest('label');

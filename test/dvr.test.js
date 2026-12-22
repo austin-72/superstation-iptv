@@ -46,7 +46,7 @@ function makeTs(dir) {
 }
 const duration = (f) => Number(spawnSync(cfg.ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).stdout.toString().trim());
 
-test('the DVR records, survives a dropped stream, waits for a connection, follows who may record, and tidies up', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 120000 }, async () => {
+test('the DVR records, survives a dropped stream, waits for a connection, follows who may record, and tidies up', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dvr-'));
   const pv = await provider(makeTs(dir));
   let url = pv.base + '/live/1.ts';
@@ -138,7 +138,7 @@ test('the DVR records, survives a dropped stream, waits for a connection, follow
   } finally { dvr.stop(); pv.srv.close(); }
 });
 
-test('the DVR keeps what it recorded when stopped mid-drop, a folder change or a restart while saving, and series skips stick', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 90000 }, async () => {
+test('the DVR keeps what it recorded when stopped mid-drop, a folder change or a restart while saving, and series skips stick', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dvr2-'));
   const pv = await provider(makeTs(dir));
   const url = pv.base + '/live/1.ts';
@@ -200,7 +200,7 @@ test('the DVR keeps what it recorded when stopped mid-drop, a folder change or a
   } finally { dvr.stop(); pv.srv.close(); }
 });
 
-test('the server: record now, stop, play the recording, and Admin → DVR decides who may record', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 90000 }, async () => {
+test('the server: record now, stop, play the recording, and Admin → DVR decides who may record', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dvr-srv-'));
   const pv = await provider(makeTs(dir));
   const port = await freePort();
@@ -220,7 +220,7 @@ test('the server: record now, stop, play the recording, and Admin → DVR decide
     return { status: res.status, body: j, raw: t };
   };
   try {
-    for (let i = 0; i < 300 && !/Ready/.test(out); i++) await wait(100);
+    for (let i = 0; i < 1200 && !/Ready/.test(out) && app.exitCode === null; i++) await wait(100);
     await api('a', 'POST', '/api/login', { password: 'pw-test' });
     const admin = (await api('a', 'POST', '/api/profiles', { name: 'Alex', pin: '1234', avatar: 1 })).body;
     await api('a', 'POST', '/api/admin/lists', { type: 'url', name: 'TV', url: `${pv.base}/list.m3u` });

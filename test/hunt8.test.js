@@ -107,7 +107,7 @@ function social(serve) {
   x.V.areaOff = () => false;
   const src = read('web/js/social.js');
   const { V, S, w } = x;
-  Object.assign(V, { loadSharedLists: async () => ({ conversations: [], profiles: [], presence: [] }), avatar: () => '', fmtClock: () => '', updateUnread() {}, closeSide() { V.watch.side = ''; }, openSide() {}, entry: (k) => ({ k, t: 'movie', n: k }) });
+  Object.assign(V, { loadSharedLists: async () => ({ conversations: [], profiles: [], presence: [] }), avatar: () => '', fmtClock: () => '', updateUnread() {}, closeSide() { V.watch.side = ''; }, openSide() {}, entry: (k) => ({ k, t: 'movie', n: k }), entryOf: async (k) => V.entry(k) });
   V.watch = { it: { k: 'film', n: 'Film', t: 'movie' }, side: 'party' };
   V.player = { started: true, vod: true, position: 50, host: node(), seek(t) { this.position = t; }, _seekFrom() { return this.position; }, osd() {}, video: { paused: false, playbackRate: 1, play: async () => {}, pause() { this.paused = true; } } };
   V.play = () => {};
@@ -168,12 +168,12 @@ test('“For you” opened straight (a reload, a link) has its rows', () => {
 test('multiview: a tile whose provider ends the stream, or goes quiet, starts again', async () => {
   const timers = [], made = [];
   const { V, S, w } = page(['store.js'], (m, p) => ({ body: p === '/api/play/reach' ? { kind: 'ts' } : { sources: [] } }));
-  let r; V.route = (n, f) => { r = f; }; V.areaOff = () => false; V.Player = function () {}; V.Player.prototype._directRoutes = () => [{ kind: 'ts', url: 'http://p/1.ts' }];
+  let r; V.route = (n, f) => { r = f; }; V.areaOff = () => false; V.signMedia = () => false; V.Player = function () {}; V.Player.prototype._directRoutes = () => [{ kind: 'ts', url: 'http://p/1.ts' }];
   w.setInterval = (f, ms) => { timers.push([ms, f]); return timers.length; };
   const waits = []; const st = w.setTimeout; w.setTimeout = (f, ms) => (ms === 2500 || ms === 5000 ? (waits.push(f), 0) : st(f, ms));
   w.mpegts = { getFeatureList: () => ({ mseLivePlayback: true }), Events: { ERROR: 'error', LOADING_COMPLETE: 'end' }, createPlayer: () => { const p = { h: {}, on(n, f) { p.h[n] = f; }, attachMediaElement(v) { p.v = v; }, load() {}, destroy() {} }; made.push(p); return p; } };
   S.conn = 'c'; S.settings = {}; S.byKey = new Map([['a', { k: 'a', t: 'live', n: 'A', u: 'http://p/1.ts' }], ['b', { k: 'b', t: 'live', n: 'B', u: 'http://p/2.ts' }]]); S.live = []; S.data = data();
-  V.ls.get = () => ({ keys: ['a', 'b'], focus: 0 });
+  V.signMedia = () => false; V.ls.get = () => ({ keys: ['a', 'b'], focus: 0 });
   vm.runInContext(read('web/js/multiview.js'), w, { filename: 'multiview.js' });
   r(node(), { q: { get: () => null } }); await tick(60);
   assert.strictEqual(made.length, 2);
@@ -189,6 +189,7 @@ test('multiview: a tile whose provider ends the stream, or goes quiet, starts ag
   } finally { w.Date = Date; }
   waits.splice(0).forEach((f) => f()); await tick(40);
   assert.strictEqual(made.length, 4, 'the one standing still is started again, the one moving isn’t');
+  V.pageCleanup(); // (its 12 seconds to start would run out after the test, and go on to the relay)
 });
 
 test('listings that couldn’t be had just now are marked so, not taken for "no listings"', async () => {
@@ -208,7 +209,7 @@ test('the saved copy of the app stands in for a proxy’s error page, not for ou
   const on = {}; let status = 200;
   const R = (s, from) => ({ status: s, ok: s < 400, redirected: false, from, clone() { return this; }, headers: { get: () => 'app' } });
   const saved = { '/': R(200, 'saved'), '/app.js': R(200, 'saved') };
-  const w = { URL, Promise, Response: { error: () => null }, location: { origin: 'http://x' }, self: { addEventListener: (n, f) => { on[n] = f; } }, caches: { open: async () => ({ put() {} }), match: async (k) => saved[k] }, fetch: async () => R(status, 'net') };
+  const w = { URL, Promise, Response: { error: () => null }, location: { origin: 'http://x' }, self: { addEventListener: (n, f) => { on[n] = f; } }, caches: { open: async () => ({ put() {} }), match: async (k) => saved[k] }, fetch: async () => R(status, 'net'), setTimeout, clearTimeout };
   vm.createContext(w); vm.runInContext(read('web/sw.js'), w);
   const get = async (p, mode, s) => { status = s; let r; on.fetch({ request: { url: 'http://x' + p, method: 'GET', mode }, respondWith: (x) => { r = x; } }); return (await r).from; };
   assert.deepStrictEqual([await get('/', 'navigate', 200), await get('/', 'navigate', 502), await get('/', 'navigate', 503), await get('/', 'navigate', 403), await get('/app.js?v=1', 'cors', 502), await get('/app.js?v=1', 'cors', 503), await get('/app.js?v=1', 'cors', 404)],
@@ -314,7 +315,7 @@ test('counts and headings on Movies, Series and On later are in the app’s lang
   assert.match(read('web/js/browse.js'), /noun = \(type === 'movie' \? V\.t\('Movies'\)/);
 });
 
-test('the same through the server itself, where a list is read beside it and comes packed: a refresh works, and keeps the films', { timeout: 60000 }, async () => {
+test('the same through the server itself, where a list is read beside it and comes packed: a refresh works, and keeps the films', { timeout: 240000 }, async () => {
   const net = require('net'), os = require('os'), http = require('http'), { spawn } = require('child_process');
   let films = 30;
   const prov = http.createServer((q, r) => {
@@ -341,7 +342,7 @@ test('the same through the server itself, where a list is read beside it and com
   } finally { app.kill(); prov.close(); prov.closeAllConnections && prov.closeAllConnections(); }
 });
 
-test('two tabs, one browser: a tab still showing Alex doesn’t write into Bea’s things after the other switched to her', { timeout: 60000 }, async () => {
+test('two tabs, one browser: a tab still showing Alex doesn’t write into Bea’s things after the other switched to her', { timeout: 240000 }, async () => {
   const net = require('net'), os = require('os'), { spawn } = require('child_process');
   const port = await new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'h8s-')), NO_RESPAWN: '1', NO_FRONT: '1', SITE_PASSWORD: 'pw-test' }, stdio: 'ignore' });
@@ -374,7 +375,7 @@ test('a watch party: joining catches up once the film has started; the host’s 
   V.party.join('P'); await tick(20);
   const seek = V.player.seek; V.player.seek = () => {}; // (not started: nothing to move)
   V.emit('party', { party: 'P', kind: 'state', state: { playing: true, pos: 30, rate: 1, at: Date.now(), by: 'you' }, k: 'film' });
-  V.player.seek = seek; await tick(320); V.player.started = true; await tick(300);
+  V.player.seek = seek; await tick(320); V.player.started = true; V.emit('player-started', V.player); await tick(30);
   assert.ok(V.player.position >= 30, 'at the host’s place'); assert.deepStrictEqual(said, []);
   await tick(310);
   V.emit('party', { party: 'P', kind: 'state', state: { playing: false, pos: 31, rate: 1, at: Date.now(), by: 'you' }, k: 'film' });
@@ -416,9 +417,10 @@ test('a page left open over an update of the server gets the new app: at once wh
     w.document.querySelector = (q) => (/script/.test(q) ? { getAttribute: () => '/app.js?v=old' } : null); V.$ = w.document.querySelector;
     V.$$ = () => (typed ? [{ type: 'text', value: 'half', defaultValue: '' }] : []); V.watch = { it: watching ? {} : null }; V.downloads = { busy: () => !!loading };
     const kept = again ? { appFor: 'new' } : {}; V.ls.session = (k, v) => (v === undefined ? kept[k] : (kept[k] = v));
+    V.newAppThere = () => Promise.resolve(true); // (3.0.10: asked first whether it can be had — n310-update)
     V.checkApp('old'); V.checkApp(''); assert.strictEqual(reloads, 0);
     V.checkApp('new'); await tick(15);
-    const first = reloads; V.watch.it = null; V.emit('route', {}); await tick(5);
+    const first = reloads; V.watch.it = null; typed = false; /* (another page: none of the old one's boxes) */ V.emit('route', {}); await tick(5);
     return [first, V.toasts.length, reloads];
   };
   assert.deepStrictEqual(await run(), [1, 0, 1]);

@@ -5,7 +5,18 @@ V.applyBrand = function () {
   var b = S.settings && S.settings.brand;
   var st = V.$('#brand-accent');
   if (!st) { st = document.createElement('style'); st.id = 'brand-accent'; document.head.appendChild(st); }
-  st.textContent = b && b.accent ? ':root{--accent:' + b.accent + ' !important}' : '';
+  // (3.0.10: and what's written on it, white or near black, whichever reads better: it stayed the look's own, which goes
+  // with the look's colour — dark words on a dark red button in Ocean, white ones on a yellow one in Midnight.)
+  var on = b && V.inkOn(b.accent);
+  st.textContent = b && b.accent ? ':root{--accent:' + b.accent + ' !important' + (on ? ';--on:' + on + ' !important' : '') + '}' : '';
+};
+/** White or near black for words on the colour `hex` ('' when it isn't one written #rgb or #rrggbb). */
+V.inkOn = function (hex) {
+  var h = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(String(hex || '').trim());
+  if (!h) return '';
+  h = h[1].length === 3 ? h[1].replace(/./g, '$&$&') : h[1];
+  var l = [0, 2, 4].map(function (i) { var v = parseInt(h.substr(i, 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 1.05 / (0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] + 0.05) >= 4 ? '#ffffff' : '#0b0b0d';
 };
 
 V.enterApp = function () {
@@ -38,7 +49,12 @@ V._enterApp = function () {
     V.ls.set('theme', S.data.prefs.theme || 'midnight');
     V.applyLook();
     V.applyBrand();
-    return V.loadCatalog().then(V.breath);
+    return V.loadCatalog().then(function () {
+      // (Only the start of a big catalogue is here: what Home begins with, by name. A second and a half at most.)
+      if (!S.catalogLoading) return;
+      var late = false;
+      return Promise.race([V.wantItems(V.homeKeys(), S.askedWanted).then(function (n) { if (late && n) V.redraw(); }), new Promise(function (ok) { setTimeout(function () { late = true; ok(); }, 1500); })]);
+    }).then(V.breath);
   }).then(function () {
     clearTimeout(slow); V.loadMsg('');
     V.$('#loading').hidden = true;
@@ -63,7 +79,7 @@ V._enterApp = function () {
     if (S.alerts && S.alerts.length && V.ls.get('alertDay', '') !== new Date().toDateString()) {
       V.ls.set('alertDay', new Date().toDateString());
       var a = S.alerts[0];
-      V.toast(a.kind === 'expiry' ? (a.days < 0 ? V.t('{list} has expired', { list: a.list }) : V.t('{list} expires in {count}', { list: a.list, count: V.plural(a.days, 'day') })) : V.t('{list}: account {status}', { list: a.list, status: a.status }), { error: true, ms: 12000, action: { label: V.t('Details'), fn: function () { V.router.go('#/admin'); } } });
+      V.toast(a.kind === 'expiry' ? (a.days < 0 ? V.t('{list} has expired', { list: a.list }) : a.days === 0 ? a.list + ' ' + V.t('expires today.') : V.t('{list} expires in {count}', { list: a.list, count: V.plural(a.days, 'day') })) : V.t('{list}: account {status}', { list: a.list, status: a.status }), { error: true, ms: 12000, action: { label: V.t('Details'), fn: function () { V.router.go('#/admin'); } } });
     }
     V.drawRemoteBar();
     V.warmEpisodes().then(function (changed) {
@@ -120,7 +136,7 @@ V.boot = function () {
   // (Taken out for everyone — `now`, below — is drawn again whatever is typed on the page; the rest waits: V.redraw.)
   var staleReload = function () {
     var must = S.catNow, had = (S.items || []).length;
-    S.catStale = false; S.catNow = false; S.catLoadedAt = Date.now();
+    S.catStale = false; S.catNow = false; S.catLoadedAt = Date.now(); S.catMust = !!must;
     // (In pieces — the light one, on a TV: the page there stays until all of it has come, and is drawn again then —
     // catalogComplete. Drawn from the first piece, Movies was empty for some seconds, and then back at its top.)
     V.loadCatalog().then(function () { if (!must && had >= 5000 && S.catalogLoading) return; V.renderShell(); if (!must) V.redraw(); else if (!V.watch.it || V.watch.mini) V.router.refresh(); }).catch(function () { S.heardCatalog = ''; /* (not loaded: asked for again once the connection is back — realtime.js) */ });
@@ -166,26 +182,51 @@ V.boot = function () {
   });
   V.on('data', function (f) { if (f === 'list' || f === 'favs' || f === '*') { if (document.body.dataset.page === 'mine') V.router.refresh(); } });
   setInterval(function () { V.checkReminders(); }, 20000);
+  setInterval(function () { V.cardsMoveOn(); }, 60000);
   window.addEventListener('scroll', V.throttle(function () { document.body.classList.toggle('scrolled', window.scrollY > 30); }, 100), { passive: true });
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); V.installPrompt = e; });
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(function () {});
   // Pressing the brand or Home while the mini player is open stays where you are.
   V.$('#brand').onclick = function (e) { e.preventDefault(); V.router.go('#/home'); };
   var tries = 0;
+  // (3.0.10: a line that's there but brings nothing back doesn't fail for minutes, and all that time there was a bare
+  // spinner. It says what it's waiting for — and what was downloaded can be watched meanwhile.)
+  var answered = false, waits = [setTimeout(function () { if (!V.$('.load-msg')) V.loadMsg(V.t('Connecting to the server…')); }, 4000), setTimeout(function () {
+    V.idb.all('dl').then(function (l) {
+      var box = V.$('#loading');
+      if (answered || !box || box.hidden || !(l || []).some(function (r) { return r && r.status === 'done'; })) return;
+      var b = document.createElement('button');
+      b.className = 'btn load-dl'; b.textContent = V.t('Downloads');
+      b.onclick = function () { given = true; done(); box.hidden = true; V.offlineMode(); };
+      box.appendChild(b);
+    });
+  }, 10000)];
+  var given = false;
+  var done = function () { answered = true; waits.forEach(clearTimeout); V.loadMsg(''); var b = V.$('#loading .load-dl'); if (b) b.remove(); };
   var load = function () { V.api('/api/boot', { allow401: true }).then(function (b) {
-    V.loadMsg('');
+    if (given) return; // (in Downloads: it looks for the server itself, and goes back in)
+    done();
     S.boot = b;
     S.settings = b;
+    if (b.app && V.checkApp) V.checkApp(b.app); // (this script may be an older one than its page: "Who's watching?" has no live connection to say so)
     V.$('#loading').hidden = true;
     // Straight back into this device's profile (unless this device asks “Who’s watching?” every time).
-    if (b.current && (!V.ls.get('askProfile', false) || /[?&]stay\b/.test(location.search))) return V.enterApp();
+    if (b.current && (!V.ls.get('askProfile', false) || /[?&]stay\b/.test(location.search))) {
+      // (And the next start can count on it: early.js.)
+      if (!V.ls.get('askProfile', false) && (V.ls.get('again', null) || {}).p !== b.current) V.ls.set('again', { p: b.current, lite: V.liteCatalog() ? 1 : 0 });
+      return V.enterApp();
+    }
+    // (Someone has to be chosen first: what was asked for the last one isn't theirs.)
+    V.ls.del('again'); window._ahead = null;
     V.showProfiles();
   }).catch(function (e) {
+    if (given) return;
     // The server may just be restarting: give it a few seconds before falling back to downloads.
     if ((e.offline && navigator.onLine !== false || e.status >= 502 && e.status <= 504) && ++tries < 5) {
       V.loadMsg(V.t('Connecting to the server…'));
       return setTimeout(load, 1500 * tries);
     }
+    done();
     V.$('#loading').hidden = true;
     if (e.status === 401) return location.replace('/');
     if (e.offline) return V.offlineMode();
@@ -221,9 +262,13 @@ V.offlineMode = function () {
   var again = function () {
     clearTimeout(timer);
     tries++;
-    fetch('/api/boot', { headers: { 'X-App': '1' }, cache: 'no-store', credentials: 'same-origin' }).then(function (r) {
+    // (One that gets no answer is taken back and asked again: a line that swallowed it is good again long before the
+    // browser gives it up, minutes later. 3.0.10)
+    var ac = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ac) ac.abort(); }, 20000);
+    fetch('/api/boot', { headers: { 'X-App': '1' }, cache: 'no-store', credentials: 'same-origin', signal: ac ? ac.signal : undefined }).then(function (r) {
+      clearTimeout(t);
       if (r.ok || r.status === 401) back(); else timer = setTimeout(again, Math.min(30000, 3000 * tries));
-    }, function () { timer = setTimeout(again, Math.min(30000, 3000 * tries)); });
+    }, function () { clearTimeout(t); timer = setTimeout(again, Math.min(30000, 3000 * tries)); });
   };
   window.addEventListener('online', function () { tries = 0; again(); });
   timer = setTimeout(again, 3000);
