@@ -51,7 +51,7 @@ if (asFront) {
   const fcfg = require('./lib/config');
   const tlsF = require('./lib/front').readTls(fcfg);
   require('./lib/front').startFront({
-    script: __filename, args: process.argv.slice(2), execArgv: [...process.execArgv, ...(have < want * 0.9 ? [`--max-old-space-size=${want}`] : [])],
+    script: __filename, args: process.argv.slice(2), execArgv: [...process.execArgv, ...(have < want * 0.9 || (most < os.totalmem() && have > want * 1.1) ? [`--max-old-space-size=${want}`] : [])],
     port: fcfg.port, host: fcfg.host, tls: tlsF, dataDir: fcfg.dataDir,
   });
   return; // (the rest of this file runs in the child)

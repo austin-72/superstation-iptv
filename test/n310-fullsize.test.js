@@ -158,13 +158,13 @@ test('a match asked for again by the better name stays until TMDB answers, and g
     assert.ok(D.K);
     const n = asked; await t.match(it); assert.strictEqual(asked, n, 'once');
     M.K = { id: 9, type: 'movie', re: 1 };
-    fs.rmSync(t.dir, { recursive: true, force: true }); fs.mkdirSync(t.dir);
+    t.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-')); // (another folder: an answer may still be on its way into the last one)
     results = [{ id: 346364, title: 'It', release_date: '2017-09-06' }];
     assert.strictEqual((await t.details(it)).tmdb, 346364);
     assert.deepStrictEqual(M.K, { id: 346364, type: 'movie' });
     // None by that name: the old one goes, with its details.
     M.K = { id: 9, type: 'movie', re: 1 }; D.K = { tmdb: 9, title: 'Class of 2017', v: 2, at: Date.now() };
-    fs.rmSync(t.dir, { recursive: true, force: true }); fs.mkdirSync(t.dir);
+    t.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-'));
     results = [];
     assert.strictEqual(await t.details(it), null);
     assert.ok(M.K.none && !D.K);

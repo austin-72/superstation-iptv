@@ -3,6 +3,14 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.0.11
+
+- With ffmpeg 8 (the Docker image has it), channels that are interlaced were converted with comb lines on everything that
+  moves, and HDR films with washed-out colours: ffmpeg 8 lists what it can do in another shape, and the app read an empty
+  list. Converting an HDR film takes more of the processor now, as it did with ffmpeg 7 and before.
+- In a container with a memory limit the server keeps to its share of it in every case.
+- Tests: five that only passed with ffmpeg 6, or depended on how fast the computer is.
+
 ## 3.0.10
 
 A night of improvements across the whole app, then checks of the result, with a real browser and a pretend provider.
