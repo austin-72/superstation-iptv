@@ -3,6 +3,43 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.0.12
+
+What the app's own error reports said, looked into one by one, and a few good ideas from people's own versions.
+
+**Playing**
+- The server stopped answering for 2 to 6 seconds every 15 minutes, day and night, on a setup with thousands of
+  event channels, and again at the end of each catalogue build: everything playing through it paused. The names of
+  10,000 event channels were taken apart twice each time, and 33,000 channels linked to the guide, in one go. What a
+  name says is remembered now, and the rest is done in small slices.
+- A film started only when its provider had said what's inside, however long that took. It's waited for 1 to 2.5
+  seconds at most, and a silent provider no longer hides what is known of the other copies.
+- Live channels that need converting start in about 5 seconds instead of 12 on an account that allows one connection.
+- Consoles, iPhones and TVs: a film's first bytes were read to see whether the device plays it itself, which it had
+  already said it doesn't. Not any more; starts are quicker, most of all with a slow provider.
+- Conversions have a folder of their own for each user the server runs as, so nothing else run beside the server can
+  take it. When the folder can't be used, another is chosen at once, also while running, and the log says so.
+- When a film through the relay can't keep up, the log says what the provider sent and what the film needs.
+
+**Guide and titles**
+- A channel gets its own country's listings, never another channel's: "ITV +1" had ITV 1's, "ESPN+ 2" had ESPN 2's, and
+  an American guide could end up on a British channel. More names find their guide channel ("BBC 1", "beIN Sport 1",
+  "TF1 QHD"). Part of the idea is raphael's (rafal83).
+- An episode whose picture is gone from the provider shows TMDB's (raphael's idea too).
+- Two films of one name and year in your own folders are two titles when their TMDB numbers say so (crispyduck00's
+  idea).
+
+**Downloads and files**
+- A download that broke off half-way, or whose conversion failed, was kept as a whole film. It's a failed download now,
+  and says why.
+- A file in the data folder that a shared folder won't let be read for a moment is read again. It was taken for empty.
+- Half-written files left by an interrupted save are cleared a while after a start.
+
+**Error reports**
+- A provider that refuses or breaks down is one report with the titles in it, not one for each way it said no.
+- A "Slow to start" report says where the seconds went.
+- *Cast this video* with no device around says so in plain words.
+
 ## 3.0.11
 
 - With ffmpeg 8 (the Docker image has it), channels that are interlaced were converted with comb lines on everything that

@@ -84,7 +84,7 @@ test('a smaller picture the viewer chose is what’s tried first, on the next ch
   const s = fs.readFileSync(path.join(__dirname, '../web/js/player.js'), 'utf8');
   const src = s.slice(s.indexOf('PP._planNow = function'), s.indexOf('/**\n * Does this browser let this https page'));
   const plan = async (quality, info, routing) => {
-    const V = { en: (x) => x, guessKind: () => 'ts', relayOn: () => true, mixedOk: async () => false, mkvPlays: () => false, mbSupported: () => false, device: {}, api: async () => info };
+    const V = { en: (x) => x, playCaps: () => ({}), guessKind: () => 'ts', relayOn: () => true, mixedOk: async () => false, mkvPlays: () => false, mbSupported: () => false, device: {}, api: async () => info };
     const ctx = vm.createContext({ PP: {}, V, S: { settings: { ffmpeg: true, routing } }, navigator: { userAgent: '' }, location: { protocol: 'https:', origin: '' }, window: {}, Promise });
     vm.runInContext(src, ctx);
     const p = Object.assign({ url: 'https://relay/x', headers: {}, token: 1, alt: -1, _quality: () => quality, _directRoutes: () => [{ via: 'direct', kind: info.kind }] }, ctx.PP);

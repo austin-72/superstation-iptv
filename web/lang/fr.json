@@ -2969,6 +2969,7 @@
     "No sound from this file — converting it in this browser…": "Pas de son avec ce fichier — conversion dans ce navigateur…",
     "No sound from this file — converting on the server…": "Pas de son avec ce fichier — conversion sur le serveur…",
     "Slow to start ({x})": "Lent à démarrer ({x})",
+    "Slow to start: none of the providers answered in time": "Lent à démarrer: aucun fournisseur n’a répondu à temps",
     "Convert on the server": "Convertir sur le serveur",
     "Next channel": "Chaîne suivante",
     "Can’t play this right now": "Lecture impossible pour l’instant",

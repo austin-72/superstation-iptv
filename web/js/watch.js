@@ -746,7 +746,11 @@ V.cast = function (btn) {
     if (cast.framework.CastContext.getInstance().getCurrentSession()) items.push({ label: V.t('Stop casting'), icon: 'x', fn: V.castStop });
   }
   if (v.webkitShowPlaybackTargetPicker) items.push({ label: 'AirPlay', icon: 'cast', fn: function () { p.airplay(); } });
-  else if (v.remote && v.remote.prompt) items.push({ label: V.t('Cast this video'), icon: 'cast', fn: function () { v.remote.prompt().catch(function (e) { V.toast(V.tm(e.message) || V.t('No devices found'), { error: true }); }); } });
+  else if (v.remote && v.remote.prompt) items.push({ label: V.t('Cast this video'), icon: 'cast', fn: function () { v.remote.prompt().catch(function (e) {
+    // (3.0.12: Chrome's own words for "none found" were shown: "Failed to execute 'prompt' on 'RemotePlayback'…". And closing its list isn't an error.)
+    if (e && e.name === 'NotAllowedError') return;
+    V.toast(e && e.name === 'NotFoundError' ? V.t('No devices found') : V.tm((e && e.message) || '') || V.t('No devices found'), { error: true });
+  }); } });
   V.api('/api/devices').then(function (devs) {
     var others = devs.filter(function (d) { return d.conn !== S.conn && d.ok !== false; });
     if (others.length) { items.push({ sep: true }); items.push({ header: V.t('Play on another device') }); }

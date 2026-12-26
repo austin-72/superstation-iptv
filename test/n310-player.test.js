@@ -147,7 +147,7 @@ test('the first list of a conversion: a console waits for its three pieces, an i
   const after = async (s, every) => { // (a provider sending a piece every so many seconds)
     let now = 0;
     const list = () => '#EXTINF:4\n'.repeat(1 + Math.floor(now / 1000 / every));
-    const text = await vm.runInNewContext('(async () => { let text = list();' + code + ' return text; })()', { s: Object.assign({ own: true }, s), got: { list: 1 }, res: {}, file: 'x', list, fs: { promises: { readFile: async () => list() } }, Date: { now: () => now }, setTimeout: (f, ms) => { now += ms; f(); }, Promise });
+    const text = await vm.runInNewContext('(async () => { let text = list();' + code + ' return text; })()', { s: Object.assign({ own: true }, s), got: { list: 1 }, res: {}, file: 'x', list, media: { readList: async () => list() }, Date: { now: () => now }, setTimeout: (f, ms) => { now += ms; f(); }, Promise });
     return [Math.round(now / 1000), text.split('\n').length - 1];
   };
   const eq = (a, b, m) => assert.strictEqual(a.join(), b.join(), m);

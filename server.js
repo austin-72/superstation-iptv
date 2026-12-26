@@ -589,7 +589,7 @@ function jobsAfterCatalog() {
   }, 3 * 60e3);
   parkTimer.unref();
 }
-epg.onChange = () => { if (catalog && catalog.epgChanged()) hub.toAll('catalog', { version: catalog.version }); };
+epg.onChange = () => { if (catalog) catalog.epgChangedSoon().then((changed) => { if (changed) { nowCache.clear(); hub.toAll('catalog', { version: catalog.version }); } }).catch((e) => log('Guide links:', e.message)); };
 
 // ---- the finished catalogue, saved for a quick start next time (lib/catsnap.js)
 // Putting a catalogue of millions of entries together takes minutes (reading every list, sorting out duplicates and
@@ -1506,6 +1506,8 @@ function withEpisodeMeta(show, list) {
     if (t && plainEpTitle(o.et, show)) out.et = t;
     if (plot && !o.plot) out.plot = plot.slice(0, 400);
     if (still && (!o.i || o.i === show.logo || o.i === show.poster)) out.i = still;
+    // (3.0.12: providers delete their own pictures, and the episode was left with an empty tile: this one instead then.)
+    else if (still && still !== o.i) out.i2 = still;
     if (air) out.air = air;
     if (mins && !o.d) out.d = mins * 60;
     if (r && !o.r) out.r = r;
@@ -1933,7 +1935,7 @@ route('GET', '/api/epg/why/:k', (req, res, p, q, ctx) => {
   }
   if (!guides.length && !epg.stats().channels) return out('no-guide', 'No TV guide has been added to this server yet, so no channel has listings.', 'Admin → TV guides → add your provider’s guide address, or use “Find guides”.');
   if (failed.length && failed.length === guides.length) return out('failed', 'The TV guide couldn’t be downloaded' + (admin ? ' (' + String(failed[0].status.error || 'unknown error').slice(0, 120) + ')' : '') + ', so there are no listings right now.', 'Admin → TV guides → Refresh, or check the guide’s address.');
-  const id = epg.resolve({ epgOverride: it.eo, tvgId: it.tvgId, tvgName: it.tvgName, name: it._o ? it._o.n : it.n });
+  const id = epg.resolve({ epgOverride: it.eo, tvgId: it.tvgId, tvgName: it.tvgName, name: it._o ? it._o.n : it.n, co: it.co, shared: it._es });
   if (id) return out('empty', 'A guide lists this channel but has no programmes for it — the guide’s provider sends none.', 'Admin → Lists → edit channels → pick another guide channel for it, or add a second guide.');
   return out('no-match', 'None of the ' + (guides.length || 'added') + ' TV guide' + (guides.length === 1 ? '' : 's') + ' carr' + (guides.length === 1 ? 'ies' : 'y') + ' this channel' + (it.tvgId ? (admin ? ' (the provider calls it “' + String(it.tvgId).slice(0, 60) + '”)' : '') : ' (the provider gave it no guide name)') + '. The channel itself still plays.', 'Admin → Lists → edit channels → pick its guide channel by hand, or add a guide that covers it (“Find guides”).');
 }, 'site');
@@ -2077,6 +2079,12 @@ async function reachOf(req, it, b, me = '') {
   const origin = typeof b.origin === 'string' && /^https?:\/\/[^/]+$/.test(b.origin) ? b.origin : `${req.secure ? 'https' : 'http'}://${req.headers.host}`;
   if (b.forget) { reach.forget(src.input, origin); return { ok: true }; }
   const alt = Number.isInteger(b.alt) ? b.alt : -1;
+  // (3.0.12: an MKV's first bytes are read to see whether this device plays such a file itself. A console, an iPhone or
+  // a TV says that it plays none: that was a connection to the provider, and a pause after it on an account of one, for
+  // nothing before each of their converted starts: nothing else is done with it. And the provider's own word about the
+  // film is only asked for then, not waited for: the conversion wants to know it next.)
+  const mkv = !(b.caps && typeof b.caps === 'object' && b.caps.mkv === false);
+  const said = () => { const p = copyCodecs(it, alt, 2500).catch(() => null); return mkv ? p : null; };
   // Through the stream relay: the device fetches from the relay, which sends the headers the provider needs and lets
   // web pages read the answer — so it plays "directly" without this server or the provider's permission.
   if (relayOf.uses(srcList(it, alt))) {
@@ -2095,14 +2103,14 @@ async function reachOf(req, it, b, me = '') {
     // Xtream live channels in MPEG-TS are also served as HLS (better on phones and TVs): that through the relay too.
     const xh = it.t === 'live' && kind === 'ts' ? xtreamHls(raw) : '';
     if (xh) out.alt = { url: relayOf.wrap(xh, headers), mse: true, split: false };
-    if (kind === 'ffmpeg' || kind === 'native') { const cx = (await copyCodecs(it, alt).catch(() => null)) || (kind === 'ffmpeg' && (it.t === 'movie' || it.t === 'episode') ? await sniffCodecs(it, alt, me) : null); if (cx) out.codecs = cx; }
+    if (kind === 'ffmpeg' || kind === 'native') { const cx = (await said()) || (mkv && kind === 'ffmpeg' && (it.t === 'movie' || it.t === 'episode') ? await sniffCodecs(it, alt, me) : null); if (cx) out.codecs = cx; }
     return out;
   }
   if (videoViaProxy(srcList(it, alt))) return { kind: '', url: src.input, blocked: 'proxy' };
   const out = await reach.check(src.input, { h: src.headers }, origin, typeof b.ua === 'string' ? b.ua.slice(0, 300) : '', { limit: lastFree(it, alt, me) ? 1 : connLimit(it, alt), formats: listFormats(it, alt), mixedOk: !!b.mixedOk });
   // Films and episodes: Chrome and Edge play many MKV files themselves when the codecs suit — the provider says which.
   if (out.kind === 'ffmpeg' || out.kind === 'native') {
-    const cx = (await copyCodecs(it, alt).catch(() => null)) || (out.kind === 'ffmpeg' && (it.t === 'movie' || it.t === 'episode') && !out.blocked ? await sniffCodecs(it, alt, me) : null);
+    const cx = (await said()) || (mkv && out.kind === 'ffmpeg' && (it.t === 'movie' || it.t === 'episode') && !out.blocked ? await sniffCodecs(it, alt, me) : null);
     if (cx) out.codecs = cx;
   }
   return out;
@@ -2245,6 +2253,17 @@ const concurrency = new Concurrency(D, {
   extra: (id) => relayFinished.extra(id),
 });
 /**
+ * The log's line for a time the relay couldn't keep up. (3.0.12: it only said how many were watching and connections in
+ * use, which read as if the relay were too slow. Nearly always the provider sends one film slower than it plays.)
+ */
+function strainLine(name, e) {
+  const mb = (b) => (b * 8 / 1e6).toFixed(1), of = `${e.viewers} watching, ${e.runs}${e.budget ? ' of ' + e.budget : ''} connection${(e.budget || e.runs) === 1 ? '' : 's'} in use`;
+  if (e.stalled) return `Stream relay: ${e.stalled} waiting to start${name ? ' from ' + name : ''}, every connection was busy (${of}).`;
+  if (e.need > 0 && e.rate >= 0) return `Stream relay: ${name || 'a provider'} sent ${mb(e.rate)} Mbit/s, what’s being watched needs ${mb(e.need)} (${of}).`;
+  return `The stream relay couldn’t keep up${name ? ' with ' + name : ''}: ${of}.`;
+}
+
+/**
  * Films and episodes through the stream relay. Every 10 s (5 s while any play) the server asks the relay which it has
  * whole on its disk — their viewers no longer use a provider connection, so those don't count towards the list's limit
  * — and tells it what's still being played, so it stops fetching films nobody watches.
@@ -2319,7 +2338,7 @@ const relayFinished = (() => {
         // (Said once: after this server restarts, the relay sends all it still remembers again — hundreds of old
         // moments were logged as if they had just happened.)
         if (!concurrency.relayStrain(lid, e)) continue;
-        log(`The stream relay couldn’t keep up${lid ? ' with ' + ((lists.all().find((l) => l.id === lid) || {}).name || 'a list') : ''}: ${e.viewers} watching, ${e.runs}${e.budget ? ' of ' + e.budget : ''} connections.`);
+        log(strainLine((lists.all().find((l) => l.id === lid) || {}).name || '', e));
       }
       seq = Math.max(seq, j.seq || 0);
     } finally { busy = false; }
@@ -2408,14 +2427,23 @@ async function sniffCodecs(it, alt = -1, me = '') {
   if (cx && lastFree(it, alt, me)) await new Promise((ok) => setTimeout(ok, 1200));
   return cx;
 }
-async function copyCodecs(it, alt = -1) {
+/**
+ * ms: wait no longer than this for a provider that hasn't said yet (its answer is kept for the next time). A start waited
+ * for it as long as the provider took, up to two minutes, before anything was opened; and one with nothing to say about a
+ * film was asked again at each step of each start. (3.0.12)
+ */
+async function copyCodecs(it, alt = -1, ms = 0) {
   const a = alt >= 0 && it.alts && it.alts[alt] ? it.alts[alt] : null;
   if (it.t === 'episode') return (a ? a.cx : it.cx) || null;
   const ref = copyVodRef(it, alt);
   if (!ref) return null;
   const key = `${ref.lid}:${ref.id}`;
   if (codecMemo.has(key)) return codecMemo.get(key);
-  const info = await vodInfo(ref.lid, ref.id);
+  if (ms && vodQuiet(ref, ms)) return null;
+  const asked = vodInfo(ref.lid, ref.id);
+  let late = null;
+  const info = await (!ms ? asked : Promise.race([asked, new Promise((ok) => { late = setTimeout(() => ok(null), ms); })]).finally(() => clearTimeout(late)));
+  if (ms && !info) return null; // (not said in time: not remembered as "nothing known")
   const v = (info && info.video) || {}, au = (info && info.audio) || {};
   const cx = v.codec_name ? { v: String(v.codec_name).toLowerCase(), a: String(au.codec_name || '').toLowerCase(), pix: String(v.pix_fmt || '') } : null;
   if (cx && v.color_transfer) cx.tr = String(v.color_transfer).slice(0, 20); // (HDR or not, when the provider says)
@@ -2447,8 +2475,21 @@ const vodAsking = new Map();
 function vodInfo(lid, id) {
   const k = `${lid}:${id}`;
   let p = vodAsking.get(k);
-  if (!p) { p = lists.xtVod(lid, id).finally(() => vodAsking.delete(k)); vodAsking.set(k, p); }
+  if (!p) {
+    p = lists.xtVod(lid, id).then((i) => { vodSilent.delete(k); return i; }, (e) => { vodSilent.set(k, Date.now()); if (vodSilent.size > 5000) vodSilent.delete(vodSilent.keys().next().value); throw e; }).finally(() => vodAsking.delete(k));
+    p.since = Date.now();
+    vodAsking.set(k, p);
+  }
   return p;
+}
+/**
+ * Is there no use in waiting for a provider's word about this film as it starts? It has been asked for longer than ms
+ * already, or it had nothing to say (or didn't answer) in the last ten minutes. (3.0.12)
+ */
+const vodSilent = new Map(); // "list:film" → when
+function vodQuiet({ lid, id }, ms) {
+  const k = `${lid}:${id}`, p = vodAsking.get(k);
+  return p ? Date.now() - p.since >= ms : Date.now() - (vodSilent.get(k) || 0) < 600e3;
 }
 /** The TMDB details a film's copies are measured against — only once they're for its current match. */
 function matchMeta(it) {
@@ -2485,13 +2526,14 @@ function copyFacts(it, alt, m = matchMeta(it)) {
 /**
  * Asks the providers for the film info of a title's copies they haven't been asked about: one request at a time per
  * provider list, the lists at once. Waits at most ms (the rest carry on, for next time).
+ * start: for a film that's about to play — one that has just said nothing isn't asked, and waited for, again (vodQuiet).
  */
-function surveyCopies(it, ms = 8000) {
+function surveyCopies(it, ms = 8000, start = false) {
   if (!it || it.t !== 'movie') return Promise.resolve();
   const by = new Map();
   for (const alt of goodCopies(it)) {
     const r = copyVodRef(it, alt);
-    if (r && !lists.xtVodCached(r.lid, r.id)) (by.get(r.lid) || by.set(r.lid, []).get(r.lid)).push(r);
+    if (r && !lists.xtVodCached(r.lid, r.id) && !(start && vodQuiet(r, ms))) (by.get(r.lid) || by.set(r.lid, []).get(r.lid)).push(r);
   }
   if (!by.size) return Promise.resolve();
   const work = Promise.all([...by.values()].map(async (rs) => { for (const r of rs.slice(0, 40)) await vodInfo(r.lid, r.id).catch(() => null); }));
@@ -2607,9 +2649,11 @@ route('POST', '/api/play/sources', async (req, res, p, q, ctx) => {
   const vodItem = it.t === 'movie' || it.t === 'episode';
   // (And how long each copy of a film runs, from its provider's info, while that's asked for anyway: the copies that
   // run as long as TMDB's entry go first — the others are likely another film, another cut, or a trailer.)
-  const survey = it.t === 'movie' && copies.length > 1 ? surveyCopies(it, 2500).catch(() => {}) : null;
+  const survey = it.t === 'movie' && copies.length > 1 ? surveyCopies(it, 2500, true).catch(() => {}) : null;
   const cxs = caps && vodItem && copies.length > 1
-    ? await Promise.race([Promise.all(copies.map((alt) => copyCodecs(it, alt).catch(() => null))), new Promise((r) => setTimeout(() => r(copies.map(() => null)), 2500))])
+    // (Each by itself, 3.0.12: one provider that hadn't said within the 2.5 s, and what was known of every other copy was
+    // dropped with it — the copy this device plays as it is went behind one that has to be converted.)
+    ? await Promise.all(copies.map((alt) => copyCodecs(it, alt, 2500).catch(() => null)))
     : copies.map(() => null);
   // Priority profiles: when a provider has no free connection, a priority viewer takes one from someone on a standard
   // profile (their player stops and says who needed it). Standard viewers can't take one from a priority viewer.
@@ -2684,7 +2728,7 @@ route('POST', '/api/play/sources', async (req, res, p, q, ctx) => {
   if (b.reach && typeof b.reach === 'object' && order.length && !allBusy && !order[0].bump.length && it.t !== 'catchup') {
     const alt = order[0].alt;
     const asked = Date.now();
-    const info = await reachOf(req, it, { alt, origin: b.origin, ua: b.reach.ua, mixedOk: b.mixedOk }, ctx.conn).catch(() => null);
+    const info = await reachOf(req, it, { alt, origin: b.origin, ua: b.reach.ua, mixedOk: b.mixedOk, caps: b.caps }, ctx.conn).catch(() => null);
     // (No answer in its 12 seconds: said so, or the device asked the same again and waited another 12 for it. 3.0.10)
     if (info || Date.now() - asked > 5000) first = { alt, info };
   }
@@ -3088,7 +3132,7 @@ const starting = new Map();
 const notWanted = () => new HttpError(410, 'Not wanted any more');
 route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
-  const b = await readObj(req);
+  const b = await readObj(req), askedAt = Date.now();
   if (typeof b.cancel === 'string') { const stop = starting.get(prof.id + '|' + b.cancel); if (stop) stop(); return { ok: !!stop }; }
   // (The viewer gave up while it started — zapped to another channel, closed the page: the look and the conversion stop
   // at once, not when they're done; see lib/media.js.)
@@ -3164,7 +3208,7 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
     };
   };
   const cantConvert = (d) => new HttpError(415, `This video’s format (${d.cant.toUpperCase()}) is one the server’s ffmpeg can’t convert${media.version ? ` (ffmpeg ${media.version})` : ''}. A newer ffmpeg may.`);
-  const start = (d) => media.startSession({ input: src.input, headers: src.headers, live: d.live, seek: d.seek, video: d.transcode ? 'h264' : 'copy', audioOnly: d.audioOnly, audioTrack: d.audioTrack, height: height || (d.transcode ? (saverH && (!capH || saverH < capH) ? saverH : capH) : 0), label: it.n, owner: prof.id, ip: clientIp(req), priority: (pid) => !!(accounts.profile(pid) || {}).priority, fmp4: d.seg === 'fmp4', hdr: d.hdr, interlaced: d.interlaced, noAudio: d.noAudio, copySound: d.copySound, vcodec: d.vcodec, keyed: !!(caps && caps.keyed), own, signal: left.signal, ahead: b.sign === true && !d.live ? 3 : 1 }).catch((e) => { if (left.signal.aborted) return null; throw e; });
+  const start = (d, sig = left.signal) => media.startSession({ input: src.input, headers: src.headers, live: d.live, seek: d.seek, video: d.transcode ? 'h264' : 'copy', audioOnly: d.audioOnly, audioTrack: d.audioTrack, height: height || (d.transcode ? (saverH && (!capH || saverH < capH) ? saverH : capH) : 0), label: it.n, owner: prof.id, ip: clientIp(req), priority: (pid) => !!(accounts.profile(pid) || {}).priority, fmp4: d.seg === 'fmp4', hdr: d.hdr, interlaced: d.interlaced, noAudio: d.noAudio, copySound: d.copySound, vcodec: d.vcodec, keyed: !!(caps && caps.keyed), own, signal: sig, ahead: b.sign === true && !d.live ? 3 : 1 }).catch((e) => { if (sig.aborted) return null; throw e; });
   // Quicker: when the format is already known (the provider's details for a film or episode; a live channel is almost
   // always H.264) and the account has room for two connections, the conversion starts straight away with the look
   // inside alongside, instead of one after the other — a few seconds sooner. If the look finds it needs something
@@ -3172,15 +3216,22 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
   // (3.0.9: a film the stream relay keeps whole takes one connection however many read it — the look and the conversion
   // both read the relay's copy — so one free connection is enough for that, and nothing has to be let go in between:
   // on an account of one, every converted film waited for the look and 1.5 s more.)
-  let guess = null;
+  let guess = null, unsure = false; // (unsure: a film nobody has said anything about, taken for H.264)
   const shared = !!src.whole && relayFinished.joins(it, alt), lastOne = lastFree(it, alt, ctx.conn);
   if (!wasCached && !src.local && !isProto && settings().quickStart !== false && (!height || b.mode === 'transcode')) {
     const lid = srcList(it, alt);
     const lim = connLimit(it, alt);
     const others = viewersOn(lid).filter((c) => !(c.relayShared ? c.viewers.every((v) => v.id === ctx.conn) : c.viewers ? onlyBy(c, ctx.conn) : c.id === ctx.conn)).length + held.count(lid);
     if (lim === 0 || others + (shared ? 1 : 2) <= lim) {
-      const cx = film && b.mode !== 'transcode' ? await copyCodecs(it, alt).catch(() => null) : null;
-      if (b.mode === 'transcode' || !film || (cx && cx.v)) {
+      // (3.0.12: a film nobody has said anything about, read from the relay's own copy: made as if it were H.264, which
+      // most are, as a channel is — the look costs no connection there, and when it finds something else the conversion
+      // starts again that way. It waited for the look, and the look for a provider asked about it that had nothing to say:
+      // 10 seconds of a console's 20. Not the kinds of file that hardly ever hold it. What was seen of an MKV as this
+      // device was told how to reach it — sniffCodecs — counts as said.)
+      let cx = film && b.mode !== 'transcode' ? await copyCodecs(it, alt, shared ? 1000 : 2500).catch(() => null) : null;
+      if (!cx && film) cx = codecMemo.get('sniff:' + (b.url || copyUrl(it, alt))) || null;
+      if (b.mode === 'transcode' || !film || (cx && cx.v) || (shared && !/\.(avi|wmv|asf|mpe?g|vob|divx|rm|rmvb|flv|3gp|ogm|webm)(?:[?#]|$)/i.test(copyUrl(it, alt) || ''))) {
+        unsure = film && b.mode !== 'transcode' && !(cx && cx.v);
         guess = decide(cx && cx.v ? { vcodec: cx.v, pixfmt: cx.pix || '', acodec: cx.a || 'aac', duration: 0, transfer: cx.tr || '' } : null);
         if (guess.cant) throw cantConvert(guess);
         if (!film && b.live !== false) { guess.live = true; guess.finite = false; guess.seek = 0; guess.duration = 0; }
@@ -3189,23 +3240,40 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
   }
   if (left.signal.aborted || res.destroyed || res.closed) throw notWanted();
   // (t: where the time went — the look inside, getting the conversion going — for Admin → Statistics → Time to start.)
-  const t0 = Date.now(), t = { look: 0, conv: 0 };
+  // (prep: what came before those, room made at the provider and its word about the film; first: from ffmpeg's start to its
+  // first piece, the rest of conv being the pieces a TV's own player is given besides. For the "Slow to start" reports. 3.0.12)
+  const t0 = Date.now(), t = { prep: t0 - askedAt, look: 0, conv: 0, first: 0 };
   if (guess) {
     // (The conversion is what the viewer waits for: once it's ready, the look inside gets 5 more seconds, not 15.)
     const look = media.probe(src.input, { headers: src.headers, timeout: 15000, signal: left.signal, live: !film, once: guess.transcode && !guess.audioOnly ? 'sdr' : true }).catch(() => null);
-    s = await start(guess);
-    if (!s) throw notWanted();
+    const other = (d) => !!d.cant || d.transcode !== guess.transcode || d.audioOnly !== guess.audioOnly || d.audioTrack !== guess.audioTrack || d.live !== guess.live || d.seg !== guess.seg || d.noAudio !== guess.noAudio || (d.transcode && d.hdr && !guess.hdr && media.canTonemap);
+    // (3.0.12: a guess the look finds wrong is dropped there and then. Its first piece was waited for all the same, and
+    // only then was the right one begun; and one that couldn't be made at all — VP9 in these pieces — was an error.)
+    const wrong = new AbortController();
+    left.signal.addEventListener('abort', () => wrong.abort(), { once: true });
+    look.then((p) => { if (p && other(decide(p))) wrong.abort(); }).catch(() => {});
+    let failed = null;
+    s = await start(guess, wrong.signal).catch((e) => { failed = e; return null; });
+    if (left.signal.aborted) throw notWanted();
     t.conv = Date.now() - t0;
     pr = await Promise.race([look, new Promise((ok) => setTimeout(() => ok(null), 5000))]);
     // (A channel's picture that hadn't come yet when the look ended: the copy's own first piece says what it is.)
-    if (pr && !film && pr.vcodec && !pr.height && !guess.transcode && !guess.audioOnly) pr = await media.lookAtPiece(pr, s, src.input, src.headers);
+    if (s && pr && !film && pr.vcodec && !pr.height && !guess.transcode && !guess.audioOnly) pr = await media.lookAtPiece(pr, s, src.input, src.headers);
+    // (Not looked at in time, and nobody's word for the guess: the first piece says what the picture is. A film that isn't
+    // H.264 would have been left as it is, for a device that can't show it.)
+    if (!pr && unsure) {
+      if (!s) pr = await look;
+      else { const x = await media.lookInPiece(s); if (x && x.vcodec && media.needsVideoTranscode(x, codecs, caps)) pr = { ...x, duration: 0, audio: [], subs: [], chapters: [] }; }
+    }
+    if (left.signal.aborted) throw notWanted();
     t.look = Date.now() - t0 - t.conv;
     d = decide(pr);
+    if (failed && !(pr && other(d))) throw failed;
     if (!pr) d = guess; // (the look inside didn't answer: what's running stays)
-    else if (d.cant) { media.stopSession(s.id); throw cantConvert(d); }
-    else if (d.transcode !== guess.transcode || d.audioOnly !== guess.audioOnly || d.audioTrack !== guess.audioTrack || d.live !== guess.live || d.seg !== guess.seg || d.noAudio !== guess.noAudio || (d.transcode && d.hdr && !guess.hdr && media.canTonemap)) {
-      log(`Session ${s.id}: the stream needs ${d.transcode !== guess.transcode ? (d.transcode ? 'converting' : 'no converting') : d.live !== guess.live ? 'playing as a film' : d.seg !== guess.seg ? 'another kind of pieces' : d.noAudio !== guess.noAudio ? 'its sound left out' : d.hdr && !guess.hdr ? 'its HDR colours brought down' : 'another audio track'} — starting again`);
-      media.stopSession(s.id);
+    else if (d.cant) { if (s) media.stopSession(s.id); throw cantConvert(d); }
+    else if (other(d) || !s) {
+      log(`${s ? `Session ${s.id}` : it.n}: the stream needs ${d.transcode !== guess.transcode ? (d.transcode ? 'converting' : 'no converting') : d.live !== guess.live ? 'playing as a film' : d.seg !== guess.seg ? 'another kind of pieces' : d.noAudio !== guess.noAudio ? 'its sound left out' : d.hdr && !guess.hdr ? 'its HDR colours brought down' : 'another audio track'} — starting again`);
+      if (s) media.stopSession(s.id);
       const t1 = Date.now();
       s = await start(d);
       if (!s) throw notWanted();
@@ -3213,7 +3281,7 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
     }
   } else {
     // (A channel seen earlier today on an account of one: made by what was found then — lib/media.js recall.)
-    const seen = !wasCached && !film && !src.local && !isProto && lastOne ? media.recall(src.input, src.headers) : null;
+    const seen = !wasCached && !film && !src.local && !isProto && lastOne ? media.recall(src.input, src.headers, b.mode === 'transcode') : null;
     if (seen) {
       d = decide(seen);
       if (!d.cant) {
@@ -3225,7 +3293,12 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
       }
     }
     if (!s) {
-    pr = await media.probe(src.input, { headers: src.headers, timeout: isProto ? 20000 : 15000, signal: left.signal, live: !film, again: lastOne ? 1500 : 0 });
+    // (3.0.12: a channel whose picture didn't come in the look's 3 seconds — a key frame every 5 or 10 s — was let go of
+    // and looked at a second time, with 1.5 s before and after for the provider: 12 seconds before its conversion began, on an
+    // account of one. When it's H.264 (or anything but what can be HDR), the conversion begins after the first look; if
+    // the picture is only copied, its first piece then says the rest, as it does where there's room for two.)
+    const oneLook = !film && !isProto && lastOne && (!height || b.mode === 'transcode');
+    pr = await media.probe(src.input, { headers: src.headers, timeout: isProto ? 20000 : 15000, signal: left.signal, live: !film, again: lastOne ? 1500 : 0, once: oneLook ? 'sdr' : undefined });
     if (left.signal.aborted) throw notWanted();
     if (!pr && (isProto || src.local)) throw new HttpError(502, 'The server couldn’t open that stream.');
     // One-connection accounts: let the provider free the slot the look-inside used before the real connection.
@@ -3236,6 +3309,20 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
     t.look = Date.now() - t0;
     s = await start(d);
     if (!s) throw notWanted();
+    if (oneLook && pr && pr.vcodec && !pr.height && !d.transcode && !d.audioOnly) {
+      pr = await media.lookAtPiece(pr, s, src.input, src.headers);
+      const x = decide(pr);
+      if (x.cant || x.transcode) { // (10-bit H.264, or taller than this device decodes)
+        media.stopSession(s.id);
+        if (x.cant) throw cantConvert(x);
+        log(`Session ${s.id}: the stream needs converting — starting again`);
+        await new Promise((ok) => setTimeout(ok, 1500));
+        if (left.signal.aborted) throw notWanted();
+        d = x;
+        s = await start(d);
+        if (!s) throw notWanted();
+      }
+    }
     t.conv = Date.now() - t0 - t.look;
     }
   }
@@ -3244,6 +3331,7 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
   // reaped (on a one-connection account the channel they zapped to was refused meanwhile).
   if (left.signal.aborted || res.destroyed || res.closed) { media.stopSession(s.id); throw notWanted(); }
   const { audioTrack, duration, transcode } = d;
+  t.first = s.base ? 0 : s.firstMs || 0; // (base: somebody else’s conversion, shared)
   s.list = src.local ? '' : srcList(it, alt); s.k = it.k; s.conn = ctx.conn || ''; // (whose it is, for makeRoom)
   // (A TV's or console's own HLS player, not one in the page: see the playlist below.)
   s.own = own;
@@ -3300,7 +3388,7 @@ route('GET', '/api/session/:sid/:file', async (req, res, p) => {
     // seconds for it rather than failing; players ask again after a "not ready yet".
     let text = null;
     for (let i = 0; i < 40 && text === null; i++) {
-      try { text = await fs.promises.readFile(file, 'utf8'); } catch (e) { // (not a blocking read: asked every few seconds by each player)
+      try { text = await media.readList(s, file); } catch (e) { // (not a blocking read: asked every few seconds by each player)
         if (e.code !== 'ENOENT') throw e;
         if (!media.touch(p.sid) || s.dead) throw new HttpError(410, 'Playback session ended');
         await new Promise((ok) => setTimeout(ok, 250));
@@ -3317,9 +3405,9 @@ route('GET', '/api/session/:sid/:file', async (req, res, p) => {
       // than it plays and never gets further ahead than it starts — not the 12 of a slow provider. 3.0.10)
       for (const till = Date.now() + (!s.apple ? 12000 : s.live ? 6000 : 4000); few(text) && !s.exited && !res.destroyed && Date.now() < till;) {
         await new Promise((ok) => setTimeout(ok, 100));
-        try { text = await fs.promises.readFile(file, 'utf8'); } catch { break; }
+        try { text = await media.readList(s, file); } catch { break; }
       }
-      try { text = await fs.promises.readFile(file, 'utf8'); } catch {} // (ended meanwhile: its last pieces and end mark)
+      try { text = await media.readList(s, file); } catch {} // (ended meanwhile: its last pieces and end mark)
     }
     if (text === null) { res.writeHead(503, { 'Retry-After': '2', 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end('The conversion hasn’t started yet'); }
     return sendText(res, 200, text, 'application/vnd.apple.mpegurl', req.cast ? { 'Access-Control-Allow-Origin': '*' } : {});
@@ -3522,7 +3610,17 @@ route('GET', '/api/downloads/active', (req, res, p, q, ctx) => {
   }
   return out;
 }, 'site');
-route('GET', '/api/download/:k', async (req, res, p, q, ctx) => {
+// (file=1: saved by the browser itself, which says no more than "failed", if that — and the page had just said it began.
+// Somebody asked for the same episode twice, then tried to play it, to find out the provider was refusing it. So the page
+// is told why. 3.0.12)
+route('GET', '/api/download/:k', (req, res, p, q, ctx) => download(req, res, p, q, ctx).catch((e) => {
+  if (q.get('file') === '1' && req.method !== 'HEAD' && ctx.sess && ctx.profile && !res.destroyed) {
+    const it = catalog.get(p.k), said = { n: (it && it.n) || '', error: e.status ? e.message : 'Couldn’t read the video.' };
+    for (const c of hub.conns) if (c.sess === ctx.sess.id && c.pid === ctx.profile.id) hub.send(c, 'dlfail', said);
+  }
+  throw e;
+}));
+async function download(req, res, p, q, ctx) {
   countBytes(res, 'download');
   const prof = requireProfile(ctx);
   dlRunning.set(prof.id, (dlRunning.get(prof.id) || 0) + 1);
@@ -3598,7 +3696,7 @@ route('GET', '/api/download/:k', async (req, res, p, q, ctx) => {
   const cur = tracks.find((a) => a.i === audioTrack) || tracks[0];
   if (cur && pr.vcodec && !media.canDecode(cur.codec)) { const other = tracks.find((a) => media.canDecode(a.codec)); if (other) audioTrack = other.i; else noAudio = true; }
   media.mp4(src.input, { headers: src.headers, transcode: !okVideo || !!(height && pr.height > height), height, audioTrack, noAudio, hdr: media.hdrKind(pr), interlaced: !!pr.field, copySound: media.soundCopies(tracks.find((a) => a.i === audioTrack)) }, req, res, safe + ext);
-});
+}
 route('GET', '/api/markers/:k', (req, res, p, q, ctx) => { const it = item(ctx, p.k); markers.want(it.k, clampInt(q.get('alt'), -1, 999, -1)); return markers.get(it.k); });
 route('POST', '/api/markers/:k', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
@@ -4794,7 +4892,7 @@ function smartRetag(why) {
   // again — it's done once more after it, or the new choice waited for the six-hourly pass.)
   if (smartTagging) { smartAgain = why; return smartTagging; }
   if (!catalog.items.length) return smartTagging;
-  smartTagging = detailsIn.then(() => catalog.retag()).then((n) => {
+  smartTagging = detailsIn.then(() => catalog.linking).then(() => catalog.retag()).then((n) => {
     if (n) { catalog.metaChanged(); hub.toAll('catalog', { version: catalog.version }); log(`Smarter categories: ${n.toLocaleString('en-US')} items changed (${why})`); }
     return n;
   }).catch((e) => log('Smarter categories:', e.message)).finally(() => { smartTagging = null; if (smartAgain) { const w = smartAgain; smartAgain = ''; smartRetag(w); } });
@@ -5394,6 +5492,7 @@ const p5 = require('./lib/routes-p5')({
 p5Public = p5.publicFlags;
 
 // [routes:errors] Error reports from devices (and the admin's view of them).
+reports.sourceOf = (k, alt) => { const it = catalog && catalog.get(k), l = it && lists.get(srcList(it, alt)); return l ? { id: l.id, name: l.name } : null; }; // (a provider's refusals are one report each: lib/errors.js)
 reports.install({ route, requireAdmin, readBody, HttpError, clientIp });
 
 // [routes:p11] Screen time and bedtime for profiles (enforced on the server), the profile's default remote buttons.
@@ -5886,12 +5985,17 @@ function shutdown() {
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+setTimeout(() => JsonFile.clearLeftovers().then((n) => { if (n) log(`Data folder: ${n} half-written ${n === 1 ? 'file' : 'files'} from an interrupted save cleared`); }).catch(() => {}), 120e3).unref();
 /** The background jobs under way just now, in words ("refreshing a list, putting the catalogue together"), or ''. */
 function busyDoing() {
   const out = [];
   try {
     for (const l of lists.all()) if (lists.running.has(l.id)) out.push(`refreshing ${l.name}`);
-    if (rebuilding) out.push('putting the catalogue together');
+    // (3.0.12: and which part of it took that long in one go.)
+    const h = catalog.held;
+    if (h && Date.now() - h.when < 5000) out.push(`putting the catalogue together (${h.at})`);
+    else if (rebuilding) out.push('putting the catalogue together');
+    else if (catalog.linking) out.push('linking the channels to the guide');
     if (fixJob) out.push('checking TMDB matches');
     if (surveyJob) out.push('looking up copies’ lengths');
     if (enrichJob) out.push('fetching TMDB details');
@@ -5899,6 +6003,9 @@ function busyDoing() {
     // to anything. The guides are put together a few seconds after the last one came in: said for a moment after.)
     if (lists.guidesRunning && lists.guidesRunning.size) out.push('fetching the TV guides');
     if (epg._making || Date.now() - epg.madeAt < 5000) out.push('putting the TV guides together');
+    // (3.0.12: and these, every 15 minutes: a hundred spells a week that nothing was named for.)
+    const p8busy = p8.busy();
+    if (p8busy) out.push(p8busy);
     if (backupRunning) out.push('making a backup');
     if (smartTagging) out.push('sorting titles into categories');
     if (snapSaving) out.push('saving the catalogue for a quick start');

@@ -307,7 +307,7 @@ PP.load = function (it, opts) {
   this._hiccup = false;
   this._failedWith = null;
   this._loadAt = opts.startAt || 0; // (where this load starts: a backup stream tried after it fails starts there too)
-  if (!opts.quiet) { this._downWaits = 0; this._earlyEnds = 0; this._attemptLog = []; this._everStarted = false; this._startedAlt = null; this._relayHoldSince = 0; this._clickAt = V._clickAt && Date.now() - V._clickAt < 120000 ? V._clickAt : Date.now(); V._clickAt = 0; this._hidAt = V.hiddenMs(); this._startTimed = false; }
+  if (!opts.quiet) { this._downWaits = 0; this._earlyEnds = 0; this._attemptLog = []; this._leftCopies = []; this._everStarted = false; this._startedAlt = null; this._relayHoldSince = 0; this._clickAt = V._clickAt && Date.now() - V._clickAt < 120000 ? V._clickAt : Date.now(); V._clickAt = 0; this._hidAt = V.hiddenMs(); this._startTimed = false; }
   if (V.crumb) V.crumb('player', (opts.quiet ? 'reload ' : 'play ') + it.t + ' “' + it.n + '”' + (opts.force ? ' (force ' + opts.force + ')' : '') + (opts.alt !== undefined ? ' (backup ' + opts.alt + ')' : '') + (opts.startAt ? ' at ' + Math.round(opts.startAt) + ' s' : ''));
   // (And the count of "stopped" pictures (see _badPicture): it's for this playback's switches only. Kept for the page's
   // life, a real stopped picture in the morning and another on the same channel in the evening turned the check off
@@ -349,6 +349,7 @@ PP.load = function (it, opts) {
         if (rtok !== self.token || self.started || self._askedTok === rtok) return;
         if (self._raceSaysSwitch(r)) {
           if (V.crumb) V.crumb('player', 'copy ' + (self.alt + 2) + ' isn’t answering: switching now');
+          self._leaving('silent', loadAt);
           return self._failed(new Error(V.en('The provider isn’t answering for this copy.')));
         }
         // Still nothing 9 seconds after Play, and another copy's provider answered far quicker than this one's (or this
@@ -361,6 +362,7 @@ PP.load = function (it, opts) {
           var fast = self._fasterCopy(r);
           if (!fast) return;
           if (V.crumb) V.crumb('player', 'copy ' + (self.alt + 2) + ' is slow to start: copy ' + (fast.alt + 2) + ' answered in ' + fast.ms + ' ms — switching');
+          self._leaving('slow', loadAt);
           self._altsLeft = [fast.alt].concat(self._altsLeft.filter(function (x) { return x !== fast.alt; }));
           self._raceDone = true; // (the order's settled: straight to that copy)
           self._failed(new Error(V.en('This copy was slow to start.')));
@@ -995,7 +997,7 @@ PP._planNow = function (it, force) {
   var pre = self._preReach;
   self._preReach = null; // (once: a reload or another copy asks again)
   var known = pre && pre.token === tok && pre.k === key && pre.alt === self.alt && pre.mok === !!mok && it.t !== 'catchup' ? Promise.resolve(pre.info) : null;
-  var reach = function () { return V.api('/api/play/reach', { body: { k: key, alt: self.alt, url: it.t === 'catchup' ? url : undefined, origin: location.origin, ua: navigator.userAgent, mixedOk: mok || undefined } }); };
+  var reach = function () { return V.api('/api/play/reach', { body: { k: key, alt: self.alt, url: it.t === 'catchup' ? url : undefined, origin: location.origin, ua: navigator.userAgent, mixedOk: mok || undefined, caps: V._caps || (V._caps = V.playCaps()) } }); };
   // (Nothing gets through: asked again once it does — see _sources.)
   return (known || reach().then(null, function (e) {
     if (tok !== self.token || !self._cutOff(e)) return null;
@@ -1356,7 +1358,8 @@ PP._attach = function (a, token, startAt, over) {
       if (self._onSession) self._onSession(s);
       // (Where a converted start's time goes, for Admin → Statistics: see _statStart.)
       var tt = s.t || {}, round = Date.now() - askedAt;
-      self._ph = { at: Date.now(), pre: Math.max(0, askedAt - (self._clickAt || askedAt)), look: tt.look || 0, conv: tt.conv || 0, net: Math.max(0, round - (tt.look || 0) - (tt.conv || 0)) };
+      // (prep: the server's own time before it looked — it was counted as the network's. 3.0.12)
+      self._ph = { at: Date.now(), pre: Math.max(0, askedAt - (self._clickAt || askedAt)), prep: tt.prep || 0, look: tt.look || 0, conv: tt.conv || 0, first: tt.first || 0, net: Math.max(0, round - (tt.prep || 0) - (tt.look || 0) - (tt.conv || 0)) };
       if (s.audioTrack !== undefined) self.audioTrack = s.audioTrack;
       self.sessionInfo = s;
       // (Sound in a format the server can't decode — AC-4 on some broadcast channels: the picture plays without.)
@@ -1935,6 +1938,8 @@ PP._race = function (withCurrent) {
   }, function () { self._racing = null; return null; });
   return this._racing;
 };
+  /** This copy is left for another before any way of playing it had failed: for the "Slow to start" report (_statStart). */
+PP._leaving = function (why, since) { (this._leftCopies || (this._leftCopies = [])).push({ alt: this.alt, via: this.attemptVia || '', ms: Date.now() - since, why: why }); };
   /** The race found this copy failing and another one working (so trying more ways of playing this one won't help). */
 PP._raceSaysSwitch = function (r) {
   if (!r || r.cur !== this.alt) return false;
@@ -2335,13 +2340,21 @@ PP._statStart = function () {
   var away = hid > 5000 && hid > ms / 3;
   if (hid) ms = Math.max(1, ms - hid);
   this._startTimed = true;
-  var ph = ms && route === 'convert' && a.via === 'session' && this._ph ? { pre: this._ph.pre, look: this._ph.look, conv: this._ph.conv, net: this._ph.net, play: Math.max(0, Date.now() - this._ph.at) } : undefined;
+  var ph = ms && route === 'convert' && a.via === 'session' && this._ph ? { pre: this._ph.pre + this._ph.prep, prep: this._ph.prep, look: this._ph.look, conv: this._ph.conv, first: this._ph.first, net: this._ph.net, play: Math.max(0, Date.now() - this._ph.at) } : undefined;
   this._ph = null;
   V.api('/api/stats/play', { body: { ph: ph, k: k, alt: this.alt, route: route, reason: this._routeReason(route), host: location.host, cu: it.t === 'catchup' ? 1 : undefined, ms: ms && !away ? ms : undefined, cms: ms && !away && this._copyAt && this._copyAt > this._clickAt ? Date.now() - this._copyAt : undefined } }).then(function (r) { if (self._statSig === sig) self._statId = r.id; }).catch(function () {});
   // Over 15 seconds: an error report ("Slow to start") with what each step took, to see where the time went.
+  // (Every provider that was asked, two or more, let the time run out without a word: that's the Internet where the
+  // server is, or the stream relay's, and nothing about this title or how this device plays it. Said so, by a name of its
+  // own: it was filed as the way of playing it that happened to start once the line was back. 3.0.12)
+  var asked = ((this._raced || {}).order || []).filter(function (x) { return !x.busy && !x.untested; });
+  var silent = asked.length > 1 && asked.every(function (x) { return !x.ok && /in time|^No answer/.test(x.err || ''); });
   if (ms > 15000 && !away && V.reportError) {
-    V.reportError('slow', { message: V.t('Slow to start ({x})', { x: (MODE_LABEL[a.via + ':' + (a.kind === '?' ? 'native' : a.kind || a.mode)] || route) }) }, {
+    V.reportError('slow', { message: silent ? V.t('Slow to start: none of the providers answered in time') : V.t('Slow to start ({x})', { x: (MODE_LABEL[a.via + ':' + (a.kind === '?' ? 'native' : a.kind || a.mode)] || route) }) }, {
       seconds: Math.round(ms / 1000), hidden: hid ? Math.round(hid / 1000) : undefined, alt: this.alt, attempts: (this._attemptLog || []).slice(), raced: this._raced ? this._raced.order : undefined,
+      // (Where a conversion's time went, step by step, and the copies left before they had said anything: from the clicks
+      // and answers alone it couldn't be told whether the look inside, the provider or the pieces took it. 3.0.12)
+      stages: ph, left: this._leftCopies && this._leftCopies.length ? this._leftCopies.slice() : undefined,
       item: { k: it.k, t: it.t, n: it.n, backups: (it.a || []).length }, caps: V._caps || undefined, media: V.mediaSupport ? V.mediaSupport() : undefined,
     });
   }

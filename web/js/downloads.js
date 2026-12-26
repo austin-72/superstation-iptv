@@ -147,13 +147,13 @@ V.downloads = (function () {
       }).then(function () { V.toast(V.t('Saved: {n}', { n: it.n })); }, function (e) {
         if (e && e.name === 'AbortError') return; // (the viewer closed the save window)
         V.toast(V.t('The provider doesn’t allow that from a web page — the server will fetch it instead.'));
-        var a0 = document.createElement('a'); a0.href = url; a0.download = ''; document.body.appendChild(a0); a0.click(); a0.remove();
+        var a0 = document.createElement('a'); a0.href = url + (url.indexOf('?') < 0 ? '?' : '&') + 'file=1'; a0.download = ''; document.body.appendChild(a0); a0.click(); a0.remove();
       });
       return;
     }
     if (!canStore() || opts.asFile) {
       var a = document.createElement('a');
-      a.href = url; a.download = '';
+      a.href = url + (url.indexOf('?') < 0 ? '?' : '&') + 'file=1'; a.download = ''; // (file: if it can't be had, the server says so here — realtime.js 'dlfail')
       document.body.appendChild(a); a.click(); a.remove();
       if (!opts.quiet) V.toast(V.t('Download started — the server converts it to MP4 if needed.'));
       return;

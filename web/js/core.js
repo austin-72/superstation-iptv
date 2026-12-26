@@ -560,9 +560,10 @@ document.addEventListener('error', function (e) {
   // (data-rm: taken out altogether. Marked that way, not with a handler written into the HTML: the page's security
   // policy doesn't run those.)
   if (img.hasAttribute('data-rm')) { if (img.parentNode) img.parentNode.removeChild(img); return; }
+  // (First of all its other picture, when it has one: an episode's still has no tile to fall back to.)
+  if (img.dataset.alt) { var a = img.dataset.alt; img.removeAttribute('data-alt'); img.src = a; return; }
   // Any other picture that doesn't load (backdrops, episode stills): hide it rather than show a broken-image icon.
   if (img.dataset.fallback === undefined) { img.style.visibility = 'hidden'; img.setAttribute('data-hid', ''); return; }
-  if (img.dataset.alt) { var a = img.dataset.alt; img.removeAttribute('data-alt'); img.src = a; return; }
   var s = document.createElement('span');
   s.className = 'ini';
   s.textContent = img.dataset.fallback;

@@ -94,6 +94,7 @@ V.rt = (function () {
     on('removed', function () { V.toast(V.t('This profile was removed.'), { error: true }); V.leaveProfile(); });
     on('lists', function () { V.emit('shared-lists'); });
     on('notify', function (d) { V.notify(d); });
+    on('dlfail', function (d) { V.toast((d.n ? d.n + ' — ' : '') + V.t('Download failed: {error}', { error: V.tm(d.error || '') }), { error: true, ms: 9000 }); }); // (saved as a file: downloads.js)
     on('devstate', function (d) { V.emit('devstate', d); });
     on('remote-ask', function (d) { V.emit('remote-ask', d); }); // (remote.js: someone asks to use this screen as a remote)
     on('remote-answer', function (d) { V.emit('remote-answer', d); });
