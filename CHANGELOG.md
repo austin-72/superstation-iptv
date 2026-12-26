@@ -3,6 +3,23 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.1.0
+
+Four things crispyduck00 made in their own version of the app, brought in with their name on the work. All of them stay
+out of the way until they're used, and nothing changes in how films and channels play.
+
+- **Save to the server.** A film, an episode or a whole season can be saved in one of your media folders instead of on
+  the device; the app can be closed meanwhile. One at a time, only when the provider has a connection to spare, and it
+  gives way to somebody watching. *Downloads* shows the queue. Off until an admin ticks a folder in Admin → Server
+  downloads, which also says who may use it (only admins, to begin with).
+  - It works in folders shared from Windows or a NAS into Docker, never writes over a file that's there, and stops
+    before the disk is full. "Original" keeps the picture as it is.
+- **A download's list.** When a title is on more than one list, the download says which one it comes from. For a series
+  it says how many of the episodes that list has.
+- **A download's language.** Choose the sound's language for a film or a whole season, or an exact track of a film.
+- **Movies and Series by list.** The *Source* menu shows one list, or only your own files. Only admins have it, because
+  it names the lists; Admin → Playback gives it to everyone.
+
 ## 3.0.12
 
 What the app's own error reports said, looked into one by one, and a few good ideas from people's own versions.

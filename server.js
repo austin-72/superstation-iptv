@@ -103,6 +103,7 @@ const { Markers } = require('./lib/markers');
 const { ConnTest } = require('./lib/conntest');
 const { listUsage: usageOf, mineOnly: onlyBy } = require('./lib/usage');
 const { Held } = require('./lib/held');
+const { downloadAudio } = require('./lib/download-audio');
 const P = require('./lib/parse');
 const { xmlEsc, fmtTime, moreTags } = require('./lib/xmltv');
 const { readText, HttpError, sendJSON, sendText, readBody, readJSON, isUrl, clampInt, log, isGuestId, wireStatus, dropComments } = require('./lib/util');
@@ -1044,10 +1045,11 @@ async function itemAsync(ctx, k, sk) {
 // (Integrations add their own flags: subtitles — see lib/routes-p5.js.)
 let p5Public = () => ({});
 let p8Public = () => ({}); // (event channels: lib/routes-p8.js)
+let serverDownloads;
 function publicSettings() {
   const s = settings();
   return {
-    ...p5Public(), ...p8Public(),
+    ...p5Public(), ...p8Public(), serverDownloads: !!(serverDownloads && serverDownloads.enabled()),
     brand: s.brand, routing: s.routing, allowDownloads: s.allowDownloads !== false, allowParties: s.allowParties !== false,
     off: Object.fromEntries(AREAS.filter((a) => s.off && s.off[a] === true).map((a) => [a, true])),
     ffmpeg: media.available, tmdb: !!s.tmdbKey, mdblist: !!s.mdblistKey, mdblistLibrary: !!s.mdblistKey && s.mdblistLibrary !== false && mdblist.count() > 0, version: cfg.version, defaultLangs: s.defaultLangs, showUnknownLang: s.showUnknownLang !== false,
@@ -1056,6 +1058,7 @@ function publicSettings() {
     features: ['browserRoute', 'copyCodecs'],
     smartFailover: s.smartFailover !== false, // (see /api/play/race)
     phoneDock: s.phoneDock !== false, // (a phone held upright: the video on top, its page below — web/js/watch.js)
+    sourceFilter: s.sourceFilter === true, // (Movies and Series by list for everyone, not only the admin)
     tapToPause: !!s.tapToPause, // (a tap or click on the picture pauses — off: only the pause button does)
     playerLayout: s.playerLayout || null, // (the admin's arrangement of the player's controls — web/js/playerlayout.js)
     smart: Smart.publicView(s), // smarter categories (lib/smartcats.js)
@@ -1401,13 +1404,36 @@ route('GET', '/api/addresses', (req, res, p, q, ctx) => {
   }
   return { items };
 });
+function librarySourcesFor(ctx) {
+  const profile = requireProfile(ctx);
+  // (It names the lists, the provider's own name often: the admin's, unless a switch gives it to everyone.)
+  if (!profile.admin && settings().sourceFilter !== true) throw new HttpError(403, 'Only the admin can filter by list on this server.');
+  const filter = catalog.filterFor(profile);
+  const locked = overrides.hasLocks && !overrides.allowed(ctx);
+  return require('./lib/library-sources')({
+    lists: lists.all(), catalog, admin: profile.admin, listOf: srcList,
+    // (By each copy's own label: what is known of its sound is a file per film, and this goes through all of them.)
+    copies: (it) => goodCopies(it).filter((alt) => copyAllowed(profile, it, alt, { al: '' })),
+    visible: (it) => (it.t === 'episode' || filter.test(it)) && !(locked && overrides.isLocked(it, (k) => catalog.get(k))),
+  });
+}
+route('GET', '/api/library-sources', (req, res, p, q, ctx) => {
+  const type = q.get('type') || 'movie';
+  if (!['movie', 'show'].includes(type)) throw new HttpError(400, 'Unknown content type.');
+  return librarySourcesFor(ctx).browse(type, q.get('source'));
+});
 route('GET', '/api/item/:k', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   let it = item(ctx, p.k);
+  const source = q.get('source');
+  const library = source && librarySourcesFor(ctx);
+  if (source && !library.includes(it, source)) throw new HttpError(404, 'That isn’t available.');
   // (The provider's own details of a film, the first time it's opened: not waited for long when TMDB's are here
   // already — a slow provider held the whole page up. What it sends is kept, for next time.)
   const had = tmdb.meta.data.m[it.k];
-  it = await Promise.race([catalog.details(it.k), new Promise((r) => setTimeout(r, had && had.at ? 1200 : 4000, null).unref())]) || it;
+  if (!library || !library.isLocal(source)) {
+    it = await Promise.race([catalog.details(it.k), new Promise((r) => setTimeout(r, had && had.at ? 1200 : 4000, null).unref())]) || it;
+  }
   const have = tmdb.meta.data.m[it.k];
   if (tmdb.enabled() && (it.t === 'movie' || it.t === 'show') && !(have && have.at && have.v === 2)) {
     try { const m = await tmdb.details(it); applyMeta(it, m); } catch {}
@@ -1415,7 +1441,8 @@ route('GET', '/api/item/:k', async (req, res, p, q, ctx) => {
   const mt = tmdb.map.data.m[it.k];
   const out = { ...Catalog.compact(it), plot: it.plot || '', cast: it.cast || '', dir: it.dir || '', tr: it.tr || '', poster: it.poster || '', markers: it.t === 'episode' || it.t === 'movie' ? markers.get(it.k) : null, col: it.col || 0, fixed: !!(mt && mt.manual) };
   if (it.t === 'show') {
-    const eps = await catalog.episodes(it.k).catch((e) => { out.epsError = 'The provider didn’t send the episodes just now.'; log(`Episodes of “${it.n}”: ${e.message}`); return []; });
+    const all = library && library.isLocal(source) ? library.episodes(it) : await catalog.episodes(it.k).catch((e) => { out.epsError = 'The provider didn’t send the episodes just now.'; log(`Episodes of “${it.n}”: ${e.message}`); return []; });
+    const eps = library ? all.filter((ep) => library.includes(ep, source)) : all;
     // Each episode's own details from TMDB (titles, plots, pictures, air dates): fetched now when they aren't here
     // yet (a few seconds at most; otherwise they're there next time).
     if (eps.length && tmdb.enabled() && settings().tmdbEpisodes !== 'off') {
@@ -1423,8 +1450,9 @@ route('GET', '/api/item/:k', async (req, res, p, q, ctx) => {
       await Promise.race([tmdb.episodes(it, { seasons }).catch(() => null), new Promise((r) => setTimeout(r, 4000))]);
     }
     out.episodes = withEpisodeMeta(it, eps.filter((e) => goodCopies(e).length).map((e) => ({ ...Catalog.compact(e), plot: (e.plot || '').slice(0, 400) })));
-    Object.assign(out, comingEpisodes(it, eps));
+    if (!library) Object.assign(out, comingEpisodes(it, eps));
   }
+  if (library) out.libraryName = library.name(source);
   if (it.sk) { const show = catalog.get(it.sk); if (show) out.show = { k: show.k, n: show.n, i: show.logo || '' }; }
   // Others in the household who watched it.
   out.watchedBy = accounts.profiles.filter((x) => x.id !== prof.id && userdata.of(x.id).data.history.some((h) => h.k === it.k || h.sk === it.k)).map((x) => x.id);
@@ -3525,15 +3553,17 @@ route('GET', '/api/img', async (req, res, p, q) => {
   serveFile(req, res, got.file, { type: got.type, cache: 'private, max-age=604800', headers: { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", 'X-Content-Type-Options': 'nosniff' } });
 }, 'site');
 route('GET', '/api/probe/:k', async (req, res, p, q, ctx) => {
-  const it = item(ctx, p.k);
-  const src = inputOf(it, clampInt(q.get('alt'), -1, 99, -1));
+  // (for=download: the tracks of the copy a download would take, and which one that is, so it can be asked for again.)
+  const dl = q.get('for') === 'download', it = dl ? await itemAsync(ctx, p.k, q.get('sk')) : item(ctx, p.k);
+  const alt = dl ? downloadCopy(requireProfile(ctx), it, q) : clampInt(q.get('alt'), -1, 99, -1);
+  const src = inputOf(it, alt);
   if (!src) throw new HttpError(404, 'Not found');
   // (Looked inside a moment ago — the head start its page asked for, or a conversion: that answer, with no new
   // connection, even on an account that allows only one. 3.0.0: so its tracks and chapters are known there too.)
-  if (!media.probeCached(src.input, src.headers) && onlyOne(it, clampInt(q.get('alt'), -1, 99, -1), src)) throw new HttpError(409, 'The provider allows only one connection at a time, so the server can’t look inside while you watch.');
-  const pr = await media.probe(src.input, { headers: src.headers, hold: beside(it, clampInt(q.get('alt'), -1, 99, -1), src, ctx.profile, 'inside') });
+  if (!media.probeCached(src.input, src.headers) && onlyOne(it, alt, src)) throw new HttpError(409, 'The provider allows only one connection at a time, so the server can’t look inside while you watch.');
+  const pr = await media.probe(src.input, { headers: src.headers, hold: beside(it, alt, src, ctx.profile, 'inside') });
   if (!pr) throw new HttpError(502, 'Couldn’t read the stream');
-  return { duration: pr.duration, vcodec: pr.vcodec, acodec: pr.acodec, height: pr.height, audio: pr.audio, subs: pr.subs, chapters: pr.chapters };
+  return { duration: pr.duration, vcodec: pr.vcodec, acodec: pr.acodec, height: pr.height, audio: pr.audio, subs: pr.subs, chapters: pr.chapters, ...(dl ? { source: downloadSources.reference(it, alt) } : {}) };
 });
 route('GET', '/api/subs/:k/:track', async (req, res, p, q, ctx) => {
   const it = item(ctx, p.k), alt = clampInt(q.get('alt'), -1, 99, -1);
@@ -3599,12 +3629,27 @@ const dlEnded = new Map(); // profile → how many of its downloads have ended s
 /** Is this title's download one more connection to its provider, and is there one? null: it takes none (a file here, the relay's own copy). */
 const dlSpot = (it, alt, src) => (src.local || (src.whole && relayFinished.joins(it, alt)) ? null : { lid: srcList(it, alt), limit: connLimit(it, alt) });
 const dlStopped = new Set(); // "profile|title": downloads stopped because somebody watching needed the connection
-route('GET', '/api/downloads/active', (req, res, p, q, ctx) => {
+const downloadSources = require('./lib/download-sources');
+route('GET', '/api/downloads/sources/:k', async (req, res, p, q, ctx) => {
+  const prof = requireProfile(ctx);
+  if (settings().allowDownloads === false && !prof.admin) throw new HttpError(403, 'Downloads are turned off.');
+  const it = await itemAsync(ctx, p.k, q.get('sk'));
+  const series = it.t === 'show';
+  const entries = series ? (await catalog.episodes(it.k)).filter((ep) => {
+    try { return item(ctx, ep.k).sk === it.k; } catch { return false; }
+  }) : [it];
+  return { sources: downloadSources.choices(entries, lists.all(), (x) => copiesFor(prof, x), series) };
+});
+function downloadCopy(prof, it, q) {
+  return downloadSources.resolve(it, copiesFor(prof, it), q.get('source'), q.get('alt'));
+}
+route('GET', '/api/downloads/active', async (req, res, p, q, ctx) => {
   const id = requireProfile(ctx).id, out = { n: dlRunning.get(id) || 0, ended: dlEnded.get(id) || 0 };
   // (k: the next one's title. free: false — its provider's connections are all in use, so it waits; gave: it had begun,
   // and was stopped for somebody watching. 3.0.10)
   if (q.get('k')) {
-    const it = item(ctx, String(q.get('k'))), src = inputOf(it, -1), at = src && dlSpot(it, -1, src);
+    const it = await itemAsync(ctx, String(q.get('k')), q.get('sk')), alt = downloadCopy(ctx.profile, it, q);
+    const src = inputOf(it, alt), at = src && dlSpot(it, alt, src);
     out.free = !at || held.room(at.lid, at.limit);
     if (dlStopped.delete(id + '|' + it.k)) out.gave = true;
   }
@@ -3626,14 +3671,15 @@ async function download(req, res, p, q, ctx) {
   dlRunning.set(prof.id, (dlRunning.get(prof.id) || 0) + 1);
   res.once('close', () => { const n = (dlRunning.get(prof.id) || 1) - 1; if (n > 0) dlRunning.set(prof.id, n); else dlRunning.delete(prof.id); dlEnded.set(prof.id, (dlEnded.get(prof.id) || 0) + 1); });
   if (settings().allowDownloads === false && !prof.admin) throw new HttpError(403, 'Downloads are turned off.');
-  const it = item(ctx, p.k);
+  const it = await itemAsync(ctx, p.k, q.get('sk'));
+  const alt = downloadCopy(prof, it, q);
   if (it.t === 'live' || it.t === 'show') throw new HttpError(400, 'Only movies, episodes and audio can be downloaded.');
-  const src = inputOf(it, clampInt(q.get('alt'), -1, 99, -1));
+  const src = inputOf(it, alt);
   if (!src) throw new HttpError(404, 'Not found');
   // (3.0.10: it takes one of the provider's connections for as long as it lasts, and nothing knew: on an account of two
   // with somebody watching, the next person was refused, or cut the first one off. Counted now; not begun when all are in
   // use; and it stops when somebody needs its connection to watch and no other copy is free: lib/held.js.)
-  const spot = dlSpot(it, clampInt(q.get('alt'), -1, 99, -1), src);
+  const spot = dlSpot(it, alt, src);
   if (spot && !held.claim(spot.lid, spot.limit, 'download')) throw new HttpError(503, 'Every connection to this provider is in use right now. Try the download again when somebody has stopped watching.');
   if (spot) {
     const free = held.take({ list: spot.lid, kind: 'download', k: it.k, stop: () => { if (dlStopped.size > 500) dlStopped.clear(); dlStopped.add(prof.id + '|' + it.k); log(`Download of “${it.n}” stopped: somebody watching needed the connection to its provider.`); res.destroy(); } });
@@ -3654,14 +3700,18 @@ async function download(req, res, p, q, ctx) {
   // (Only asked about — a download manager, a phone's own: what it is, and nothing else. The whole film was fetched, or
   // converted to its end, for an answer that carries none of it, one of the provider's connections taken all along.)
   if (req.method === 'HEAD') { res.writeHead(200, { 'Content-Type': pr.vcodec ? 'video/mp4' : MIME[ext] || 'audio/mp4', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(safe + ext)}`, 'Cache-Control': 'no-store' }); return res.end(); }
-  if (isMp4 && okVideo && okAudio && !height) {
+  // An original MP4 can contain several sound tracks. When one was requested,
+  // remux the file with that track, copying compatible video at its original size.
+  const audio = q.has('audio') ? clampInt(q.get('audio'), 0, 64, 0) : undefined;
+  const audioLang = (q.get('audioLang') || '').slice(0, 16);
+  if (isMp4 && okVideo && okAudio && !height && audio === undefined && !audioLang) {
     if (src.local) return serveFile(req, res, src.input, { download: safe + path.extname(src.input) });
     const ac = new AbortController();
     res.on('close', () => ac.abort());
     // (Gone while the provider was asked: the abort isn't a server error to log and report — nobody to answer.)
     // (3.0.10: from where it broke off: a browser goes on with a download by itself after the connection dropped, or once
     // it was paused, when the answer has a name — ETag — and takes "from byte N". Hours of a big film were fetched again.)
-    const tagOf = (size) => `"${crypto.createHash('sha1').update(`${it.k}|${q.get('alt') || ''}|${size}`).digest('hex').slice(0, 20)}"`;
+    const tagOf = (size) => `"${crypto.createHash('sha1').update(`${it.k}|${q.get('source') || q.get('alt') || ''}|${size}`).digest('hex').slice(0, 20)}"`;
     const from = /^bytes=(\d+)-$/.exec(String(req.headers.range || '').trim());
     const ask = async (range) => {
       try { return await fetchAny(src.input, { headers: { ...proxy.headers({ h: src.headers }), ...(range ? { Range: `bytes=${range}-` } : {}) }, signal: ac.signal, redirect: 'follow' }); } catch (e) { if (ac.signal.aborted) return null; throw new HttpError(502, `Upstream error: ${(e.cause && e.cause.message) || e.message}`); }
@@ -3691,10 +3741,8 @@ async function download(req, res, p, q, ctx) {
   }
   // Sound this ffmpeg can't decode (AC-4): another track it can, else the picture without sound — as for playing
   // (/api/play/session), rather than a download that fails at once.
-  let audioTrack = clampInt(q.get('audio'), 0, 64, 0), noAudio = false;
   const tracks = pr.audio || [];
-  const cur = tracks.find((a) => a.i === audioTrack) || tracks[0];
-  if (cur && pr.vcodec && !media.canDecode(cur.codec)) { const other = tracks.find((a) => media.canDecode(a.codec)); if (other) audioTrack = other.i; else noAudio = true; }
+  const { audioTrack, noAudio } = downloadAudio(tracks, { audio, audioLang }, (codec) => !pr.vcodec || media.canDecode(codec));
   media.mp4(src.input, { headers: src.headers, transcode: !okVideo || !!(height && pr.height > height), height, audioTrack, noAudio, hdr: media.hdrKind(pr), interlaced: !!pr.field, copySound: media.soundCopies(tracks.find((a) => a.i === audioTrack)) }, req, res, safe + ext);
 }
 route('GET', '/api/markers/:k', (req, res, p, q, ctx) => { const it = item(ctx, p.k); markers.want(it.k, clampInt(q.get('alt'), -1, 999, -1)); return markers.get(it.k); });
@@ -4194,7 +4242,7 @@ route('PUT', '/api/admin/settings', async (req, res, p, q, ctx) => {
   if (['everyone', 'admin', 'off'].includes(b.subGen)) s.subGen = b.subGen; // (who may have subtitles made from a film's sound: lib/routes-p13.js)
   if (b.off && typeof b.off === 'object' && !Array.isArray(b.off)) s.off = Object.fromEntries(AREAS.filter((a) => b.off[a] === true).map((a) => [a, true]));
   if (Array.isArray(b.defaultLangs)) s.defaultLangs = b.defaultLangs.map(String);
-  for (const k of ['showUnknownLang', 'adminOnlyProfiles', 'allowDownloads', 'allowParties', 'introDetection', 'tmdbAuto', 'tmdbAutoFix', 'copySurvey', 'copySurveyAtOnce', 'tmdbTitles', 'smartFailover', 'phoneDock', 'tapToPause', 'quickStart', 'warmStart', 'tmdbLangs', 'guestProfile', 'guestKids', 'guestAdult', 'noAdult', 'peopleAhead', 'exportNoLocked']) if (k in b) s[k] = !!b[k];
+  for (const k of ['showUnknownLang', 'adminOnlyProfiles', 'allowDownloads', 'allowParties', 'introDetection', 'tmdbAuto', 'tmdbAutoFix', 'copySurvey', 'copySurveyAtOnce', 'tmdbTitles', 'smartFailover', 'phoneDock', 'tapToPause', 'sourceFilter', 'quickStart', 'warmStart', 'tmdbLangs', 'guestProfile', 'guestKids', 'guestAdult', 'noAdult', 'peopleAhead', 'exportNoLocked']) if (k in b) s[k] = !!b[k];
   if (['', '0', '1', '2', '3'].includes(String(b.guestMaxCert === undefined ? 'x' : b.guestMaxCert))) s.guestMaxCert = String(b.guestMaxCert);
   if (b.guestProfile === false) for (const id of [...accounts.guests.keys()]) accounts.endGuest(id); // (guests turned off: those in now leave)
   // TMDB: each episode's details when a series is opened ('open') or only when fetched here ('off'); its language.
@@ -5497,6 +5545,10 @@ reports.install({ route, requireAdmin, readBody, HttpError, clientIp });
 
 // [routes:p11] Screen time and bedtime for profiles (enforced on the server), the profile's default remote buttons.
 const p11 = require('./lib/routes-p11')({ route, routes, requireProfile, requireAdmin, readJSON, HttpError, D, accounts, hub, media, social, tuner: p4.outputs });
+serverDownloads = require('./lib/server-downloads').install({
+  route, requireProfile, requireAdmin, readObj, D, accounts, media, lists, settings, item, itemAsync,
+  inputOf, copiesFor, dlSpot, held, changed: () => hub.toAll('settings', publicSettings()),
+});
 require('./lib/routes-p12')({ route, requireProfile, requireAdmin, readJSON, D, catalog: () => catalog, epg, chanShift, inputOf, srcList, connLimit, listUsage, accounts, hub, media, lists, item, hooks: dvrHooks, userdata, overrides, starting: () => catalogReady, relayExtra: (id) => relayFinished.extra(id), held });
 // [routes:p10] Home rows from TMDB lists, the Wishlist and new-arrival alerts, and "Your viewing".
 const p10 = require('./lib/routes-p10')({ route, requireProfile, requireAdmin, readJSON, D, userdata, accounts, hub, tmdb, mdblist, catalog: () => catalog, areaOff });
@@ -6129,6 +6181,7 @@ process.on('unhandledRejection', (e) => { console.error('Unhandled promise rejec
     .then(() => {
       catalogIn();
       catalogReady = null;
+      serverDownloads.start();
       detailsIn.then(() => epg.load());
       lists.startScheduler();
       // The saved catalogue was out of date: the lists it doesn't know are read, then it's built again (once the

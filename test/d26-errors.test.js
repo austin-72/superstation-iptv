@@ -44,6 +44,8 @@ test('the conversions’ folder taken by another user while the server runs: the
 test('a folder that another user left there doesn’t send the conversions to the data folder', linux, async () => {
   const t = tmp('left'), data = tmp('data');
   fs.mkdirSync(path.join(t, 'superstation-conv'));
+  // (Something in it that no conversion made: where the tests run as an ordinary user it's this server's own user's, and an empty one is cleared.)
+  fs.writeFileSync(path.join(t, 'superstation-conv', 'note.txt'), 'x');
   fs.chmodSync(path.join(t, 'superstation-conv'), 0o555);
   let p = server(t, data, START);
   await p.over;
@@ -57,7 +59,7 @@ test('a folder that another user left there doesn’t send the conversions to th
   await p.over;
   assert.ok(p.said()[0].there && p.said()[0].dir.startsWith(own + '-'), JSON.stringify(p.said()));
   assert.match(p.out, /Conversions can’t use the folder/);
-  assert.ok(fs.existsSync(path.join(own)) && fs.existsSync(path.join(t, 'superstation-conv')), 'what isn’t ours stays');
+  assert.ok(fs.existsSync(path.join(own)) && fs.existsSync(path.join(t, 'superstation-conv', 'note.txt')), 'what isn’t ours stays');
 });
 
 test('something run by hand beside the server leaves its pieces alone; what a killed server left is cleared by the next', linux, async () => {
