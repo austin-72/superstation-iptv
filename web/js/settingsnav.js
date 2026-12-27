@@ -32,23 +32,33 @@
 
   V.on('route', function (r) {
     if (!r || r.name !== 'settings') return;
+    // (3.1.1: the sections that won't be shown are out of sight before the page is first laid out: all seven were, for
+    // nothing — most of a second on a PlayStation.)
+    var secs = V.$$('#view .settings > .card-sec');
+    if (secs.length) { var cur = place(r, secs.filter(function (s) { return !gone(s); })); secs.forEach(function (s) { s.hidden = s.dataset.cat !== cur; }); }
     setTimeout(function () { group(r); }, 0);
   });
+  // (A heading's English is kept on it, data-h, when it's shown in another language: V.secHead in settings.js.)
+  var titled = function (s) { var h = V.$('h2', s); s._stTitle = h ? h.getAttribute('data-h') || h.textContent.trim() : ''; s.dataset.cat = catOf(s._stTitle); };
+  // (A guest's: the profile's own sections aren't theirs — web/js/guest.js.)
+  var gone = function (s) { titled(s); return !!(S.profile && S.profile.guest && V.guestGone && V.guestGone[s._stTitle]); };
+  /** Which part of Settings to show: the one asked for, the one last open, or the first there is; '' = the list (a phone). */
+  var place = function (r, secs) {
+    var cur = wanted(r, secs) || (phone() ? '' : V.ls.session('st.cat') || 'you');
+    var has = function (id) { return secs.some(function (s) { return s.dataset.cat === id; }); };
+    if (cur && !has(cur)) cur = (CATS.filter(function (c) { return has(c.id); })[0] || { id: '' }).id;
+    return cur;
+  };
 
   function group(r) {
     var view = V.$('#view'), box = view && V.$('.settings', view);
     if (!box || box._grouped) return;
     box._grouped = true;
-    var secs = V.$$('.settings > .card-sec', view);
-    // (A heading's English is kept on it, data-h, when it's shown in another language: V.secHead in settings.js.)
-    secs.forEach(function (s) { var h = V.$('h2', s); s._stTitle = h ? h.getAttribute('data-h') || h.textContent.trim() : ''; s.dataset.cat = catOf(s._stTitle); });
     // A guest's: the profile's own sections aren't theirs (web/js/guest.js) — out before the list is made, or "You",
     // "Sports" and "Privacy & parental" were listed and opened on nothing.
-    if (S.profile && S.profile.guest && V.guestGone) secs = secs.filter(function (s) { if (!V.guestGone[s._stTitle]) return true; s.parentNode.removeChild(s); return false; });
+    var secs = V.$$('.settings > .card-sec', view).filter(function (s) { if (!gone(s)) return true; s.parentNode.removeChild(s); return false; });
     var have = CATS.filter(function (c) { return secs.some(function (s) { return s.dataset.cat === c.id; }); });
-    var want = wanted(r, secs);
-    var cur = want || (phone() ? '' : V.ls.session('st.cat') || 'you');
-    if (cur && !have.some(function (c) { return c.id === cur; })) cur = have[0] ? have[0].id : '';
+    var cur = place(r, secs);
     if (cur) V.ls.session('st.cat', cur);
 
     var nav = document.createElement('nav');

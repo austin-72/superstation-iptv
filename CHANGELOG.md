@@ -3,6 +3,35 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.1.1
+
+When a video ends; and older browsers: the PlayStation 4, TVs up to about 2021.
+
+- **Autoplay** seemed to stop after three episodes: "Are you still watching?" came up behind the "Next episode" card,
+  whose countdown stood at 0, and couldn't be reached. It's in front now. And it's asked after an hour and a half of
+  episodes playing by themselves, not after three: a series of seven minutes an episode stopped every twenty minutes.
+  The countdown also goes on in a small window of its own, on a TV through AirPlay, or behind another window.
+- **"That was the last episode" in the middle of a series.** A new catalogue, which comes several times a day, made the
+  app forget the episodes of the series that was playing. They're kept now, and the server is asked before an episode is
+  called the last one. When it can't be asked, that's what it says. Shuffle too.
+- **A video that ends too early.** When the provider's file breaks off, the browser goes straight to the end, as if the
+  rest had been played: the film was marked watched, and the next one started. Now it goes on from there, first with the
+  same copy, then with another. When no copy has the rest it says so, and the place is kept.
+- **"You might like"** after a film: a title without a picture was written in letters too big for its card, over the edge
+  and over the name under it. On a phone on its side, the top of the card was out of reach.
+- **"A new version is ready"** again and again on TVs up to about 2021, or the app opening itself anew by itself. They
+  read the app's version as a number when it looks like one, "081a…" as "81a…", and took that for a newer version. This
+  was so with about one version in eight, since 3.0.10.
+- **Letters over each other** in titles and headings in browsers that can't use the app's font file (Chrome before 79).
+  They get one file for each weight; so does the PlayStation.
+- **Everything in its place in older browsers.** Many spaces between things were missing or too big there. The top menu
+  ran together, Live TV's list of groups was squashed to half its height, an episode's row could be as tall as the
+  screen, and Home's banner had lost its margins. The pages were compared with a new browser's, one by one.
+- **Less to do for a slow device.** Settings takes two fifths less work: it laid out all seven parts to show one.
+  Home is drawn fewer times while the catalogue is still coming in. The player library for browsers with Media Source
+  (400 KB) is no longer fetched by those without. A film's end card and the player's menu don't blur the picture
+  behind them there.
+
 ## 3.1.0
 
 Four things crispyduck00 made in their own version of the app, brought in with their name on the work. All of them stay

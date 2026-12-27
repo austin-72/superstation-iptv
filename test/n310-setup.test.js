@@ -200,7 +200,7 @@ test('the server’s script and styles say which version they are; an error in a
   try {
     await s.req('POST', '/api/login', { password: 'pw-test' });
     const v = (await s.req('GET', '/api/boot')).json.app;
-    assert.match(v, /^[0-9a-f]{10}$/);
+    assert.match(v, /^v[0-9a-f]{9}$/, "a letter first: older browsers read what looks like a number as one");
     const js = (await s.req('GET', '/app.js?v=' + v)).text;
     assert.ok(js.startsWith(`window.APP_V="${v}";`));
     assert.ok((await s.req('GET', '/app.css?v=' + v)).text.endsWith(`\n:root{--app-v:${v}}`));

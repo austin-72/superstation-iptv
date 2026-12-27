@@ -276,7 +276,7 @@ test('what another screen names is found: an episode by its series, asked for on
   const src = read('web/js/store.js'), cut = (n) => { const i = src.indexOf('\nV.' + n + ' = '); return src.slice(i, src.indexOf('\n};', i) + 3); };
   const S = { byKey: new Map([['show', { k: 'show', t: 'show', x: 1 }], ['film', { k: 'film', t: 'movie' }]]), extra: new Map(), epsByShow: new Map() }, asked = [];
   const V = { api: async (u) => { asked.push(u); return [{ k: 'ep', t: 'episode', sk: 'show' }]; } };
-  vm.runInContext(/\nV\.entry = [^\n]*/.exec(src)[0] + cut('loadEpisodes') + cut('entryOf'), vm.createContext({ V, S, viaServer: false, Promise, encodeURIComponent }));
+  vm.runInContext(/\nV\.entry = [^\n]*/.exec(src)[0] + cut('loadEpisodes') + cut('entryOf'), vm.createContext({ V, S, viaServer: false, Promise, encodeURIComponent, keepEps() {} }));
   assert.strictEqual((await V.entryOf('ep', 'show')).k, 'ep'); assert.strictEqual((await V.entryOf('ep', 'show')).k, 'ep');
   assert.strictEqual(asked.length, 1);
   assert.strictEqual((await V.entryOf('film')).k, 'film'); assert.strictEqual(await V.entryOf('gone', 'gone'), null);

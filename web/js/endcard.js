@@ -14,10 +14,7 @@
 
   // ------------------------------------------------------------ episodes: next, previous, random
   var listOf = function (ep) {
-    var show = V.showOf(ep);
-    var list = S.epsByShow.get(ep.sk) || [];
-    if (show && show._eps && show._eps.length > list.length) list = show._eps;
-    return list;
+    return V.episodesOf(ep.sk);
   };
   V.prevEpisode = function (ep) {
     if (!ep || ep.t !== 'episode') return null;
@@ -36,10 +33,12 @@
   };
   V.playPrevEpisode = function () { var it = V.watch.it; if (!it) return; var pv = V.prevEpisode(it); if (pv) V.play(pv, { startAt: 0 }); else if (V.player) V.player.osd(V.t('This is the first episode'), 1500); };
   // Fetch the series' episodes as soon as one plays (so the next one is known before this one ends).
-  V.on('playing', function (it) {
-    hide();
+  // (And when a new catalogue comes while it plays: that brings a new entry for the series, without them. 3.1.1)
+  var readEps = function (it) {
     if (it && it.t === 'episode') { var show = V.showOf(it); if (show && V.loadEpisodes) V.loadEpisodes(show).then(function () { if (V.watch.it === it) { var b = V.$('[data-a=next]', V.player.host); if (b) b.hidden = !V.upNext(it); if (V.remotePush) V.remotePush(); } }).catch(function () {}); }
-  });
+  };
+  V.on('playing', function (it) { hide(); readEps(it); });
+  V.on('catalog', function () { readEps(V.watch && V.watch.it); });
   V.on('stopped', hide);
 
   // ------------------------------------------------------------ the card
@@ -71,28 +70,35 @@
     var head = nx
       ? '<div class="ve-next"><div class="ve-art">' + art(nx, show) + '</div><div class="ve-info"><div class="dim small">' + (queued ? V.t('Next in your queue') : V.t('Next episode')) + (nx.t === 'episode' ? ' · ' + V.esc(V.epLabel(nx)) : '') + '</div>' +
         '<div class="ve-t">' + V.esc(nx.t === 'episode' ? (nx.et || nx.n) : nx.n) + '</div>' + (nx.plot ? '<p class="ve-plot">' + V.esc(nx.plot) + '</p>' : '') + (nx.d ? '<div class="dim small">' + V.fmtLen(nx.d) + '</div>' : '') + '</div></div>'
+      : o.unsure ? '<div class="ve-done"><div class="ve-t">' + V.t('Couldn’t get the episodes just now') + '</div></div>'
       : '<div class="ve-done"><div class="ve-t">' + V.t('That was the last episode') + (show.n ? ' ' + V.t('of “{n}”', { n: V.esc(show.n) }) : '') + '</div></div>';
     b.innerHTML = '<div class="ve-box"><div class="ve-top"><span class="dim small">' + V.esc(show.n || '') + ' ' + V.t('· {it} finished', { it: V.esc(V.epLabel(it)) }) + '</span><span class="sp"></span>' + (nx ? sw() : '') + '<button class="pbtn" data-ve="x" aria-label="' + V.t('Close') + '">' + V.icon('x') + '</button></div>' + head +
       '<div class="ve-acts">' +
         (nx ? '<button class="btn primary" data-ve="next" data-ve-first>' + V.icon('play') + ' <span class="ve-c">' + (queued ? V.t('Play next') : V.t('Next episode')) + '</span></button>' : '') +
+        (o.unsure ? '<button class="btn primary" data-ve="retry" data-ve-first>' + V.icon('restart') + ' ' + V.t('Try again') + '</button>' : '') +
         (pv ? '<button class="btn" data-ve="prev">' + V.icon('back') + ' ' + V.t('Previous episode') + '</button>' : '') +
         (rnd ? '<button class="btn" data-ve="random">' + V.icon('shuffle') + ' ' + V.t('Random episode') + '</button>' : '') +
         '<button class="btn" data-ve="episodes">' + V.icon('stack') + ' ' + V.t('All episodes') + '</button>' +
-        '<button class="btn" data-ve="again"' + (nx ? '' : ' data-ve-first') + '>' + V.icon('restart') + ' ' + V.t('Watch again') + '</button>' +
+        '<button class="btn" data-ve="again"' + (nx || o.unsure ? '' : ' data-ve-first') + '>' + V.icon('restart') + ' ' + V.t('Watch again') + '</button>' +
         (!nx && show.k ? '<button class="btn" data-ve="page">' + V.t('Series page') + '</button>' : '') +
       '</div></div>';
     b.hidden = false;
-    var left = o.count || COUNT;
+    var left = o.count || COUNT, until = Date.now() + left * 1000;
     var tick = function () {
       var c = V.$('.ve-c', b);
       if (!c) return;
       // No countdown when Autoplay is off, the viewer said "Not now", left the player (mini) or is choosing an
       // episode themselves — or something else is playing by now.
       var off = !autoplay() || o.noAuto || V.watch.mini || V.watch.side || V.watch.it !== it || b.hidden;
-      if (off) { c.textContent = queued ? V.t('Play next') : V.t('Next episode'); if (V.watch.it !== it || b.hidden) { clearInterval(timer); timer = null; } return; }
+      if (off) { until = Date.now() + left * 1000; c.textContent = queued ? V.t('Play next') : V.t('Next episode'); if (V.watch.it !== it || b.hidden) { clearInterval(timer); timer = null; } return; }
       c.textContent = (queued ? V.t('Play next') : V.t('Next episode')) + ' ' + V.t('in {left} s', { left: left });
-      if (document.hidden) return; // (nobody's looking: the countdown waits)
-      if (left-- <= 0) { clearInterval(timer); timer = null; V.autoNext ? V.autoNext(nx) : V.playUpNext(nx); }
+      // (By the clock: a page behind another window gets its timers late. It waited there altogether, so a film in a small
+      // window of its own, on a TV through AirPlay, or behind something else stopped after one episode. V.autoNext asks
+      // whether anybody's there. 3.1.1)
+      left = Math.ceil((until - Date.now()) / 1000);
+      // (The card goes first: "Are you still watching?" came up behind it, out of reach, with the countdown at 0 — and
+      // that looked like Autoplay not working. 3.1.1)
+      if (left <= 0) { hide(); V.autoNext ? V.autoNext(nx) : V.playUpNext(nx); }
     };
     clearInterval(timer);
     // (What plays next gets its head start now too, if the last minute and a half didn't give it one: credits
@@ -107,6 +113,7 @@
       var w = a.dataset.ve;
       if (w === 'x') { hide(); return; }
       if (w === 'next') { hide(); V.playUpNext(nx); }
+      else if (w === 'retry') { hide(); V.onEnded(); }
       else if (w === 'prev') { hide(); V.play(pv, { startAt: 0 }); }
       else if (w === 'random') { var r = V.randomEpisode(it); hide(); if (r) V.play(r, { startAt: 0 }); }
       else if (w === 'again') { hide(); V.play(it, { startAt: 0 }); }
@@ -122,7 +129,8 @@
   // A film's "You might like" pictures: fetched in its last two minutes, so they're there the moment it ends (they
   // used to start loading only then — on a slow connection or TV the card came up with empty boxes), loaded straight
   // away rather than when "near the screen" (some TV browsers never looked again at a box that had been hidden), and a
-  // picture that won't load tries the other source, then shows the title.
+  // picture that won't load tries the other source, then shows initials. (3.1.1: the title, in letters meant for a big
+  // poster, ran out of the card at both ends, over the name written under it.)
   var likeOf = { k: '', list: [] };
   var likeFor = function (it) {
     if (likeOf.k !== it.k) likeOf = { k: it.k, list: V.similar ? V.similar(it, 12) : [] };
@@ -130,7 +138,7 @@
   };
   var pic = function (x) {
     var alt = x.i2 && x.i2 !== x.i ? ' data-alt="' + V.esc(x.i2) + '"' : '';
-    return '<div class="art">' + (x.i || x.i2 ? '<img src="' + V.esc(x.i || x.i2) + '" alt="" decoding="async" referrerpolicy="no-referrer" data-fallback="' + V.esc(V.initials(x.n)) + '" data-title="' + V.esc(x.n) + '"' + (x.i ? alt : '') + '>' : '<span class="card-tt big">' + V.esc(x.n) + '</span>') + '</div>';
+    return '<div class="art">' + (x.i || x.i2 ? '<img src="' + V.esc(x.i || x.i2) + '" alt="" decoding="async" referrerpolicy="no-referrer" data-fallback="' + V.esc(V.initials(x.n)) + '"' + (x.i ? alt : '') + '>' : '<span class="ini">' + V.esc(V.initials(x.n)) + '</span>') + '</div>';
   };
   var fetched = {};
   V.on('player-started', function (p) {
@@ -157,7 +165,7 @@
       b.innerHTML = '<div class="ve-box wide"><div class="ve-top"><span class="dim small">' + V.t('“{n}” finished', { n: V.esc(it.n) }) + '</span><span class="sp"></span><button class="pbtn" data-ve="x" aria-label="' + V.t('Close') + '">' + V.icon('x') + '</button></div>' +
         (seriesNext ? '<div class="ve-next"><div class="ve-art poster">' + art(seriesNext) + '</div><div class="ve-info"><div class="dim small">' + V.t('Next in {esc}', { esc: V.esc(colName || V.t('the series')) }) + '</div><div class="ve-t">' + V.esc(seriesNext.n) + '</div>' + (seriesNext.plot ? '<p class="ve-plot">' + V.esc(seriesNext.plot) + '</p>' : '') + (seriesNext.y ? '<div class="dim small">' + seriesNext.y + '</div>' : '') + '</div></div>' : '') +
         (items.length > (seriesNext ? 1 : 0) ? '<div class="dim small ve-h">' + (seriesNext ? V.t('More like this') : V.t('You might like')) + '</div><div class="ve-row">' + items.filter(function (x) { return !seriesNext || x.k !== seriesNext.k; }).map(function (x) {
-          return '<button class="ve-card" data-k="' + V.esc(x.k) + '"><span class="ve-p" style="--tint:' + V.tint(x.n) + '">' + pic(x) + '</span><span class="ve-n truncate">' + V.esc(x.n) + '</span><span class="dim small">' + (x.y || '') + '</span></button>';
+          return '<button class="ve-card" data-k="' + V.esc(x.k) + '"><span class="ve-p" style="--tint:' + V.tint(x.n) + '">' + pic(x) + '</span><span class="ve-n">' + V.esc(x.n) + '</span><span class="dim small">' + (x.y || '') + '</span></button>';
         }).join('') + '</div>' : '') +
         '<div class="ve-acts">' + (seriesNext ? '<button class="btn primary" data-ve="play" data-k="' + V.esc(seriesNext.k) + '" data-ve-first>' + V.icon('play') + ' ' + V.t('Play “{n}”', { n: V.esc(seriesNext.n) }) + '</button>' : '') +
         '<button class="btn" data-ve="again"' + (seriesNext ? '' : ' data-ve-first') + '>' + V.icon('restart') + ' ' + V.t('Watch again') + '</button><button class="btn" data-ve="close">' + V.t('Close') + '</button></div></div>';

@@ -13,6 +13,7 @@ updating — check it against the project's releases and security advisories now
 | `mediabunny-ac3.module.js` | @mediabunny/ac3 | 1.61.6 | MPL-2.0 | `dist/bundles/mediabunny-ac3.min.mjs` with one change: its three `from"mediabunny"` imports point at `./mediabunny.module.js` — https://registry.npmjs.org/@mediabunny/ac3/-/ac3-1.61.6.tgz |
 | `mediabunny-loader.module.js` | (this project) | – | MIT | five lines that load the two files above |
 | `schibsted-grotesk-latin.woff2`, `schibsted-grotesk-latin-ext.woff2` | Schibsted Grotesk (the app's typeface) | 5.3.0 | OFL-1.1 | `files/schibsted-grotesk-latin-wght-normal.woff2` and `…-latin-ext-wght-normal.woff2`, unchanged (renamed) — https://registry.npmjs.org/@fontsource-variable/schibsted-grotesk/-/schibsted-grotesk-5.3.0.tgz |
+| `schibsted-grotesk-latin-400.woff2`, `-600`, `-700`, `-800` | Schibsted Grotesk, one weight in each | 5.3.0 | OFL-1.1 | made from `schibsted-grotesk-latin.woff2` with fontTools 4.67 (`varLib.instancer`, wght 400, 600, 700, 800), for older browsers |
 
 ## Checksums (SHA-256)
 

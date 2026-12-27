@@ -11,7 +11,10 @@
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   @font-face { font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 400 900; font-display: swap; src: url(/vendor/schibsted-grotesk-latin.woff2) format('woff2'); }
+  @font-face { font-family: 'Schibsted Plain'; font-style: normal; font-weight: 400; font-display: swap; src: url(/vendor/schibsted-grotesk-latin-400.woff2) format('woff2'); }
+  @font-face { font-family: 'Schibsted Plain'; font-style: normal; font-weight: 700; font-display: swap; src: url(/vendor/schibsted-grotesk-latin-700.woff2) format('woff2'); }
   html, body { margin: 0; height: 100%; background: #0e0f13; color: #f3f4f6; font: 16px/1.45 'Schibsted Grotesk', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  html.plain-font body { font-family: 'Schibsted Plain', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   /* (2.9: a calm glow of the app's red behind the card — no pictures to load before signing in.) */
   html { background: radial-gradient(1200px 700px at 15% -10%, rgba(229,9,20,.22), transparent 60%), radial-gradient(900px 600px at 110% 110%, rgba(229,9,20,.10), transparent 60%), #0e0f13; }
   body { background: transparent; }

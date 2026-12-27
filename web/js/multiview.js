@@ -213,7 +213,7 @@
       if (!g || !g.kind || g.kind === 'dash' || g.kind === 'ffmpeg') return finish(cantDecode());
       if ((g.kind === 'hls' && g.native) || g.kind === 'native') { v.src = g.url; play(); return; }
       if (g.kind === 'hls') {
-        (window.Hls ? Promise.resolve() : V.loadScript('/vendor/hls.min.js')).then(function () {
+        (window.Hls || !(window.MediaSource || window.ManagedMediaSource) ? Promise.resolve() : V.loadScript('/vendor/hls.min.js')) /* (no use where it can't play) */.then(function () {
           if (token !== t.token) return finish(new Error('gone'));
           if (!(window.Hls && Hls.isSupported())) { if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = g.url; return play(); } return finish(new Error('no hls')); }
           var h = new Hls({ enableWorker: true, maxBufferLength: 10, backBufferLength: 0, capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 1500000, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 3 });

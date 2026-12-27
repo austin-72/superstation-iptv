@@ -1,6 +1,8 @@
 /* Live TV, guide, title page, search, messages, my stuff, settings, admin. */
 .live-layout { display: grid; grid-template-columns: 15rem 1fr; gap: 1.2rem; align-items: start; }
 .groups { position: sticky; top: calc(var(--top) + 12px); max-height: calc(100vh - var(--top) - 40px); overflow: auto; display: flex; flex-direction: column; gap: 2px; padding-right: 4px; }
+/* (3.1.1: old browsers make buttons smaller than their words rather than let a long list scroll: every group on top of the next.) */
+.groups > * { flex: none; }
 .grp { display: flex; align-items: center; gap: .5rem; padding: .5rem .7rem; border: 0; border-radius: 8px; background: none; color: var(--dim); text-align: left; font-weight: 600; }
 .grp span { flex: 1; }
 .grp small { color: var(--faint); font-weight: 500; }

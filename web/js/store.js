@@ -573,10 +573,27 @@ V.groupsOf = function (type) {
 V.showOf = function (it) { return it && it.sk ? V.entry(it.sk) : null; };
 V.unit = function (it) { return it && it.t === 'episode' ? V.showOf(it) || it : it; };
 
-/** Episodes of a show: from the catalogue, or loaded from the server (Xtream series load on demand). */
-V.loadEpisodes = function (show) {
+// (3.1.1: a series' episodes as last read, for when its entry has none. They were kept on the entry alone, and a new
+// catalogue — several a day — brings a new entry: an episode playing at that moment had no next one any more, and ended
+// with "That was the last episode". A series that got another key, or went, too.)
+var epsKept = { pid: '', m: new Map() };
+/** The episodes of a series known here, in order; [] when none are (yet). */
+V.episodesOf = function (sk) {
+  var list = S.epsByShow.get(sk) || [], show = V.entry(sk);
+  if (show && show._eps && show._eps.length > list.length) list = show._eps;
+  if (!list.length && epsKept.pid === (S.profile && S.profile.id)) list = epsKept.m.get(sk) || list;
+  return list;
+};
+function keepEps(sk, eps) {
+  var pid = S.profile && S.profile.id;
+  if (epsKept.pid !== pid) epsKept = { pid: pid, m: new Map() };
+  epsKept.m.delete(sk); epsKept.m.set(sk, eps);
+  if (epsKept.m.size > 20) epsKept.m.delete(epsKept.m.keys().next().value);
+}
+/** Episodes of a show: from the catalogue, or loaded from the server (Xtream series load on demand). fresh: asked for again. */
+V.loadEpisodes = function (show, fresh) {
   if (!show) return Promise.resolve([]); // (an episode whose series isn't in the catalogue any more: nothing to list)
-  if (show._eps) return Promise.resolve(show._eps);
+  if (show._eps && !(fresh && show.x)) return Promise.resolve(show._eps);
   var local = S.epsByShow.get(show.k) || [];
   if (!show.x && local.length) { show._eps = local; return Promise.resolve(local); }
   // (Asked for once at a time: playing an episode, its page and the player's buttons all want them at once.)
@@ -588,7 +605,9 @@ V.loadEpisodes = function (show) {
       if (!S.byKey.has(e.k)) S.extra.set(e.k, e);
     });
     if (V.search) V.search.changed();
+    if (!eps.length && show._eps) return show._eps; // (asked for again, and the provider had nothing to say: what was known)
     show._eps = eps.map(function (e) { return V.entry(e.k) || e; });
+    keepEps(show.k, show._eps);
     return show._eps;
   }, function (e) { show._epsP = null; throw e; });
   return show._epsP;
@@ -829,9 +848,7 @@ V.continueWatching = function () {
 };
 
 V.nextEpisode = function (ep) {
-  var list = (S.epsByShow.get(ep.sk) || []);
-  var show = V.showOf(ep);
-  if (show && show._eps && show._eps.length > list.length) list = show._eps;
+  var list = V.episodesOf(ep.sk);
   for (var i = 0; i < list.length; i++) if (list[i].k === ep.k) return list[i + 1] || null;
   for (var j = 0; j < list.length; j++) if (list[j].s > ep.s || (list[j].s === ep.s && list[j].e > ep.e)) return list[j];
   return null;

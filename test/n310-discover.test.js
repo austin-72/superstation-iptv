@@ -149,7 +149,7 @@ test('continue watching: the next episode not seen yet, though the one after was
   const src = js('store.js'), eps = [1, 2, 3, 4].map((e) => ({ k: 'e' + e, t: 'episode', sk: 's', s: 1, e }));
   const all = new Map(eps.map((e) => [e.k, e]));
   const S = { epsByShow: new Map([['s', eps]]), data: { progress: { e1: { w: 1, at: 9, sk: 's' }, e2: { w: 1, at: 5, sk: 's' }, e3: { w: 1, at: 6, sk: 's' } } } };
-  const V = { entry: (k) => all.get(k), inList: () => false, showOf: () => null };
+  const V = { entry: (k) => all.get(k), inList: () => false, showOf: () => null, episodesOf: (k) => S.epsByShow.get(k) || [] };
   const cut = (name) => new RegExp('V\\.' + name + ' = function[\\s\\S]*?\\n\\};').exec(src)[0];
   vm.runInContext(cut('continueWatching') + '\n' + cut('nextEpisode'), vm.createContext({ V, S, Set, Object }));
   assert.deepStrictEqual(Array.from(V.continueWatching(), (x) => [x.it.k, x.next]), [['e4', true]], 'the first one watched again');

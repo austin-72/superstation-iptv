@@ -53,7 +53,7 @@ V._enterApp = function () {
       // (Only the start of a big catalogue is here: what Home begins with, by name. A second and a half at most.)
       if (!S.catalogLoading) return;
       var late = false;
-      return Promise.race([V.wantItems(V.homeKeys(), S.askedWanted).then(function (n) { if (late && n) V.redraw(); }), new Promise(function (ok) { setTimeout(function () { late = true; ok(); }, 1500); })]);
+      return Promise.race([V.wantItems(V.homeKeys(), S.askedWanted).then(function (n) { if (late && n) V.redraw(true); }), new Promise(function (ok) { setTimeout(function () { late = true; ok(); }, 1500); })]);
     }).then(V.breath);
   }).then(function () {
     clearTimeout(slow); V.loadMsg('');

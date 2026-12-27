@@ -11,6 +11,27 @@
     if (fx.scrollHeight !== 1) document.documentElement.className += ' no-flexgap';
     document.documentElement.removeChild(fx);
   } catch (e) {}
+  // The font: does this browser take the letters' widths right from the file that holds every weight? They grow with the
+  // size; where they don't (Chrome before 70 and maybe others), titles are written over themselves. From now on, and the
+  // next time from the start (early.js), the files with one weight each.
+  try {
+    if (document.fonts && document.fonts.load && !/plain-font/.test(document.documentElement.className)) document.fonts.load('400 20px "Schibsted Grotesk"').then(function (got) {
+      if (!got || !got.length || !document.body) return;
+      var wide = function (px) {
+        var e = document.createElement('span');
+        e.style.cssText = 'position:absolute;top:0;left:0;visibility:hidden;white-space:nowrap;letter-spacing:0;font:400 ' + px + 'px "Schibsted Grotesk"';
+        e.textContent = 'Movies and series';
+        document.body.appendChild(e);
+        var w = e.getBoundingClientRect().width;
+        document.body.removeChild(e);
+        return w / px;
+      };
+      var a = wide(12), b = wide(96);
+      if (!(a && b) || Math.abs(a - b) < b * 0.2) return;
+      document.documentElement.className += ' plain-font';
+      try { localStorage.setItem('ip.font', 'plain'); } catch (e) {}
+    }, function () {});
+  } catch (e) {}
   var def = function (obj, name, fn) { if (!obj[name]) Object.defineProperty(obj, name, { value: fn, configurable: true, writable: true }); };
 
   def(Object, 'assign', function (t) { for (var i = 1; i < arguments.length; i++) { var s = arguments[i]; if (s) for (var k in s) if (Object.prototype.hasOwnProperty.call(s, k)) t[k] = s[k]; } return t; });

@@ -1,5 +1,11 @@
 /* If the app can't start on this device (a browser too old to read it, a file that didn't load), tell the server: Admin → Error reports.
    (A file of its own, not a script written into the page: the page's security policy only runs scripts that come from this server.) */
+/* (3.1.1) The font in one file for each weight, where the one that holds them all is drawn wrong: Chrome before 79 (TVs up to
+   2020 or so), a PlayStation, and any other that was found to (compat.js): web/css/p28.css. */
+(function(){try{var u=navigator.userAgent,m=/Chrom(?:e|ium)\/(\d+)/.exec(u);if(/PlayStation/.test(u)||m&&+m[1]<79||localStorage.getItem('ip.font')==='plain')document.documentElement.className+=' plain-font'}catch(e){}})();
+/* (3.1.1) hls.js, ahead of the first play, only where it can play anything: a PlayStation and the older TVs have no Media Source
+   and play HLS themselves, and were made to fetch and read its 400 KB at every start. (Asked for by player.js if it's needed after all.) */
+(function(){try{if(!window.MediaSource&&!window.ManagedMediaSource)return;var s=document.createElement('script');s.src='/vendor/hls.min.js';s.async=false;(document.head||document.documentElement).appendChild(s)}catch(e){}})();
 /* (3.0.10) A device that goes straight back into its profile (main.js: "again"): what the app asks the server first is asked
    now, side by side, while the app itself is still being fetched and read (seconds on a TV) — it was one thing after
    another: who's here, then their data, then the catalogue. Taken by the app when it gets there: core.js V.askedAhead. */

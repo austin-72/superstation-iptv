@@ -115,7 +115,7 @@ async function tile(over = {}) {
   const Player = function () {}; Player.prototype._askId = () => 'ask'; Player.prototype._stopAsk = () => {}; Player.prototype._directRoutes = () => [{ via: 'direct', kind: 'ts', url: it.u }];
   const V = { ls: { get: (k, d) => (k === 'multiview' ? { keys: over.noPlay ? ['a'] : ['a', 'b'] } : d), set() {} }, entry: (k) => (k === 'a' ? it : { ...it, k, n: k }), pref() {}, t: (x) => x, tm: (x) => x, codecs: () => [], convCaps: () => ({}), signMedia: () => false, noDirect: () => false, techErr: (m, d) => Object.assign(new Error(m), { detail: d }), esc: (x) => x, icon: () => '', Player, epg: { nowNext: () => ({}) }, on() {}, route: (n, f) => { route = f; }, $: (sel) => (sel === 'video' ? video : node()),
     api: async (u, o) => { asked.push(((o && o.method) || 'POST') + ' ' + u.replace('/api/play/', '')); if (/play.session/.test(u)) return { sessionId: 's1', url: '/x' }; return /sources/.test(u) ? { sources: [{ alt: -1 }] } : { kind: 'ts' }; } };
-  const ctx = vm.createContext({ V, S: { conn: 'c', settings: { ffmpeg: !!over.noPlay }, live: [] }, window: { innerWidth: 500, mpegts }, mpegts, document: { body: node(), hidden: false, createElement: node }, location: { protocol: 'http:', origin: 'http://x', href: 'http://x/' }, navigator: { userAgent: '' }, URL, Promise, history: {},
+  const ctx = vm.createContext({ V, S: { conn: 'c', settings: { ffmpeg: !!over.noPlay }, live: [] }, window: { innerWidth: 500, mpegts, MediaSource: { isTypeSupported: () => true } }, mpegts, document: { body: node(), hidden: false, createElement: node }, location: { protocol: 'http:', origin: 'http://x', href: 'http://x/' }, navigator: { userAgent: '' }, URL, Promise, history: {},
     Date: { now: () => now }, setTimeout: (f, ms) => { const t = { f, ms }; timers.push(t); return t; }, clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); }, setInterval: (f, ms) => every.push({ f, ms }), clearInterval() {} });
   vm.runInContext(src('multiview.js'), ctx);
   route(node(), { q: { get: () => null } });
@@ -189,7 +189,7 @@ test('start over: at the end of the archive so far it carries on, and one that b
   const s = Date.UTC(2026, 0, 5, 20);
   const end = (position, cutAt) => {
     const got = []; let f;
-    const self = { started: true, vod: true, duration: 3600, position, it: { t: 'catchup', prog: { s, e: s + 3600e3 }, cutAt }, _saveProgress() {}, _wakeLock() {}, _notWatching() {}, onEnded: () => got.push('carry on'), _fatal: () => got.push('broken off') };
+    const self = { started: true, vod: true, duration: 3600, position, it: { t: 'catchup', prog: { s, e: s + 3600e3 }, cutAt }, _heard() {}, _saveProgress() {}, _wakeLock() {}, _notWatching() {}, onEnded: () => got.push('carry on'), _fatal: () => got.push('broken off') };
     vm.runInNewContext(body, { v: { addEventListener: (t, g) => { f = g; } }, self, V: { en: (x) => x }, isFinite, Math });
     f(); return got[0];
   };

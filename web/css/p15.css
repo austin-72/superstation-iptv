@@ -2,9 +2,11 @@
    d-pad and number pad (remote.js). */
 
 /* ---- the end card */
-.vp-end { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: rgba(6, 7, 10, .82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #fff; overflow: auto; }
+/* (Centred by the box's own margins: a card taller than the screen — a phone on its side — starts at the top and scrolls.
+   With align-items: center its top, with the close button, was out of reach. 3.1.1) */
+.vp-end { position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-start; justify-content: center; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: rgba(6, 7, 10, .82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #fff; overflow: auto; }
 .vp-end[hidden] { display: none; }
-.ve-box { width: min(46rem, 100%); display: flex; flex-direction: column; gap: 1.1rem; }
+.ve-box { margin: auto 0; width: min(46rem, 100%); display: flex; flex-direction: column; gap: 1.1rem; }
 .ve-box.wide { width: min(60rem, 100%); }
 .ve-top { display: flex; align-items: center; gap: .8rem; }
 .ve-top .dim { color: rgba(255,255,255,.7); }
@@ -23,10 +25,13 @@
 .ve-acts .btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .ve-row { display: flex; gap: .8rem; overflow-x: auto; padding: .2rem .1rem .6rem; scrollbar-width: thin; }
 .ve-card { flex: none; width: 8.5rem; display: flex; flex-direction: column; gap: .3rem; background: none; border: 0; padding: 0; color: #fff; text-align: left; cursor: pointer; border-radius: 10px; }
-.ve-card .ve-p { aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: rgba(255,255,255,.08); }
-.ve-card .ve-p .art, .ve-card .ve-p img { width: 100%; height: 100%; object-fit: cover; }
+/* (A size of its own, not a shape: older TV browsers have no aspect-ratio, and what's in it was laid over the name.) */
+.ve-card .ve-p { flex: none; height: 12.75rem; border-radius: 10px; overflow: hidden; background: rgba(255,255,255,.08); }
+.ve-card .ve-p .art { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.ve-card .ve-p img { width: 100%; height: 100%; object-fit: cover; }
+.ve-card .ini { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: 800; color: rgba(255,255,255,.75); }
 .ve-card:hover .ve-p, .ve-card:focus-visible .ve-p { outline: 3px solid #fff; outline-offset: 2px; }
-.ve-card .ve-n { font-weight: 600; font-size: .9rem; }
+.ve-card .ve-n { font-weight: 600; font-size: .9rem; line-height: 1.25; max-height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; }
 .ve-card .dim { color: rgba(255,255,255,.65); }
 @media (max-width: 600px) {
   .ve-next { flex-direction: column; }
@@ -34,6 +39,15 @@
   .ve-art.poster { width: 40%; }
   .ve-t { font-size: 1.15rem; }
   .ve-acts .btn { flex: 1 1 auto; justify-content: center; }
+}
+
+@media (max-height: 520px) {
+  .ve-box { gap: .7rem; }
+  .ve-card { width: 5.6rem; }
+  .ve-card .ve-p { height: 8.4rem; }
+  .ve-card .ve-n { font-size: .8rem; }
+  .ve-art.poster { width: 5rem; }
+  .ve-plot { -webkit-line-clamp: 2; }
 }
 
 /* ---- the Autoplay switch (end card, up-next corner) */

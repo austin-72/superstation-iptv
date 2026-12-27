@@ -81,10 +81,9 @@ dialog.dlg.trl-dlg .dlg-b { padding: 0; }
 .trl-up .i { transform: rotate(90deg); }
 .trl-down .i { transform: rotate(-90deg); }
 
-/* The end of a film: "You might like" — a picture that won't load becomes the title on the card's own colour, as on
-   the posters elsewhere (endcard.js). */
+/* The end of a film: "You might like" — a picture that won't load becomes initials on the card's own colour
+   (endcard.js). */
 .ve-card .ve-p { position: relative; background: var(--tint, rgba(255,255,255,.08)); }
-.ve-card .ve-p .art { position: relative; }
 
 /* Starting to play: the step, how long it's been, and — when it's slow — what's being done about it (player.js _step). */
 .vp-msg[data-step] .s { margin-bottom: .35rem; font-variant-numeric: tabular-nums; }
@@ -720,6 +719,7 @@ html.tv .vp-center .pbtn:focus { background: #fff; color: #000; }
 .sr-cats-h { flex: none; align-self: center; font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); color: color-mix(in srgb, var(--accent) 64%, var(--text)); margin-right: .2rem; }
 .sr-catlink { margin: 0 0 1rem; }
 .sr-filters .chips { margin: 0; }
+.no-flexgap .sr-filters > * + * { margin-top: .5rem !important; } /* (their own margin of none would have the last word) */
 
 /* ---- Search: the on-screen keyboard beside the box, for a TV remote with no keys (searchpage.js) */
 .search-box [data-osk].on { color: var(--accent); }

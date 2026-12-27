@@ -4,7 +4,15 @@
 /* ---- Typeface: Schibsted Grotesk, bundled (public/vendor, VENDOR.md) — nothing fetched from elsewhere. */
 @font-face { font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 400 900; font-display: swap; src: url(/vendor/schibsted-grotesk-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'Schibsted Grotesk'; font-style: normal; font-weight: 400 900; font-display: swap; src: url(/vendor/schibsted-grotesk-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+/* (3.1.1: one file for each weight, for browsers that take the letters' widths wrong from the file that holds them all: in
+   Chrome 69 they're as wide at every size, so titles were written over themselves and small text was spread out. The page
+   has html.plain-font there, and on a PlayStation: early.js.) */
+@font-face { font-family: 'Schibsted Plain'; font-style: normal; font-weight: 400; font-display: swap; src: url(/vendor/schibsted-grotesk-latin-400.woff2) format('woff2'); }
+@font-face { font-family: 'Schibsted Plain'; font-style: normal; font-weight: 600; font-display: swap; src: url(/vendor/schibsted-grotesk-latin-600.woff2) format('woff2'); }
+@font-face { font-family: 'Schibsted Plain'; font-style: normal; font-weight: 700; font-display: swap; src: url(/vendor/schibsted-grotesk-latin-700.woff2) format('woff2'); }
+@font-face { font-family: 'Schibsted Plain'; font-style: normal; font-weight: 800; font-display: swap; src: url(/vendor/schibsted-grotesk-latin-800.woff2) format('woff2'); }
 :root { --font: 'Schibsted Grotesk', system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif; }
+html.plain-font { --font: 'Schibsted Plain', system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif; }
 body { font-feature-settings: 'tnum' 0; }
 h1, h2, h3 { letter-spacing: -.012em; }
 h1 { font-weight: 800; }
@@ -109,6 +117,7 @@ html.tv .card .card-art { transition: transform .12s ease-out, box-shadow .12s; 
 .rn.rn-strip .rn-secs { margin: 0 calc(var(--gutter) * -1); padding: .4rem var(--gutter) .5rem; scroll-padding: 0 var(--gutter); }
 .rn.rn-strip .rn-sec, .rn.rn-strip .rn-sec:first-child, .rn.rn-strip .rn-sec:last-child { flex: none; display: flex; flex-direction: column; justify-content: center; gap: .4rem; width: min(22rem, 82vw); padding: .85rem 1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--card); scroll-snap-align: start; }
 .rn.rn-strip .rn-sec.rn-now { display: contents; }
+.no-flexgap .rn.rn-strip .rn-sec.rn-now > * { margin: 0 .75rem 0 0; } /* (the row's own space between them: a box that isn't there can't hand it on) */
 .rn.rn-strip .rn-ch, .rn.rn-strip .rn-guide { position: relative; flex: none; width: min(17rem, 70vw); min-height: 5.2rem; margin: 0; padding: .85rem 1rem 1.1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--card); cursor: pointer; scroll-snap-align: start; overflow: hidden; }
 .rn.rn-strip .rn-row + .rn-row { margin-top: 0; }
 .rn.rn-strip .rn-ch:hover, .rn.rn-strip .rn-guide:hover { background: var(--card2); }
@@ -134,6 +143,7 @@ html.tv .rn.rn-strip .rn-sec, html.tv .rn.rn-strip .rn-ch, html.tv .rn.rn-strip 
 .row-more:hover { color: var(--text); }
 .row-more .i { width: 1rem; height: 1rem; }
 .row-h .row-more + .row-pg { margin-left: .8rem; }
+.no-flexgap .row-h > .row-more { margin-right: 0; }
 html.tv .moods .chip { font-size: 1rem; padding: .6rem 1.2rem; }
 
 /* ---- Home on a phone: the banner takes about half the screen, so Continue watching shows without scrolling. */

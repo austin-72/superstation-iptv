@@ -1,3 +1,5 @@
+// (Which font file: as web/early.js does.)
+(function(){try{var u=navigator.userAgent,m=/Chrom(?:e|ium)\/(\d+)/.exec(u);if(/PlayStation/.test(u)||m&&+m[1]<79||localStorage.getItem('ip.font')==='plain')document.documentElement.className+=' plain-font'}catch(e){}})();
 // The sign-in page's script. (A file of its own: the page's security policy only runs scripts that come from this server.)
 // Older TV browsers (before Chrome 42) have no fetch(): a small stand-in, enough for this page.
 if (!window.fetch && window.Promise) window.fetch = function (url, o) {

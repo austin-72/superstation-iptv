@@ -307,7 +307,7 @@ PP.load = function (it, opts) {
   this._hiccup = false;
   this._failedWith = null;
   this._loadAt = opts.startAt || 0; // (where this load starts: a backup stream tried after it fails starts there too)
-  if (!opts.quiet) { this._downWaits = 0; this._earlyEnds = 0; this._attemptLog = []; this._leftCopies = []; this._everStarted = false; this._startedAlt = null; this._relayHoldSince = 0; this._clickAt = V._clickAt && Date.now() - V._clickAt < 120000 ? V._clickAt : Date.now(); V._clickAt = 0; this._hidAt = V.hiddenMs(); this._startTimed = false; }
+  if (!opts.quiet) { this._downWaits = 0; this._earlyEnds = 0; this._cut = null; this._attemptLog = []; this._leftCopies = []; this._everStarted = false; this._startedAlt = null; this._relayHoldSince = 0; this._clickAt = V._clickAt && Date.now() - V._clickAt < 120000 ? V._clickAt : Date.now(); V._clickAt = 0; this._hidAt = V.hiddenMs(); this._startTimed = false; }
   if (V.crumb) V.crumb('player', (opts.quiet ? 'reload ' : 'play ') + it.t + ' “' + it.n + '”' + (opts.force ? ' (force ' + opts.force + ')' : '') + (opts.alt !== undefined ? ' (backup ' + opts.alt + ')' : '') + (opts.startAt ? ' at ' + Math.round(opts.startAt) + ' s' : ''));
   // (And the count of "stopped" pictures (see _badPicture): it's for this playback's switches only. Kept for the page's
   // life, a real stopped picture in the morning and another on the same channel in the evening turned the check off
@@ -2051,11 +2051,37 @@ PP._failed = function (err) {
     setTimeout(function () { if (tokA === meA.token) meA.load(itA, { quiet: true, alt: meA.alt, startAt: atA || undefined }); }, 2500);
     return;
   }
+  // (No other copy has the rest of a film that broke off: it's over there, as it was before they were asked.)
+  if (this._cut && this._cut.k === this.it.k && !this._cut.over && this.onEnded) {
+    this._cut.over = true;
+    this.token++;
+    this._teardownMedia();
+    if (this._cut.sure) return this._brokenOff(this._cut.p, this._cut.d);
+    this._msg(null);
+    V.saveProgress(this.it, this._cut.d, this._cut.d, true);
+    this.onEnded(this);
+    return;
+  }
   this._error(err);
+};
+
+/** The file breaks off here and no other copy has the rest: said, its place kept, and not taken for watched. (3.1.1) */
+PP._brokenOff = function (at, of) {
+  var it = this.it, self = this, nx = V.upNext && V.upNext(it);
+  this._notWatching();
+  this._wakeLock(false);
+  V.saveProgress(it, at, of, false);
+  this._msg({
+    title: V.t('This video is cut off here'), sub: V.t('{at} of {of} — the provider’s file has no more.', { at: V.fmtDur(at), of: V.fmtDur(of) }),
+    actions: (nx ? [{ label: nx.queued ? V.t('Play next') : V.t('Next episode'), primary: true, fn: function () { V.playUpNext(nx); } }] : [])
+      .concat([{ label: V.t('Try again'), primary: !nx, fn: function () { self.load(it, { startAt: Math.max(0, at - 5) }); } }, { label: V.t('Close'), fn: function () { V.closePlayer(); } }]),
+  });
 };
 
 PP._afterStart = function () {
   this.started = true;
+  this._stoppedAt = null;
+  this._playedTo = this.vod ? { v: this.video, p: this._loadAt || 0, at: Date.now() } : null; // (_heard)
   this._relayGone = false;
   this._startWall = Date.now(); // (when this copy started playing: _lengthCheck)
   this._relayHoldSince = 0;
@@ -2692,7 +2718,7 @@ PP.stop = function () {
 
   // ------------------------------------------------------------ position
 Object.defineProperty(PP, 'base', { configurable: true, get: function () { return (this.sessionId || this.mb ? this.offset : 0) + ((this.it && this.it.startOffset) || 0); } });
-Object.defineProperty(PP, 'position', { configurable: true, get: function () { return this.base + (this.video.currentTime || 0); } });
+Object.defineProperty(PP, 'position', { configurable: true, get: function () { return this._stoppedAt ? this._stoppedAt : this.base + (this.video.currentTime || 0); } });
 Object.defineProperty(PP, 'duration', { configurable: true, get: function () {
   if (this.it && this.it.t === 'catchup') return this.it.d;
   if (this.sessionDuration) return this.sessionDuration;
@@ -2825,6 +2851,7 @@ Object.defineProperty(PP, 'behindLive', { configurable: true, get: function () {
 
 PP._saveProgress = function (final) {
   if (!this.it || !this.vod || !this.started || this.it.t === 'catchup' || this.it.t === 'radio' && !this.it.d) return;
+  if (!final) this._heard(this.video, Date.now());
   var pos = final ? this.duration : this.position;
   var dur = this.duration;
   this._lastPos = pos;
@@ -3766,6 +3793,23 @@ PP._wakeLock = function (on) {
   } catch (e) {}
 };
 
+/**
+ * How far the video has really played, from its own steps along the way: a step further than the time that went by isn't
+ * playing. (With a few seconds to spare: a tab in the background hears of it once a second or less.) A file cut short,
+ * played straight, does one: to the end of the length it says it has, and it's over. Where it had got to is then what
+ * `position` says: the place that's kept, and gone on from. (3.1.1: half a film was marked watched, and the next started.)
+ */
+PP._heard = function (v, now) {
+  if (v !== this.video || v.seeking || !this.started || !this.vod || this._stoppedAt) return;
+  var p = this.position, w = this._playedTo;
+  // (Further on, and not at the end: moved there some other way — a conversion begun again from another place.)
+  if (w && w.v === v && (v.ended || this.duration - p < 1) && p - w.p > ((now - w.at) / 1000 + 5) * Math.max(1, v.playbackRate || 1)) {
+    if (p - w.p > Math.max(30, p * 0.05)) this._stoppedAt = w.p;
+    return;
+  }
+  this._playedTo = { v: v, p: p, at: now };
+};
+
 PP._bindVideo = function (v) {
   var h = this.host, self = this;
   // AirPlay: the TV fetches the stream itself (see _toAirplay).
@@ -3792,25 +3836,39 @@ PP._bindVideo = function (v) {
     var now = Date.now();
     if (self._lastTU && !v.paused && now - self._lastTU < 2000) self._watched = (self._watched || 0) + (now - self._lastTU) / 1000;
     self._lastTU = now;
+    self._heard(v, now);
     self._tick();
   });
+  v.addEventListener('seeking', function () { if (v !== self.video || !self.started) return; self._stoppedAt = null; self._playedTo = { v: v, p: self.position, at: Date.now() }; }); // (wherever it goes: from there)
   v.addEventListener('ratechange', function () { self._menuRefresh(); self._mediaPos(); });
   ['seeked', 'play', 'pause', 'durationchange'].forEach(function (n) { v.addEventListener(n, function () { if (self.started) self._mediaPos(); }); });
   v.addEventListener('ended', function () {
     if (!self.started) return;
     // (An end well before the end — the conversion or the provider dropped it part-way — isn't the film finishing:
     // it was marked watched, its place lost, and the next episode started. It's picked up where it stopped instead.)
+    self._heard(v, Date.now());
     var dEnd = self.duration, pEnd = self.position, ce = self.it;
+    var cutShort = !!self._stoppedAt; // (_heard)
     // (A programme still on air, from its beginning: the archive goes up to when it was asked for, and that's its end —
     // catchup.js then carries on from there, or live. Taken for a break, it was started over up to three times first.)
     if (ce && ce.t === 'catchup' && ce.cutAt && ce.prog) dEnd = Math.min(dEnd, (ce.cutAt - ce.prog.s) / 1000);
-    if (self.vod && dEnd && isFinite(dEnd) && dEnd - pEnd > Math.max(30, dEnd * 0.05) && (self._earlyEnds = (self._earlyEnds || 0) + 1) <= 3 && !(self._earlyAt && self._earlyAt.k === self.it.k && self._earlyAt.alt === self.alt && Math.abs(pEnd - self._earlyAt.p) < 5)) {
+    var early = self.vod && dEnd && isFinite(dEnd) && dEnd - pEnd > Math.max(30, dEnd * 0.05), ea = self._earlyAt;
+    var again = !!(ea && ea.k === ce.k && ea.alt === self.alt && Math.abs(pEnd - ea.p) < 5);
+    // (Twice at one place in a file whose own length says there's more: that copy is cut off there. Another copy, from
+    // there — once, as the length may be what's wrong after all. The film was over, and marked watched. 3.1.1)
+    if (early && again && ce.t !== 'catchup' && !(self._cut && self._cut.k === ce.k) && self._altsLeft && self._altsLeft.length) {
+      self._cut = { k: ce.k, p: pEnd, d: dEnd, sure: cutShort };
+      if (V.crumb) V.crumb('player', 'copy ' + (self.alt + 2) + ' is cut off at ' + Math.round(pEnd) + ' of ' + Math.round(dEnd) + ' s: another');
+      return self._failed(new Error(V.en('The video stopped before its end.')));
+    }
+    if (early && (self._earlyEnds = (self._earlyEnds || 0) + 1) <= 3 && !again) {
       // (Picked up there and stopped at the very same place: that is its end, and it's the length that's wrong — a
       // list's guess, a recording's estimate. Its last seconds were shown four times over before it was believed. 3.0.9)
       self._earlyAt = { k: self.it.k, alt: self.alt, p: pEnd };
       if (V.crumb) V.crumb('player', 'ended early at ' + Math.round(pEnd) + ' of ' + Math.round(dEnd) + ' s');
       return self._fatal(new Error(V.en('The video stopped before its end.')));
     }
+    if (early && again && cutShort && ce.t !== 'catchup') return self._brokenOff(pEnd, dEnd);
     // (Over: nothing is taken from the provider while "Finished", what's next or "Are you still watching?" stands there —
     // all night, on a TV. Gone back in the film: watching again. 3.0.10)
     if (self.vod) { self._notWatching(); v.addEventListener('playing', function () { if (self.started && self.video === v && self.it && !S.nowPlaying) self._watching(); }, { once: true }); }

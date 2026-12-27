@@ -121,6 +121,9 @@ html.tv .vp button.vp-t2:focus { background: #fff; color: #000; }
    these dark pages, was painted anew each time. The poster grows, and its name makes way for it, in one drawing too:
    that went on being drawn after each press.) */
 html.lite .card .card-art, html.lite .card .card-meta { transition: none; }
+/* (3.1.1: nor a blur over what's playing, worked out again for every picture of it.) */
+html.lite .vp-end { background: rgba(6, 7, 10, .9); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.lite .vp-menu.big { -webkit-backdrop-filter: none; backdrop-filter: none; }
 html.lite .card:focus-visible .card-art { box-shadow: 0 0 0 3px var(--text); }
 .lite.tv .card:focus .card-art { box-shadow: 0 0 0 4px #fff; }
 html.lite .btn, html.lite .icon-btn, html.lite .tp-pill, html.lite .chip, html.lite .chip-b, html.lite .mainnav a, html.lite .switch .sw, html.lite .pf .avatar { transition: none; }

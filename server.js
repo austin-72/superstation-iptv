@@ -5728,7 +5728,10 @@ function buildBundle(texts) {
   const css = cssFallbacks(order.css.map((f) => readText1(path.join(WEB, 'css', f))).join('\n'));
   const html = readText1(path.join(WEB, 'index.html'));
   const tr = langs();
-  const v = crypto.createHash('sha1').update(js + css + html + fs.readFileSync(path.join(WEB, 'early.js'), 'utf8') + tr.stamp()).digest('hex').slice(0, 10);
+  // (3.1.1: a letter first. The styles say which version they are too, and Chrome up to 2021 — most TVs — reads what is
+  // written there as a number when it can: "081a141c23" came back as "81a141c23", another version than the page's, so
+  // the app offered itself again and again, or loaded itself anew, on one version in eight.)
+  const v = 'v' + crypto.createHash('sha1').update(js + css + html + fs.readFileSync(path.join(WEB, 'early.js'), 'utf8') + tr.stamp()).digest('hex').slice(0, 9);
   const mk = (s) => { const raw = Buffer.from(s); return { raw, gz: zlib.gzipSync(raw, { level: 9 }), etag: `"${crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16)}"` }; };
   // (3.0.10: each says itself which version it is, on its first and its last line. The address says which one was asked
   // for, which isn't always the one that came: when the new app.js can't be fetched just after an update, the service

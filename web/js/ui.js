@@ -119,13 +119,18 @@ V.pageBusy = function () {
  * come together — starting up drew Home five times over — and only when it's in nobody's way. A new catalogue, every
  * few minutes while titles are being looked up, emptied the channel filter being typed in and closed the open menu.
  */
-var redrawT = null;
-V.redraw = function () {
+var redrawT = null, redrawAsked = 0;
+V.redraw = function (now) {
   var view = V.$('#view');
+  if (!redrawT) redrawAsked = Date.now();
   var go = function () {
     redrawT = null;
     if (V.$('#view') !== view) return; // (another page, or this one drawn since: it has what came)
     if (V.pageBusy()) { redrawT = setTimeout(go, 3000); return; }
+    // (3.1.1: the light catalogue — a TV, a console — comes in pieces, and Home is drawn again once all of it is there.
+    // The guide and the picks, which come meanwhile, go with that one, half a second of work each on a PlayStation —
+    // unless it takes longer than five seconds. `now`: names Home is waiting for.)
+    if (!now && S.catLite && S.catalogLoading && document.body.dataset.page === 'home' && Date.now() - redrawAsked < 5000) { redrawT = setTimeout(go, 500); return; }
     V.router.refresh();
   };
   clearTimeout(redrawT);

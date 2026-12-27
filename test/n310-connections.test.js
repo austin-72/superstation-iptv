@@ -509,7 +509,7 @@ test('a screen that shows "is using the connection" or an error isn’t counted 
   assert.deepStrictEqual(told, [null, 'c', null]);
   // A film that is over ("Are you still watching?" all night on a TV) neither; gone back in it, it is again.
   const ended = /  v\.addEventListener\('ended', function \(\) \{[\s\S]*?\n  \}\);/.exec(src)[0], on = {};
-  ctx.v = { addEventListener: (n, f) => { on[n] = f; } }; ctx.self = Object.assign(p, { started: true, vod: true, duration: 100, position: 99, video: ctx.v, alt: 2, _saveProgress() {}, _wakeLock() {} });
+  ctx.v = { addEventListener: (n, f) => { on[n] = f; } }; ctx.self = Object.assign(p, { started: true, vod: true, duration: 100, position: 99, video: ctx.v, alt: 2, _heard() {}, _saveProgress() {}, _wakeLock() {} });
   vm.runInContext(fn('PP._watching') + '\nself._watching = PP._watching;\n' + ended, ctx);
   told.length = 0; on.ended();
   assert.deepStrictEqual(told, [null]);

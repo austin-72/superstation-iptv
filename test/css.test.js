@@ -36,7 +36,7 @@ test('fallbacks keep the stylesheet well-formed and only add to it', () => {
 test('each kind of fallback is produced', () => {
   const out = cssFallbacks(css);
   assert.match(out, /background: #0b0d12; background: var\(--bg\)/, 'CSS variables');
-  assert.match(out, /\.no-flexgap \.btn > \* \+ \* \{ margin-left: \.5em; \}/, 'flexbox gap');
+  assert.match(out, /\.no-flexgap \.btn > \* \+ \*[^{]*\{ margin-left: \.5em; \}/, 'flexbox gap');
   assert.match(out, /@supports not \(aspect-ratio: 1\)/, 'aspect-ratio');
   assert.match(out, /\.tv \.chip-check input:focus \+ span/, ':focus-visible');
   assert.match(out, /@supports not \(width: clamp\(1px, 1px, 1px\)\) \{ :root \{ --gutter: 56px; \} \}/, 'clamp() in a variable');
@@ -46,7 +46,7 @@ test('each kind of fallback is produced', () => {
 test('values with functions are kept whole', () => {
   const out = cssFallbacks('.a { display: flex; gap: clamp(1rem, 3vw, 2rem); width: min(26rem, calc(100vw - 32px)); }');
   assert.match(out, /gap: 2rem; gap: clamp\(1rem, 3vw, 2rem\)/);
-  assert.match(out, /\.no-flexgap \.a > \* \+ \* \{ margin-left: 2rem; \}/);
+  assert.match(out, /\.no-flexgap \.a > \* \+ \*[^{]*\{ margin-left: 2rem; \}/);
   assert.match(out, /width: 26rem; width: min\(26rem, calc\(100vw - 32px\)\)/);
 });
 

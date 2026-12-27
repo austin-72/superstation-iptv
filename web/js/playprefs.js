@@ -129,9 +129,7 @@
 
   // ---------------------------------------------------------------- shuffle play
   var listOf = function (show) {
-    var list = S.epsByShow.get(show.k) || [];
-    if (show._eps && show._eps.length > list.length) list = show._eps;
-    return list;
+    return V.episodesOf(show.k);
   };
   /** Plays a random episode (unwatched ones first), then keeps picking at random until something else is played. */
   V.shuffleShow = function (show) {
@@ -159,8 +157,9 @@
     if (!sh || !ep || ep.sk !== sh.sk) return origNext(ep);
     if (sh.next[ep.k] !== undefined) return sh.next[ep.k];
     var show = V.entry(sh.sk);
-    var n = show ? pick(ep, listOf(show)) : null;
-    sh.next[ep.k] = n;
+    var n = pick(ep, show ? listOf(show) : V.episodesOf(sh.sk));
+    // (None: the episodes aren't known just now. Kept, that was the answer for good: "the last episode". 3.1.1)
+    if (n) sh.next[ep.k] = n;
     return n;
   };
   V.on('playing', function (it) {

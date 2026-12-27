@@ -327,22 +327,44 @@ V.showUpNext = function (secs) {
   if (c) c.textContent = secs > 60 ? V.t('Play now') : V.t('Play in {max} s', { max: Math.max(0, secs) });
 };
 
-V.onEnded = function () {
+/** o.sure: whether there's a next episode has been looked up (V.lastOne). o.failed: it couldn't be. */
+V.onEnded = function (o) {
   var it = V.watch.it;
+  o = o && (o.sure || o.failed) ? o : {}; // (the player calls it with itself)
   if (V._sleepAt === -1) { V._sleepAt = 0; V.toast(V.t('Sleep timer: stopped')); return; }
   if (V.watch.mych && V.mychNext) return V.mychNext();
   var nx = V.upNext(it);
+  if (it && it.t === 'episode' && !nx && !o.sure && !o.failed && V.showOf(it)) return V.lastOne(it);
   var auto = V.pref('autoplayNext') !== false && !V.watch.upnextDismissed;
   // The "up next" corner already counted down: straight on. Otherwise the end card (endcard.js) — with its own
   // countdown when Autoplay is on.
   var corner = V.$('.vp-upnext', V.player.host);
   var counted = !!(corner && !corner.hidden);
   if (corner) corner.hidden = true;
-  if (it && it.t === 'episode' && V.showEpisodeEnd) return V.showEpisodeEnd(it, nx, { count: counted ? 5 : 10, noAuto: !auto }); // ("Not now": no countdown)
+  if (it && it.t === 'episode' && V.showEpisodeEnd) return V.showEpisodeEnd(it, nx, { count: counted ? 5 : 10, noAuto: !auto, unsure: !nx && !!o.failed }); // ("Not now": no countdown)
   if (nx && auto && counted) return V.autoNext(nx);
   if (it && it.t === 'movie' && nx && auto) return V.autoNext(nx);
   if (it && it.t === 'movie' && V.showMovieEnd) return V.showMovieEnd(it);
   if (it && (it.t === 'movie' || it.t === 'episode')) V.player._msg({ title: V.t('Finished'), sub: it.n, actions: [{ label: V.t('Watch again'), fn: function () { V.play(it, { startAt: 0 }); } }].concat(nx ? [{ label: V.t('Play next'), fn: function () { V.playUpNext(nx); } }] : []).concat([{ label: V.t('Close'), primary: true, fn: V.closePlayer }]) });
+};
+
+/**
+ * No next episode as far as is known here: the server is asked before it's called the last one. (3.1.1: the list may not
+ * have come, or be from before today's new episode; "That was the last episode" in the middle of a series.)
+ */
+V.lastOne = function (it) {
+  var p = V.player, tok = p.token, done = false;
+  var then = function (o) {
+    if (done) return;
+    done = true;
+    if (V.watch.it !== it || p.token !== tok || (!p.video.paused && !p.video.ended)) return; // (something else by now, or gone back in it)
+    p._msg(null);
+    V.onEnded(o);
+  };
+  p._msg({ spin: true, title: V.t('Finding the next episode…') });
+  var none = function () { then(V.episodesOf(it.sk).length ? { sure: true } : { failed: true }); };
+  setTimeout(none, 10000);
+  V.loadEpisodes(V.showOf(it), true).then(function (eps) { if (eps && eps.length) then({ sure: true }); else none(); }, none);
 };
 
 // ---------------------------------------------------------------- side panels (episodes, channels, party)
@@ -612,7 +634,8 @@ V.initWatch = function () {
     V.remotePush();
   });
   // Any key, click or touch on the player means someone's still there.
-  ['keydown', 'pointerdown'].forEach(function (ev) { V.$('#player-layer').addEventListener(ev, function () { V.stillHere(); }, true); });
+  // (Anywhere on the page: somebody browsing beside the small player is there too. 3.1.1)
+  ['keydown', 'pointerdown'].forEach(function (ev) { document.addEventListener(ev, function () { V.stillHere(); }, true); });
   // Handoff: progress made on another device for what's open here.
   V.on('remote-progress', function (d) {
     if (!V.watch.it || V.watch.it.k !== d.k || !d.rec || p.video.paused === false) return;
@@ -885,15 +908,21 @@ V.castRemote = function () {
 V.watch.auto = 0; // episodes started on their own since anyone touched anything
 V.watch.lastTouch = Date.now();
 V.stillHere = function () { V.watch.auto = 0; V.watch.lastTouch = Date.now(); };
-/** Start the next episode on its own — unless that's been happening for a while with nobody around. */
+/**
+ * Start the next episode on its own — unless that's been happening for a while with nobody around: three episodes and an
+ * hour and a half. (3.1.1: three were enough, so a series of seven minutes an episode stopped every twenty minutes. Three
+ * still are while the page isn't on the screen.)
+ */
 V.autoNext = function (nx) {
   V.watch.auto++;
-  if (V.watch.auto >= 3 && V.pref('stillWatching') !== false && !V.ls.session('noStillWatching')) return V.askStillWatching(function () { V.playUpNext(nx); });
+  if (V.watch.auto >= 3 && (document.hidden || Date.now() - V.watch.lastTouch > 90 * 60e3) && V.pref('stillWatching') !== false && !V.ls.session('noStillWatching')) return V.askStillWatching(function () { V.playUpNext(nx); });
   V.playUpNext(nx);
 };
 V.askStillWatching = function (go) {
   var p = V.player, it = V.watch.it;
+  var had = p.el.contains(document.activeElement);
   p.video.pause();
+  if (V.hideEndCard) V.hideEndCard(); // (it lies over the question)
   var name = it ? ((V.showOf(it) || {}).n || it.n) : '';
   p._msg({
     title: V.t('Are you still watching{x}?', { x: (name ? ' “' + name + '”' : '') }),
@@ -903,6 +932,8 @@ V.askStillWatching = function (go) {
       { label: V.t('Stop'), fn: function () { V.closePlayer(); } },
     ],
   });
+  var f = V.$('.vp-msg .btn', p.host);
+  if (f && (had || V.tvMode || V.device.tv)) f.focus(); // (a remote needs somewhere to start)
   V.remotePush();
 };
 // Live TV for 4 hours with nobody touching anything: ask too (so a forgotten TV doesn't hold the connection all night).
