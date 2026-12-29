@@ -84,7 +84,7 @@ function lookUp(find, over = {}) {
   tmdb.details = async (x) => find(x, tmdb);
   const deps = {
     enrichJob: null, enrichCounts: null, lastEnrich: null, Titles, tmdb, log() {}, userdata: { of: () => ({ data: { history: [], list: [] } }) }, tmdbOwnYear: ownYear, genresOf: (x) => x, applyLang() {},
-    settings: () => ({}), accounts: { profiles: [{ id: 'p' }] }, hub: { toAll() {} }, fixSoon: new Set(), scheduleTmdbFix() {}, sameTmdbPending: async () => pending, mdblist: { compactOf: () => null },
+    settings: () => ({}), accounts: { profiles: [{ id: 'p' }] }, hub: { toAll() {} }, fixSoon: new Set(), scheduleTmdbFix() {}, sameTmdbPending: async () => pending, mdblist: { compactOf: () => null }, known: { votes: () => 0 },
     tmdbRebuild: (ms) => { calls.builds++; waits.push(ms); return true; }, catalog: { items: [it], get: () => it, version: '1', tmdbOf: () => null, filterFor: () => ({ test: () => true }), metaChanged() { calls.versions++; } },
   };
   const S = fromServer(['applyMeta', 'unMeta', 'startEnrich'], deps);
@@ -293,7 +293,7 @@ test('names: how a copy was made, a file’s ending, seasons and frame rates com
 
 test('a title whose copies give several years is the TMDB entry of any of them; a year before and a year after it are one', () => {
   const F = {};
-  Object.assign(F, fromServer(['applyMeta'], { applyLang() {}, tmdbOwnYear: ownYear, genresOf: (x) => x, settings: () => ({}), Titles, mdblist: { compactOf: () => null } }));
+  Object.assign(F, fromServer(['applyMeta'], { applyLang() {}, tmdbOwnYear: ownYear, genresOf: (x) => x, settings: () => ({}), Titles, mdblist: { compactOf: () => null }, known: { votes: () => 0 } }));
   const it = { k: 'a', t: 'movie', n: 'Winter Light', y: 2015, _ys: [2015, 2012] };
   F.applyMeta(it, { tmdb: 1, y: 2012, title: 'Winter Light' });
   assert.strictEqual(it.y, 2012, 'TMDB’s, as one of its copies says so');

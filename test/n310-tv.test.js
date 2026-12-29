@@ -72,6 +72,17 @@ test('a TV: something always has the focus — the nearest thing, when what had 
   p.home.focus(); p.V.focusNear(); assert.strictEqual(p.doc.activeElement, p.home, 'only when nothing has it');
   assert.match(p.ui, /V\.focusBack\(view, mark\); V\.focusNear\(\);/);
 });
+test('search on a TV: Up and Down stay in the keyboard or in the results, Right from the keyboard goes to what was found', () => {
+  const p = page(), side = p.view.add('div.sr-side', [100, 230, 500, 700]), keys = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) keys.push(side.add('button.osk-k', [100 + c * 80, 330 + r * 80, 70, 70]));
+  const word = side.add('button.sr-sg', [100, 600, 500, 60]);
+  const out = p.view.add('div.search-out', [640, 230, 1180, 1500]), all = out.add('div.sr-filters', [640, 230, 1180, 50]).add('div.chips', [640, 230, 500, 50]).add('button.chip', [640, 236, 60, 44]);
+  const rows = out.add('div.sr-rows', [640, 300, 1180, 1400]), play = rows.add('section.sr-best', [640, 310, 1180, 300]).add('button.btn', [850, 480, 130, 60]), card = rows.add('a.card', [640, 700, 200, 400]);
+  keys[5].focus(); p.key('ArrowRight'); assert.strictEqual(p.doc.activeElement, play, 'the best match, though the chips are nearer');
+  p.key('ArrowUp'); assert.strictEqual(p.doc.activeElement, all); p.key('ArrowDown'); assert.strictEqual(p.doc.activeElement, play, 'not the keyboard, whose keys are nearer below the chips');
+  p.key('ArrowDown'); assert.strictEqual(p.doc.activeElement, card);
+  keys[12].focus(); p.key('ArrowDown'); assert.strictEqual(p.doc.activeElement, word); keys[0].focus(); p.key('ArrowRight'); assert.strictEqual(p.doc.activeElement, keys[1], 'and along the keys as before');
+});
 test('a slow TV: Home in the top bar keeps the focus however long the first drawing takes, and until a key is pressed', () => {
   const p = page(); const rule = /if \(a && a\.closest && a\.closest\('#topbar'\) && \((.*?)\)\) return;/.exec(p.ui); assert.ok(rule);
   const stays = (a, had, name = 'home') => !!vm.runInNewContext(rule[1], { V: p.V, a, had, r: { name } });

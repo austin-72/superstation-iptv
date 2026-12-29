@@ -305,7 +305,8 @@ test('through the server: a title’s extras, a person, episode orders, a row by
     assert.ok(lilly && lilly.dir.includes(film.k) && lilly.role === 'dir', 'a director');
     assert.deepStrictEqual((await ex('keanu', '&people=only&role=dir')).people, [], 'not a director');
     assert.ok((await ex('матрица')).aka.includes(film.k), 'its name elsewhere');
-    assert.deepStrictEqual(await ex('ke'), { people: [], aka: [], akaMore: [], about: [] }, 'two letters: nothing yet');
+    assert.deepStrictEqual(await ex('ke'), { people: [], aka: [], akaMore: [], about: [], games: [] }, 'two letters: nothing yet');
+    { const x = await ex('matrix', '&k=' + encodeURIComponent(film.k)); assert.strictEqual(x.plot && x.plot.k, film.k, 'what the best match is about'); assert.ok(!(await ex('matrix', '&k=nope')).plot); }
     assert.strictEqual((await a.req('GET', `/api/title/${encodeURIComponent(film.k)}/more`)).json.reviews.length, 2);
     // More of them, a page at a time: how many in all, then each page (the short one left out), and none past the last.
     const rv = (d, n) => d.req('GET', `/api/title/${encodeURIComponent(film.k)}/reviews?page=${n}`);

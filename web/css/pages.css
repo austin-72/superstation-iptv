@@ -131,8 +131,8 @@
 .shared-list { margin-bottom: 2rem; }
 
 /* Search */
-.search-page { max-width: 1400px; }
-.search-box { position: relative; display: flex; align-items: center; gap: .4rem; margin-bottom: 1.5rem; }
+.search-page { max-width: 1700px; }
+.search-box { position: relative; display: flex; align-items: center; gap: .4rem; margin-bottom: 1rem; }
 .search-box .sb-i { position: absolute; left: 1rem; color: var(--dim); display: flex; }
 .search-box .input { font-size: 1.25rem; min-height: 3.4rem; padding-left: 3rem; border-radius: 12px; }
 .icon-btn.listening { background: var(--accent); color: var(--on); animation: pulse 1s infinite; }

@@ -721,9 +721,77 @@ html.tv .vp-center .pbtn:focus { background: #fff; color: #000; }
 .sr-filters .chips { margin: 0; }
 .no-flexgap .sr-filters > * + * { margin-top: .5rem !important; } /* (their own margin of none would have the last word) */
 
-/* ---- Search: the on-screen keyboard beside the box, for a TV remote with no keys (searchpage.js) */
+.sr-bar { display: flex; align-items: center; gap: .6rem; }
+.sr-bar .chips { flex: 0 1 auto; min-width: 0; }
+.sr-bar .sr-f { flex: none; }
+.sr-h { margin: 1rem 0 0; }
+.chips.sr-go { margin: 0 0 1rem; }
+/* The best match: its picture, what it is, and Play. */
+.sr-best { display: flex; gap: 1.1rem; align-items: flex-start; margin: 0 0 1.6rem; padding: 1rem; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.sbm-art { flex: none; width: 7.4rem; display: block; color: var(--dim); text-decoration: none; }
+.sbm-art .art { display: flex; align-items: center; justify-content: center; width: 100%; height: 11.1rem; border-radius: 10px; overflow: hidden; background: var(--card2); font-size: 1.3rem; }
+.sbm-art .art img { width: 100%; height: 100%; object-fit: cover; }
+.sr-best.ch .sbm-art .art img { object-fit: contain; padding: .5rem; }
+.sr-best.ch .sbm-art { width: 9rem; }
+.sr-best.ch .sbm-art .art { height: 5.4rem; }
+.sbm-t { flex: 1; min-width: 0; }
+.sbm-t h2 { margin: 0 0 .3rem; font-size: 1.45rem; line-height: 1.2; }
+.sbm-t h2 a { color: inherit; text-decoration: none; }
+.sbm-m { display: flex; flex-wrap: wrap; margin: 0 0 .5rem; color: var(--dim); }
+.sbm-m span:not(:last-child):after { content: '\00b7'; margin: 0 .45rem; }
+.sbm-p { margin: 0 0 .7rem; max-width: 60rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sbm-b { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .7rem; }
+/* Posters in whole lines, not a row to scroll. */
+.sr-grid { margin: 0 0 1.8rem; }
+.sr-grid .row-h { padding: 0; margin: 0 0 .6rem; }
+.sr-rows .grid.poster .card-t { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.25; }
+.sr-more { margin-top: 1rem; }
+.sr-rows .row.sr-miss > p { margin: -.3rem 0 .5rem; }
+.sr-mi { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sr-mi .card-art { position: relative; }
+.sr-mi .card-art .art { display: flex; position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: .55; }
+.sr-mw { position: absolute; right: .4rem; bottom: .4rem; display: inline-flex; align-items: center; justify-content: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: rgba(0, 0, 0, .7); color: #fff; }
+.sr-mi[aria-pressed=true] .sr-mw { background: var(--accent); color: var(--on); }
+@media (max-width: 760px) {
+  .sr-rows .grid.poster { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .55rem; }
+  .sr-rows .grid.poster .card-meta { font-size: .78rem; }
+  .sr-best { gap: .8rem; padding: .7rem; margin-bottom: 1.2rem; }
+  .sbm-art { width: 5.6rem; }
+  .sbm-art .art { height: 8.4rem; }
+  .sr-best.ch .sbm-art { width: 6rem; }
+  .sr-best.ch .sbm-art .art { height: 3.6rem; }
+  .sbm-t h2 { font-size: 1.15rem; }
+  .sbm-m { font-size: .85rem; }
+  .sbm-p, .sbm-b a.btn { display: none; } /* (its name and picture open its page) */
+}
+html.tv .search-page { max-width: none; }
+html.tv .sr-rows .grid.poster { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1.6rem 1.1rem; }
+
+/* ---- Search: the on-screen keyboard, for a TV remote with no keys (searchpage.js): beside the results where there's
+   room for both, over them on a narrow screen. */
 .search-box [data-osk].on { color: var(--accent); }
-.sr-osk { margin: -.6rem 0 1.4rem; padding: .8rem; border: 1px solid var(--line); border-radius: 14px; background: var(--card); display: flex; flex-direction: column; gap: .5rem; }
+.sr-side[hidden] { display: none; }
+.sr-sugg { margin: 0 0 1rem; }
+.sr-sg { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.5rem; padding: .3rem .8rem; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sr-sg .i { flex: none; color: var(--dim); }
+.sr-sg:hover { background: var(--card2); }
+.sr-sg:focus-visible { outline: 3px solid var(--accent); outline-offset: -2px; }
+html.tv .sr-sg { min-height: 3rem; }
+html.tv .sr-sg:focus { background: #fff; color: #000; outline: none; }
+html.tv .sr-sg:focus .i { color: inherit; }
+@media (min-width: 1000px) {
+  .sr-cols.osk-on { display: flex; align-items: flex-start; gap: 1.8rem; }
+  .sr-cols.osk-on .sr-side { flex: none; width: 21rem; position: -webkit-sticky; position: sticky; top: 5rem; }
+  .sr-cols.osk-on .search-out { flex: 1; min-width: 0; }
+  .sr-cols.osk-on .osk-keys { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .4rem; }
+  .sr-cols.osk-on .osk-acts .osk-k { flex: 1 1 auto; padding: 0 .5rem; }
+  html.tv .sr-cols.osk-on .sr-rows .grid.poster { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.6rem 1.1rem; }
+  html.tv .sr-cols.osk-on .osk-k { min-height: 2.9rem; font-size: 1.25rem; }
+  html.tv .sr-cols.osk-on .osk-k.wide { font-size: 1.05rem; }
+  html.tv .sr-cols.osk-on .row-scroll .card { width: 10.5rem; }
+  html.tv .sr-cols.osk-on .row-scroll .card.channel, html.tv .sr-cols.osk-on .row-scroll .card.wide { width: 16rem; }
+}
+.sr-osk { margin: 0 0 .8rem; padding: .8rem; border: 1px solid var(--line); border-radius: 14px; background: var(--card); display: flex; flex-direction: column; gap: .5rem; }
 .sr-osk[hidden] { display: none; }
 .osk-acts { display: flex; flex-wrap: wrap; gap: .4rem; }
 .osk-keys { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: .4rem; }
@@ -735,7 +803,7 @@ html.tv .vp-center .pbtn:focus { background: #fff; color: #000; }
 .osk-k.go { background: var(--accent); border-color: var(--accent); color: var(--on); }
 html.tv .osk-k { min-height: 3.6rem; font-size: 1.45rem; }
 html.tv .osk-k:focus { background: #fff; color: #000; border-color: #fff; outline: none; transform: scale(1.06); }
-@media (max-width: 600px) { .osk-keys { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .osk-keys { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .4rem; } }
 
 /* ---- Calmer loading (2.8.10): things arrive in place instead of pushing what's on screen about */
 /* A title's page: what it is and what to do fade in together, once its story and credits are here (title.js). */

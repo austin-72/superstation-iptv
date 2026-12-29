@@ -152,6 +152,19 @@
     return sec;
   };
 
+  /** The search page: the games of a team or competition typed, on now and next, each on the best channel that has it. */
+  V.gamesRow = function (name, list) {
+    var items = list.filter(chanOf);
+    if (!items.length) return null;
+    var sec = document.createElement('section'), title = V.t('{name}: games', { name: name });
+    sec.className = 'row ev-row';
+    sec.dataset.row = 'games';
+    sec.setAttribute('aria-label', title);
+    sec.innerHTML = '<div class="row-h"><h2>' + V.esc(title) + '</h2></div><div class="row-wrap"><div class="row-scroll ol-cards ev-cards">' + items.map(card).join('') + '</div></div>';
+    sec.addEventListener('click', function (e) { var b = e.target.closest('[data-ev]'); if (b) open(items[+b.dataset.ev]); });
+    return sec;
+  };
+
   /** On later: the Events section at the top (a list, with Watch and reminder buttons). */
   V.eventsSection = function (box) {
     if (!box) return;

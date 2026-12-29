@@ -228,6 +228,19 @@
     for (var i = 0; i < stat.length; i++) if (stat[i].id === id) return stat[i];
     return null;
   }
+  var pagesAt = {};
+  /** For the search page: pages and settings called what's typed ("movies", "subtitles"), at most three. */
+  function pages(raw) {
+    var q = V.norm(raw), out = [];
+    if (q.length < 4 || !S.profile) return out;
+    // (Kept for a minute: asked at every letter typed.)
+    if (!pagesAt.l || pagesAt.pid !== S.profile.id || Date.now() - pagesAt.at > 60e3) pagesAt = { at: Date.now(), pid: S.profile.id, l: staticEntries().filter(function (e) { return /^(page|set|act):/.test(e.id) && e.id !== 'page:search'; }).map(function (e) { e.nl = V.norm(e.label); return e; }) };
+    pagesAt.l.forEach(function (e) {
+      var l = e.nl, s = l === q ? 3 : l.indexOf(q + ' ') === 0 || (l.indexOf(q) === 0 && q.length >= 5) || (/^page:/.test(e.id) && (' ' + l + ' ').indexOf(' ' + q + ' ') >= 0) ? 2 : q.length >= 5 && (' ' + V.norm(e.kw) + ' ').indexOf(' ' + q + ' ') >= 0 ? 1 : 0;
+      if (s) out.push({ s: s, label: e.label, icon: e.icon, run: e.run });
+    });
+    return out.sort(function (a, b) { return b.s - a.s; }).slice(0, 3);
+  }
   var recent = function () { var r = V.ls.get(RECENT, []); return Array.isArray(r) ? r : []; };
   var remember = function (id) { var r = recent().filter(function (x) { return x !== id; }); r.unshift(id); V.ls.set(RECENT, r.slice(0, 8)); };
 
@@ -317,7 +330,7 @@
       setTimeout(function () { try { chosen.run(); } catch (e) { V.fail(e); } }, 30);
     });
   }
-  V.palette = { report: reportProblem, open: open, score: score, entries: staticEntries, results: results };
+  V.palette = { pages: pages, report: reportProblem, open: open, score: score, entries: staticEntries, results: results };
 
   // ------------------------------------------------------------ ways in
   // Ctrl+K / ⌘K anywhere (also in a text box: browsers would otherwise jump to their own search bar).
@@ -374,6 +387,7 @@
     b.innerHTML = V.icon('sparkle') + '<span>' + V.t('Quick launcher') + '</span>';
     b.setAttribute('aria-label', V.t('Quick launcher: pages, settings, channels and actions'));
     b.onclick = function () { open(V.$('[data-q]', view) ? V.$('[data-q]', view).value : ''); };
+    b.hidden = !!V.$('[data-q]', view).value.trim(); // (while something's typed, pages and settings are among what's found: searchpage.js goTo)
     form.parentNode.insertBefore(b, form.nextSibling);
   };
 })();

@@ -83,6 +83,13 @@
       var below = cands.filter(function (c) { return !c.el.closest('#topbar'); });
       if (below.length) cands = below;
     }
+    // The search page's keyboard beside its results: Up and Down stay in the one you're in while there's more of it, and
+    // Right from the keyboard goes to what's found (the best match, or a poster on the same line), not the chips above.
+    var zone = from.closest('.sr-side, .search-out');
+    if (zone) {
+      var inZone = cands.filter(function (c) { return dir === 'up' || dir === 'down' ? zone.contains(c.el) : dir === 'right' && !zone.contains(c.el) && !!c.el.closest('.sr-rows') && c.r.top < vh; });
+      if (inZone.length && (dir !== 'right' || !cands.some(function (c) { return zone.contains(c.el) && c.r.bottom >= cur.top && c.r.top <= cur.bottom; }))) cands = inZone;
+    }
     if (dir === 'up' || dir === 'down') {
       // The next line of things above/below comes first (even if what's in it is off to one side), then the nearest
       // one in that line — so Up from a row of chips reaches the filters above it rather than skipping to the header.

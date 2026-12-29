@@ -93,15 +93,16 @@ test('listings: every word typed, in any order, whatever stands between them; on
 
 test('people: a letter or two wrong, and apostrophes left out', async () => {
   const src = SERVER.slice(SERVER.indexOf('const TRANSLIT = {'), SERVER.indexOf("route('GET', '/api/search/people'"));
-  const cast = { a: 'Leonardo DiCaprio, Tom Hanks', b: "Lupita Nyong'o", c: 'Arnold Schwarzenegger', d: 'Lupita Nyong’o, Groucho Marx' };
+  const cast = { a: 'Leonardo DiCaprio, Tom Hanks', b: "Lupita Nyong'o", c: 'Arnold Schwarzenegger', d: 'Lupita Nyong’o, Groucho Marx, a man who has never been to sea and hears one night that his ship has come in at last' };
   const items = Object.keys(cast).map((k) => ({ k, t: 'movie', n: 'Film ' + k, cast: cast[k] }));
   const catalog = { items, version: 1, get: (k) => items.find((x) => x.k === k), filterFor: () => ({ test: () => true }) };
-  const Catalog = { runSliced: async (g) => { let r; while (!(r = g.next()).done); return r.value; } };
+  const Catalog = { runSliced: async (g) => { let r; while (!(r = g.next()).done); return r.value; }, fameOf: () => 0 };
   const { hits, q } = new Function('Catalog', 'catalog', 'tmdb', 'typos', `let peopleIdx = null, peopleBuilding = null; const detailsIn = Promise.resolve();${src};return { q: qnorm, hits: async (s) => peopleHits(await peopleIndex(), {}, qnorm(s), '') };`)(Catalog, catalog, { meta: { data: { m: {} } } }, require('../lib/follow').dist);
   assert.ok(q('Nyong’o'));
   for (const [s, want] of [['leonardo dicapro', 'Leonardo DiCaprio'], ['arnold schwarzeneger', 'Arnold Schwarzenegger'], ['schwarzeneger', 'Arnold Schwarzenegger'], ['tom hankes', 'Tom Hanks']]) { const r = await hits(s); assert.strictEqual(r[0] && r[0].name, want, s); assert.ok(r[0].near); }
   const l = await hits('lupita nyongo');
   assert.deepStrictEqual(l.map((x) => [x.cast.slice().sort().join(), x.near]), [['b,d', undefined]], 'one person, however the apostrophe is written');
+  assert.deepStrictEqual(await hits('ship'), [], 'a provider’s story in the cast’s place isn’t somebody');
   assert.deepStrictEqual(await hits('matrx'), [], 'a short word on its own isn’t a surname misspelled');
 });
 

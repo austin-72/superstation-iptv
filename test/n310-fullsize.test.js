@@ -179,7 +179,7 @@ test('the job that looks titles up asks for those matches too, with the old post
   t.details = async (x) => { had = x.poster; if (!answer) throw new Error('timeout'); t.map.data.m.M = { id: answer.tmdb, type: 'movie' }; return (t.meta.data.m.M = answer); };
   const S = fromServer(['applyMeta', 'unMeta', 'startEnrich'], {
     enrichJob: null, enrichCounts: null, lastEnrich: null, Titles, tmdb: t, log() {}, userdata: { of: () => ({ data: { history: [], list: [] } }) }, tmdbOwnYear: ownYear, genresOf: (x) => x, applyLang() {},
-    settings: () => ({}), accounts: { profiles: [{ id: 'p' }] }, hub: { toAll() {} }, fixSoon: new Set(), scheduleTmdbFix() {}, sameTmdbPending: async () => 0, mdblist: { compactOf: () => null }, tmdbRebuild() {},
+    settings: () => ({}), accounts: { profiles: [{ id: 'p' }] }, hub: { toAll() {} }, fixSoon: new Set(), scheduleTmdbFix() {}, sameTmdbPending: async () => 0, mdblist: { compactOf: () => null }, known: { votes: () => 0 }, tmdbRebuild() {},
     catalog: { items: [it], get: () => it, version: '1', tmdbOf: () => null, filterFor: () => ({ test: () => true }), metaChanged() {} },
   });
   const go = async () => { S.startEnrich(true, { doubtful: [], maybe: [it] }); await new Promise((r) => setTimeout(r, 10)); };

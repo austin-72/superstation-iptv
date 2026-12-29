@@ -391,6 +391,8 @@ const tmdb = new Tmdb({
 });
 // Ratings from more places (IMDb, Rotten Tomatoes, Metacritic, Letterboxd…) and MDBList lists, with a free key.
 const mdblist = new MdbList({ dataDir: D, getKey: () => settings().mdblistKey || '', log });
+// How many people have rated the best-known titles, for search to put those first (3.1.3).
+const known = new (require('./lib/known').Known)({ dataDir: D, tmdb, log });
 // The saved TMDB details, read behind (3.0.9): 64 files one after another before the server answered anything was most of
 // a start — 5 to 18 seconds on a Windows folder shared into Docker. The saved catalogue has the posters, plots and names
 // on its titles already, so it's shown meanwhile; what goes through all the details waits for this. One title's, asked
@@ -434,6 +436,7 @@ function applyMeta(it, m) {
   const force = !!m.manual;
   const ownYear = tmdbOwnYear(it); // (the provider's: TMDB's goes on below when there's none)
   if (m.pop) it.pop = m.pop;
+  { const vo = Math.max(m.vc || 0, known.votes(it.t, m.tmdb || it.tmdb)); if (vo) it.vo = vo; else delete it.vo; } // (how many have rated it: Catalog.fameOf)
   // TMDB's genres are the consistent ones (the provider's vary from category to category).
   if (m.gn && m.gn.length) it.gn = genresOf(m.gn);
   // (3.0.10: the same text already — a title from the saved catalogue: TMDB's own copy of it, so it's in memory once.)
@@ -1579,7 +1582,7 @@ function peopleIndex() {
       // titles at a time, not 4,096: up to 0.4 s in one go, after every build.)
       const add = (name, k, role) => {
         const n = String(name || '').trim();
-        if (n.length < 3) return;
+        if (n.length < 3 || n.length > 60 || /[\n\[\]]/.test(n)) return; // (3.1.3: a provider's whole story in the cast's place isn't somebody)
         let e = written.get(n);
         if (!e) {
           const key = translit(n.toLowerCase()).normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’‘`´]/g, "'");
@@ -1651,7 +1654,11 @@ function peopleHits(idx, prof, raw, role, max = 4) {
     const exact = (e.key === raw ? 50 : 0) + 40 * ((w) => toks.filter((t) => w.includes(t)).length)(wordsOf(e));
     // (A creator is a series' director: told apart for the label.)
     const shows = dir.filter((k) => (catalog.get(k) || {}).t === 'show').length;
-    hits.push({ name: e.name, role: dir.length > cast.length ? (shows > dir.length / 2 ? 'creator' : 'dir') : 'cast', cast: cast.slice(0, 60), dir: dir.slice(0, 60), score: exact + cast.length + dir.length * 1.5, ...(near ? { near } : {}) });
+    // (3.1.3: and whoever is better known, from their five best-known titles, by surname before first name: "nolan" was
+    // Nolan North, for having been in more things, before Christopher Nolan.)
+    const fm = Math.round([...new Set(cast.concat(dir))].map((k) => Catalog.fameOf(catalog.get(k))).sort((a, b) => b - a).slice(0, 5).reduce((a, b) => a + b, 0) / 5);
+    const words = wordsOf(e), last = toks.length === 1 && words[words.length - 1] === toks[0] ? 20 : 0;
+    hits.push({ fm, name: e.name, role: dir.length > cast.length ? (shows > dir.length / 2 ? 'creator' : 'dir') : 'cast', cast: cast.slice(0, 60), dir: dir.slice(0, 60), score: exact + last + fm + Math.min(20, cast.length + dir.length * 1.5) / 2, ...(near ? { near } : {}) });
   }
   hits.sort((a, b) => b.score - a.score);
   return hits.slice(0, max);
@@ -1667,8 +1674,12 @@ route('GET', '/api/search/people', async (req, res, p, q, ctx) => {
 route('GET', '/api/search/extra', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   const raw = qnorm(q.get('q')), nq = snorm(raw), role = q.get('role') === 'cast' || q.get('role') === 'dir' ? q.get('role') : '';
-  const out = { people: [], aka: [], akaMore: [], about: [] };
+  const out = { people: [], aka: [], akaMore: [], about: [], games: [] };
+  // (What the best match is about, for its box at the top of the page: as it's kept here, nothing is asked for.)
+  if (q.get('k')) { let it = null; try { it = item(ctx, String(q.get('k'))); } catch {} const t = it && (it.plot || (tmdb.meta.data.m[it.k] || {}).plot); if (t) out.plot = { k: it.k, t: String(t).slice(0, 400) }; }
   if (nq.length < 3) return out;
+  // A team or a competition: its games, on now and next, each on the best channel that has it (3.1.3).
+  if (!role && q.get('people') !== 'only') { try { Object.assign(out, p8.gamesNamed(prof, nq)); } catch (e) { log('Games for a search:', e.message); } }
   const idx = await peopleIndex();
   out.people = peopleHits(idx, prof, raw, role, 6);
   if (q.get('people') === 'only') return out;
@@ -4654,6 +4665,24 @@ function mdblistFill(now) {
   }).catch((e) => log('MDBList:', e.message));
 }
 { const t1 = setTimeout(() => mdblistFill(), 5 * 60e3); if (t1.unref) t1.unref(); const t2 = setInterval(() => mdblistFill(), 12 * 3600e3); if (t2.unref) t2.unref(); }
+/** TMDB's best-known titles, once a month (lib/known.js); the catalogue's then say how well known they are. (Not for a handful of titles.) */
+async function knownFill() {
+  if (!known.due() || catalogReady || catalog.items.length < 200) return;
+  if (!(await known.refresh())) return;
+  let n = 0;
+  await Catalog.runSliced((function* () {
+    const items = catalog.items, meta = tmdb.meta.data.m;
+    for (let i = 0; i < items.length; i++) {
+      if ((i & 1023) === 0) yield;
+      const it = items[i];
+      if (!it.tmdb || (it.t !== 'movie' && it.t !== 'show')) continue;
+      const vo = Math.max((meta[it.k] || {}).vc || 0, known.votes(it.t, it.tmdb));
+      if (vo && vo !== it.vo) { it.vo = vo; n++; }
+    }
+  })());
+  if (n) { catalog.metaChanged(); hub.toAll('catalog', { version: catalog.version }); }
+}
+{ const go = () => knownFill().catch((e) => log('TMDB’s best-known titles:', e.message)); const after = Number(process.env.KNOWN_AFTER_MS) || 6 * 60e3; setTimeout(go, after).unref(); setInterval(go, 3600e3).unref(); }
 let enrichJob = null;
 let enrichCounts = null; // (Admin → Recommendations: the counts, kept for a moment)
 /**

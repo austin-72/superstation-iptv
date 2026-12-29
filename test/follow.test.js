@@ -179,6 +179,13 @@ test('Events, suggestions, automatic reminders and event channels on the real se
     assert.ok(events.items.some((x) => x.t === 'Chiefs @ Bills' && x.why === 'Kansas City Chiefs'));
     assert.ok(events.items.some((x) => /Formula 1/.test(x.t) && x.why === 'F1'));
 
+    // Search (3.1.3): a team's games, whether it's followed or not, each on the best channel; nothing for other words.
+    const games = async (q) => { const x = (await api('GET', '/api/search/extra?q=' + encodeURIComponent(q))).body; return [x.sport, x.sure, x.games.map((g) => [g.t, g.k === hd.k, g.live])]; };
+    assert.deepStrictEqual(await games('chelsea'), ['Chelsea', true, [['Arsenal v Chelsea', true, false]]]);
+    assert.deepStrictEqual((await games('man city'))[2], [['Live: Spurs v Man City', true, true]]);
+    assert.deepStrictEqual(await games('formula 1'), ['Formula 1', true, [['Live: Formula 1 Grand Prix', true, false]]]);
+    assert.deepStrictEqual(await games('daily news'), [undefined, undefined, []]);
+
     // Automatic reminders for the teams' games (not the competition's), and not one that's removed.
     let me = (await api('GET', '/api/me')).body;
     let rems = me.data.reminders.filter((x) => x.a);
@@ -205,6 +212,7 @@ test('Events, suggestions, automatic reminders and event channels on the real se
     await api('POST', `/api/profiles/${kid.id}/select`, {});
     assert.deepStrictEqual((await api('GET', '/api/follow')).body.teams, []);
     assert.strictEqual((await api('GET', '/api/follow/events')).body.following, 0);
+    assert.deepStrictEqual((await games('chelsea'))[2], [], 'on no channel a child may see');
     await api('POST', `/api/profiles/${admin.id}/select`, { pin: '1234' });
 
     // Admin: event channels found, and hiding empty ones from Live TV (a setting every device hears about).

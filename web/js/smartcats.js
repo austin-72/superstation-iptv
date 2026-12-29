@@ -201,6 +201,8 @@
     (d.aka || []).forEach(function (a) { out.push(V.norm(a)); });
     return out;
   };
+  /** Is this what a category is called, not just the start of it? ("kids": Kids & family; not "chri": Christmas.) */
+  V.smart.called = function (id, q) { return V.smart.searchNames(id).some(function (n) { return n === q || n.indexOf(q + ' ') === 0; }); };
   /** Categories whose name a search matches ("christmas" → Christmas), for links at the top of the results. */
   V.smart.matching = function (q) {
     var nq = V.norm(q);

@@ -3,6 +3,34 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.1.3
+
+Search, all of it: tried on a real catalogue of 107,000 titles and channels with 172 searches. What's meant was at or near
+the top for 156 of them; now it is for 166, and for about 170 once TMDB's list of the most-rated titles is in.
+
+- **What people know comes first.** Among names that match alike the order went by TMDB's popularity of the week, and hardly
+  by that: "break" was four films called *Break*, then *Breaking Bad*; "home alon" the second film, the third, the fourth
+  and then the first. Now by how many people have rated a title. TMDB's list of the most-rated ones (6,000 films, 3,000
+  series) is read once a month for it, in the background; until then, and for the rest, it's worked out from how popular they are.
+- **The best match** is at the top with its picture, what it is, and Play (or Resume, or Watch). What you've watched, and your
+  list and favourites, count for a little more.
+- **Posters in lines** instead of rows to scroll sideways: nine on a phone's screen where there were two and a half. Films
+  and series are together, each once (they were in "Top results" and again below), and one line of buttons above them:
+  categories, decades and a new sort by newest or best rated open with **Filter**. Titles that don't fit get a second line.
+- **On a TV the keyboard is beside the results.** It was on top of them: everything found was off the screen until it was
+  closed. Six letters across, what you may be typing underneath, and Right goes to the best match.
+- **Spelled by ear**: "kwite place", "ratatooey", "fone booth". Nothing at all like what's typed is no longer answered with
+  whatever shares a word with it, and what's there as it's typed doesn't bring words that only look like it.
+- **Words that aren't in the name**: "the office us", "dune movie", "the bear season 2 episode 3".
+- **What's asked for rather than a name**: "christmas movies", "best horror", "new series", "movies", "shows like …".
+- **Teams and competitions**: their games on now and in the next three days, each on the best channel that has it.
+- **Not in your lists**: a title that isn't here is found on TMDB (with a key), to be told when it arrives.
+- **Pages and settings** by name ("subtitles", "settings"), where the Quick launcher's button took a line of every search.
+- **People**: whoever is best known first ("nolan" was Nolan North), an actor's films before the one they directed, and only
+  in front when they're who's meant. A provider's whole story in the cast's place is nobody.
+- **"007"** finds James Bond, and not channel 7. The same channel in HD and SD is shown once; choose Channels to see all of them.
+- Recent searches keep the title that was opened, not the three letters typed for it.
+
 ## 3.1.2
 
 From a viewer's report and the "Slow to start" ones.
