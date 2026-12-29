@@ -436,7 +436,7 @@ test('the sound and subtitles chosen in one episode are kept, by language, in th
 
 test('a PlayStation 4 has 4K H.264 brought down; an iPhone without Media Source says its own player plays it', () => {
   const src = read('web/js/player.js');
-  const caps = (ua, ios, MS) => { const w = MS ? { MediaSource: { isTypeSupported: () => true }, Hls: { isSupported: () => true } } : {}; return vm.runInNewContext(fn(src, 'V.convCaps') + ';V.convCaps({})', { V: { ls: { get: () => '' }, device: { ios }, codecs: () => ['h264'], decodeLimits: () => null, nativePlays: () => true, hlsjsSure: () => false }, window: w, Hls: w.Hls, navigator: { userAgent: ua }, document: { createElement: () => ({ canPlayType: () => '' }) }, Date }); };
+  const caps = (ua, ios, MS) => { const w = MS ? { MediaSource: { isTypeSupported: () => true }, Hls: { isSupported: () => true } } : {}; return vm.runInNewContext(fn(src, 'V.convCaps') + ';V.convCaps({})', { V: { ls: { get: () => '' }, device: { ios }, codecs: () => ['h264'], decodeLimits: () => null, nativePlays: () => true, hlsjsSure: () => false, cantShow: { rules: () => [] } }, window: w, Hls: w.Hls, navigator: { userAgent: ua }, document: { createElement: () => ({ canPlayType: () => '' }) }, Date }); };
   const ps = caps('Mozilla/5.0 (PlayStation; PlayStation 4/12.02) AppleWebKit/605.1.15', false);
   const m = Object.create(Media.prototype);
   assert.strictEqual(m.needsVideoTranscode({ vcodec: 'h264', pixfmt: 'yuv420p', width: 3840, height: 2160 }, ['h264'], ps), true);

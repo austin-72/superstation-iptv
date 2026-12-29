@@ -2113,6 +2113,9 @@ async function reachOf(req, it, b, me = '') {
   // film is only asked for then, not waited for: the conversion wants to know it next.)
   const mkv = !(b.caps && typeof b.caps === 'object' && b.caps.mkv === false);
   const said = () => { const p = copyCodecs(it, alt, 2500).catch(() => null); return mkv ? p : null; };
+  // (3.1.2: a kind of picture this device has shown it can't: converted right away, rather than tried first.)
+  const caps = b.caps && typeof b.caps === 'object' && it.t === 'movie' ? b.caps : null, no = caps ? cantShow(caps.no) : [];
+  const mark = (out) => { if (no.length && notShown(out.codecs || null, { no }, copyFacts(it, alt).size)) return { ...out, noShow: true }; return out; };
   // Through the stream relay: the device fetches from the relay, which sends the headers the provider needs and lets
   // web pages read the answer — so it plays "directly" without this server or the provider's permission.
   if (relayOf.uses(srcList(it, alt))) {
@@ -2132,7 +2135,7 @@ async function reachOf(req, it, b, me = '') {
     const xh = it.t === 'live' && kind === 'ts' ? xtreamHls(raw) : '';
     if (xh) out.alt = { url: relayOf.wrap(xh, headers), mse: true, split: false };
     if (kind === 'ffmpeg' || kind === 'native') { const cx = (await said()) || (mkv && kind === 'ffmpeg' && (it.t === 'movie' || it.t === 'episode') ? await sniffCodecs(it, alt, me) : null); if (cx) out.codecs = cx; }
-    return out;
+    return mark(out);
   }
   if (videoViaProxy(srcList(it, alt))) return { kind: '', url: src.input, blocked: 'proxy' };
   const out = await reach.check(src.input, { h: src.headers }, origin, typeof b.ua === 'string' ? b.ua.slice(0, 300) : '', { limit: lastFree(it, alt, me) ? 1 : connLimit(it, alt), formats: listFormats(it, alt), mixedOk: !!b.mixedOk });
@@ -2141,7 +2144,7 @@ async function reachOf(req, it, b, me = '') {
     const cx = (await said()) || (mkv && out.kind === 'ffmpeg' && (it.t === 'movie' || it.t === 'episode') && !out.blocked ? await sniffCodecs(it, alt, me) : null);
     if (cx) out.codecs = cx;
   }
-  return out;
+  return mark(out);
 }
 /** Which list a copy of an item comes from. */
 function srcList(it, alt = -1) { return alt >= 0 && it.alts && it.alts[alt] ? it.alts[alt].l : it.src; }
@@ -2575,6 +2578,7 @@ function surveyCopies(it, ms = 8000, start = false) {
  * caps: what the browser said it can do { mkv, hevc, vp9, av1, ac3, eac3, mb }.
  */
 function playScore(url, cx, caps, size) {
+  if (caps.no && notShown(cx, caps, size)) return 4; // (3.1.2: only re-encoded)
   const n = playScore1(url, cx, caps);
   // (3 — by converting on the server — is two things: passing the picture on with its sound converted, many times faster
   // than it plays, and re-encoding the picture, which for 4K HEVC most computers can't do as fast as it plays. As one
@@ -2584,6 +2588,11 @@ function playScore(url, cx, caps, size) {
   if (n !== 3) return n;
   const reenc = cx ? !((cx.v === 'h264' && !/10|12|422|444/.test(cx.pix || '')) || caps[cx.v]) : false;
   return reenc || (size === '4K' && !caps.hevc) ? 4 : 3;
+}
+/** Is this a picture the device has already failed to show, twice or more? (caps.no: web/js/player.js V.cantShow. An unknown 4K copy counts as HEVC, as below.) */
+function notShown(cx, caps, size) {
+  const px = { SD: 480, '720p': 720, '1080p': 1080, '4K': 2160 }[size] || 0, c = cx ? cx.v : size === '4K' ? 'hevc' : '';
+  return !!(px && c && Array.isArray(caps.no) && caps.no.some((r) => r && r.c === c && px >= r.s * 0.9 && (!r.ten || !cx || /10/.test(cx.pix || ''))));
 }
 function playScore1(url, cx, caps) {
   const ext = (((url || '').split(/[?#]/)[0].match(/\.([a-z0-9]{2,5})$/i) || [])[1] || '').toLowerCase();
@@ -3140,6 +3149,10 @@ route('POST', '/api/play/warm', async (req, res, p, q, ctx) => {
   return { ok: true, ahead: ahead || undefined };
 }, 'site');
 
+/** Pictures a device said it plays and then couldn't (web/js/player.js V.cantShow), tidied: [{ c: format, s: from this size up, ten: 10-bit only }]. */
+function cantShow(no) {
+  return (Array.isArray(no) ? no.slice(0, 8) : []).filter((x) => x && ['h264', 'hevc', 'av1', 'vp9'].includes(x.c) && x.s >= 100 && x.s <= 4400).map((x) => ({ c: x.c, s: Math.round(x.s), ten: x.ten === true }));
+}
 /** What a device said about itself beyond its codecs, tidied (see /api/play/session and lib/media.js needsVideoTranscode). */
 function convCaps(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
@@ -3149,6 +3162,8 @@ function convCaps(c) {
   if (c.hevc10 === false) out.hevc10 = false;
   if (c.own === true) out.own = true; // (played by the device's own HLS player, which starts at three pieces)
   if (c.keyed === true) out.keyed = true; // (a copy started part-way may keep the file's clock: lib/media.js _start)
+  const no = cantShow(c.no);
+  if (no.length) out.no = no;
   if (c.maxH && typeof c.maxH === 'object') {
     out.maxH = {};
     for (const k of ['h264', 'hevc', 'av1', 'vp9']) { const n = clampInt(c.maxH[k], 0, 4320, 0); if (n >= 240) out.maxH[k] = n; }
@@ -3158,6 +3173,32 @@ function convCaps(c) {
 // Conversions being got ready, by the name their player gave the question (b.start), so it can take it back (b.cancel).
 const starting = new Map();
 const notWanted = () => new HttpError(410, 'Not wanted any more');
+/**
+ * A provider's "no" to a film, episode or channel (401, 403, another 4xx), with what its account says (3.1.2). It always read "the
+ * account may be in use on another device, or expired": of an episode a provider lists and doesn't have, with an account
+ * that was fine and that nobody else was using, it sent people looking in the wrong place, and pressing "Try again".
+ */
+async function whyRefused(it, alt, e) {
+  const m = /^The provider refused this stream \((\w+)\)/.exec((e && e.message) || '');
+  const lid = m && srcList(it, alt), l = lid && lists.all().find((x) => x.id === lid);
+  if (!l) return e;
+  // (Asked now: whether it's in use changes by the minute. Not waited for long, and less when there are other copies to go to.)
+  const t0 = Date.now();
+  const a = await Promise.race([lists.accountStatus(lid, 5e3).catch(() => null), new Promise((ok) => setTimeout(() => ok(null), (it.alts || []).length ? 1500 : 4000))]);
+  if (!a) return e;
+  const from = `The provider refused this stream (${m[1]}): the account on “${l.name}”`, limit = connLimit(it, alt), busy = parseInt(a.activeConnections, 10) || 0;
+  if (a.error && a.errorAt >= t0 && !/rejected that username/.test(a.error)) return e; // (it didn't answer: nothing known)
+  if (a.error && a.errorAt >= t0) e.message = `${from} isn’t accepted any more. It may have run out.`;
+  else if (/^expired$/i.test(a.status || '') || (a.expires && a.expires < Date.now())) e.message = `${from} has run out.`;
+  else if (a.status && !/^active$/i.test(a.status)) e.message = `${from} isn’t active.`;
+  else if (limit > 0 && busy >= limit) e.message = `${from} is in use on another device.`;
+  else if (busy && !limit && measuredLimit(l, it.t) === null) return e; // (in use, and nobody knows how many it allows)
+  else {
+    e.message = `The provider refused this stream (${m[1]}), but the account on “${l.name}” works. This one is probably missing or broken there.`;
+    noteCopy(it, alt, false); // (its other copies go first for a while)
+  }
+  return e;
+}
 route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   const b = await readObj(req), askedAt = Date.now();
@@ -3236,7 +3277,8 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
     };
   };
   const cantConvert = (d) => new HttpError(415, `This video’s format (${d.cant.toUpperCase()}) is one the server’s ffmpeg can’t convert${media.version ? ` (ffmpeg ${media.version})` : ''}. A newer ffmpeg may.`);
-  const start = (d, sig = left.signal) => media.startSession({ input: src.input, headers: src.headers, live: d.live, seek: d.seek, video: d.transcode ? 'h264' : 'copy', audioOnly: d.audioOnly, audioTrack: d.audioTrack, height: height || (d.transcode ? (saverH && (!capH || saverH < capH) ? saverH : capH) : 0), label: it.n, owner: prof.id, ip: clientIp(req), priority: (pid) => !!(accounts.profile(pid) || {}).priority, fmp4: d.seg === 'fmp4', hdr: d.hdr, interlaced: d.interlaced, noAudio: d.noAudio, copySound: d.copySound, vcodec: d.vcodec, keyed: !!(caps && caps.keyed), own, signal: sig, ahead: b.sign === true && !d.live ? 3 : 1 }).catch((e) => { if (sig.aborted) return null; throw e; });
+  const start = (d, sig = left.signal) => startIt(d, sig).catch(async (e) => { throw await whyRefused(it, alt, e); });
+  const startIt = (d, sig) => media.startSession({ input: src.input, headers: src.headers, live: d.live, seek: d.seek, video: d.transcode ? 'h264' : 'copy', audioOnly: d.audioOnly, audioTrack: d.audioTrack, height: height || (d.transcode ? (saverH && (!capH || saverH < capH) ? saverH : capH) : 0), label: it.n, owner: prof.id, ip: clientIp(req), priority: (pid) => !!(accounts.profile(pid) || {}).priority, fmp4: d.seg === 'fmp4', hdr: d.hdr, interlaced: d.interlaced, noAudio: d.noAudio, copySound: d.copySound, vcodec: d.vcodec, keyed: !!(caps && caps.keyed), own, signal: sig, ahead: b.sign === true && !d.live ? 3 : 1 }).catch((e) => { if (sig.aborted) return null; throw e; });
   // Quicker: when the format is already known (the provider's details for a film or episode; a live channel is almost
   // always H.264) and the account has room for two connections, the conversion starts straight away with the look
   // inside alongside, instead of one after the other — a few seconds sooner. If the look finds it needs something
@@ -3373,6 +3415,7 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
     // decoded and it plays without; tone: HDR was brought down to ordinary colours.)
     seg: s.seg || 'ts', noSound: d.noSound || undefined, tone: s.tone || undefined,
     audio: pr ? pr.audio : [], subs: pr ? pr.subs.filter((x) => x.text || x.pic) : [], chapters: pr ? pr.chapters : [], height: pr ? pr.height : 0, vcodec: pr ? pr.vcodec : '',
+    width: pr ? pr.width || 0 : 0, pix: pr ? pr.pixfmt || '' : '', // (what a device couldn't show: web/js/player.js V.cantShow)
   };
 });
 // DASH through the server: Shaka asks for every manifest/segment here (only addresses on the item's own hosts).

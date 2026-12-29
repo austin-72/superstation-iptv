@@ -3,6 +3,23 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.1.2
+
+From a viewer's report and the "Slow to start" ones.
+
+- **An episode its provider refuses to send** said "The account may be in use on another device, or expired", whatever was
+  the matter. The server now asks the account, and says which it is: run out, not active, in use on another device — or
+  that the account works and it's this one film or episode that's probably missing or broken there.
+- **"Next episode"** on the message that an episode can't be played: first when it's this one file that's missing, where
+  "Try again" is no use.
+- **A picture the device says it can show, and can't.** A computer whose browser says yes to 4K HEVC was given it three
+  times over, in three wrappings, before it was converted: 6 to 12 seconds of waiting, with every such film. It's
+  converted after the first "no" now, and that copy right away the next time. When two films of the same kind (format,
+  size, 10-bit or not) have failed, a copy the device can show goes first, and such films are converted without being tried.
+  What it does play stays as it was. Asked again after two weeks.
+- **A film that only trickles in** from a provider that answers quickly: after 9 seconds, the next copy that works. Not
+  when the viewer chose the copy.
+
 ## 3.1.1
 
 When a video ends; and older browsers: the PlayStation 4, TVs up to about 2021.

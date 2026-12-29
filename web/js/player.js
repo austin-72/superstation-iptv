@@ -60,6 +60,42 @@ V.codecs = (function () {
 })();
 
 /**
+ * Pictures this device said it plays, and whose decoder then turned them down ("video decoder initialization failed": a
+ * Windows PC with 4K HEVC). Each was tried three ways, the picture the same in all of them, before it was converted — 10 to
+ * 20 seconds — and again with the next film. (3.1.2)
+ * note: one that failed here (its format, size, 10-bit or not, and which title). rules: the kinds that failed with two titles
+ * or more in the last two weeks — [{ c, s: from this size up, ten: 10-bit only }] — for the server, which has them converted, and
+ * puts another copy first. (One film alone may be a broken file. A driver or browser update often mends it: asked again
+ * after two weeks.)
+ */
+V.cantShow = (function () {
+  var list = function () { var l = V.ls.get('cantShow', []); return (Array.isArray(l) ? l : []).filter(function (x) { return x && x.at > 1e12 && Date.now() - x.at < 14 * 86400e3; }); };
+  return {
+    note: function (c, w, h, pix, k) {
+      c = { h265: 'hevc' }[c] || c;
+      var s = Math.max(h || 0, Math.round((w || 0) * 9 / 16)), ten = /10/.test(pix || '');
+      if (['h264', 'hevc', 'av1', 'vp9'].indexOf(c) < 0 || !s) return;
+      var l = list().filter(function (x) { return !(x.k === k && x.c === c && x.s === s); });
+      l.push({ c: c, s: s, ten: ten, k: k, at: Date.now() });
+      V.ls.set('cantShow', l.slice(-12));
+      V._caps = null; // (made again, with this in it)
+      if (V.crumb) V.crumb('player', 'this device can’t show ' + c + ' ' + s + 'p' + (ten ? ' 10-bit' : '') + ', whatever it says');
+    },
+    rules: function () {
+      var l = list(), out = [];
+      l.forEach(function (f) {
+        var ks = [];
+        l.forEach(function (x) { if (x.c === f.c && f.s >= x.s * 0.9 && (!x.ten || f.ten) && ks.indexOf(x.k) < 0) ks.push(x.k); });
+        if (ks.length > 1 && !out.some(function (o) { return o.c === f.c && o.s === f.s && o.ten === f.ten; })) out.push({ c: f.c, s: f.s, ten: f.ten });
+      });
+      return out.slice(0, 8);
+    },
+  };
+})();
+/** Did this device's decoder turn the picture down? (Chrome's and Edge's words; another browser doesn't say.) */
+var turnedDown = function (e) { return /video decoder initiali[sz]ation failed/i.test((e && e.detail && e.detail.msg) || ''); };
+
+/**
  * The tallest picture this device decodes, per format ({ h264: 1080, … }; nothing for a format with no limit found):
  * asked of the browser once (MediaCapabilities) and kept for a week. A phone or stick whose decoder stops at 1080p
  * says so, and the server brings a 4K film down for it instead of sending something it can't show.
@@ -122,7 +158,8 @@ V.decodeLimits = (function () {
  *     takes HEVC in MP4 pieces;
  *   hevc10 — false where HEVC is 8-bit only (older graphics chips): 10-bit films are converted, 8-bit ones still copied;
  *   keyed — a copy started part-way may keep the film's own clock (the server then says where its picture starts);
- *   maxH — the tallest picture it decodes (V.decodeLimits).
+ *   maxH — the tallest picture it decodes (V.decodeLimits);
+ *   no — what it couldn't show after all (V.cantShow).
  * `a`: the way of playing it's for (an AirPlay one goes to the Apple TV's player).
  */
 V.convCaps = function (a) {
@@ -158,6 +195,8 @@ V.convCaps = function (a) {
     !mse('video/mp4; codecs="hvc1.2.4.L120.B0"') && !mse('video/mp4; codecs="hev1.2.4.L120.B0"') && !own('video/mp4; codecs="hvc1.2.4.L120.B0"')) c.hevc10 = false;
   var lim = airplay ? null : V.decodeLimits();
   if (lim) { var any = false, k; for (k in lim) if (lim.hasOwnProperty(k)) any = true; if (any) c.maxH = lim; }
+  var no = airplay ? [] : V.cantShow.rules();
+  if (no.length) c.no = no;
   return c;
 };
 
@@ -359,7 +398,9 @@ PP.load = function (it, opts) {
         clearTimeout(self._stallT);
         self._stallT = setTimeout(function () {
           if (rtok !== self.token || self.started) return;
-          var fast = self._fasterCopy(r);
+          // (3.1.2: or this one's provider answered quickly enough and then sends the film itself too slowly to begin. Not
+          // for a copy the viewer chose.)
+          var fast = self._fasterCopy(r) || (opts.alt === undefined && self._trickles() ? self._nextGood(r) : null);
           if (!fast) return;
           if (V.crumb) V.crumb('player', 'copy ' + (self.alt + 2) + ' is slow to start: copy ' + (fast.alt + 2) + ' answered in ' + fast.ms + ' ms — switching');
           self._leaving('slow', loadAt);
@@ -437,6 +478,9 @@ PP.load = function (it, opts) {
       if (a.via === 'browser') mbSlow(false);
       self.attempt = a;
       if (V.crumb) V.crumb('player', 'started via ' + a.via + (a.kind || a.mode ? ' (' + (a.kind || a.mode) + ')' : '') + ' in ' + (Date.now() - t0) + ' ms');
+      // (What it was that couldn't be shown: said by the conversion.)
+      var td = self._turnedDown, si = self.sessionInfo;
+      if (td && td.k === it.k && td.alt === self.alt && a.via === 'session' && si && si.mode === 'transcode') { self._turnedDown = null; V.cantShow.note(si.vcodec, si.width, si.height, si.pix, it.k); }
       self._afterStart();
       self._lengthCheck(token);
       self._lengthReport(token);
@@ -480,6 +524,14 @@ PP.load = function (it, opts) {
       self._teardownMedia();
       // The browser can't decode it: another route to the same bytes won't help — go straight to conversion.
       if (/decode|format|codec/i.test(e.message) && a.via !== 'session') { var rest = plan.slice(i + 1).filter(function (x) { return x.via === 'session' || (x.via === 'browser' && a.via !== 'browser'); }); plan = plan.slice(0, i + 1).concat(rest); }
+      // (Its decoder turned the picture down: a conversion in this browser, and the server's that only repackages it, hand it
+      // the very same one. Re-encoded, at once. 3.1.2)
+      if (turnedDown(e)) {
+        self._turnedDown = { k: it.k, alt: self.alt };
+        V.noShow(it, self.alt, true);
+        var conv = reencoded(plan.slice(i + 1));
+        if (conv) plan = plan.slice(0, i + 1).concat(conv);
+      }
       // The server said the provider allows this, but it didn't load: have it check again next time.
       if (a.via === 'direct' && !a.native && !a.helper && a.kind !== 'native' && !/decode|format|codec/i.test(e.message)) V.api('/api/play/reach', { body: { k: it.t === 'catchup' ? it.catchupOf : it.k, alt: self.alt, url: it.t === 'catchup' ? it.u : undefined, origin: location.origin, forget: true } }).catch(function () {});
       // (Smart failover: the server found this copy's provider not answering and another copy working — the other
@@ -564,16 +616,25 @@ PP._notFromStart = function (plan) {
    it: for two weeks this device goes straight to the conversion for that channel, not first to the provider (1.5–3.5 s
    each time to find out again: PBS). Per device, kept across pages (when the browser allows). */
 var noDirectKey = function (it, alt) { return (it.t === 'catchup' ? it.catchupOf : it.k) + '|' + (alt === undefined ? -1 : alt); };
-var noDirectMemo = function () { try { return JSON.parse(window.localStorage.getItem('vp.noDirect') || '{}') || {}; } catch (e) { return {}; } };
-V.noDirect = function (it, alt, set) {
-  var m = noDirectMemo(), k = noDirectKey(it, alt);
+/* (V.noShow, the same for a picture this device's decoder turned down: that copy is re-encoded right away. 3.1.2) */
+var perCopy = function (name) { return function (it, alt, set) {
+  var m, k = noDirectKey(it, alt);
+  try { m = JSON.parse(window.localStorage.getItem(name) || '{}') || {}; } catch (e) { m = {}; }
   if (set === undefined) return !!(m[k] && Date.now() - m[k] < 14 * 86400e3);
   if (set) m[k] = Date.now(); else delete m[k];
   var ks = Object.keys(m);
   if (ks.length > 300) ks.sort(function (a, b) { return m[a] - m[b]; }).slice(0, ks.length - 300).forEach(function (x) { delete m[x]; });
-  try { window.localStorage.setItem('vp.noDirect', JSON.stringify(m)); } catch (e) {}
-};
+  try { window.localStorage.setItem(name, JSON.stringify(m)); } catch (e) {}
+}; };
+V.noDirect = perCopy('vp.noDirect');
+V.noShow = perCopy('vp.noShow');
+/** Only the ways that re-encode the picture, or null when there are none (no ffmpeg, "direct only"). */
+var reencoded = function (plan) { var p = plan.filter(function (x) { return x.via === 'session' && x.mode === 'transcode'; }); return p.length ? p : null; };
 var noDirectPlan = function (plan, it, alt) {
+  if (V.noShow(it, alt) && reencoded(plan)) {
+    if (V.crumb) V.crumb('player', 'this device couldn’t show this copy’s picture last time: straight to converting it');
+    return plan.filter(function (x) { return x.via === 'party'; }).concat(reencoded(plan));
+  }
   if (!V.noDirect(it, alt)) return plan;
   // (The stream as it is — from the provider, or passed along by the server — won't decode here either.)
   var rest = plan.filter(function (x) { return x.via !== 'direct' && x.via !== 'relay' && x.via !== 'split'; });
@@ -1010,6 +1071,8 @@ PP._planNow = function (it, force) {
     {
       self.reachInfo = info;
       if (info.finite) self.vod = it.t !== 'live';
+      // (A kind of picture this device has shown it can't: converted right away. V.cantShow)
+      if (info.noShow && routing !== 'direct-only' && reencoded(sessions)) return reencoded(sessions);
       // A plain-http stream relay can't be used from an https page (the browser blocks it): through the server instead.
       if (info.relay && location.protocol === 'https:' && /^http:/i.test(info.url || '')) info.blocked = 'mixed';
       if (!info.blocked && info.kind !== 'ffmpeg') plan = self._directRoutes(info, it);
@@ -1963,6 +2026,20 @@ PP._fasterCopy = function (r) {
   // had to be converted from the start as well. 3.0.9)
   return this.attemptVia === 'session' ? null : best.ms < 2500 ? best : null;
 };
+  /** Coming straight from its provider, and hardly any of it here: too little to begin with. */
+PP._trickles = function () {
+  var v = this.video, n = 0;
+  if (this.attemptVia !== 'direct' || !v || v.readyState > 2 || v.networkState !== 2) return false;
+  try { for (var i = 0; i < v.buffered.length; i++) n += v.buffered.end(i) - v.buffered.start(i); } catch (e) {}
+  return n < 2;
+};
+  /** The next copy, in the order they're tried, that answered when it was looked at. */
+PP._nextGood = function (r) {
+  var ok = {};
+  if (!r || r.cur !== this.alt) return null;
+  r.order.forEach(function (e) { if (e.ok) ok[e.alt] = e; });
+  return (this._altsLeft || []).map(function (a) { return ok[a]; }).filter(Boolean)[0] || null;
+};
   /** The copies still to try, in the order the race found them: working ones first (quickest first), failed ones last. */
 PP._reorderAlts = function (raced) {
   if (!raced || !raced.order || !raced.order.length || !this._altsLeft) return;
@@ -2418,6 +2495,13 @@ PP._error = function (err, cut) {
   if (!cut && S.settings.ffmpeg && !(this.attempt && this.attempt.via === 'session') && !tried && !/couldn.t reach|provider/i.test(err.message || '')) acts.push({ label: V.t('Convert on the server'), fn: function () { me.load(me.it, { force: 'transcode', startAt: me._lastPos || 0 }); } });
   // A channel that's down: one press to the next one.
   if (!cut && this.it && (this.it.t === 'live' || this.it.t === 'radio') && V.zap) acts.push({ label: V.t('Next channel'), fn: function () { V.zap(1); } });
+  // (3.1.2: an episode that can't be had: on with the next one — first, when it's this one file that's missing at its
+  // provider, where trying again is no use.)
+  var nx = !cut && this.it && this.it.t === 'episode' && V.nextInOrder ? V.nextInOrder(this.it) : null;
+  if (nx) {
+    var skip = { label: V.t('Next episode'), fn: function () { V.play(nx, { startAt: 0 }); } };
+    if (/missing or broken there/.test(err.message || '')) { skip.primary = true; acts[0].primary = false; acts.unshift(skip); } else acts.push(skip);
+  }
   // Tell the admin about it, in the viewer's own words (problem.js).
   this._failedWith = err;
   if (!cut && V.reportProblem && this.it) acts.push({ label: V.t('Report a problem'), fn: function () { V.reportProblem(me, { failed: true }); } });
@@ -4183,8 +4267,9 @@ V.playCaps = function () {
   var MS = window.ManagedMediaSource || window.MediaSource;
   var v = document.createElement('video');
   var ok = function (t) { try { return (MS && MS.isTypeSupported(t)) || v.canPlayType(t) === 'probably'; } catch (e) { return false; } };
+  var no = V.cantShow.rules();
   return {
-    mkv: V.mkvBrowser(), hevc: c.indexOf('hevc') >= 0, vp9: c.indexOf('vp9') >= 0, av1: c.indexOf('av1') >= 0,
+    no: no.length ? no : undefined, mkv: V.mkvBrowser(), hevc: c.indexOf('hevc') >= 0, vp9: c.indexOf('vp9') >= 0, av1: c.indexOf('av1') >= 0,
     ac3: ok('audio/mp4; codecs="ac-3"'), eac3: ok('audio/mp4; codecs="ec-3"'), mb: V.mbSupported(),
   };
 };
