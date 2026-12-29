@@ -1,4 +1,4 @@
-/* The quick launcher (Ctrl+K / ⌘K, a remote button, a long press on Search, the profile menu, or the button on the
+/* The quick launcher (Ctrl+K / ⌘K, a remote button, a long press on Search, or the button on the
    Search page): type to jump to any page, admin tab or setting, switch profile, play a channel ("BBC One", "ch 101"),
    open a film or series, or do something ("Sleep timer 30 min", "Report a problem"). Recent picks come first;
    typos are forgiven. */
@@ -28,11 +28,13 @@
     return prev[b.length];
   }
   /** How well `text` matches the query (0: not at all). Prefixes beat substrings beat near-misses. */
-  function score(text, q) {
-    var t = V.norm(text);
+  function score(text, q) { return scoreOf(prep(text), q); }
+  /** A text ready to be looked in: kept with what it's the name of, so that a letter typed doesn't take them all apart again. */
+  var prep = function (text) { var t = V.norm(text); return { t: t, w: t.split(' ') }; };
+  function scoreOf(p, q) {
+    var t = p.t, words = p.w;
     if (!q) return 1;
     if (t.indexOf(q) === 0) return 100;
-    var words = t.split(' ');
     var qw = q.split(' ');
     if (words.some(function (w) { return w.indexOf(q) === 0; })) return 85;
     if (qw.every(function (x) { return words.some(function (w) { return w.indexOf(x) === 0; }); })) return 75;
@@ -50,28 +52,6 @@
   }
 
   // ------------------------------------------------------------ what can be found
-  var setting = function (label, sel, kw) {
-    return { id: 'set:' + label, label: label, hint: V.t('Setting'), icon: 'gear', kw: kw || '', run: function () { gotoSetting(sel); } };
-  };
-  function gotoSetting(sel) {
-    if (typeof sel === 'function') return sel();
-    var find = function () {
-      var el = V.$(sel);
-      if (!el) return false;
-      if (V.settingsReveal && V.settingsReveal(el)) return false; // (its section opened: looked for again once it's drawn)
-      var target = el.closest('label, .field, section') || el;
-      target.scrollIntoView({ block: 'center' });
-      target.classList.add('pal-flash');
-      setTimeout(function () { target.classList.remove('pal-flash'); }, 1800);
-      var f = el.matches && el.matches('input, select, textarea, button') ? el : V.$('input, select, button', target);
-      if (f) f.focus({ preventScroll: true });
-      return true;
-    };
-    if (document.body.dataset.page === 'settings' && find()) return;
-    if (document.body.dataset.page !== 'settings') V.router.go('#/settings');
-    var n = 0;
-    (function again() { if (!find() && ++n < 20) setTimeout(again, 60); })();
-  }
   var ADMIN_TABS = [['overview', V.t('Overview')], ['stats', V.t('Statistics')], ['lists', V.t('Lists')], ['guides', V.t('TV guides')], ['profiles', V.t('Profiles'), 'screen time bedtime kids age limit pin'], ['content', V.t('Languages & content')], ['categories', V.t('Categories')], ['playback', V.t('Playback')], ['network', V.t('Network & proxies')], ['recs', V.t('Recommendations')], ['brand', V.t('Brand')], ['security', V.t('Security'), 'password devices'], ['mychannels', V.t('My channels')], ['outputs', V.t('Other apps')], ['integrations', V.t('Integrations'), 'subtitles'], ['api', V.t('API & automations'), 'webhooks keys'], ['apps', V.t('Backups, updates & apps')]];
   // The kinds of thing in the catalogue, kept per catalogue (a new list, or more of it loaded): working it out walks
   // every item (~100k), and the launcher can be opened many times between catalogue changes.
@@ -84,6 +64,8 @@
     typesFor = items; typesN = items.length; typesSet = set;
     return set;
   }
+  // (These open where you are: no need for the page they're on.)
+  var RUN = { pin: function () { V.changePin(); }, pair: function () { V.pairDialog(); }, keys: function () { V.keyHelp('all'); }, speedtest: function () { V.speedTest(); }, signout: function () { V.signOut(); }, phoneremote: function () { V.phoneRemoteDialog(); } };
   function staticEntries() {
     var out = [];
     var page = function (id, label, href, icon, kw) { if (V.pageOff(id) || (id === 'queue' && V.areaOff('queue'))) return; out.push({ id: 'page:' + id, label: label, hint: V.t('Page'), icon: icon || 'next', kw: kw || '', run: function () { V.router.go(href); } }); };
@@ -98,6 +80,7 @@
     page('queue', V.t('Your queue'), '#/mine/queue', 'list', 'play next up');
     page('wishlist', V.t('Wishlist'), '#/wishlist', 'star', 'wanted alerts not here yet');
     page('viewing', V.t('Your viewing'), '#/viewing', 'chart', 'stats statistics time watched');
+    if (S.profile.admin && S.boot && (S.boot.profiles || []).some(function (p) { return p.kids; })) page('children', V.t('Children'), '#/children', 'smile', 'kids child parental screen time block watched limit');
     if (V.routes.review) page('review', V.t('Year in review'), '#/review', 'sparkle', 'yearly wrapped looking back');
     if (types.has('live')) page('follow', V.t('Teams you follow'), '#/follow', 'star', 'sport sports events football team competition');
     page('search', V.t('Search'), '#/search', 'search');
@@ -113,36 +96,28 @@
       (V.adminExtraTabs || []).forEach(function (t) { if (!tabs.some(function (x) { return x[0] === t[0]; })) tabs.push([t[0], t[1]]); });
       if (!tabs.some(function (x) { return x[0] === 'findguides'; })) tabs.push(['findguides', V.t('Find guides and logos'), 'epg missing logos iptv-org']);
       tabs.forEach(function (t) { out.push({ id: 'admin:' + t[0], label: V.t('Admin: {t}', { t: t[1] }), hint: V.t('Admin'), icon: 'shield', kw: t[2] || '', run: function () { V.router.go('#/admin/' + t[0]); } }); });
+      // (3.2.0: and every single setting there, by the same words as Admin's own search — adminfind.js.)
+      // (They come with Admin's own script — later.js —: fetched the first time an admin looks something up.)
+      if (!V.adminIndex && V.needAdmin) V.needAdmin().then(function () { pagesAt = {}; V.emit('palette-index'); }, function () {});
+      var named = {};
+      tabs.forEach(function (t) { named[t[1]] = 1; });
+      (V.adminIndex || []).forEach(function (x) { var n = V.t(x[1]).replace(/\s*\((?:compar|0 =).*$/, ''); if (!named[n]) { named[n] = 1; out.push({ id: 'adm:' + x[0] + ':' + x[1], label: n, hint: V.t('Admin'), icon: 'shield', kw: x[2], run: function () { V.adminGo(x[0], x[1]); } }); } });
     }
-    // Settings, one by one.
-    out.push(setting(V.t('Subtitle style'), function () { V.subtitleStyleDialog(); }, 'captions size colour font'));
-    out.push(setting(V.t('Theme'), '.themes .theme.on', 'colours look dark light'));
-    out.push(setting(V.t('Text size'), '[data-pref-sel=uiScale]', 'font bigger zoom'));
-    out.push(setting(V.t('TV mode'), '[data-pref-sel=tvMode]', 'remote big'));
-    out.push(setting(V.t('Reduce motion'), '[data-pref=reduceMotion]', 'animations'));
-    out.push(setting(V.t('Languages'), '[name=lmode]', 'language'));
-    out.push(setting(V.t('Quality'), '[data-pref-sel=quality]', 'resolution 1080p 720p'));
-    out.push(setting(V.t('Preferred audio language'), '[data-pref-sel=audioLang]', 'dub'));
-    out.push(setting(V.t('Subtitle language'), '[data-pref-sel=subLang]', 'captions'));
-    out.push(setting(V.t('Subtitles on automatically'), '[data-pref-sel=subsMode]', 'captions'));
-    out.push(setting(V.t('Play the next episode automatically'), '[data-pref=autoplayNext]', 'autoplay'));
-    out.push(setting(V.t('Skip intros automatically'), '[data-pref=autoSkipIntro]', 'credits'));
-    out.push(setting(V.t('Are you still watching?'), '[data-pref=stillWatching]'));
-    out.push(setting(V.t('Data saver'), '[data-pref-sel=dataSaver]', 'mobile data away from home'));
-    out.push(setting(V.t('New episode notifications'), '[data-pref=newEpisodeAlerts]', 'alerts'));
-    out.push(setting(V.t('Show others what I’m watching'), '[data-pref=presence]', 'privacy'));
-    out.push(setting(V.t('Profile name'), '[data-name]', 'rename'));
-    out.push(setting(V.t('Profile picture'), '[data-a=avatar]', 'avatar photo'));
-    out.push(setting(V.t('Change PIN'), function () { V.changePin(); }, 'password lock'));
-    out.push(setting(V.t('Device name'), '[data-devname]'));
-    out.push(setting(V.t('Remote and keyboard buttons'), function () { V.router.go('#/settings?s=remote'); }, 'coloured red green yellow blue keys mapping'));
-    out.push(setting(V.t('Sign in a TV'), function () { V.pairDialog(); }, 'pair code'));
-    out.push(setting(V.t('Keyboard shortcuts'), function () { V.keyHelp('all'); }, 'keys help'));
+    // Settings, one by one, with what each is set to now (settings.js's list: found by the same everyday words).
+    var reportSet = null;
+    V.settingsList().forEach(function (e) {
+      if (e.plain) return;
+      // (Pages and actions that are here already: found by the same words.)
+      var own = { history: 'page:history', viewing: 'page:viewing', follow: 'page:follow', children: 'page:children', alerts: 'page:messages', report: 'act:report' }[e.id];
+      if (own) { if (own === 'act:report') reportSet = e; else out.forEach(function (x) { if (x.id === own) x.set = e; }); return; }
+      var now = V.settingsValue(e), dlg = /^(pin|pair|keys|speedtest|signout|phoneremote)$/.test(e.id);
+      out.push({ id: 'set:' + e.id, label: e.l, hint: now || V.t('Setting'), icon: 'gear', kw: String(e.w || '').split('|')[0].trim(), set: e, run: function () { if (e.kind === 'go') V.router.go(e.href); else if (dlg && RUN[e.id]) RUN[e.id](); else V.settingsGo(e.id); } });
+    });
     (V.themeList ? V.themeList() : []).forEach(function (t) { out.push({ id: 'theme:' + t.id, label: V.t('Theme: {name}', { name: V.t(t.name) }), hint: V.t('Look'), icon: 'sparkle', run: function () { V.setPref('theme', t.id); V.ls.set('theme', t.id); V.applyTheme(t.id); V.toast(V.t('Theme: {name}', { name: V.t(t.name) })); if (document.body.dataset.page === 'settings') V.router.refresh(); } }); });
     // Profiles.
     ((S.boot && S.boot.profiles) || []).forEach(function (p) {
       if (S.profile && p.id === S.profile.id) return;
-      out.push({ id: 'prof:' + p.id, label: V.t('Switch to {name}', { name: p.name }), hint: V.t('Profile'), icon: 'user', kw: 'profile', run: function () { switchTo(p.id); } });
+      out.push({ id: 'prof:' + p.id, label: V.t('Switch to {name}', { name: p.name }), hint: V.t('Profile'), icon: 'user', kw: 'profile', run: function () { V.switchProfile(p.id); } });
     });
     out.push({ id: 'act:switch', label: V.t('Switch profile'), hint: V.t('Profile'), icon: 'users', kw: 'who is watching', run: function () { V.leaveProfile(); } });
     if (S.profile && S.profile.hasPin) out.push({ id: 'act:lock', label: V.t('Lock profile'), hint: V.t('Profile'), icon: 'lock', run: function () { V.leaveProfile(true); } });
@@ -164,42 +139,12 @@
       act('subreset', V.t('Subtitle timing: reset'), function () { p.setSubDelay(0); }, 'cc', 'subtitles sync delay in sync');
     }
     act('fullscreen', V.t('Full screen'), function () { if (p) p.toggleFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {}); }, 'fs');
-    act('report', V.t('Report a problem'), reportProblem, 'help', 'bug broken not working error');
+    act('report', V.t('Report a problem'), function () { V.reportProblem(); }, 'help', 'bug broken not working error');
+    out[out.length - 1].set = reportSet;
     act('customize', V.t('Customise the home page'), function () { V.router.go('#/home'); setTimeout(V.customizeHome, 200); }, 'sliders', 'rows');
     if (V.surprise) act('surprise', V.t('Surprise me'), function () { V.surprise(); }, 'sparkle', 'random');
     if (V.screenTime && V.screenTime.limited()) act('askmore', V.t('Ask for more time'), function () { V.screenTime.ask(); }, 'clock', 'screen time');
     return out;
-  }
-  function switchTo(id) {
-    if (V.watch && V.watch.it) V.closePlayer();
-    // The page's own clean-up too (multiview tiles would otherwise keep streaming behind "Who's watching?").
-    if (V.pageCleanup) { try { V.pageCleanup(); } catch (e) {} V.pageCleanup = null; }
-    V.rt.close();
-    // As "Switch profile" does, then straight into the one picked (its PIN pad if it has one; cancelling it leaves
-    // you on "Who's watching?").
-    // (A setting changed just before is saved to this profile first, not to the one switched to.)
-    V.flushPrefs().then(function () { return V.api('/api/profiles/leave', { body: {} }); }).catch(function () {}).then(function () {
-      S.profile = null; S.data = null; S.items = []; S.recs = null; S.recsAt = 0; V._recsLoading = null; V._details = null; S.socialCache = null; S.recentShares = null; S.extra = new Map();
-      V.epg.clear();
-      return V.api('/api/boot').catch(function (e) { V.fail(e); return S.boot; }); // (as in V.leaveProfile: not a page with nothing behind it)
-    }).then(function (b) { S.boot = b; V.showProfiles(); return V.selectProfile(id); }).catch(V.fail);
-  }
-  /** "Report a problem": a note to the admin (Admin → Error reports), with what's on screen. */
-  function reportProblem() {
-    // Something is playing: the player's own form (with what's wrong and how it played — problem.js).
-    if (V.reportProblem && V.player && V.player.it) return V.reportProblem(V.player);
-    V.dialog({
-      title: V.t('Report a problem'),
-      body: '<p class="dim">' + V.t('Tell the admin what went wrong. Details about this device and what’s playing are added.') + '</p><label class="field"><span>' + V.t('What happened?') + '</span><textarea class="input" rows="3" data-what maxlength="800" autofocus></textarea></label>',
-      actions: [{ label: V.t('Cancel') }, { label: V.t('Send'), primary: true, fn: function (d) {
-        var what = V.$('[data-what]', d).value.trim();
-        if (!what) { V.toast(V.t('Write what happened first.'), { error: true }); return false; }
-        var it = V.watch && V.watch.it;
-        var sent = V.reportError && V.reportError('user', { message: V.t('Other —') + ' ' + what.slice(0, 120) }, { choice: 'other', choiceLabel: V.t('Other'), note: what.slice(0, 500), item: it ? { k: it.k, n: it.n, t: it.t } : undefined });
-        if (!sent) { V.toast(V.t('You’ve sent several reports just now. Please try again in a few minutes.'), { error: true }); return false; }
-        V.toast(V.t('Thanks for letting us know — your report has been sent.'));
-      } }],
-    });
   }
   /** Channels, films and series for a query (the instant search). */
   function mediaEntries(q, raw) {
@@ -249,13 +194,21 @@
     var rec = recent();
     if (!q) {
       var list = rec.map(function (id) { return resolve(id, stat); }).filter(Boolean).map(function (e) { return Object.assign({}, e, { recent: true }); });
-      var more = ['page:home', 'page:guide', 'page:live', 'page:search', 'page:mine', 'act:sleep30', 'page:settings', 'act:report'].map(function (id) { return resolve(id, stat); }).filter(function (e) { return e && !list.some(function (x) { return x.id === e.id; }); });
+      // (Nothing typed: what isn't in the bar at the top. 3.2.0: they were Home, Live TV, the guide, My List…, a press away anyway.)
+      var more = ['act:sleep30', 'act:sleep60', 'act:surprise', 'page:history', 'page:queue', 'page:wishlist', 'page:recordings', 'page:downloads', 'page:viewing', 'page:settings', 'act:switch', 'act:report'].map(function (id) { return resolve(id, stat); }).filter(function (e) { return e && !list.some(function (x) { return x.id === e.id; }); });
       return list.concat(more).slice(0, MAX);
     }
     var scored = [];
     stat.forEach(function (e) {
-      var s = Math.max(score(e.label, q), e.kw ? score(e.kw, q) * 0.7 : 0, e.hint ? score(e.hint + ' ' + e.label, q) * 0.8 : 0);
+      if (!e.p) e.p = [prep(e.label), e.kw ? prep(e.kw) : null, e.hint ? prep(e.hint + ' ' + e.label) : null];
+      var s = Math.max(scoreOf(e.p[0], q), e.p[1] ? scoreOf(e.p[1], q) * 0.7 : 0, e.p[2] ? scoreOf(e.p[2], q) * 0.8 : 0);
       if (s > 0) scored.push(Object.assign({}, e, { s: s + (rec.indexOf(e.id) >= 0 ? 15 - rec.indexOf(e.id) : 0) }));
+    });
+    // (Settings by the words people use for them: "how do I make subtitles bigger". What a title is called comes first.)
+    var sets = stat.filter(function (e) { return e.set; }), found = V.settingsFind(raw, sets.map(function (e) { return e.set; }), true);
+    found.slice(0, 4).forEach(function (x, i) {
+      var e = sets.filter(function (y) { return y.set === x; })[0], had = scored.filter(function (y) { return y.id === e.id; })[0], s = 72 - i * 6;
+      if (had) had.s = Math.max(had.s, s); else scored.push(Object.assign({}, e, { s: s }));
     });
     mediaEntries(q, raw).forEach(function (e) { if (rec.indexOf(e.id) >= 0) e.s += 15 - rec.indexOf(e.id); if (!scored.some(function (x) { return x.id === e.id; })) scored.push(e); });
     // Entries other modules add (teams and competitions to follow: follow.js). One that fetches emits 'palette-more'.
@@ -296,7 +249,8 @@
         };
         var pick = function (i) { var e = list[i]; if (!e) return; chosen = e; finish(e.id); };
         draw();
-        offMore = V.on('palette-more', function () { if (input.value.trim()) draw(); });
+        var offs = [V.on('palette-more', function () { if (input.value.trim()) draw(); }), V.on('palette-index', function () { stat = staticEntries(); if (input.value.trim()) draw(); })];
+        offMore = function () { offs.forEach(function (off) { off(); }); };
         input.addEventListener('input', function () { active = 0; draw(); });
         input.addEventListener('keydown', function (e) {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -330,7 +284,7 @@
       setTimeout(function () { try { chosen.run(); } catch (e) { V.fail(e); } }, 30);
     });
   }
-  V.palette = { pages: pages, report: reportProblem, open: open, score: score, entries: staticEntries, results: results };
+  V.palette = { pages: pages, open: open, score: score, prep: prep, scoreOf: scoreOf, dist: dist, entries: staticEntries, results: results };
 
   // ------------------------------------------------------------ ways in
   // Ctrl+K / ⌘K anywhere (also in a text box: browsers would otherwise jump to their own search bar).

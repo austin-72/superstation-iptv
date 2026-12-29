@@ -1,30 +1,4 @@
-/* The DVR (Recordings page, record buttons), the admin panel's layout, and the player's menu on phones. */
-
-/* ---- DVR */
-.dvr-body { max-width: 980px; }
-.dvr-sec { margin: 1.4rem 0 0; }
-.dvr-sec h2 { font-size: 1.15rem; margin: 0 0 .6rem; display: flex; align-items: baseline; gap: .5rem; }
-.dvr-sec h2 .dim { font-size: .9rem; font-weight: 600; }
-.dvr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
-.dvr-row { display: flex; align-items: center; gap: .9rem; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: .65rem .8rem; min-width: 0; }
-.dvr-row .grow { min-width: 0; flex: 1; }
-.dvr-row b { overflow-wrap: anywhere; }
-.dvr-row.s-recording { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); }
-.dvr-row.s-failed { opacity: .8; }
-.dvr-row.s-failed .dvr-st { color: var(--danger); }
-.dvr-logo { width: 3.2rem; height: 2.4rem; object-fit: contain; border-radius: 6px; background: var(--card2); flex: none; }
-.dvr-ph { display: inline-flex; align-items: center; justify-content: center; color: var(--dim); }
-.dvr-acts { display: flex; align-items: center; gap: .35rem; flex: none; }
-.dvr-acts .icon-btn.on { color: var(--accent); }
-.dvr-st { margin-top: .2rem; display: flex; align-items: center; gap: .4rem; }
-.dvr-dot, .dvr-pb.on .i { color: var(--danger); }
-.dvr-dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--danger); animation: nbPulse 1.4s ease-in-out infinite; }
-.progs .dvr-pb { color: var(--dim); }
-.progs .dvr-pb.on { color: var(--danger); }
-@media (max-width: 560px) {
-  .dvr-row { flex-wrap: wrap; }
-  .dvr-acts { width: 100%; justify-content: flex-end; }
-}
+/* The admin panel's layout, and the player's menu on phones. */
 
 /* ---- Admin: a sidebar of grouped sections on big screens; group chips and sub-tabs on smaller ones */
 .adm { display: grid; grid-template-columns: 1fr; gap: 0 2rem; align-items: start; }

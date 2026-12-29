@@ -360,7 +360,7 @@ test('one or two titles found to be one film wait for the next build, a quarter 
   }
   // A build planned sooner stays; one asked for by the lists alone doesn't make light of another reason.
   const src = /^let rebuildLists[\s\S]*?^};$/m.exec(SERVER)[0], ran = [];
-  const ctx = vm.createContext({ rebuildTimer: null, rebuildAt: 0, Date, clearTimeout, setTimeout: (f, ms) => { ctx.go = f; ctx.ms = ms; return 1; }, rebuildCatalog: (a, only) => ran.push(only) });
+  const ctx = vm.createContext({ rebuildTimer: null, rebuildAt: 0, Date, clearTimeout, setTimeout: (f, ms) => { ctx.go = f; ctx.ms = ms; return 1; }, rebuildCatalog: (a, only) => ran.push(only), Tmdb: { job: (f) => f() } });
   vm.runInContext(src + ';this.plan = scheduleRebuild; this.f = () => rebuildAt', ctx);
   ctx.plan(900, true); ctx.go(); ctx.plan(900); ctx.plan(1500, true); ctx.go(); ctx.plan(900, true); ctx.plan(1500, true); ctx.go();
   assert.deepStrictEqual(ran, [true, false, true]);

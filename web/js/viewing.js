@@ -5,7 +5,7 @@
   var DAYS = [V.t('Monday'), V.t('Tuesday'), V.t('Wednesday'), V.t('Thursday'), V.t('Friday'), V.t('Saturday'), V.t('Sunday')];
   var MONTHS = [V.t('January'), V.t('February'), V.t('March'), V.t('April'), V.t('May'), V.t('June'), V.t('July'), V.t('August'), V.t('September'), V.t('October'), V.t('November'), V.t('December')];
   var REVIEW_MIN = 3600; // seconds in a year before it gets a review
-  var KINDS = [['l', V.t('Live TV')], ['m', V.t('Films')], ['e', V.t('Series')], ['o', V.t('Other')]];
+  var KINDS = [['l', V.t('Live TV')], ['m', V.t('Movies')], ['e', V.t('Series')], ['o', V.t('Other')]];
 
   /** 3 h 20 min, 45 min, 120 h */
   var hm = function (s) {
@@ -88,11 +88,11 @@
       V.api('/api/admin/viewing?period=' + period + '&offset=' + offset).then(function (d) {
         when.textContent = label(d);
         var max = Math.max.apply(null, d.people.map(function (p) { return p.total.s; }).concat([1]));
-        body.innerHTML = '<div class="vw-tiles">' + tile(V.t('Household time watched'), hm(d.total.s), delta(d.total.s, d.previous.s, what, 'time')) + tile(V.t('Films finished'), String(d.total.f || 0), delta(d.total.f, d.previous.f, what, 'film')) +
+        body.innerHTML = '<div class="vw-tiles">' + tile(V.t('Household time watched'), hm(d.total.s), delta(d.total.s, d.previous.s, what, 'time')) + tile(V.t('Movies finished'), String(d.total.f || 0), delta(d.total.f, d.previous.f, what, 'movie')) +
           KINDS.slice(0, 3).map(function (k) { return tile(k[1], hm(d.total[k[0]] || 0), ''); }).join('') + '</div>' +
           '<section class="card-sec"><h2>' + V.t('By profile') + '</h2><ol class="vw-people">' + d.people.slice().sort(function (a, b) { return b.total.s - a.total.s; }).map(function (p) {
             return '<li>' + V.avatar(p.avatar, 'sm') + '<div class="grow"><div class="vw-li"><b class="truncate">' + V.esc(p.name) + '</b><span class="dim num">' + hm(p.total.s) + '</span></div><div class="vw-meter"><i style="width:' + Math.max(p.total.s ? 2 : 0, Math.round((p.total.s / max) * 100)) + '%"></i></div>' +
-              '<div class="faint small">' + KINDS.slice(0, 3).map(function (k) { return k[1] + ' ' + hm(p.total[k[0]] || 0); }).join(' · ') + (p.total.f ? ' ' + V.tn(p.total.f, '· {count} finished', '· {count} finished', { count: V.plural(p.total.f, 'film') }) : '') + '</div></div></li>';
+              '<div class="faint small">' + KINDS.slice(0, 3).map(function (k) { return k[1] + ' ' + hm(p.total[k[0]] || 0); }).join(' · ') + (p.total.f ? ' ' + V.tn(p.total.f, '· {count} finished', '· {count} finished', { count: V.plural(p.total.f, 'movie') }) : '') + '</div></div></li>';
           }).join('') + '</ol><p class="dim small">' + V.t('Only totals are shown here: what each person watched stays on their own page.') + '</p></section>';
       }).catch(function (e) { body.innerHTML = V.failed(e); });
       return;
@@ -113,7 +113,7 @@
       var sum = t.s || 1;
       body.innerHTML = '<div class="vw-tiles">' +
         tile(V.t('Time watched'), hm(t.s), delta(t.s, p.s, what, 'time')) +
-        tile(V.t('Films finished'), String(t.f || 0), delta(t.f, p.f, what, 'film')) +
+        tile(V.t('Movies finished'), String(t.f || 0), delta(t.f, p.f, what, 'movie')) +
         tile(V.t('Days you watched'), String(t.days), period === 'week' ? V.t('out of 7') : V.t('longest run: {count}', { count: V.plural(t.streak, 'day') })) +
         tile(V.t('Longest streak'), V.plural(d.longest, 'day'), d.current ? V.t('Now: {count} in a row', { count: V.plural(d.current, 'day') }) : V.t('Watch something today to start one')) + '</div>' +
         '<section class="card-sec"><h2>' + (period === 'year' ? V.t('Time watched each month') : V.t('Time watched each day')) + '</h2>' + bars(d.series.map(function (x) { return x.s; }), labels, { full: full, mark: mark, focus: true, label: V.t('Time watched') }) +
@@ -122,7 +122,7 @@
         // "Not enough yet" under them.)
         (d.bare ? '<p class="dim">' + V.t('What was watched, and when, is kept day by day for six weeks: this week has only its totals. <a href="{href}">The month</a> has the rest.', { href: href('month', (now.getFullYear() - new Date(d.from + 43200e3).getFullYear()) * 12 + now.getMonth() - new Date(d.from + 43200e3).getMonth(), false) }) + '</p>' :
         '<div class="vw-cols">' +
-        topList(V.t('Top series'), d.shows, per(what, V.t('No series this week.'), V.t('No series this month.'), V.t('No series this year.'))) + topList(V.t('Top films'), d.films, per(what, V.t('No films this week.'), V.t('No films this month.'), V.t('No films this year.'))) + topList(V.t('Top channels'), d.channels, per(what, V.t('No live TV this week.'), V.t('No live TV this month.'), V.t('No live TV this year.'))) +
+        topList(V.t('Top series'), d.shows, per(what, V.t('No series this week.'), V.t('No series this month.'), V.t('No series this year.'))) + topList(V.t('Top movies'), d.films, per(what, V.t('No movies this week.'), V.t('No movies this month.'), V.t('No movies this year.'))) + topList(V.t('Top channels'), d.channels, per(what, V.t('No live TV this week.'), V.t('No live TV this month.'), V.t('No live TV this year.'))) +
         '<section class="card-sec vw-top"><h2>' + V.t('Top genres') + '</h2>' + (d.genres.length ? '<div class="chips">' + d.genres.map(function (g) { return '<span class="chip">' + V.esc(V.t(g.g)) + ' <small>' + hm(g.s) + '</small></span>'; }).join('') + '</div>' : '<p class="dim">' + V.t('Genres show up once titles have them (TMDB adds them).') + '</p>') + '</section>' +
         '</div>' +
         '<section class="card-sec"><h2>' + V.t('When you watch') + '</h2>' + (d.bestDay >= 0 ? '<p>' + (d.bestHour >= 0 ? V.t('Mostly on <b>{DAYS}s</b>, {partOfDay} (busiest hour: <b>{hourName}</b>).', { DAYS: DAYS[d.bestDay], partOfDay: partOfDay(d.bestHour), hourName: hourName(d.bestHour) }) : V.t('Mostly on <b>{DAYS}s</b>.', { DAYS: DAYS[d.bestDay] })) + '</p>' : '<p class="dim">' + V.t('Not enough yet.') + '</p>') +
@@ -148,11 +148,11 @@
       var rest = function (l) { return l.length > 1 ? '<ol start="2" class="yr-rest">' + l.slice(1).map(function (x, i) { return '<li><span class="yr-n" aria-hidden="true">' + (i + 2) + '.</span><span class="truncate">' + V.esc(x.n) + '</span><span class="num">' + hm(x.s) + '</span></li>'; }).join('') + '</ol>' : ''; };
       var cards = [];
       cards.push('<section class="yr-card yr-c1" tabindex="0" aria-label="' + V.t('Your year') + '"><div class="yr-k">' + V.esc(d.name) + V.t(', your {year}', { year: year }) + '</div><div class="yr-huge num">' + hoursBig(t.s) + '</div><div class="yr-unit">' + V.t('hours watched') + '</div>' +
-        '<p class="yr-p">' + V.t('That’s {count} with something on{x}.', { count: V.plural(t.days, 'day'), x: (t.f ? V.tn(t.f, ', and {count} watched to the end', ', and {count} watched to the end', { count: V.plural(t.f, 'film') }) : '') }) + '</p></section>');
+        '<p class="yr-p">' + V.t('That’s {count} with something on{x}.', { count: V.plural(t.days, 'day'), x: (t.f ? V.tn(t.f, ', and {count} watched to the end', ', and {count} watched to the end', { count: V.plural(t.f, 'movie') }) : '') }) + '</p></section>');
       var s1 = first(d.shows);
       if (s1) cards.push('<section class="yr-card yr-c2" tabindex="0" aria-label="' + V.t('Your top series') + '"><div class="yr-k">' + V.t('Your series of the year') + '</div>' + poster(s1) + '<div class="yr-name">' + V.esc(s1.n) + '</div><div class="yr-p">' + hm(s1.s) + '</div>' + rest(d.shows) + '</section>');
       var f1 = first(d.films);
-      if (f1) cards.push('<section class="yr-card yr-c3" tabindex="0" aria-label="' + V.t('Your top films') + '"><div class="yr-k">' + V.t('Films you spent the most time with') + '</div>' + poster(f1) + '<div class="yr-name">' + V.esc(f1.n) + '</div>' + rest(d.films) + (t.f ? '<div class="yr-p">' + V.tn(t.f, '{count} finished in all', '{count} finished in all', { count: V.plural(t.f, 'film') }) + '</div>' : '') + '</section>');
+      if (f1) cards.push('<section class="yr-card yr-c3" tabindex="0" aria-label="' + V.t('Your top movies') + '"><div class="yr-k">' + V.t('Movies you spent the most time with') + '</div>' + poster(f1) + '<div class="yr-name">' + V.esc(f1.n) + '</div>' + rest(d.films) + (t.f ? '<div class="yr-p">' + V.tn(t.f, '{count} finished in all', '{count} finished in all', { count: V.plural(t.f, 'movie') }) + '</div>' : '') + '</section>');
       var c1 = first(d.channels);
       if (c1) cards.push('<section class="yr-card yr-c4" tabindex="0" aria-label="' + V.t('Your top channels') + '"><div class="yr-k">' + V.t('Your channel') + '</div><div class="yr-name">' + V.esc(c1.n) + '</div><div class="yr-p">' + hm(c1.s) + ' ' + V.t('of live TV there') + '</div>' + rest(d.channels) + '</section>');
       if (d.genres.length) cards.push('<section class="yr-card yr-c5" tabindex="0" aria-label="' + V.t('Your top genres') + '"><div class="yr-k">' + V.t('What you were in the mood for') + '</div><div class="yr-genres">' + d.genres.map(function (g, i) { return '<span class="yr-g g' + i + '">' + V.esc(V.t(g.g)) + '</span>'; }).join('') + '</div></section>');

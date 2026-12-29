@@ -57,12 +57,18 @@
       V.sourcesOf(it, true).then(function (r) {
         var rows = (r && r.sources) || [];
         if (!rows.length) { body.innerHTML = '<p class="dim">' + V.t('No copies to choose from.') + '</p>'; return; }
-        body.innerHTML = '<p class="dim small src-why">' + V.t('The first plays when you press Play. Copies filmed in a cinema, and any that are likely another film, go last. Only copies in your languages are here.') + '</p>' +
+        // (Several from one list: numbered. Nine rows called the same, each with "The provider says nothing more about it"
+        // under it and a "?" beside it, were nothing to choose from: what isn't known is left out.)
+        var many = {}, nth = {}, sized = rows.some(function (x) { return x.size || x.rough; });
+        rows.forEach(function (x) { many[x.name || ''] = (many[x.name || ''] || 0) + 1; });
+        var nameOf = function (x, i) { var n = x.name || ''; nth[n] = (nth[n] || 0) + 1; return !n ? V.t('Copy {x}', { x: i + 1 }) : many[n] > 1 ? n + ' · ' + nth[n] : n; };
+        body.innerHTML = '<p class="dim small src-why">' + V.t('The first one plays when you press Play. Only copies in your languages are here.') + '</p>' +
           rows.map(function (x, i) {
+            var line = V.esc(V.sourceLine(x, r.d));
             var cur = opts.current !== undefined ? opts.current === x.alt : i === 0;
-            return '<button type="button" class="src-row' + (x.wrong ? ' wrong' : '') + (cur ? ' on' : '') + '" data-alt="' + x.alt + '">' + V.sourceBadge(x) +
-              '<span class="src-t"><b>' + V.esc(x.name || V.t('Copy {x}', { x: (i + 1) })) + (i === 0 ? ' <span class="src-first">' + V.t('Plays first') + '</span>' : '') + (opts.current === x.alt ? ' <span class="src-first">' + V.t('Playing') + '</span>' : '') + '</b>' +
-              '<small>' + (V.esc(V.sourceLine(x, r.d)) || V.t('The provider says nothing more about it')) + '</small></span>' + V.icon('play', 'src-go') + '</button>';
+            return '<button type="button" class="src-row' + (x.wrong ? ' wrong' : '') + (cur ? ' on' : '') + '" data-alt="' + x.alt + '">' + (sized ? V.sourceBadge(x) : '') +
+              '<span class="src-t"><b>' + V.esc(nameOf(x, i)) + (i === 0 ? ' <span class="src-first">' + V.t('Plays first') + '</span>' : '') + (opts.current === x.alt ? ' <span class="src-first">' + V.t('Playing') + '</span>' : '') + '</b>' +
+              (line ? '<small>' + line + '</small>' : '') + '</span>' + V.icon('play', 'src-go') + '</button>';
           }).join('');
         var first = V.$('.src-row', body); if (first) first.focus();
       }, function (e) { body.innerHTML = '<p class="err">' + V.esc(V.tm(e.message) || V.t('Couldn’t look at the copies')) + '</p>'; });
@@ -85,7 +91,7 @@
       var rows = (r && r.sources) || [], rank = { SD: 1, '720p': 2, '1080p': 3, '4K': 4 }, best = '';
       rows.forEach(function (x) { if (!x.rough && !x.wrong && (rank[x.size] || 0) > (rank[best] || 0)) best = x.size; });
       var hdr = rows.some(function (x) { return x.hdr && !x.rough; }), rough = rows.length && rows.every(function (x) { return x.rough; });
-      el.innerHTML = V.esc(rows.length + (rows.length === 1 ? ' ' + V.t('source') : ' ' + V.t('sources'))) + (best ? ' ' + V.t('· up to') + ' <b>' + V.esc(best) + '</b>' + (hdr ? ' HDR' : '') : '') + (rough ? ' · <span class="src-q rough">' + V.esc(rows[0].rough) + '</span> ' + V.t('only') : '');
+      el.innerHTML = V.esc(rows.length + (rows.length === 1 ? ' ' + V.t('source') : ' ' + V.t('sources'))) + (best ? '<span class="tp-src-x"> ' + V.t('· up to') + ' <b>' + V.esc(best) + '</b>' + (hdr ? ' HDR' : '') + '</span>' : '') + (rough ? ' · <span class="src-q rough">' + V.esc(rows[0].rough) + '</span> ' + V.t('only') : '');
     }, function () {});
   };
 })();

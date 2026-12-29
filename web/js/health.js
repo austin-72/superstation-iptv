@@ -63,30 +63,42 @@
     var est = p.estimate || {};
     var line = p.rate === null ? '<span class="dim">' + V.t('No plays or checks in the last 7 days.') + '</span>' : V.t('<b>{rate}%</b> of {count} worked in the last 7 days', { rate: p.rate, count: V.plural(p.ok + p.fail, 'attempt') });
     var now = p.current ? V.t('Checking “{n}”…', { n: esc(p.current.n) }) : running ? (p.waiting ? V.t('Waiting: {waiting}', { waiting: esc(V.tm(p.waiting)) }) : V.t('Checking…')) : p.waiting && A.opts.on && A.inWindow ? V.t('Waiting: {waiting}', { waiting: esc(V.tm(p.waiting)) }) : '';
+    // (Nothing has been played from it lately, and it isn't being checked: one line says so.)
+    var quiet = p.rate === null && !running && !now && !p.lastOk && !p.lastFail && !(job && job.done);
     return '<li class="hl-prov" data-id="' + esc(p.id) + '"><div class="hl-ph"><b>' + esc(p.name) + '</b><span class="chip sm hl-st ' + s[1] + '">' + s[0] + '</span>' + (p.enabled ? '' : '<span class="chip sm">' + V.t('Off') + '</span>') + '<span class="sp"></span>' +
       (p.checkable ? (running ? '<button class="btn sm" data-stop>' + V.icon('x') + ' ' + V.t('Stop checking') + '</button>' : '<button class="btn sm" data-check>' + V.icon('pulse') + ' ' + V.t('Check now') + '</button>') : '') + '</div>' +
-      '<div class="hl-pb">' + bars(p) + '<div class="hl-pt small"><div>' + line + '</div>' +
+      (quiet ? '' : '<div class="hl-pb">' + bars(p) + '<div class="hl-pt small"><div>' + line + '</div>' +
       (p.failingNow ? '<div>' + V.t('{count} failing now', { count: V.plural(p.failingNow, 'channel') }) + (p.state !== 'down' && p.lastOk ? ' <span class="dim">' + V.t('— the provider itself works') + '</span>' : '') + '</div>' : '') +
-      '<div class="dim">' + (p.lastOk ? V.t('Last worked {lastOk}', { lastOk: V.fmtAgo(p.lastOk) }) : V.t('No success recorded')) + (p.lastFail ? ' ' + V.t('· last failure') + ' ' + V.fmtAgo(p.lastFail) + (p.lastErr ? ': “' + esc(V.tm(p.lastErr)) + '”' : '') : '') + '</div></div></div>' +
+      '<div class="dim">' + (p.lastOk ? V.t('Last worked {lastOk}', { lastOk: V.fmtAgo(p.lastOk) }) : V.t('No success recorded')) + (p.lastFail ? ' ' + V.t('· last failure') + ' ' + V.fmtAgo(p.lastFail) + (p.lastErr ? ': ' + esc(shortErr(p.lastErr)) : '') : '') + '</div></div></div>') +
       (p.checkable ? '<div class="small dim">' + V.plural(p.channels, 'live channel') + ' ' + V.t('· {checked} checked in the last day', { checked: p.checked }) + (est.copies ? ' ' + V.t('· a full check takes about') + ' ' + dur(est.seconds) + (A.opts.on && est.nights > 1 ? ' ' + V.t('({nights} nights)', { nights: est.nights }) : '') : '') + (p.limit === 1 ? ' ' + V.t('· one stream at a time') : p.limit === null ? ' ' + V.t('· stream limit unknown') : '') + '</div>' : '<div class="small dim">' + V.t('This kind of list isn’t checked in the background; plays still count.') + '</div>') +
       (running && job ? '<div class="small hl-run">' + (p.current ? '<span class="spinner sm"></span> ' : '') + now + ' <span class="dim">' + V.t('· {n} of {total} done, {fail} failed', { n: job.n, total: job.total, fail: job.fail }) + '</span></div>' : now ? '<div class="small hl-run">' + now + '</div>' : job && job.done ? '<div class="small dim">' + V.t('Last “Check now” {x} {done}: {n} checked, {fail} failed.', { x: (job.stopped ? V.t('stopped') : V.t('finished')), done: V.fmtAgo(job.done), n: job.n, fail: job.fail }) + '</div>' : '') +
-      (p.checkable ? '<label class="check small adm-only"><input type="checkbox" data-gentle' + (p.gentle ? ' checked' : '') + '><span>' + V.t('Check gently') + ' <span class="dim">' + V.t('(for providers that count each check as a sign-in): one check every 45 seconds, at most 120 a night') + '</span></span></label>' : '') + '</li>';
+      (p.checkable ? '<label class="check small adm-only hl-gentle"><input type="checkbox" data-gentle' + (p.gentle ? ' checked' : '') + '><span>' + V.t('Check gently') + ' <span class="dim">' + V.t('(one every 45 seconds, at most 120 a night)') + '</span></span></label>' : '') + '</li>';
   };
 
+  /** What a copy that didn't play said, in a few words: the whole sentence, twice a channel, was a page for four channels. */
+  var shortErr = function (e) {
+    e = String(e || '');
+    var m = /\((\d{3})\)|HTTP (\d{3})/.exec(e), code = m ? ' (' + (m[1] || m[2]) + ')' : '';
+    if (/doesn’t exist|Not found/.test(e)) return V.t('Not there any more') + code;
+    if (/refused/i.test(e) && !/refused to connect/.test(e)) return V.t('Refused') + code;
+    if (/server had a problem/.test(e)) return V.t('The provider had a problem') + code;
+    return V.tm(e);
+  };
   var copyHtml = function (c, f, A) {
     var where = esc(A.names[c.list] || V.t('Removed list')) + (c.alt < 0 ? '' : ' <span class="dim">' + V.t('(backup {x})', { x: (c.alt + 1) }) + '</span>');
     if (!c.failing) return '<li class="hl-copy">' + where + ' · ' + (c.works ? '<span class="ok-t">' + V.icon('check', 'tiny') + ' ' + V.t('works') + '</span> <span class="dim">' + V.fmtAgo(c.lastOk) + '</span>' : '<span class="dim">' + V.t('not tried lately') + '</span>') + (f.prefer === c.id ? ' ' + V.t('· <b>plays first</b>') : '') + '</li>';
-    return '<li class="hl-copy bad">' + where + ' · <span class="err">' + esc(V.tm(c.err) || V.t('Didn’t play')) + '</span> <span class="dim">' + V.t('· {count} in a row', { count: V.plural(c.n, 'time') }) + (c.since ? V.t(', since {since}', { since: V.fmtAgo(c.since) }) : '') + (c.by === 'c' ? ' ' + V.t('· last seen by a check') : ' ' + V.t('· last seen by a viewer')) + '</span>' + (f.prefer === c.id ? ' ' + V.t('· <b>plays first</b>') : '') + '</li>';
+    return '<li class="hl-copy bad">' + where + ' · <span class="err" title="' + esc(V.tm(c.err)) + '">' + esc(shortErr(c.err) || V.t('Didn’t play')) + '</span> <span class="dim">' + V.t('· {count} in a row', { count: V.plural(c.n, 'time') }) + (c.since ? V.t(', since {since}', { since: V.fmtAgo(c.since) }) : '') + (c.by === 'c' ? ' ' + V.t('· last seen by a check') : '') + '</span>' + (f.prefer === c.id ? ' ' + V.t('· <b>plays first</b>') : '') + '</li>';
   };
 
   var rowHtml = function (f, A) {
     var work = f.copies.filter(function (c) { return c.works && c.id !== f.prefer; })[0];
     var main = f.copies[0];
+    var idle = function (c) { return !c.failing && !c.works && f.prefer !== c.id; }, rest = f.copies.filter(idle).length;
     return '<li class="hl-row" data-k="' + esc(f.k) + '">' + V.art(f.logo, f.n, 'art sm') +
       '<div class="hl-main"><div><b>' + esc(f.n) + '</b> <span class="dim small">' + (f.num ? f.num + ' · ' : '') + esc(f.g) + '</span>' + (f.down ? ' <span class="chip sm bad">' + V.t('Marked “may be down”') + '</span>' : f.allDown ? ' <span class="chip sm warn">' + V.t('No copy works') + '</span>' : f.backup ? ' <span class="chip sm">' + V.t('A backup works') + '</span>' : '') + '</div>' +
-      '<ul class="hl-copies">' + f.copies.map(function (c) { return copyHtml(c, f, A); }).join('') + '</ul></div>' +
-      '<div class="hl-acts">' + (f.prefer ? '<button class="btn sm" data-prefer="">' + V.t('Back to the usual order') + '</button>' : work && main.failing && work.id !== main.id ? '<button class="btn sm primary" data-prefer="' + esc(work.id) + '">' + V.t('Use the backup first') + '</button>' : '') +
-      '<button class="btn sm" data-hide>' + V.t('Hide channel') + '</button><button class="btn sm ghost" data-forget>' + V.t('Forget') + '</button></div></li>';
+      '<ul class="hl-copies">' + f.copies.filter(function (c) { return !idle(c); }).map(function (c) { return copyHtml(c, f, A); }).join('') + (rest ? '<li class="hl-copy dim">' + V.tn(rest, '{n} other copy not tried lately', '{n} other copies not tried lately') + '</li>' : '') + '</ul></div>' +
+      '<div class="hl-acts">' + (f.prefer ? '<button class="btn sm" data-prefer="">' + V.t('Back to the usual order') + '</button>' : work && main.failing && work.id !== main.id ? '<button class="btn sm" data-prefer="' + esc(work.id) + '">' + V.t('Use the backup first') + '</button>' : '') +
+      '<button class="btn sm" data-hide>' + V.t('Hide') + '</button><button class="btn sm ghost" data-forget>' + V.t('Forget') + '</button></div></li>';
   };
 
   V.adminTabs.health = function (body) {
@@ -110,10 +122,17 @@
       var o = A.opts, sm = A.summary;
       var keep = focusKey();
       var hours = function (cur) { var h = ''; for (var i = 0; i < 24; i++) h += '<option value="' + i + '"' + (i === cur ? ' selected' : '') + '>' + hh(i) + '</option>'; return h; };
+      // (Every channel of a provider tried now: at the top as well as on the provider's own card, further down.)
+      var can = A.providers.filter(function (p) { return p.checkable && p.enabled && !(p.job && !p.job.done); });
+      var checkBtn = can.length ? '<button class="btn sm" data-checkany>' + V.icon('pulse') + ' ' + V.t('Check now') + '</button>' : '';
+      var tabs = [['', V.t('Failing'), sm.failing], ['down', V.t('No copy works'), sm.down], ['backup', V.t('A backup works'), sm.backup]];
       body.innerHTML =
-        '<section class="card-sec"><h2>' + V.t('Summary') + '</h2>' +
-        '<p class="dim">' + V.t('Each time someone plays a channel, their device already tells the server whether it worked, from which provider and what went wrong. That’s counted here per channel and per provider, without opening anything extra. Channels whose every copy keeps failing get a “May be down” badge in Live TV, the guide and the channel’s page, so nobody keeps trying them.') + '</p>' +
-        '<div class="stats">' + [[V.t('Failing now'), sm.failing], [V.t('No copy works'), sm.down], [V.t('A backup works'), sm.backup], [V.t('Marked “may be down”'), sm.marked]].map(function (x) { return '<div class="stat"><b class="num">' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('') + '</div></section>' +
+        (sm.failing ? '<div class="hl-top"><div class="chips" role="group" aria-label="' + V.t('Show') + '">' + tabs.map(function (x) { return '<button class="chip' + (x[0] === mem.show ? ' on' : '') + '" data-show="' + x[0] + '" aria-pressed="' + (x[0] === mem.show) + '">' + x[1] + ' <small>' + x[2] + '</small></button>'; }).join('') + '</div>' + checkBtn + '</div>' +
+          (sm.failing > 5 || mem.q || mem.list ? '<div class="page-tools hl-tools"><input class="input" type="search" data-f="q" value="' + esc(mem.q) + '" placeholder="' + V.t('Find a channel') + '" aria-label="' + V.t('Find a channel') + '">' +
+          (A.providers.length > 1 ? '<select class="input" data-f="list" aria-label="' + V.t('Provider') + '"><option value="">' + V.t('Every provider') + '</option>' + A.providers.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === mem.list ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select>' : '') + '</div>' : '') +
+          (A.failing.items.length ? '<ul class="hl-list">' + A.failing.items.map(function (f) { return rowHtml(f, A); }).join('') + '</ul>' + (A.failing.total > A.failing.items.length ? '<p class="dim small">' + V.t('Showing {count} of {total}. Narrow it down with the search or filters.', { count: A.failing.items.length, total: A.failing.total }) + '</p>' : '') : '<p class="dim">' + V.t('Nothing matches.') + '</p>') +
+          '<div class="btn-row"><button class="btn sm ghost" data-forgetall>' + V.t('Forget all failures') + '</button></div>'
+          : '<div class="hl-top"><p class="attn-ok">' + V.icon('check', 'ok') + ' ' + V.t('No channel is failing right now.') + '</p>' + checkBtn + '</div>') +
         '<section class="card-sec"><h2>' + V.t('Providers') + '</h2>' + (A.providers.length ? '<ul class="hl-provs">' + A.providers.map(function (p) { return provHtml(p, A); }).join('') + '</ul>' : '<p class="dim">' + V.t('No lists yet.') + '</p>') + '</section>' +
         '<details class="card-sec hl-set adm-only"' + (mem.setOpen ? ' open' : '') + '><summary><b>' + V.icon('sliders') + ' ' + V.t('Background checks and settings') + '</b> <span class="dim">' + (o.on ? V.t('checking {hh}–', { hh: hh(o.from) }) + hh(o.to) : V.t('background checks off')) + '</span></summary>' +
         '<label class="switch"><input type="checkbox" data-o="on"' + (o.on ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Check live channels in the background') + '</b><small>' + V.t('One channel at a time, a few seconds apart, in the hours below. A check asks for a moment of the stream (an HLS playlist and its newest segment, or the first few KB) and closes it.') + '</small></span></label>' +
@@ -121,15 +140,9 @@
         '<label class="field"><span>' + V.t('Time between checks') + '</span><select class="input" data-o="gap">' + [5, 10, 20, 30, 60].map(function (s) { return '<option value="' + s + '"' + (s === o.gap ? ' selected' : '') + '>' + V.t('{s} seconds', { s: s }) + '</option>'; }).join('') + (([5, 10, 20, 30, 60].indexOf(o.gap) < 0) ? '<option value="' + o.gap + '" selected>' + V.t('{gap} seconds', { gap: o.gap }) + '</option>' : '') + '</select></label>' +
         '<label class="field"><span>' + V.t('Skip copies that failed their last…') + '</span><select class="input" data-o="skipAfter">' + [[0, V.t('Don’t skip')], [2, V.t('2 tries')], [3, V.t('3 tries')], [5, V.t('5 tries')]].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === o.skipAfter ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label></div>' +
         '<p class="small dim">' + V.t('Skipped copies are tried last instead of first when a channel plays; they’re never removed.') + '</p>' +
-        '<label class="switch"><input type="checkbox" data-o="marks"' + (o.marks !== false ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Show “may be down” on channels that keep failing') + '</b><small>' + V.t('Only when every copy failed several times in a row in the last 2 days, with no success since.') + '</small></span></label>' +
+        '<label class="switch"><input type="checkbox" data-o="marks"' + (o.marks !== false ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Show “may be down” on channels that keep failing') + '</b><small>' + V.t('Only when every copy failed several times in a row in the last 2 days, with no success since.') + (sm.marked ? ' ' + V.tn(sm.marked, '{n} has the mark now.', '{n} have the mark now.') : '') + '</small></span></label>' +
         '<p class="small dim">' + V.t('A check never runs while anyone is watching from that provider (or stopped a few minutes ago), during a connection test, or while another app or a conversion uses it — and it stops the moment someone presses Play. On a provider that allows one stream at a time (or whose limit isn’t known yet), checks wait until nobody else has the app open. Some providers count every check as a sign-in: tick “Check gently” for those.') + '</p></details>' +
-        '<section class="card-sec"><h2>' + V.t('Failing now') + '</h2>' +
-        '<div class="page-tools hl-tools"><input class="input" type="search" data-f="q" value="' + esc(mem.q) + '" placeholder="' + V.t('Find a channel') + '" aria-label="' + V.t('Find a channel') + '">' +
-        '<select class="input" data-f="list" aria-label="' + V.t('Provider') + '"><option value="">' + V.t('Every provider') + '</option>' + A.providers.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === mem.list ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select>' +
-        '<select class="input" data-f="show" aria-label="' + V.t('Show') + '"><option value="">' + V.t('Every failing channel') + '</option><option value="down"' + (mem.show === 'down' ? ' selected' : '') + '>' + V.t('No copy works') + '</option><option value="backup"' + (mem.show === 'backup' ? ' selected' : '') + '>' + V.t('A backup works') + '</option></select></div>' +
-        (A.failing.items.length ? '<ul class="hl-list">' + A.failing.items.map(function (f) { return rowHtml(f, A); }).join('') + '</ul>' + (A.failing.total > A.failing.items.length ? '<p class="dim small">' + V.t('Showing {count} of {total}. Narrow it down with the search or filters.', { count: A.failing.items.length, total: A.failing.total }) + '</p>' : '') :
-          '<p class="dim">' + (mem.q || mem.list || mem.show ? V.t('Nothing matches.') : V.t('No channel is failing right now.')) + '</p>') +
-        (sm.failing ? '<div class="btn-row"><button class="btn sm ghost" data-forgetall>' + V.t('Forget all failures') + '</button></div>' : '') + '</section>';
+        '<details class="card-sec hl-set hl-how"><summary><b>' + V.icon('help') + ' ' + V.t('How this is counted') + '</b></summary><p class="dim">' + V.t('Each time someone plays a channel, their device already tells the server whether it worked, from which provider and what went wrong. That’s counted here per channel and per provider, without opening anything extra. Channels whose every copy keeps failing get a “May be down” badge in Live TV, the guide and the channel’s page, so nobody keeps trying them.') + '</p></details>';
       if (keep) {
         var el = null;
         try { el = V.$(keep.sel, body) || (keep.alt && V.$(keep.alt, body)); } catch (e) {}
@@ -137,7 +150,7 @@
       }
     };
     // (The page is drawn again after each change: keep the focus where it was, for keyboards and TV remotes.)
-    var ATTRS = ['data-check', 'data-stop', 'data-gentle', 'data-o', 'data-f', 'data-prefer', 'data-hide', 'data-forget', 'data-forgetall'];
+    var ATTRS = ['data-show', 'data-checkany', 'data-check', 'data-stop', 'data-gentle', 'data-o', 'data-f', 'data-prefer', 'data-hide', 'data-forget', 'data-forgetall'];
     var focusKey = function () {
       var a = document.activeElement;
       if (!a || !body.contains(a)) return null;
@@ -153,16 +166,23 @@
       var b = e.target.closest('button');
       if (!b) return;
       var pv = b.closest('[data-id]'), row = b.closest('[data-k]');
-      if (b.hasAttribute('data-check')) { b.disabled = true; V.api('/api/admin/health/lists/' + encodeURIComponent(pv.dataset.id) + '/check', { method: 'POST' }).then(load).catch(function (x) { V.fail(x); load(); }); }
+      if (b.hasAttribute('data-checkany')) {
+        var start = function (p) { V.api('/api/admin/health/lists/' + encodeURIComponent(p.id) + '/check', { method: 'POST' }).then(function () { V.toast(V.t('Checking the channels of {name}', { name: p.name })); load(); }).catch(function (x) { V.fail(x); load(); }); };
+        var can = A.providers.filter(function (p) { return p.checkable && p.enabled && !(p.job && !p.job.done); });
+        if (can.length === 1) start(can[0]); else V.menu(b, can.map(function (p) { return { label: p.name, hint: V.plural(p.channels, 'channel'), icon: 'pulse', fn: function () { start(p); } }; }));
+      }
+      else if (b.hasAttribute('data-show')) { mem.show = b.dataset.show; load(); }
+      else if (b.hasAttribute('data-check')) { b.disabled = true; V.api('/api/admin/health/lists/' + encodeURIComponent(pv.dataset.id) + '/check', { method: 'POST' }).then(load).catch(function (x) { V.fail(x); load(); }); }
       else if (b.hasAttribute('data-stop')) V.del('/api/admin/health/lists/' + encodeURIComponent(pv.dataset.id) + '/check').then(load).catch(V.fail);
       else if (b.hasAttribute('data-prefer')) V.api('/api/admin/health/prefer', { body: { k: row.dataset.k, id: b.dataset.prefer } }).then(function () { V.toast(b.dataset.prefer ? V.t('That backup plays first from now on') : V.t('Back to the usual order')); load(); }).catch(V.fail);
       else if (b.hasAttribute('data-forget')) V.api('/api/admin/health/forget', { body: { k: row.dataset.k } }).then(load).catch(V.fail);
       else if (b.hasAttribute('data-forgetall')) V.confirm(V.t('Forget every failure recorded so far? The providers’ 7-day history goes too.'), { ok: V.t('Forget') }).then(function (ok) { if (ok) V.api('/api/admin/health/forget', { body: {} }).then(load).catch(V.fail); });
       else if (b.hasAttribute('data-hide')) {
         var f = A.failing.items.filter(function (x) { return x.k === row.dataset.k; })[0];
-        V.confirm(V.t('Hide “{x}” for everyone? You can show it again in Admin → Channels (Hidden ones).', { x: (f ? f.n : V.t('this channel')) }), { ok: V.t('Hide') }).then(function (ok) {
-          if (ok) V.put('/api/admin/channels/' + encodeURIComponent(row.dataset.k), { hide: true }).then(function () { V.toast(V.t('Hidden')); load(); }).catch(V.fail);
-        });
+        // (Undo instead of a question: it's as easily shown again.)
+        var hk = row.dataset.k, hide = function (on) { return V.put('/api/admin/channels/' + encodeURIComponent(hk), { hide: on }).then(load).catch(V.fail); };
+        b.disabled = true;
+        hide(true).then(function () { V.toast(V.t('“{x}” is hidden for everyone', { x: f ? f.n : V.t('this channel') }), { action: { label: V.t('Undo'), fn: function () { hide(null); } } }); });
       }
     };
     var notSaved = function (x) { V.fail(x); if (A && body.isConnected) draw(); }; // (the switches as they are saved)
@@ -170,9 +190,9 @@
       var t = e.target;
       if (t.dataset.o) { var p = {}; p[t.dataset.o] = t.type === 'checkbox' ? t.checked : +t.value; V.put('/api/admin/health', p).then(function () { V.toast(V.t('Saved')); load(); }).catch(notSaved); }
       else if (t.hasAttribute('data-gentle')) { var g = {}; g[t.closest('[data-id]').dataset.id] = t.checked; V.put('/api/admin/health', { gentle: g }).then(function () { V.toast(t.checked ? V.t('This provider is checked gently') : V.t('Saved')); load(); }).catch(notSaved); }
-      else if (t.dataset.f === 'list' || t.dataset.f === 'show') { mem[t.dataset.f] = t.value; load(); }
+      else if (t.dataset.f === 'list') { mem.list = t.value; load(); }
     };
-    body.addEventListener('toggle', function (e) { if (e.target.classList && e.target.classList.contains('hl-set')) mem.setOpen = e.target.open; }, true);
+    body.addEventListener('toggle', function (e) { if (e.target.classList && e.target.classList.contains('hl-set')) { if (!e.target.classList.contains('hl-how')) mem.setOpen = e.target.open; } }, true);
     body.oninput = V.debounce(function (e) { if (e.target.dataset.f === 'q') { mem.q = e.target.value.trim(); load(); } }, 300);
     var prevCleanup = V.pageCleanup;
     V.pageCleanup = function () { clearTimeout(timer); if (prevCleanup) prevCleanup(); };

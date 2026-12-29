@@ -72,6 +72,7 @@ V.rt = (function () {
     });
     on('data', V.debounce(function () { V.refreshMe().catch(askAgain); }, 800)); // several changes in a burst → one refresh
     on('party', function (d) { V.emit('party', d); });
+    on('who', function (d) { V.emit('who', d); }); // (somebody has started or stopped watching: rightnow.js)
     on('command', function (d) { V.emit('command', d); });
     on('catalog', function (d) { S.heardCatalog = d.version; if (d.version !== S.catalogVersion) V.emit('catalog-stale', d); });
     on('settings', function (d) { S.settings = Object.assign(S.settings || {}, d); V.emit('settings'); });

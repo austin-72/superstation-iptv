@@ -60,12 +60,12 @@
           (icon ? V.icon(icon) : V.esc(label)) + '</button>';
       }
       var html = !a.destinations.length && !a.jobs.length ? '' :
-        '<div class="card-sec"><h2>' + V.t('Server downloads') + '</h2>' +
-        (a.jobs.length ? '<ul class="hist">' + a.jobs.map(function (j) {
+        '<div class="sv-s"><h2>' + V.t('Server downloads') + '</h2>' +
+        (a.jobs.length ? '<ul class="sv-g">' + a.jobs.map(function (j) {
           var pos = pending.indexOf(j), active = pos >= 0 || j.state === 'running';
           var info = [names[j.destination], j.height ? j.height + 'p' : V.t('Original'), j.audioLang, states[j.state], j.bytes ? V.fmtSize(j.bytes) : ''].filter(Boolean).join(' · ');
-          return '<li data-job="' + V.esc(j.id) + '"><div class="hist-b"><b>' + V.esc(j.title) + '</b><span class="dim">' + V.esc(info) + '</span>' +
-            (j.error ? '<span class="err">' + V.esc(V.tm(j.error)) + '</span>' : '') + '</div>' +
+          return '<li class="sv-t' + (j.state === 'failed' ? ' s-failed' : '') + '" data-job="' + V.esc(j.id) + '"><span class="sv-tb"><span class="sv-m"><b class="truncate">' + V.esc(j.title) + '</b><span class="dim">' + V.esc(info) + '</span>' +
+            (j.error ? '<span class="sv-err">' + V.esc(V.tm(j.error)) + '</span>' : '') + (j.state === 'running' ? '<span class="bar"><i style="width:30%" class="indet"></i></span>' : '') + '</span></span>' +
             (pos > 0 ? button('up', V.t('Move up'), 'up') : '') +
             (pos >= 0 && pos < pending.length - 1 ? button('down', V.t('Move down'), 'down') : '') +
             (j.state === 'failed' || j.state === 'cancelled' ? button('retry', V.t('Retry')) : '') +

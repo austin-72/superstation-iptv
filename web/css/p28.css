@@ -64,11 +64,22 @@ h1 { font-weight: 800; }
   .brand-name { font-size: 1.12rem; max-width: 11rem; }
   #topbar .mainnav { display: flex; order: 10; flex: 0 0 100%; height: 46px; align-items: center; gap: 0; padding: 0 10px; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
   #topbar .mainnav::-webkit-scrollbar { display: none; }
+  /* (Faded on the side there is more, and only there: look.js.) */
+  #topbar .mainnav.moved { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.8rem, #000 calc(100% - 1.8rem), transparent); mask-image: linear-gradient(to right, transparent, #000 1.8rem, #000 calc(100% - 1.8rem), transparent); }
+  #topbar .mainnav.at-end { -webkit-mask-image: none; mask-image: none; }
+  #topbar .mainnav.moved.at-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.8rem); mask-image: linear-gradient(to right, transparent, #000 1.8rem); }
   #topbar .mainnav a { flex: none; padding: .55rem .75rem; min-height: 44px; display: flex; align-items: center; font-size: .97rem; font-weight: 650; }
   #topbar .mainnav a.on::after { left: .75rem; right: .75rem; bottom: 4px; }
   /* (Phones keep "use as a remote" in the bar: a phone is where you'd use it.) */
   #topbar #remote-btn:not([hidden]) { display: inline-flex !important; }
-  body.hdr-up #topbar { transform: translateY(calc(-54px - env(safe-area-inset-top))); }
+  /* (By the name row alone: an iPhone's clock is over the page of an app on its Home Screen, and the sections went up behind it.
+     3.2.0. What stays under the bar while the page scrolls goes up with it: the episodes went by in the gap.) */
+  body.hdr-up #topbar { transform: translateY(-54px); }
+  #topbar > .brand, #topbar > .icon-btn, #topbar > .me-btn { transition: opacity .22s ease; }
+  body.hdr-up #topbar > .brand, body.hdr-up #topbar > .icon-btn, body.hdr-up #topbar > .me-btn { opacity: 0; }
+  .tp-tabs, .ce-bulk { transition: top .22s ease; }
+  body.hdr-up:not(.docked) .tp-tabs { top: calc(var(--top) - 54px); }
+  body.hdr-up:not(.docked) .ce-bulk { top: calc(var(--top) - 50px); }
   body.watching #topbar { display: none; }
 }
 
@@ -154,37 +165,114 @@ html.tv .moods .chip { font-size: 1rem; padding: .6rem 1.2rem; }
   .view-home .hero .hero-t { font-size: clamp(1.6rem, 8vw, 2.3rem); overflow-wrap: break-word; }
   /* (On one line, unless big text makes them wider than the phone: More info and My List were off the screen then.) */
   .view-home .hero-acts { flex-wrap: wrap; }
-  .view-home .hero-acts .btn.primary { flex: 1 1 5.5rem; }
+  .view-home .hero-acts .btn.primary { flex: 1 1 5.5rem; white-space: nowrap; min-width: 9rem; min-width: max-content; } /* (never narrower than its words: on a small phone the others go under it) */
+  .view-home .hero-acts .btn.lg { padding-left: .7rem; padding-right: .7rem; gap: .35rem; font-size: 1rem; }
+  .view-home .hero-more .i { display: none; } /* (the words are enough, and "Resume S10:E12" fits beside them) */
   .view-home .hero-more span { display: inline !important; }
 }
+@media (max-width: 374px) { .view-home .hero-acts { gap: .35rem; } .view-home .hero-acts .btn.lg { padding-left: .5rem; padding-right: .5rem; font-size: .92rem; } } /* ("Reprendre S1:E1" and "Plus d'infos" with the … beside them) */
 
-/* ---- Movies and Series: no list down the side — a strip of category chips under the title (More categories opens
-   the full list), then rows (or the grid of a category) across the whole width. */
+/* ---- Movies and Series (browse.js): one line — every category, a strip of chips, and Filter, which opens the rest under it
+   (.sr-bar, .sr-filters: as on the search page) — then rows, or the grid of a category, across the whole width. */
 .lib { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: .6rem; }
-.lib-side { display: none !important; }
-.lib-h { margin: 0 0 .7rem; }
-.lib-chips { display: flex; gap: .45rem; overflow-x: auto; scrollbar-width: none; padding: .15rem .1rem .3rem; margin: 0 0 .9rem; -webkit-mask-image: linear-gradient(to right, #000 92%, transparent); mask-image: linear-gradient(to right, #000 92%, transparent); }
+.lib-h { flex-wrap: nowrap; align-items: center; gap: .5rem; margin: 0 0 .7rem; }
+.lib-t { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .8rem; }
+.lib-h .lib-hb { flex: none; }
+.lib-bar { margin: 0 0 1rem; }
+.lib-bar.stick { position: -webkit-sticky; position: sticky; top: var(--top); z-index: 20; padding: .5rem 0; margin-top: -.5rem; margin-bottom: .5rem; background: var(--bg); box-shadow: 0 0 0 .6rem var(--bg), 0 .9rem .8rem -.2rem rgba(0, 0, 0, .35); }
+.lib-bar.stick ~ .lib-body .lib-az { top: calc(var(--top) + 4.4rem); }
+.lib-bar .lib-more, .lib-bar .sr-f { flex: none; }
+.lib-bar .lib-more .i { width: 1rem; height: 1rem; }
+.lib-chips { display: flex; flex-wrap: nowrap; gap: .45rem; overflow-x: auto; scrollbar-width: none; margin: 0; padding: .15rem 1.2rem .15rem .1rem; flex: 1 1 auto !important; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.6rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 1.6rem), transparent); }
+.lib-chips { scroll-padding: 0 2.2rem; } /* (Tab going along it: the whole of the next one, clear of the fade) */
 .lib-chips::-webkit-scrollbar { display: none; }
-.lib-chips .chip { flex: none; font-size: .92rem; padding: .45rem .95rem; }
-.lib-chips .chip small { opacity: .7; margin-left: .15rem; }
-.lib-chips .lib-more { cursor: pointer; font: inherit; font-size: .92rem; color: var(--text); }
-.lib-chips .lib-more .i { width: 1rem; height: 1rem; }
-.lib-rows { margin-top: .4rem; }
+.lib-chips.moved { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.1rem, #000 calc(100% - 1.1rem), transparent); mask-image: linear-gradient(to right, transparent, #000 1.1rem, #000 calc(100% - 1.1rem), transparent); }
+.lib-chips.at-end { -webkit-mask-image: none; mask-image: none; }
+.lib-chips.moved.at-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.1rem); mask-image: linear-gradient(to right, transparent, #000 1.1rem); }
+.lib-chips .chip { flex: none; }
+.lib-bar .chip.on .dim { color: inherit; opacity: .75; }
+.lib-f { margin: 0 0 1.1rem; padding: .8rem .9rem; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.lib-f .chip { background: var(--bg); }
+.lib-f .chip.on, .lib-f .chip[aria-pressed=true] { background: var(--text); }
+.lib-f .chip.none { opacity: .45; }
+/* (Every choice in sight on a computer: a mouse has no way along a line that goes on past the edge. A remote has, and each
+   more line would be one more press down.) */
+@media (min-width: 761px) {
+  html:not(.tv) .lib-f .chips { position: relative; flex-wrap: wrap; overflow: visible; padding-left: 5.4rem !important; }
+  html:not(.tv) .lib-f .chips .sr-cats-h { position: absolute; left: 0; top: .75rem; }
+}
+html.tv .lib-f .sr-cats-h { min-width: 4.6rem; }
+.lib-f .lib-src .sr-cats-h { min-width: 4.8rem; }
+.lib-src { display: flex; align-items: center; gap: .6rem; }
+.lib-src[hidden] { display: none; }
+.lib-src .input { width: auto; max-width: min(18rem, 60vw); text-overflow: ellipsis; }
+.lib-on { margin: -.3rem 0 1rem; align-items: center; }
+.lib-on[hidden] { display: none; }
+.lib-on .chip .i { width: .85rem; height: .85rem; margin-left: .1rem; }
+.lib-rows { margin-top: .2rem; }
 .lib-allbtn { margin: .4rem 0 2rem; }
-/* (The full list of categories: a panel down the right on a computer or TV, a sheet from the bottom on a phone.) */
+.lib .grid.poster .card-t { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.25; }
+.lib-sec .row-h h2 a { color: inherit; text-decoration: none; }
+/* Every category at once (a dialog): chips that wrap, by kind. */
+.lib-cats .lc-k { margin: 0 0 1.1rem; }
+.lib-cats .lc-k h3 { margin: 0 0 .5rem; font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); color: color-mix(in srgb, var(--accent) 64%, var(--text)); }
+.lib-cats .chips { margin: 0; }
+.lib-cats .chip { text-decoration: none; }
+.lib-cats .chip .dim { font-weight: 500; font-size: .85em; }
+.lib-cats .chip.on .dim { color: inherit; opacity: .75; }
+.lib-cats .lib-find { margin: 0 0 1rem; }
+.lib-cats .lc-found .chips { margin: 0 0 1rem; }
+dialog.dlg.wide.lib-cats { width: 94vw; max-width: 84rem; }
+html.tv dialog.dlg.wide.lib-cats { max-width: none; }
+@media (max-width: 760px) { dialog.dlg.wide.lib-cats { width: calc(100vw - 16px); } .lib-cats .dlg-b { padding-left: .9rem; padding-right: .5rem; } }
+/* The letters: the one the page is at, a letter's second letters, and the letter under a finger. */
+.lib-az { -webkit-user-select: none; user-select: none; touch-action: none; }
+.lib-az .now { background: var(--card2); color: var(--accent); }
+.lib-az button, .lib-az span { height: calc((100vh - var(--top) - 14rem) / 27); max-height: 1.5rem; }
+/* (A TV: two lines of them over the posters, a few presses from the first to any. Beside the posters, R was seven presses
+   to the right and nine down.) */
+html.tv .lib-body { flex-direction: column; align-items: stretch; }
+html.tv .lib-body .grid-host { flex: none; }
+html.tv .lib-az { position: static; order: -1; width: auto; flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: .35rem; margin: 0 0 1rem; }
+html.tv .lib-az button, html.tv .lib-az span { width: calc(7.142% - .36rem); height: 2.5rem; max-height: none; border-radius: 8px; font-size: 1.05rem; }
+html.tv .lib-az button { background: var(--card); }
+.lib-az-b .i { width: .9rem; height: .9rem; }
+.lib-az-big { position: fixed; top: 38%; right: 4rem; z-index: 70; min-width: 5rem; height: 5rem; padding: 0 1rem; display: flex; align-items: center; justify-content: center; border-radius: 18px; background: var(--text); color: var(--bg); font-size: 2.6rem; pointer-events: none; }
+/* (The channel groups' list — live.js's sheet: a panel down the right on a computer or TV, a sheet from the bottom on a phone.) */
 @media (min-width: 761px) {
   dialog.lib-sheet { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(26rem, 92vw); border-radius: 16px 0 0 16px; }
-  dialog.lib-sheet .lib-list, dialog.lib-sheet .lib-found { max-height: calc(100vh - 11rem); }
+  dialog.lib-sheet .lib-list { max-height: calc(100vh - 11rem); }
 }
-/* (Phones: three posters across, TVs: six, bigger, read from the sofa.) */
+/* (Phones: three posters across; TVs: seven, two whole lines of them on the first screen.) */
 @media (max-width: 760px) {
   .lib .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .55rem; }
   .lib .grid .card-meta { font-size: .78rem; }
-  .lib-tools { gap: .4rem; }
-  .lib-sort > span { display: none; }
+  .lib-fs { display: none; }
+  .lib-h { margin-top: -.45rem; } /* (its button makes the line taller: the name stands as high as every other page's) */
+  .lib-h .lib-hb span { display: none; }
+  .lib-h .lib-hb { min-width: 2.5rem; padding: .3rem .5rem; justify-content: center; }
+  .lib-f { padding: .7rem 0 .7rem .7rem; }
+  .lib-f .lib-src .sr-cats-h { min-width: 0; }
+  .lib-bar { gap: .4rem; }
+  .lib-bar .chip { padding-left: .7rem; padding-right: .7rem; }
+  .lib-on .chip { padding: .3rem .65rem; font-size: .82rem; min-height: 2.2rem !important; position: relative; }
+  .lib-on .chip::after { content: ''; position: absolute; top: -5px; bottom: -5px; left: 0; right: 0; }
+  .lib-sec { margin: 0 0 1.4rem; }
 }
-html.tv .lib .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2rem 1.2rem; }
-html.tv .lib-chips { -webkit-mask-image: none; mask-image: none; flex-wrap: wrap; }
+html.tv .lib .grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1.6rem 1.1rem; }
+@media (min-width: 761px) { .lib-rows .row-scroll .card { width: calc((100vw - 2 * var(--gutter) - 6 * .7rem) / 7); min-width: 8.4rem; max-width: 15.5rem; } }
+html.tv .lib-chips { -webkit-mask-image: none; mask-image: none; }
+html.tv .lib-chips, html.tv .lib-f .chips { padding: .35rem; margin: -.35rem 0 -.35rem -.35rem; } /* (room for the ring round the one with the focus: the line cuts off what's outside it) */
+html.tv:not(.theme-light) .lib-bar .chip.on:focus, html.tv:not(.theme-light) .lib-f .chip.on:focus, html.tv:not(.theme-light) .lib-on .chip.on:focus, html.tv:not(.theme-light) .lib-cats .chip.on:focus { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px #fff; } /* (a white chip with a white ring round it looked like one without) */
+html.tv .lib-bar .lib-chips { order: 1; } /* (a remote: Filter beside Categories, not at the far end of a dozen chips) */
+/* (Older TVs: lines of chips that wrap elsewhere and don't here.) */
+.no-flexgap .lib-chips > * { margin-right: 0; margin-bottom: 0; }
+html.no-flexgap.tv .lib-f .chips > * { margin-bottom: 0; }
+html.no-flexgap.tv .lib-f > * + .chips { margin-top: .15rem !important; } /* (p27.css's own) */
+html.no-flexgap.tv #topbar > .me-btn { margin-left: .65rem; }
+.no-flexgap .chip > .x { margin-left: .55rem; }
+.no-flexgap .vz > .vp-titles { margin-left: .5rem; }
+html.no-flexgap.tv .lib-bar .lib-chips { margin-left: .25rem; } /* (older TVs: the space before it, which its own margin took away) */
 
 /* ---- Live TV: channel rows in tight columns (number, logo, name over what's on, time left, next, heart) — no empty
    gap in the middle — and on a wide screen a panel on the right about the channel you're on. */
@@ -214,7 +302,13 @@ html.tv .lib-chips { -webkit-mask-image: none; mask-image: none; flex-wrap: wrap
 .ci-next { font-size: .88rem; padding: .6rem 0; border-top: 1px solid var(--line); margin-bottom: .6rem; }
 .ci-acts { display: flex; flex-direction: column; gap: .45rem; }
 .ci-acts .btn { justify-content: flex-start; }
-html.tv .chr { padding: .7rem .8rem; }
+/* (A TV, 3.2.0: what's on and how long it has left on one line: nine channels on a screen, not six.) */
+html.tv .chr { padding: .45rem .8rem; }
+html.tv .chr-main { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 1rem; }
+html.tv .chr-main > .dn-row { flex: 0 0 100%; }
+html.tv .chr-now { flex: 1 1 45%; min-width: 0; }
+html.tv .chr-prog { flex: 0 0 42%; }
+html.tv .chr .chr-prog .bar { flex: 0 1 6rem; min-width: 2.5rem; }
 /* (A TV: the panel is where the heart and "next" are — Right from a channel reaches its buttons — so each row has
    room for its name and what's on.) */
 @media (min-width: 1400px) {
@@ -223,11 +317,88 @@ html.tv .chr { padding: .7rem .8rem; }
   html.tv .chr .chr-next, html.tv .chr [data-fav] { display: none; }
 }
 
+/* Live TV's first page (3.2.0, livehome.js): what's on, three across (two on a phone), one press each. */
+.lh-r { margin: 0 0 1.5rem; }
+.lh-r h2 { font-size: 1.1rem; margin: 0 0 .55rem; }
+.lh-r h2 a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: .25rem; }
+.lh-r h2 a .i { width: 1rem; height: 1rem; opacity: .6; }
+.lh-r h2 a:hover .i { opacity: 1; }
+.lh-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; }
+.lh-c { display: flex; align-items: center; gap: .75rem; min-width: 0; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); text-decoration: none; -webkit-touch-callout: none; }
+.lh-c:hover, .lh-c:focus-visible { background: var(--card2); }
+.lh-c.on { border-color: var(--accent); }
+.lh-logo { flex: none; width: 3.6rem; height: 2.3rem; border-radius: 7px; background: var(--card2); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.lh-logo img { width: 88%; height: 88%; object-fit: contain; }
+.lh-poster { flex: none; width: 2.7rem; height: 4rem; border-radius: 6px; background: var(--card2); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.lh-poster img { width: 100%; height: 100%; object-fit: cover; }
+.lh-m { flex: 1; display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.lh-t { font-weight: 700; line-height: 1.25; }
+.lh-s { font-size: .88rem; line-height: 1.3; }
+.lh-f .lh-s, .lh-g1 .lh-s, .lh-l .lh-s { color: var(--dim); }
+.lh-w { color: var(--text); margin-right: .2rem; }
+.lh-p { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.lh-p .bar { flex: 1; height: 3px; max-width: 9rem; }
+.lh-p .bar i { background: var(--accent); }
+.lh-p small { flex: none; font-size: .75rem; }
+.lh-c > .i { flex: none; color: var(--accent); }
+.tv .lh-c:focus { box-shadow: 0 0 0 4px #fff; outline: none; }
+.tv.theme-light .lh-c:focus { box-shadow: 0 0 0 4px var(--text); }
+.lh-ask { margin: .2rem 0 1.5rem; }
+.ch-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem 1.2rem; margin: 0 0 .5rem; }
+.ch-tools .ev-toggle { margin: 0; }
+.chr-no { font-size: .86rem; }
+.grp-all span { color: var(--faint); font-weight: 600; }
+@media (max-width: 1180px) { .lh-g { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .lh-g { gap: .4rem; }
+  .lh-c { gap: .5rem; padding: .5rem; border-radius: 10px; }
+  .lh-logo { width: 2.3rem; height: 1.9rem; }
+  .lh-logo .ini { font-size: .68rem; }
+  .lh-poster { width: 2.1rem; height: 3.1rem; }
+  .lh-t { font-size: .9rem; }
+  .lh-s { font-size: .8rem; }
+  .lh-f .lh-t, .lh-g1 .lh-t, .lh-l .lh-t { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.15; }
+  .lh-p small { display: none; }
+  .lh-r { margin-bottom: 1.1rem; }
+  .lh-r h2 { font-size: 1rem; margin-bottom: .4rem; }
+  .ch-tools { flex-wrap: nowrap; }
+  .ch-tools .lib-sort { flex: none; }
+  .ch-tools .lib-sort > span { display: none; }
+  /* (In the suggested order the lists' numbers — 13052 — say nothing: their place goes to the name.) */
+  .no-nums .chr { grid-template-columns: 3.4rem minmax(0, 1fr) auto; }
+  .no-nums .chr-no { display: none; }
+  .live-tools { display: flex; flex-wrap: nowrap; gap: .5rem; flex: 1 1 100%; }
+  .view-live .live-tools .input, .view-radio .live-tools .input { flex: 1 1 auto; min-width: 0; width: auto; }
+  .live-tools [data-live-more] span { display: none; }
+  .view-live .live-tools .pt-links, .view-radio .live-tools .pt-links { flex: none; width: auto; }
+}
+@media (min-width: 1400px) {
+  .live-layout.lh-on { grid-template-columns: 15rem minmax(0, 1fr); }
+  html.tv .live-layout.lh-on { grid-template-columns: 11.5rem minmax(0, 1fr); }
+}
+
+.sched > [data-past] { margin: 0 0 1rem; }
+.sched > h2 { font-size: 1.02rem; } /* (a day, under the channel's name) */
+@media (max-width: 760px) {
+  /* (A channel's page: its logo beside its name, not a line of its own over it.) */
+  .ch-head { display: block; margin-bottom: 1rem; }
+  .ch-head::after { content: ''; display: block; clear: both; }
+  .ch-head .ch-big { float: left; width: 4.4rem; height: 3.2rem; border-radius: 10px; margin: 0 .8rem .6rem 0; }
+  .ch-head h1 { font-size: 1.5rem; margin: 0 0 .5rem; }
+  .ch-head p, .ch-head .acts { clear: both; }
+  .ch-head > div > .dim { font-size: .88rem; line-height: 1.3; margin-bottom: .2rem; }
+  /* (All of them on one line: the last had one of its own.) */
+  .ch-head .acts { gap: .4rem; }
+  .ch-head .acts .btn.lg { flex: 1 1 auto; padding: .6rem .6rem; }
+  .ch-head .acts .icon-btn.lg { width: 44px; height: 44px; }
+}
 /* ---- The guide: what's on now is lighter with a red edge (not all red), what's over is dimmed, and the now line runs
    behind the programmes' names (it shows between them). Genre colours, when on, are a stripe down each one's side. */
 .gp.now { background: var(--card2); border-color: color-mix(in srgb, var(--text) 22%, var(--line)); box-shadow: inset 3px 0 0 var(--accent); }
-.gp.past { opacity: .55; }
-.gp.past.arch { opacity: .7; }
+/* (What has been: grey words on the bare grid. It was see-through, words and all, too faint to read in most looks.) */
+.gp.past, .gp.past.arch { opacity: 1; }
+.gp.past { background: transparent; }
+.gp.past b { color: var(--dim); font-weight: 600; }
 .gp { z-index: 1; }
 .g-nowline { z-index: 0; width: 2px; background: var(--accent); }
 .g-legend { margin: -.2rem 0 .6rem; }
@@ -244,9 +415,13 @@ html.tv .chr { padding: .7rem .8rem; }
    and "All groups", which opens every group with a search.) */
 .live-catbtn { display: none; }
 @media (max-width: 760px) {
-  .groups .grp:nth-of-type(n+4):not(.on):not(.live-catbtn) { display: none; }
+  .groups .grp:not(.quick):not(.on):not(.live-catbtn) { display: none; }
   .groups .live-catbtn { display: inline-flex; gap: .4rem; color: var(--text); }
   .groups .live-catbtn .i { width: 1rem; height: 1rem; }
+  /* (The one chosen is white here too, as on every other line of buttons.) */
+  .groups .grp { background: var(--card); color: var(--text); font-weight: 500; font-size: .9rem; }
+  .groups .grp.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .groups .grp.on small { color: inherit; opacity: .75; }
 }
 .live-sheet .grp { border: 0; border-radius: 8px; padding: .55rem .7rem; white-space: normal; }
 .page-tools .g-sf { flex-wrap: nowrap; }
@@ -259,19 +434,44 @@ html.tv .chr { padding: .7rem .8rem; }
    or both), then the household's shared lists. History starts with your week. */
 .mine-all { margin-top: .4rem; }
 .mine-all h2 { margin-bottom: .2rem; }
-.mine-tools { margin: .2rem 0 1rem; }
-.mine-tools .chips { margin: 0; }
 .mine-shared { margin-top: 2.4rem; }
 .mine-shared > .row-h h2 { font-size: 1.3rem; }
-.week-card { display: flex; align-items: center; gap: .9rem; padding: .9rem 1.1rem; margin: 0 0 1.2rem; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--text); text-decoration: none; max-width: 40rem; }
-.week-card:hover { background: var(--card2); }
-.week-card > span { flex: 1; display: flex; flex-direction: column; }
-.week-card > .i:first-child { color: var(--accent); width: 1.5rem; height: 1.5rem; }
 @media (max-width: 760px) {
   .tabs { -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
+  .tabs.moved { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.8rem, #000 calc(100% - 1.8rem), transparent); mask-image: linear-gradient(to right, transparent, #000 1.8rem, #000 calc(100% - 1.8rem), transparent); }
+  .tabs.at-end { -webkit-mask-image: none; mask-image: none; }
+  .tabs.moved.at-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.8rem); mask-image: linear-gradient(to right, transparent, #000 1.8rem); }
+  .groups { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.8rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 1.8rem), transparent); }
+  .groups.moved { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.8rem, #000 calc(100% - 1.8rem), transparent); mask-image: linear-gradient(to right, transparent, #000 1.8rem, #000 calc(100% - 1.8rem), transparent); }
+  .groups.at-end { -webkit-mask-image: none; mask-image: none; }
+  .groups.moved.at-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 1.8rem); mask-image: linear-gradient(to right, transparent, #000 1.8rem); }
   .view-mine .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .55rem; }
+  .view-mine .grid .card-meta { font-size: .78rem; }
+  .view-mine .page-h { margin-bottom: .2rem; }
+  .view-mine > .tabs { gap: 0; margin-bottom: 1rem; }
+  .view-mine > .tabs .tab { font-size: .92rem; padding: .65rem .32rem; }
+  .view-mine .lib-chips .chip:not(.on) .dim { display: none; } /* (all five of them on a phone: History was off its side) */
 }
-html.tv .view-mine .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2rem 1.2rem; }
+@media (max-width: 374px) { .view-mine > .tabs .tab { font-size: .84rem; padding: .65rem .26rem; } }
+html.tv .view-mine .grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1.6rem 1.1rem; }
+.view-mine .grid.poster .card-t { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.25; }
+.view-mine .lib-bar { margin-top: .1rem; }
+.mine-ed { flex: none; }
+.mine-edh { margin: -.3rem 0 .9rem; }
+.mine-edit .card-art::before { content: '\00d7'; position: absolute; top: .4rem; right: .4rem; z-index: 3; width: 2rem; height: 2rem; line-height: 1.85rem; border-radius: 50%; background: rgba(0, 0, 0, .8); color: #fff; font-size: 1.5rem; font-weight: 600; text-align: center; }
+.mine-edit .card-art .watched { display: none; }
+.mine-edit .card-art img { opacity: .75; }
+/* History: by day; a series' episodes of a day on one line. */
+.hist-day { margin: 1.2rem 0 .2rem; font-size: 1.05rem; }
+.hist-b a { color: inherit; text-decoration: none; }
+.hist-b a:hover { text-decoration: underline; }
+a.hist-art { text-decoration: none; color: var(--dim); }
+a.hist-art .art { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.hist-more { align-self: flex-start; display: inline-flex; align-items: center; gap: .2rem; margin-top: .2rem; padding: .15rem 0; font-size: .88rem; }
+.hist-more .i { width: .85rem; height: .85rem; transition: transform .15s; }
+.hist-more[aria-expanded=true] .i { transform: rotate(90deg); }
+.hist .hist-one { padding: .4rem .4rem .4rem 8.4rem; }
+@media (max-width: 760px) { .hist .hist-one { padding-left: 6.6rem; } .hist-b .dim { font-size: .9rem; } .hist li { padding: .6rem 0; } }
 
 /* ---- A title's page: one clear Play (red, bigger, saying what it plays and how long), a shorter banner so what's
    under it shows, and — on a TV, and for a film everywhere — the parts one under another instead of tabs. */
@@ -356,21 +556,14 @@ body.docked .tp-stacked .tp-acts .tp-play, body.docked .tp-stacked .tp-acts [dat
 .st-chev { display: none; width: 1rem; height: 1rem; }
 .st-wrap .settings { min-width: 0; }
 .st-back { display: none; }
-.seg { display: inline-flex; flex-wrap: wrap; gap: 0; padding: 3px; border-radius: 10px; background: var(--card2); border: 1px solid var(--line); }
-.seg-b { border: 0; background: none; color: var(--dim); font: inherit; font-weight: 600; font-size: .92rem; padding: .45rem .9rem; border-radius: 8px; cursor: pointer; }
-.seg-b[aria-pressed=true] { background: var(--text); color: var(--bg); }
-.seg-b:hover:not([aria-pressed=true]) { color: var(--text); }
-html.tv .seg-b:focus { outline: none; box-shadow: 0 0 0 4px #fff; }
 html.tv .st-n:focus { outline: none; background: #fff; color: #0b0b0d; }
 html.tv .st-n:focus > .i:first-child { color: #0b0b0d; }
 .themes .th-more { display: none; }
 .themes.show-all .th-more { display: flex; }
 .th-all { margin: .2rem 0 1rem; }
-.st-auto { display: none !important; }
 .lang-pick.lp-short label.chip-check:not(:has(input:checked)), .lang-pick.lp-short details { display: none; }
 .lang-find { display: flex; gap: .5rem; align-items: center; margin: .3rem 0 .8rem; }
 .lang-find .input { max-width: 20rem; }
-.st-jump { display: none !important; }
 @media (max-width: 760px) {
   .st-wrap { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .st-wrap:not(.st-listing) .st-nav { display: none; }
@@ -511,6 +704,96 @@ html.tv .pf:hover:not(:focus) { color: var(--dim); }
   .view-guide .page-tools [data-gopts] { flex: none; width: auto; order: 4; }
 }
 
+/* 3.2.0: the guide on a phone — the day, the group and Options on one line, the hours to go to under them, names on two
+   lines, and the grid with the room its own title, the search (now in Options) and the colours' key took. */
+.g-hours { display: none; }
+@media (max-width: 760px) {
+  .view-guide .page-h h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .view-guide .page-h { margin-bottom: .5rem; }
+  .view-guide .page-tools { flex-wrap: nowrap; }
+  .view-guide .page-tools select.input { flex: 1 1 0; }
+  .view-guide .page-tools [data-day] { flex: 0 1 7.4rem; }
+  .view-guide .page-tools select.input { padding-left: .65rem; padding-right: 1.6rem; background-position: calc(100% - 13px) 55%, calc(100% - 8px) 55%; }
+  .view-guide .page-tools .g-sf, .view-guide .page-tools [data-now] { display: none; }
+  .g-hours { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: .35rem; margin: 0 0 .55rem; scrollbar-width: none; }
+  .g-hours::-webkit-scrollbar { display: none; }
+  .g-hours .chip { flex: none; }
+  .view-guide .guide { grid-template-columns: 6.4rem 1fr; grid-template-rows: 2.1rem calc(100vh - var(--top) - var(--tab) - 9.4rem); }
+  .view-guide .g-ch .num { display: none; }
+  .view-guide .gp { padding: 0 .4rem; }
+  .view-guide .gp b { font-size: .8rem; line-height: 1.2; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .view-guide .gp small { font-size: .7rem; }
+}
+/* 3.2.0: a TV: what the programme with the focus is, whole, above the grid. */
+.g-info { display: flex; align-items: center; gap: 1rem; height: 5.6rem; margin: 0 0 .5rem; min-width: 0; }
+.g-ib { flex: 1; min-width: 0; }
+.g-it { display: block; font-size: 1.25rem; line-height: 1.3; }
+.g-is { color: var(--dim); font-size: .92rem; }
+.g-is > span:first-child { color: var(--text); font-weight: 600; }
+.g-id { font-size: .88rem; line-height: 1.35; color: var(--dim); max-width: 70rem; }
+.g-logo { flex: none; width: 5.4rem; height: 3.4rem; border-radius: 8px; background: var(--card2); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.g-logo img { width: 88%; height: 88%; object-fit: contain; }
+.g-poster { flex: none; width: 3.7rem; height: 5.5rem; border-radius: 6px; overflow: hidden; background: var(--card2); }
+.g-poster img { width: 100%; height: 100%; object-fit: cover; }
+/* A phone on its side: one line of tools and four channels under it (it was a screen of tools with one). Search is in Options. */
+@media (min-width: 761px) and (max-height: 520px) {
+  html:not(.tv) .view-guide .page-h h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  html:not(.tv) .view-guide .page-h { margin-bottom: .5rem; }
+  html:not(.tv) .view-guide .page-tools { flex: 1 1 auto; flex-wrap: nowrap; }
+  html:not(.tv) .view-guide .page-tools select.input { flex: 1 1 0; min-width: 0; }
+  html:not(.tv) .view-guide .page-tools .btn { flex: none; }
+  html:not(.tv) .view-guide .g-sf, html:not(.tv) .view-guide .g-legend { display: none; }
+  html:not(.tv) .view-guide .guide { grid-template-rows: 2.1rem calc(100vh - var(--top) - 7.4rem); }
+}
+html.tv .view-guide .page-h h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+html.tv .view-guide .page-h { margin-bottom: .5rem; }
+html.tv .view-guide .page-tools { flex: 1 1 auto; flex-wrap: nowrap; } /* (one line in every language: the search gives way) */
+html.tv .view-guide .page-tools select.input { flex: 0 1 auto; min-width: 7.5rem; max-width: 15rem; }
+html.tv .view-guide .page-tools .btn { flex: none; }
+html.tv .view-guide .page-tools .g-sf { flex: 1 1 10rem; min-width: 0; max-width: 20rem; }
+html.tv .view-guide .page-tools .g-sf .input[type=search] { flex: 1 1 auto; width: auto; min-width: 5rem; }
+html.tv .g-steps { display: none; } /* (the arrows go there, and on into the next hours) */
+html.tv .view-guide .guide { grid-template-rows: 2.2rem calc(100vh - var(--top) - 14.6rem); }
+
+/* 3.2.0: On later: the best of it, then hour by hour, three across. */
+.ol-chips { margin-bottom: 1rem; }
+.ol-jumps { display: inline-flex; gap: .5rem; margin-left: auto; }
+.ol-jumps .chip { white-space: nowrap; }
+.ol-day h2 { margin: 1.5rem 0 .5rem; }
+.ol-best h2, .ol-rems h2 { margin-top: .2rem; }
+.ol-rems .ol-list { margin-bottom: 1.3rem; }
+.ol-hour { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); column-gap: .6rem; margin: 0 0 .9rem; }
+.ol-hour h3 { margin: .7rem 0 0; font-size: 1.05rem; color: var(--text); white-space: nowrap; }
+.ol-hour > .btn { grid-column: 2; justify-self: start; margin-top: .3rem; }
+.ol-day .ol-list, .ol-events .ol-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.ol-day .ol-b { padding: .5rem .6rem; gap: .7rem; }
+.ol-main b { line-height: 1.3; }
+.ol-main small { line-height: 1.4; }
+.ol-t { color: var(--text); font-weight: 700; margin-right: .15rem; }
+.ol-also { color: var(--dim); }
+.ol-poster { flex: none; width: 2.7rem; height: 4rem; border-radius: 6px; overflow: hidden; background: var(--card2); }
+.ol-poster img { width: 100%; height: 100%; object-fit: cover; }
+.pd-poster { float: right; width: 6.5rem; height: 9.75rem; margin: 0 0 .6rem 1rem; border-radius: 8px; overflow: hidden; background: var(--card2); }
+.pd-poster img { width: 100%; height: 100%; object-fit: cover; }
+.hits-dlg h3 { margin: 1rem 0 .4rem; font-size: 1rem; color: var(--dim); }
+.hits-dlg h3:first-child { margin-top: 0; }
+.hits-dlg .ol-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+@media (max-width: 760px) { .hits-dlg .ol-list { grid-template-columns: minmax(0, 1fr); } .hits-dlg .ol-main b { white-space: normal; } }
+/* (A remote: one stop a programme. Its bell is the first button of what OK opens.) */
+html.tv .ol-i .icon-btn { display: none; }
+@media (max-width: 1180px) { .ol-day .ol-list, .ol-events .ol-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .ol-day .ol-list, .ol-events .ol-list { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+  .ol-hour { grid-template-columns: minmax(0, 1fr); }
+  .ol-hour h3 { margin: .3rem 0 .35rem; }
+  .ol-hour > .btn { grid-column: 1; }
+  .ol-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: .7rem; }
+  .ol-chips::-webkit-scrollbar { display: none; }
+  .ol-chips .chip, .ol-jumps { flex: none; }
+  .ol-jumps { margin-left: 0; }
+  .view-onlater .page-tools { display: none; } /* (both are in the bar above) */
+}
+
 /* 2.9.2: the guide showing only what one of Home's on-now rows has ("Sports on now" → See all). */
 .g-kind { margin: -.2rem 0 .6rem; font-size: .9rem; }
 .g-kind a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
@@ -561,7 +844,7 @@ body.guest .ev-empty, body.guest .ev-h .btn { display: none !important; }
 .src-t small { color: var(--dim); font-size: .82rem; line-height: 1.3; }
 .src-first { display: inline-block; margin-left: .35rem; padding: .02rem .4rem; border-radius: 999px; background: var(--card2); color: var(--dim); font-size: .7rem; font-weight: 700; vertical-align: .1em; }
 .src-go { opacity: .5; flex: none; }
-.tv .src-row:focus { box-shadow: 0 0 0 4px #fff; outline: none; }
+.tv .src-row:focus { box-shadow: inset 0 0 0 4px #fff; outline: none; } /* (inside: the list cut it off at both sides) */
 /* 3.0.10: the guide's Earlier and Later, beside the day; on a phone the grid is swiped, and Evening is under Options. */
 .g-corner { gap: .2rem; padding-right: .3rem; }
 .g-steps { display: flex; flex: none; margin-left: auto; }

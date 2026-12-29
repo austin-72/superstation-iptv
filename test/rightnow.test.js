@@ -122,3 +122,23 @@ test('the panel is asked for only where it’s wanted: not when the admin or the
   assert.strictEqual(app({ off: { rightnow: true } }).V.rightNow.html(false), '');
   assert.strictEqual(app({ hidden: ['rightnow'] }).V.rightNow.html(false), '');
 });
+
+test('Home’s row (3.2.0): who’s watching is a tile each, like the channels’, pressed to watch it too', () => {
+  const soc = { profiles: [{ id: 'me', name: 'Alex' }, { id: 'sam', name: 'Sam' }, { id: 'jo', name: 'Jordan' }], conversations: [], parties: [], presence: [{ pid: 'jo', k: 'film', tv: 1 }, { pid: 'sam', k: 'ep1', sk: 'show1' }] };
+  const a = app(), who = a.V.rightNow._parts(soc, true)[0];
+  assert.strictEqual(who.id, 'who');
+  assert.strictEqual((who.html.match(/class="rn-ch rn-pt"/g) || []).length, 2);
+  assert.strictEqual(text(who.html), 'Lumen Jordan is watching · on the TV Copper Creek Sam is watching · S2:E2 · Open Road');
+  // (3.2.0: pressed, a menu — with them, on one's own, their remote where they're on a TV.)
+  assert.match(who.html, /data-rn-who="sam" data-k="ep1" data-rn-sk="show1"/);
+  const menu = (x, tv) => { let got = null; a.V.tvMode = tv; a.V.menu = (b, items) => { got = Array.from(items.filter(Boolean).map((i) => i.icon).filter(Boolean)); }; a.V.party = {}; a.V.whoMenu({}, x); return got; };
+  assert.deepStrictEqual(menu({ pid: 'jo', k: 'film', tv: true }, false), ['party', 'play', 'info', 'chat', 'remote']);
+  assert.ok(!menu({ pid: 'jo', k: 'film', tv: true }, true).includes('remote'), 'a TV can’t be a remote');
+});
+
+test('Home’s row: a channel off the air isn’t among what’s on; well-known ones where there are none of your own', () => {
+  const a = app({ favs: ['ch1', 'ch3'], guide: { ch1: { t: 'SIGN OFF', s: NOW - 1e6, e: NOW + 1e6 } } });
+  a.V.epg.any = () => true; a.V.offAir = (t) => t === 'SIGN OFF';
+  a.V.liveNow = () => ({ known: [{ c: a.V.entry('ch4') }] });
+  assert.deepStrictEqual(Array.from(a.V.rightNow.stripChannels(), (c) => c.k).slice(0, 2), ['ch3', 'ch4']);
+});

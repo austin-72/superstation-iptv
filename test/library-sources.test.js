@@ -70,7 +70,7 @@ test('filtered movie grid, category links, source escaping and leaving a filtere
     api: async () => ({ lists: [{ id: 'one', name: '<custom>', local: true }], keys: ['a'] }),
   };
   const S = { movies: [{ k: 'a', t: 'movie' }, { k: 'b', t: 'movie' }], data: { hidden: [] }, genres: new Map(), settings: {}, profile: { id: 'p', admin: true }, catalogStamp: 1 };
-  const ctx = { V, S, location, URLSearchParams };
+  const ctx = { V, S, location, URLSearchParams, window: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../web/js/browse.js'), 'utf8'), ctx);
   ctx.vodPage(view, { q: new URLSearchParams('source=one'), name: 'movies' }, 'movie', 'Movies');
   await new Promise((ok) => setImmediate(ok));

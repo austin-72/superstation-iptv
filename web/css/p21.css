@@ -33,19 +33,12 @@
   .hist .btn.sm[data-h=play] .i { width: 1.15rem; height: 1.15rem; }
 }
 
-/* ---- My stuff → Queue on phones: the buttons sit under the title, beside the picture (not on a row of their own) */
-@media (max-width: 600px) {
-  .q-list:not(.compact) .q-row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); column-gap: .7rem; row-gap: 0; align-items: center; }
-  .q-list:not(.compact) .q-slot { grid-row: span 2; }
-  .q-list:not(.compact) .q-b { align-self: end; }
-  .q-list:not(.compact) .q-acts { width: auto; justify-content: flex-start; margin-left: -.6rem; align-self: start; }
-}
 
 /* ---- Touch screens: small buttons and chips big enough to tap (they were 24–37px tall) */
 @media (pointer: coarse) and (max-width: 760px) {
-  .btn.sm { min-height: 2.5rem; }
-  .chip:not(.sm), .grp { min-height: 2.5rem; }
-  .toast-x { min-width: 2.5rem; min-height: 2.5rem; align-items: center; justify-content: center; }
+  .btn, .btn.sm { min-height: 44px; }
+  .chip:not(.sm), .grp { min-height: 44px; }
+  .toast-x { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
   .vp-menu.big .mh-x, .vp-menu.big .mh .mi.back { width: 2.6rem; height: 2.6rem; }
   /* the genre chips and the player's remaining-time switch keep their look; only the place you can tap grows */
   .tp-genres .chip.sm, button.vp-t2 { position: relative; }
@@ -84,8 +77,8 @@ html.tv .vp-t1, html.tv .vp-t2 { font-size: 1rem; }
 /* ---- 3.0.10: a phone held sideways and a tablet are touched as well. The sizes above stopped at 760px, so there the menu,
    buttons, chips and switches were 21 to 39px tall. (Not a TV, whose browser may call its remote a coarse pointer.) */
 @media (pointer: coarse) and (min-width: 761px) {
-  html:not(.tv) .btn.sm, html:not(.tv) .chip:not(.sm), html:not(.tv) .grp { min-height: 2.5rem; }
-  html:not(.tv) .toast-x { min-width: 2.5rem; min-height: 2.5rem; align-items: center; justify-content: center; }
+  html:not(.tv) .btn, html:not(.tv) .btn.sm, html:not(.tv) .chip:not(.sm), html:not(.tv) .grp { min-height: 44px; }
+  html:not(.tv) .toast-x { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
   html:not(.tv) #topbar .mainnav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
   html:not(.tv) #topbar .mainnav a.on::after { bottom: .35rem; }
   html:not(.tv) #topbar .brand { min-height: 2.75rem; }
@@ -93,18 +86,35 @@ html.tv .vp-t1, html.tv .vp-t2 { font-size: 1rem; }
   html:not(.tv) .adm-l { padding-top: .65rem; padding-bottom: .65rem; }
 }
 @media (pointer: coarse) {
-  html:not(.tv) .check { padding: .5rem 0; margin-top: 0; margin-bottom: 0; }
-  html:not(.tv) summary { min-height: 2.5rem; align-content: center; }
+  /* (3.2.0: 44px, what Apple and Google both ask for, was 40. In px: with the browser's text at twice its size they needn't be twice as tall as their words.) */
+  html:not(.tv) .chip:not(.sm):not(.x), html:not(.tv) .grp { min-height: 44px; }
+  html:not(.tv) .icon-btn:not(.sm):not(.xs), html:not(.tv) .cw-more { min-width: 44px; min-height: 44px; }
+  html:not(.tv) .chip-b { min-height: 42px; }
+  html:not(.tv) .pm-i { min-height: 44px; }
+  html:not(.tv) .vp-side header .pbtn { width: 44px; height: 44px; }
+  html:not(.tv) .check { padding: .5rem 0; min-height: 44px; margin-top: 0; margin-bottom: 0; }
+  html:not(.tv) .tp-pill { min-height: 44px; }
+  html:not(.tv) summary { min-height: 44px; align-content: center; }
   /* a row's title and "See all" keep their look; only the place that can be tapped grows */
-  html:not(.tv) .row-h h2 a, html:not(.tv) .row-more { position: relative; }
-  html:not(.tv) .row-h h2 a::before, html:not(.tv) .row-more::before { content: ''; position: absolute; top: -10px; bottom: -10px; left: -6px; right: -6px; }
+  html:not(.tv) .row-h h2 a, html:not(.tv) .lh-r h2 a, html:not(.tv) .row-more { position: relative; }
+  html:not(.tv) .row-h h2 a::before, html:not(.tv) .lh-r h2 a::before, html:not(.tv) .row-more::before { content: ''; position: absolute; top: -12px; bottom: -12px; left: -6px; right: -6px; }
 }
 /* (small round buttons — up and down in lists that are put in order — look the same and are 40px to a finger; so are the
    headings that fold in a sheet of categories) */
 @media (pointer: coarse) {
   html:not(.tv) .icon-btn.sm::after { content: ''; position: absolute; top: -4px; bottom: -4px; left: -4px; right: -4px; }
   html:not(.tv) .icon-btn.xs::after { content: ''; position: absolute; top: -7px; bottom: -7px; left: -5px; right: -5px; }
-  html:not(.tv) .lib-kh, html:not(.tv) .st-back { min-height: 2.5rem; }
+  /* (the small player's three: 32px, 44 to a finger; the gap between them is 4) */
+  html:not(.tv) .mini-bar .icon-btn.sm::after { top: -6px; bottom: -8px; left: -6px; right: -6px; }
+  html:not(.tv) .mini-bar.mr { gap: 12px; }
+  html:not(.tv) .toast-act { min-height: 44px; }
+  /* (words that can be pressed in a title's story: as before to look at, taller to a finger) */
+  html:not(.tv) .tp-genres a, html:not(.tv) .linkish, html:not(.tv) .tp-credits a, html:not(.tv) .hist-b b a { position: relative; }
+  html:not(.tv) .hist-b b a::after { content: ''; position: absolute; top: -12px; bottom: -11px; left: -4px; right: -4px; }
+  html:not(.tv) .vp-menu.big .mh-x, html:not(.tv) .vp-menu.big .mh .mi.back { width: 44px; height: 44px; }
+  html:not(.tv) .tp-genres a::after, html:not(.tv) .linkish::after { content: ''; position: absolute; top: -8px; bottom: -8px; left: -4px; right: -4px; }
+  html:not(.tv) .linkish::after { top: -11px; bottom: -11px; }
+  html:not(.tv) .st-back { min-height: 44px; }
 }
 /* (the little cross that takes a search or a filter away: 14px, with the chip's own tap all round it) */
 @media (pointer: coarse) {

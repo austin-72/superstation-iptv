@@ -56,8 +56,7 @@
   });
 
   function homeOrder() {
-    var h = S.data.home;
-    return (h.order && h.order.length ? h.order : []).concat(V.HOME_ROWS.map(function (r) { return r.id; })).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    return V.homeIds();
   }
   function rowMenu(btn, id) {
     var r = rowOf(id);
@@ -247,11 +246,11 @@
   V.route('wishlist', function (view) {
     var tmdbOn = !!S.settings.tmdb;
     var listsOn = tmdbOn; // (list rows need TMDB)
-    view.innerHTML = V.pageHead(V.t('Wishlist')) + '<p class="dim">' + V.t('Films and series that aren’t here yet. When one arrives you get an alert{x}.', { x: (S.data.prefs.wishlistAlerts === false ? ' ' + V.t('(they’re off in <a href="#/settings">Settings</a>)') : '') }) + '</p>' +
-      (tmdbOn ? '<form class="wl-search" role="search"><input class="input" type="search" data-wq placeholder="' + V.t('Search for any film or series') + '" aria-label="' + V.t('Search for any film or series') + '" autocomplete="off"><button class="btn primary">' + V.icon('search') + ' ' + V.t('Search') + '</button></form><div class="wl-results" aria-live="polite"></div>'
-        : '<p class="note">' + V.icon('info') + ' <span>' + V.t('Searching for any film or series needs a free TMDB key.') + ' ' + (S.profile.admin ? V.t('Add one in <a href="#/admin/recs">Admin → Recommendations</a>.') : V.t('The admin can add one in Admin → Recommendations.')) + (listsOn ? ' ' + V.t('Until then, you can add titles that aren’t here from a list row’s “See the whole list” on Home.') : '') + '</span></p>') +
-      '<div class="wl-import"><button class="btn sm" data-wl-import>' + V.icon('download') + ' ' + V.t('Import a watchlist…') + '</button><input type="file" accept=".csv,text/csv,text/plain" data-wl-file hidden aria-hidden="true" tabindex="-1"><span class="dim small">' + V.t('A file exported from Letterboxd (watchlist.csv) or IMDb (a list’s Export), or any CSV with a Title column.') + '</span></div>' +
-      '<h2 class="wl-h">' + V.t('On your wishlist') + '</h2><div class="wl-list"><div class="spinner"></div></div>';
+    view.innerHTML = V.pageHead(V.t('Wishlist')) + '<p class="dim">' + V.t('Movies and series that aren’t here yet. When one arrives you get an alert{x}.', { x: (S.data.prefs.wishlistAlerts === false ? ' ' + V.t('(they’re off in <a href="#/settings">Settings</a>)') : '') }) + '</p>' +
+      (tmdbOn ? '<form class="wl-search" role="search"><input class="input" type="search" data-wq placeholder="' + V.t('Search for any movie or series') + '" aria-label="' + V.t('Search for any movie or series') + '" autocomplete="off"><button class="btn primary">' + V.icon('search') + ' ' + V.t('Search') + '</button></form><div class="wl-results" aria-live="polite"></div>'
+        : '<p class="note">' + V.icon('info') + ' <span>' + V.t('Searching for any movie or series needs a free TMDB key.') + ' ' + (S.profile.admin ? V.t('Add one in <a href="#/admin/recs">Admin → Recommendations</a>.') : V.t('The admin can add one in Admin → Recommendations.')) + (listsOn ? ' ' + V.t('Until then, you can add titles that aren’t here from a list row’s “See the whole list” on Home.') : '') + '</span></p>') +
+      '<h2 class="wl-h">' + V.t('On your wishlist') + '</h2><div class="wl-list"><div class="spinner"></div></div>' +
+      '<div class="wl-import"><button class="btn sm" data-wl-import>' + V.icon('download') + ' ' + V.t('Import a watchlist…') + '</button><input type="file" accept=".csv,text/csv,text/plain" data-wl-file hidden aria-hidden="true" tabindex="-1"><span class="dim small">' + V.t('A file exported from Letterboxd (watchlist.csv) or IMDb (a list’s Export), or any CSV with a Title column.') + '</span></div>';
     var listBox = V.$('.wl-list', view), resBox = V.$('.wl-results', view);
     var wishes = [], results = [];
     // Import: the file is read here and its text sent — titles already here aren't added, nor ones already wished.
@@ -279,10 +278,13 @@
       rd.readAsText(f);
     };
     var load = function () { return V.api('/api/wishlist').then(function (r) { wishes = r.list; drawList(); }).catch(function (e) { listBox.innerHTML = V.failed(e); }); };
-    var line = function (x, act) {
-      return '<div class="wl-item">' + V.art(x.p || (x.k && (V.entry(x.k) || {}).i), x.n, 'art wl-art') + '<div class="grow"><b>' + V.esc(x.n) + '</b> <span class="dim">' + V.esc([x.y || '', x.t === 'show' ? V.t('Series') : V.t('Movie')].filter(Boolean).join(' · ')) + '</span>' +
-        (x.plot ? '<p class="dim small clamp2">' + V.esc(x.plot) + '</p>' : '') + (x.gotAt ? '<p class="ok small">' + V.icon('check', 'tiny') + ' ' + V.t('Arrived {gotAt}', { gotAt: V.fmtAgo(x.gotAt) }) + '</p>' : '') + '</div><div class="wl-acts">' + act + '</div></div>';
+    // (3.2.0: posters, as what search doesn't find here is shown: it was a line for each, with its buttons under it.)
+    var poster = function (x, attr, state, sub, label) {
+      return '<button type="button" class="card poster sr-mi' + (state === 'here' ? ' here' : '') + '" ' + attr + ' aria-pressed="' + (state !== 'no') + '" aria-label="' + V.esc(x.n + (x.y ? ' (' + x.y + ')' : '') + ' — ' + label) + '"><div class="card-art">' + V.art(x.p || (x.k && (V.entry(x.k) || {}).i), x.n, 'art') +
+        '<span class="sr-mw">' + V.icon(state === 'here' ? 'play' : state === 'on' ? 'check' : 'bell') + '</span></div><div class="card-meta"><div class="card-t">' + V.esc(x.n) + '</div><div class="card-s truncate">' + V.esc(sub) + '</div></div></button>';
     };
+    var what = function (x) { return [x.y || '', x.t === 'show' ? V.t('Series') : V.t('Movie')].filter(Boolean).join(' · '); };
+    var hereOf = function (x) { return x.k && V.entry(x.k); };
     function drawList() {
       if (!wishes.length) {
         listBox.innerHTML = '<p class="dim">' + (tmdbOn ? V.t('Nothing yet. Search above, or add titles that aren’t here from a list row’s “See the whole list” on Home.')
@@ -290,43 +292,49 @@
           : V.t('Nothing yet.')) + '</p>';
         return;
       }
-      listBox.innerHTML = wishes.map(function (w, i) {
-        var it = w.k && V.entry(w.k);
-        return line(w, (it ? '<a class="btn primary sm" href="' + V.hrefOf(it) + '">' + V.icon('play') + ' ' + V.t('It’s here') + '</a>' : '<span class="chip sm">' + V.t('Waiting') + '</span>') + '<button class="icon-btn sm" data-wdel="' + i + '" aria-label="' + V.t('Remove {n} from your wishlist', { n: V.esc(w.n) }) + '">' + V.icon('trash') + '</button>');
-      }).join('');
+      // (What has arrived first.)
+      var order = wishes.map(function (w, i) { return { w: w, i: i, here: hereOf(w) ? 1 : 0 }; }).sort(function (a, b) { return b.here - a.here || (a.here ? (b.w.gotAt || 0) - (a.w.gotAt || 0) : 0) || a.i - b.i; });
+      listBox.innerHTML = '<div class="grid poster">' + order.map(function (o) { return poster(o.w, 'data-w="' + o.i + '"', o.here ? 'here' : 'on', o.here ? o.w.gotAt ? V.t('Arrived {gotAt}', { gotAt: V.fmtAgo(o.w.gotAt) }) : V.t('It’s here') : what(o.w), o.here ? V.t('It’s here') : V.t('Waiting')); }).join('') + '</div>';
     }
     function drawResults(q) {
       if (!results.length) { resBox.innerHTML = '<p class="dim">' + V.t('Nothing found for “{q}”.', { q: V.esc(q) }) + '</p>'; return; }
-      resBox.innerHTML = '<h2 class="sr-only">' + V.t('Results') + '</h2>' + results.map(function (x, i) {
-        var it = x.k && V.entry(x.k);
-        var on = wishes.some(function (w) { return w.id === x.wish || (w.tmdb && w.tmdb === x.tmdb); });
-        return line(x, it ? '<a class="btn sm" href="' + V.hrefOf(it) + '">' + V.icon('check') + ' ' + V.t('Here — open') + '</a>' : on ? '<span class="chip sm on">' + V.icon('check', 'tiny') + ' ' + V.t('On your wishlist') + '</span>' : '<button class="btn sm primary" data-wadd="' + i + '">' + V.icon('plus') + ' ' + V.t('Add to wishlist') + '</button>');
-      }).join('');
+      resBox.innerHTML = '<h2 class="sr-only">' + V.t('Results') + '</h2><p class="dim small">' + V.t('Press one to be told when it arrives.') + '</p><div class="grid poster">' + results.map(function (x, i) {
+        var it = hereOf(x), on = wishOf(x);
+        return poster(x, 'data-wr="' + i + '"', it ? 'here' : on ? 'on' : 'no', it ? V.t('It’s here') : on ? V.t('On your wishlist') : what(x), it ? V.t('It’s here') : on ? V.t('On your wishlist') : V.t('Add to wishlist'));
+      }).join('') + '</div>';
     }
+    var wishOf = function (x) { return wishes.filter(function (w) { return w.id === x.wish || (w.tmdb && w.tmdb === x.tmdb); })[0] || null; };
     var form = V.$('.wl-search', view);
-    if (form) form.onsubmit = function (e) {
-      e.preventDefault();
-      var q = V.$('[data-wq]', view).value.trim();
-      if (q.length < 2) return;
-      resBox.innerHTML = '<div class="spinner"></div>';
-      V.api('/api/wishlist/search?q=' + encodeURIComponent(q)).then(function (r) { results = r.results; drawResults(q); }).catch(function (er) { resBox.innerHTML = '<p class="err">' + V.esc(V.tm(er.message)) + '</p>'; });
+    // (As it's typed, a moment after the last letter; the button, or Enter, at once.)
+    var input = V.$('[data-wq]', view), asked = '', ask = function () {
+      var q = input.value.trim();
+      if (q === asked) return;
+      asked = q;
+      if (q.length < 2) { results = []; resBox.innerHTML = ''; return; }
+      if (!resBox.innerHTML) resBox.innerHTML = '<div class="spinner"></div>';
+      V.api('/api/wishlist/search?q=' + encodeURIComponent(q)).then(function (r) { if (asked === q) { results = r.results; drawResults(q); } }).catch(function (er) { if (asked === q) { asked = ''; resBox.innerHTML = '<p class="err">' + V.esc(V.tm(er.message)) + '</p>'; } });
+    };
+    if (form) { form.onsubmit = function (e) { e.preventDefault(); ask(); }; input.addEventListener('input', V.debounce(ask, 450)); }
+    var removeWish = function (w, again) {
+      V.del('/api/wishlist/' + w.id).then(function () { wishes = wishes.filter(function (y) { return y !== w; }); drawList(); if (results.length) drawResults(asked); V.toast(V.t('Removed from your wishlist')); var f = again() || V.$('.wl-list button', view) || (V.device && V.device.touch ? null : input); /* (not a phone's keyboard, over the list) */ if (f) f.focus(); }).catch(V.fail);
     };
     view.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-wadd]');
+      var b = e.target.closest('[data-wr]'), d = e.target.closest('[data-w]');
       if (b) {
-        var x = results[+b.getAttribute('data-wadd')];
-        b.disabled = true;
+        var i = +b.getAttribute('data-wr'), x = results[i], back = function () { return V.$('[data-wr="' + i + '"]', resBox); };
+        if (hereOf(x)) { V.router.go(V.hrefOf(hereOf(x))); return; }
+        if (b.disabled) return;
+        b.disabled = true; // (until the answer: a second press would add it twice, or remove it twice)
+        if (wishOf(x)) { removeWish(wishOf(x), back); return; }
         V.api('/api/wishlist', { body: x }).then(function (r) {
           if (r.here) { x.k = r.here; V.toast(V.t('It’s already here')); } else { wishes.unshift(r.item); x.wish = r.item.id; V.toast(V.t('On your wishlist — you’ll get an alert when it arrives')); drawList(); }
-          drawResults('');
-          var nb = V.$('[data-wadd]', resBox) || V.$('[data-wq]', view); if (nb) nb.focus();
+          drawResults(asked);
+          var nb = back(); if (nb) nb.focus();
         }).catch(function (er) { b.disabled = false; V.fail(er); });
-      }
-      var d = e.target.closest('[data-wdel]');
-      if (d) {
-        var w = wishes[+d.getAttribute('data-wdel')];
-        d.disabled = true; // (a second press would delete it again: "not found")
-        V.del('/api/wishlist/' + w.id).then(function () { wishes = wishes.filter(function (y) { return y !== w; }); drawList(); V.toast(V.t('Removed from your wishlist')); var f = V.$('[data-wdel]', listBox) || V.$('[data-wq]', view); if (f) f.focus(); }).catch(function (er) { d.disabled = false; V.fail(er); });
+      } else if (d) {
+        var w = wishes[+d.getAttribute('data-w')], it = hereOf(w);
+        V.menu(d, [{ header: w.n }, it ? { label: V.t('Open'), icon: 'play', fn: function () { V.router.go(V.hrefOf(it)); } } : null,
+          { label: V.t('Remove from your wishlist'), icon: 'trash', fn: function () { removeWish(w, function () { return null; }); } }]);
       }
     });
     load();
@@ -354,9 +362,11 @@
     var fresh = lastPid !== S.profile.id;
     lastPid = S.profile.id;
     if (fresh) { takeUnseen(); FOLLOW.at = 0; }
-    V.loadHomeLists(fresh);
+    // (3.2.0: not what has just been asked for as the app started: these were fetched three times at every start.)
+    V.loadHomeLists(fresh && Date.now() - HL.at > 10e3);
   });
-  V.on('catalog', function () { if (S.profile) V.loadHomeLists(true); });
+  var listsFor = '';
+  V.on('catalog', function () { if (!S.profile) return; var v = S.profile.id + '|' + S.catalogVersion; if (v === listsFor) return; listsFor = v; V.loadHomeLists(true); }); // (the rest of the same one: the server's answer is the same)
   (function (orig) { V.notify = function (d) { orig(d); countAlerts(); }; })(V.notify);
 
   V.alertsPreview = function () { return S.alertsUnread ? V.plural(S.alertsUnread, 'new alert') : V.areaOff('wishlist') ? V.t('New episodes') : V.t('New episodes and wishlist arrivals'); };

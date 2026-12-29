@@ -44,8 +44,8 @@ test('what’s on now is compressed as it’s made: never the whole of it in one
   const realConcat = Buffer.concat;
   const route = (m, p, fn) => { handler = fn; };
   const sent = [];
-  new Function('route', 'requireProfile', 'catalog', 'nowCache', 'nowMaking', 'Catalog', 'epgVisible', 'chanShift', 'epg', 'progOut', 'zlib', 'sendGz', SERVER.slice(from, to))(
-    route, () => ({}), { version: 'v1', filterFor: () => ({ sig: 's' }) }, new Map(), new Map(), Catalog, () => { made++; return channels; }, () => 0, { range: () => list }, (x) => ({ ...x }), zlib,
+  new Function('route', 'requireProfile', 'catalog', 'nowCache', 'nowMaking', 'Catalog', 'epgVisible', 'chanShift', 'epg', 'progOut', 'zlib', 'tvFilms', 'sendGz', SERVER.slice(from, to))(
+    route, () => ({}), { version: 'v1', filterFor: () => ({ sig: 's' }) }, new Map(), new Map(), Catalog, () => { made++; return channels; }, () => 0, { range: () => list }, (x) => ({ ...x }), zlib, () => null,
     (req, res, raw, gz) => sent.push(gz && /gzip/.test(req.headers['accept-encoding'] || '') ? gz : raw));
   Buffer.concat = (l, n) => { const b = realConcat(l, n); biggest = Math.max(biggest, b.length); return b; };
   try {

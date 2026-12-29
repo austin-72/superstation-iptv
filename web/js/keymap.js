@@ -1,4 +1,4 @@
-/* Remote and keyboard buttons (Settings → Remote and keyboard): what the coloured buttons, number keys, Menu/Info,
+/* Remote and keyboard buttons (Settings → TV and remote → What the buttons do): what the coloured buttons, number keys, Menu/Info,
    the media keys and a few spare keyboard keys do. Each device keeps its own choice (TV remotes differ); the
    profile's default is synced with its settings. Unset buttons keep doing what they always did.
    Also the actions themselves (V.actions), shared with the quick launcher (palette.js). */
@@ -35,6 +35,7 @@
       for (var i = 0; i < SLEEPS.length - 1; i++) if (left > 0 && left <= SLEEPS[i]) { next = SLEEPS[i + 1]; break; }
       V.setSleep(next);
     } },
+    record: { label: V.t('Record'), run: function () { if (!V.dvr || !V.dvr.key()) V.toast(V.t('Nothing to record here')); } },
     multiview: { label: V.t('Multiview'), run: function () { if (V.multiview && !V.areaOff('multiview')) V.multiview.open(V.watch && V.watch.it && V.watch.it.t === 'live' ? V.watch.it : null); } },
     pip: { label: V.t('Picture-in-picture'), run: needPlayer(function (p) { p.togglePip(); }) },
     soundonly: { label: V.t('Sound only'), run: needPlayer(function (p) { if (V.audioOnly && p.it && p.it.t === 'live') V.audioOnly.toggle(p); else p.osd(V.t('Sound only is for live channels'), 1500); }) },
@@ -50,7 +51,7 @@
   addIf('follow', V.routes.follow, { label: V.t('Teams you follow (events)'), run: go('#/follow') });
   addIf('viewing', V.routes.viewing, { label: V.t('Your viewing'), run: go('#/viewing') });
   addIf('review', V.routes.review, { label: V.t('Year in review'), run: go('#/review') });
-  V.actions.report = { label: V.t('Report a problem'), run: function () { if (V.reportProblem && V.player && V.player.it) V.reportProblem(V.player); else if (V.palette && V.palette.report) V.palette.report(); } };
+  V.actions.report = { label: V.t('Report a problem'), run: function () { V.reportProblem(); } };
   var PP = V.Player && V.Player.prototype;
   addIf('subsearlier', PP && PP.nudgeSubs, { label: V.t('Subtitles earlier (0.1 s)'), run: needPlayer(function (p) { p.nudgeSubs(-0.1); }) });
   addIf('subslater', PP && PP.nudgeSubs, { label: V.t('Subtitles later (0.1 s)'), run: needPlayer(function (p) { p.nudgeSubs(0.1); }) });
@@ -73,7 +74,7 @@
   // ------------------------------------------------------------ buttons
   var B = function (id, label, names, codes, o) { o = o || {}; return { id: id, label: label, names: names, codes: codes, vk: o.vk, tizen: o.tizen, group: o.group, colour: o.colour, usual: o.usual || V.t('nothing') }; };
   var BUTTONS = [
-    B('red', V.t('Red'), ['ColorF0Red'], [403], { vk: 'VK_RED', tizen: 'ColorF0Red', group: 'colour', colour: '#e53935' }),
+    B('red', V.t('Red'), ['ColorF0Red'], [403], { vk: 'VK_RED', tizen: 'ColorF0Red', group: 'colour', colour: '#e53935', usual: V.t('record, in the guide and on a channel') }),
     B('green', V.t('Green'), ['ColorF1Green'], [404], { vk: 'VK_GREEN', tizen: 'ColorF1Green', group: 'colour', colour: '#43a047' }),
     B('yellow', V.t('Yellow'), ['ColorF2Yellow'], [405], { vk: 'VK_YELLOW', tizen: 'ColorF2Yellow', group: 'colour', colour: '#fdd835' }),
     B('blue', V.t('Blue'), ['ColorF3Blue'], [406], { vk: 'VK_BLUE', tizen: 'ColorF3Blue', group: 'colour', colour: '#1e88e5' }),
@@ -83,6 +84,7 @@
     B('playpause', V.t('Play/Pause'), ['MediaPlayPause'], [179, 10252], { tizen: 'MediaPlayPause', group: 'media', usual: V.t('play / pause') }),
     B('play', V.t('Play'), ['MediaPlay'], [415, 250], { vk: 'VK_PLAY', tizen: 'MediaPlay', group: 'media', usual: V.t('play') }),
     B('pause', V.t('Pause'), ['MediaPause'], [19], { vk: 'VK_PAUSE', tizen: 'MediaPause', group: 'media', usual: V.t('pause') }),
+    B('rec', V.t('Record'), ['MediaRecord'], [416], { vk: 'VK_RECORD', tizen: 'MediaRecord', group: 'media', usual: V.t('record, in the guide and on a channel') }),
     B('stop', V.t('Stop'), ['MediaStop'], [413, 178], { vk: 'VK_STOP', tizen: 'MediaStop', group: 'media' }),
     B('rewind', V.t('Rewind'), ['MediaRewind'], [412, 227], { vk: 'VK_REWIND', tizen: 'MediaRewind', group: 'media', usual: V.t('back a few seconds') }),
     B('ffwd', V.t('Fast forward'), ['MediaFastForward'], [417, 228], { vk: 'VK_FAST_FWD', tizen: 'MediaFastForward', group: 'media', usual: V.t('forward a few seconds') }),
@@ -158,7 +160,7 @@
     V.runAction(act);
   }, true);
 
-  // ------------------------------------------------------------ Settings → Remote and keyboard
+  // ------------------------------------------------------------ Settings → TV and remote → What the buttons do
   var GROUPS = [['colour', V.t('Coloured buttons')], ['menu', V.t('Menu and Info')], ['media', V.t('Media keys')], ['number', V.t('Number keys')], ['spare', V.t('Spare keyboard keys')]];
   var actionOptions = function (cur, b) {
     var ids = ['default', 'none'].concat(Object.keys(V.actions));
@@ -166,20 +168,27 @@
     if (cur && cur.indexOf('channel:') === 0) html += '<option value="' + V.esc(cur) + '" selected>' + V.esc(V.actionLabel(cur)) + '</option>';
     return html + '<option value="__channel">' + V.t('A channel…') + '</option>';
   };
-  function section() {
+  /** The buttons, a group at a time, each with what it does now (Settings → TV and remote → What the buttons do). */
+  var shown = {}; // (the groups that are open)
+  V.remoteKeysHtml = function () {
     var m = mapping();
-    var rows = GROUPS.filter(function (g) { return g[0] !== 'spare' || desktop(); }).map(function (g) {
-      var list = BUTTONS.filter(function (b) { return b.group === g[0]; });
-      return '<h3>' + g[1] + '</h3>' + (g[0] === 'number' ? '<p class="dim small">' + V.t('While live TV is playing, the number keys still go to a channel number.') + '</p>' : '') +
-        '<div class="km-grid">' + list.map(function (b) {
-          var hid = 'km-u-' + b.id;
-          return '<label class="field km-row"><span>' + (b.colour ? '<i class="km-dot" style="background:' + b.colour + '"></i>' : '') + (b.group === 'number' || b.group === 'spare' ? V.esc(b.label) : V.t('{label} button', { label: V.esc(b.label) })) + '</span><select class="input" data-km="' + b.id + '" aria-describedby="' + hid + '">' + actionOptions(m[b.id], b) + '</select><small class="dim km-usual" id="' + hid + '">' + V.t('Usual: {usual}', { usual: V.esc(b.usual) }) + '</small></label>';
-        }).join('') + '</div>';
-    }).join('');
-    return '<section class="card-sec" id="st-remote">' + V.secHead('Remote and keyboard') + '<p class="dim">' + V.t('Choose what the buttons do on <b>this device</b> (remotes differ). Buttons left on “Usual” work as they always have.') + (ownHere() ? '' : ' ' + V.t('This device is using your profile’s default.')) + '</p>' +
-      '<div class="btn-row"><button class="btn" data-km-detect>' + V.icon('remote') + ' ' + V.t('Press a button to see what it’s called') + '</button></div>' + rows +
-      '<div class="btn-row"><button class="btn" data-km-def>' + V.t('Make this my default on all my devices') + '</button>' + (ownHere() ? '<button class="btn" data-km-usedef>' + V.t('Use my default here') + '</button>' : '') + '<button class="btn ghost" data-km-reset>' + V.t('Back to the usual buttons') + '</button></div></section>';
-  }
+    return '<p class="dim">' + V.t('For <b>this device</b>: remotes differ. “Usual” is what a button has always done.') + (ownHere() ? '' : ' ' + V.t('This device is using your profile’s default.')) + '</p>' +
+      '<div class="btn-row"><button class="btn" data-km-detect>' + V.icon('remote') + ' ' + V.t('Press a button to see what it’s called') + '</button></div>' +
+      GROUPS.filter(function (g) { return g[0] !== 'spare' || desktop(); }).map(function (g) {
+        var list = BUTTONS.filter(function (b) { return b.group === g[0]; }), open = g[0] === 'colour' || g[0] === 'menu' || shown[g[0]];
+        // (Ten number keys and eight for playing, that few change: each group under its name.)
+        var set = list.filter(function (b) { return m[b.id] && m[b.id] !== 'default'; }).length;
+        return (g[0] === 'colour' || g[0] === 'menu' ? '<h3>' + g[1] + '</h3>' : '<button type="button" class="st-row st-go km-more" data-km-group="' + g[0] + '" aria-expanded="' + !!open + '"><span class="st-l"><b>' + g[1] + '</b></span><span class="st-v">' + (set ? V.tn(set, '{n} changed', '{n} changed') : V.t('Usual')) + '</span>' + V.icon('next', 'st-chev st-dn') + '</button>') + '<div' + (open ? '' : ' hidden') + '>' + (g[0] === 'number' ? '<p class="dim small">' + V.t('While live TV is playing, the number keys still go to a channel number.') + '</p>' : '') +
+          '<div class="km-grid">' + list.map(function (b) {
+            var says = b.group === 'number' || b.group === 'spare' ? V.esc(b.label) : V.t('{label} button', { label: V.esc(b.label) }), now = m[b.id];
+            return '<label class="st-row st-pick"><span class="st-l"><b>' + (b.colour ? '<i class="km-dot" style="background:' + b.colour + '"></i>' : '') + says + '</b></span><span class="st-v" aria-hidden="true">' + V.esc(now && now !== 'default' ? V.actionLabel(now) : usualOf(b)) + '</span>' + V.icon('next', 'st-chev st-dn') + '<select data-menu="right" data-km="' + b.id + '" aria-label="' + says + '">' + actionOptions(now, b) + '</select></label>';
+          }).join('') + '</div></div>';
+      }).join('') +
+      '<div class="btn-row"><button class="btn" data-km-def>' + V.t('The same on all my devices') + '</button>' + (ownHere() ? '<button class="btn" data-km-usedef>' + V.t('Use my default here') + '</button>' : '') + '<button class="btn ghost" data-km-reset>' + V.t('Back to the usual buttons') + '</button></div>';
+  };
+  var usualOf = function (b) { return b.usual.charAt(0).toUpperCase() + b.usual.slice(1); };
+  /** How many buttons do something else than usual ('' : none). */
+  V.remoteKeysNow = function () { var m = mapping(), n = Object.keys(m).filter(function (k) { return byId[k] && m[k] && m[k] !== 'default'; }).length; return n ? V.tn(n, '{n} changed', '{n} changed') : V.t('Usual'); };
   /** Pick a channel for a button. Resolves to its key, or null. */
   function pickChannel() {
     return V.dialog({
@@ -224,50 +233,40 @@
       },
     }).then(function (v) {
       if (v !== 'change' || !last) return;
+      if (last.group !== 'colour' && last.group !== 'menu' && !shown[last.group]) { var gb = V.$('[data-km-group="' + last.group + '"]', view); if (gb) gb.click(); }
       var sel = V.$('[data-km="' + last.id + '"]', view);
       if (sel) { sel.scrollIntoView({ block: 'center' }); sel.focus(); }
     });
   }
-  var origSettings = V.routes.settings;
-  V.routes.settings = function (view, r) {
-    origSettings(view, r);
-    var keysBtn = V.$('[data-a=keys]', view);
-    var after = keysBtn ? keysBtn.closest('section') : null;
-    var wrap = document.createElement('div');
-    wrap.innerHTML = section();
-    var sec = wrap.firstChild;
-    if (after && after.parentNode) after.parentNode.insertBefore(sec, after.nextSibling); else (V.$('.settings', view) || view).appendChild(sec);
+  /** The buttons' list, once it's opened (sec). changed(): what it's set to is said again. */
+  V.bindRemoteKeys = function (sec, changed) {
+    if (sec._keys) return;
+    sec._keys = true;
     // (Drawn again: the focus goes to the same control in the new copy, else the first button, for TV remotes.)
     var redraw = function (focusSel) {
-      var w = document.createElement('div'); w.innerHTML = section(); var n = w.firstChild;
-      sec.parentNode.replaceChild(n, sec); sec = n; bind();
-      if (focusSel) { var f = V.$(focusSel, sec) || V.$('[data-km-detect]', sec); if (f) f.focus({ preventScroll: true }); }
+      sec.innerHTML = V.remoteKeysHtml();
+      var f = V.$(focusSel, sec) || V.$('[data-km-detect]', sec); if (f) f.focus({ preventScroll: true });
+      changed();
     };
-    var bind = function () {
-      sec.addEventListener('change', function (e) {
-        var s = e.target.closest('[data-km]');
-        if (!s) return;
-        e.stopPropagation();
-        var id = s.dataset.km;
-        if (s.value === '__channel') {
-          pickChannel().then(function (k) { if (k) { setHere(id, 'channel:' + k); V.toast(V.t('Saved for this device')); } redraw('[data-km="' + id + '"]'); });
-          return;
-        }
-        var own = ownHere();
-        setHere(id, s.value);
-        V.toast(V.t('Saved for this device'));
-        // (The first change here gives this device its own buttons: the note and "Use my default here" follow.)
-        if (!own) redraw('[data-km="' + id + '"]');
-      });
-      sec.addEventListener('click', function (e) {
-        if (e.target.closest('[data-km-detect]')) detector(sec);
-        else if (e.target.closest('[data-km-def]')) { V.setPref('remoteKeys', Object.assign({}, mapping())); V.toast(V.t('Saved as your default — your other devices use it unless they have their own.')); }
-        else if (e.target.closest('[data-km-usedef]')) { V.ls.del('remoteKeys'); redraw('[data-km-def]'); V.toast(V.t('This device uses your default now')); }
-        else if (e.target.closest('[data-km-reset]')) { V.ls.set('remoteKeys', {}); redraw('[data-km-reset]'); V.toast(V.t('The buttons work as usual on this device')); }
-      });
-    };
-    bind();
-    // "#/settings?s=remote" (from the quick launcher): straight to this section.
-    if (r && r.q && r.q.get('s') === 'remote') setTimeout(function () { sec.scrollIntoView({ block: 'start' }); var f = V.$('select, button', sec); if (f) f.focus({ preventScroll: true }); }, 80);
+    // (What there was, for Undo.)
+    var keep = function () { var l = V.ls.get('remoteKeys', null), d = V.pref('remoteKeys'); return function () { if (l) V.ls.set('remoteKeys', l); else V.ls.del('remoteKeys'); V.setPref('remoteKeys', d || {}); redraw('[data-km-reset]'); }; };
+    sec.addEventListener('change', function (e) {
+      var s = e.target.closest('[data-km]');
+      if (!s) return;
+      e.stopPropagation();
+      var id = s.getAttribute('data-km');
+      if (s.value === '__channel') { pickChannel().then(function (k) { if (k) setHere(id, 'channel:' + k); redraw('[data-km="' + id + '"]'); }); return; }
+      setHere(id, s.value);
+      redraw('[data-km="' + id + '"]'); // (the note above, "Use my default here" and what's usual follow)
+    });
+    sec.addEventListener('click', function (e) {
+      var gr = e.target.closest('[data-km-group]');
+      if (gr) { var g = gr.getAttribute('data-km-group'); shown[g] = !shown[g]; gr.setAttribute('aria-expanded', String(shown[g])); gr.nextSibling.hidden = !shown[g]; return; }
+      var undo = keep(), act = { label: V.t('Undo'), fn: undo };
+      if (e.target.closest('[data-km-detect]')) detector(sec);
+      else if (e.target.closest('[data-km-def]')) { V.setPref('remoteKeys', Object.assign({}, mapping())); V.toast(V.t('Saved as your default — your other devices use it unless they have their own.'), { action: act }); }
+      else if (e.target.closest('[data-km-usedef]')) { V.ls.del('remoteKeys'); redraw('[data-km-def]'); V.toast(V.t('This device uses your default now'), { action: act }); }
+      else if (e.target.closest('[data-km-reset]')) { V.ls.set('remoteKeys', {}); redraw('[data-km-reset]'); V.toast(V.t('The buttons work as usual on this device'), { action: act }); }
+    });
   };
 })();

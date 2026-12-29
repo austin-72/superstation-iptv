@@ -1,0 +1,128 @@
+/* 3.2.0: a child's pages (web/js/kidshome.js) and the parents' "Children" page (web/js/family.js). */
+
+/* ---- A child's Home: big pictures, few words. */
+.kid-page > .rows:first-of-type { padding-top: .9rem; }
+.kid-page .row-h h2 { font-size: 1.45rem; }
+.kid-page .row-scroll { gap: .9rem; }
+.kid-page .row-scroll .card { width: clamp(9.2rem, 20vw, 13.5rem); }
+.kid-page .kid-first .row-scroll .card { width: clamp(11.5rem, 25vw, 17rem); }
+.kid-page .kid-tv .row-scroll .card { width: clamp(9.2rem, 20vw, 13.5rem); }
+.kid-page .card-art { border-radius: 16px; }
+.kid-page .card-t { font-size: 1.05rem; font-weight: 750; }
+.kid-page .card-s { font-size: .9rem; }
+.kid-page .card .bar { height: 8px; border-radius: 4px; left: 10px; right: 10px; bottom: 10px; }
+.kid-page .card .bar i { border-radius: 4px; }
+.kid-page .card .badge.new { font-size: .8rem; }
+/* (What plays at the first press has a Play sign on it.) */
+.kid-first .card-art::after { content: ''; position: absolute; left: 50%; top: 50%; width: 3.6rem; height: 3.6rem; margin: -1.8rem 0 0 -1.8rem; border-radius: 50%; background: rgba(0, 0, 0, .55) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fff'%3E%3Cpath d='M8.5 5.8v12.4a.8.8 0 0 0 1.2.7l9.6-6.2a.8.8 0 0 0 0-1.4L9.7 5.1a.8.8 0 0 0-1.2.7z'/%3E%3C/svg%3E") center / 58% no-repeat; box-shadow: 0 0 0 3px rgba(255, 255, 255, .85); pointer-events: none; }
+.kid-first .card:focus-visible .card-art::after, .kid-first .card:focus .card-art::after { background-color: var(--accent); }
+/* (A channel has the poster of what's on; without one, its own picture on the same tile.) */
+.kid-tv .card[href^="#/channel"] .card-art img { object-fit: contain; padding: 14%; }
+.kid-h { font-size: 1.45rem; margin: 1.6rem 0 .8rem; }
+.kid-foot { padding: 1rem var(--gutter) 2.5rem; text-align: center; }
+
+.kid-page .kid-kinds { margin: 0 0 1.2rem; gap: .6rem; }
+.kid-page > .page-h + .kid-wall { margin-top: 1rem; }
+.kid-page .kid-kinds .chip { font-size: 1.1rem; padding: .6rem 1.2rem; min-height: 48px; }
+.kid-page .kid-wall .grid.poster { grid-template-columns: repeat(auto-fill, minmax(clamp(9.2rem, 19vw, 13rem), 1fr)); gap: 1.2rem 1rem; }
+
+.tv .kid-page .row-h h2 { font-size: 1.6rem; }
+.tv .kid-page .row-h { margin-bottom: .75rem; }
+.tv .kid-page .row-scroll .card { width: 12.5rem; }
+.tv .kid-page .kid-first .row-scroll .card { width: 15.5rem; }
+.tv .kid-page .kid-tv .row-scroll .card { width: 12.5rem; }
+.tv .kid-page .kid-wall .grid.poster { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+html.tv .osk-on .kid-page .kid-wall .grid.poster { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* ---- The rest of a child's app: less of what's for grown-ups. (All of it is still there with the simple pages off.) */
+.kid #topbar [data-nav=guide], .kid #topbar [data-nav=radio], .kid .tp-src, .kid .tp-pill[data-a=bell], .kid .tp-pill[data-a=more], .kid .pal-launch { display: none !important; }
+
+/* A title's page: play, the episodes, others like it. No trailer (it's YouTube's own player, and a way to YouTube), nor lists by kind or by actor. */
+.kid .tp-pill[data-a=trailer], .kid .tp-genres, .kid .tp-credits, .kid .tp-social, .kid [data-a=dlseason], .kid .tp-tabs [data-tab=details], .kid .tp-tabs [data-tab=cast], .kid .tp-tabs [data-tab=reviews], .kid .tp-stacked .tp-panel[data-panel=details], .kid .tp-stacked .tp-panel[data-panel=cast], .kid .tp-stacked .tp-panel[data-panel=reviews], .kid .ep .icon-btn { display: none !important; }
+.kid .tp-play { font-size: 1.3rem; padding: 1rem 2rem; }
+html:not(.tv) .kid .ep-art { width: clamp(9rem, 22vw, 15rem); }
+.kid .ep-t b { font-size: 1.15rem; }
+/* The player: speed, colours, "open in another app" and what's for sending or marking aren't a child's to find. */
+.kid #player-layer .pbtn[data-a=gear], .kid #player-layer .pbtn[data-a=party], .kid #player-layer .pbtn[data-a=bookmark] { display: none !important; }
+
+.kid #topbar .mainnav a { display: inline-flex; align-items: center; }
+.kid #topbar .kn-i { width: 1.35em; height: 1.35em; margin-right: .45rem; flex: none; }
+.kid #topbar .mainnav a.on .kn-i { color: var(--accent); }
+@media (max-width: 760px) {
+  /* (All five on a phone, the picture over the word: "My List" was half off the screen.) */
+  html:not(.tv) body.kid:not(.docked) { --top: calc(112px + env(safe-area-inset-top)); }
+  html:not(.tv) .kid #topbar .mainnav { height: 58px; justify-content: space-around; padding: 0 4px; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  html:not(.tv) .kid #topbar .mainnav a { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; padding: .2rem 0 .45rem; font-size: .78rem; min-height: 54px; }
+  html:not(.tv) .kid #topbar .kn-i { width: 1.55rem; height: 1.55rem; margin: 0 0 .1rem; }
+  html:not(.tv) .kid #topbar .mainnav a.on::after { left: 25%; right: 25%; }
+}
+
+.kid-q { font-size: 3rem; font-weight: 800; text-align: center; margin: .4rem 0 1rem; }
+.kid-as { display: flex; justify-content: center; gap: .6rem; }
+.kid-as .btn { flex: 1 1 0; min-width: 0; padding-left: .4rem; padding-right: .4rem; justify-content: center; font-size: 1.3rem; }
+
+@media (max-width: 600px) {
+  .kid-page .kid-kinds { flex-wrap: nowrap; overflow-x: auto; margin-left: calc(var(--gutter) * -1); margin-right: calc(var(--gutter) * -1); padding: 0 var(--gutter); scrollbar-width: none; }
+  .kid-page .kid-kinds::-webkit-scrollbar { display: none; }
+  .kid-page .kid-kinds .chip { flex: 0 0 auto; }
+}
+
+/* ---- "Children": each child's day, for a parent. */
+.children { max-width: 62rem; }
+.ch-note { display: flex; gap: .8rem; align-items: flex-start; }
+.ch-note > .icon { flex: 0 0 auto; width: 1.4em; height: 1.4em; color: var(--accent); }
+.ch-note p { margin: 0 0 .4rem; }
+.ch-note p:last-child { margin: 0; }
+.ch-kid header { display: flex; align-items: center; gap: 1rem; }
+.ch-kid header h2 { margin: 0; }
+.ch-now { margin: .1rem 0 0; font-size: 1.05rem; }
+.ch-kid h3 { margin: 1.1rem 0 .5rem; }
+.ch-kid .btn-row { margin-top: .7rem; }
+.ch-ask { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .8rem; padding: .7rem .9rem; border-radius: 12px; background: var(--card2, rgba(127, 127, 127, .16)); }
+.ch-ask > span { flex: 1 1 12rem; }
+.ch-list { list-style: none; margin: 0; padding: 0; }
+.ch-list li { display: flex; align-items: center; gap: .8rem; padding: .45rem 0; border-top: 1px solid var(--line, rgba(127, 127, 127, .2)); }
+.ch-list li:first-child { border-top: 0; }
+.ch-list .btn { flex: 0 0 auto; }
+.ch-a { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: .8rem; color: inherit; text-decoration: none; border-radius: 8px; }
+.ch-pic { flex: 0 0 auto; width: 2.6rem; height: 3.7rem; border-radius: 6px; overflow: hidden; background: rgba(127, 127, 127, .2); display: flex; align-items: center; justify-content: center; }
+.ch-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ch-t { min-width: 0; display: block; }
+.ch-t b, .ch-t small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-t small { color: var(--dim); margin-top: .15rem; }
+.ch-t em { color: var(--warn, #e0a030); font-style: normal; }
+.kp-l { display: flex; flex-direction: column; gap: .5rem; }
+.kp-b { display: flex; align-items: center; gap: .8rem; text-align: left; padding: .8rem 1rem; border-radius: 12px; border: 1px solid var(--line, rgba(127, 127, 127, .3)); background: none; color: inherit; font: inherit; cursor: pointer; }
+.kp-b small { display: block; color: var(--dim); }
+.kp-o { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 2px solid var(--dim); }
+.kp-b[aria-checked=true] { border-color: var(--accent); }
+.kp-b[aria-checked=true] .kp-o { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--bg, #000); }
+.kp-b:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* ---- Time's up on a child's profile: the pictures are asleep, and so is theirs. */
+.kid.st-up .kid-page .card-art { filter: grayscale(1); opacity: .4; }
+.kid.st-up .kid-first .card-art::after { display: none; }
+dialog.st-end.kid-end { width: min(34rem, calc(100vw - 24px)); }
+/* (A phone on its side: a smaller picture, so that both buttons are there without scrolling.) */
+@media (max-height: 520px) {
+  html:not(.tv) .st-end-b { padding: .6rem 1rem .4rem; }
+  html:not(.tv) .st-end-b h2 { margin-bottom: .2rem; }
+  html:not(.tv) .st-end-b .btn-row { margin: .4rem 0 0; }
+  html:not(.tv) .kid-end .kid-sleep, html:not(.tv) .kid-end .kid-sleep .avatar { width: 5rem; height: 5rem; }
+}
+.kid-end h2 { font-size: 2.1rem; margin: .8rem 0 .3rem; }
+.kid-end p { font-size: 1.2rem; }
+.kid-end .btn { font-size: 1.15rem; padding: .8rem 1.4rem; }
+.kid-sleep { position: relative; display: inline-block; width: 9rem; height: 9rem; }
+.kid-sleep .avatar { display: block; width: 9rem; height: 9rem; filter: brightness(.7); }
+.kid-sleep > span { position: absolute; right: -1.2rem; top: -.8rem; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: #f5d76e; color: #40300a; display: flex; align-items: center; justify-content: center; }
+.kid-sleep > span .icon, .kid-sleep > span .i { width: 2.2rem; height: 2.2rem; }
+.st-left { flex: 0 1 12rem; height: .7rem; border-radius: 1rem; background: rgba(127, 127, 127, .3); overflow: hidden; display: block; }
+.st-left[hidden] { display: none; }
+.st-left i { display: block; height: 100%; border-radius: 1rem; background: var(--ok); }
+.st-note.low .st-left i { background: var(--warn); }
+
+/* ---- "Who's watching?" on a TV: with a handful of people, pictures a small child can tell apart from the sofa. */
+html.tv .pf-few .pf .avatar.xl { width: 9rem; height: 9rem; }
+html.tv .pf-few .pf-n { font-size: 1.25rem; }

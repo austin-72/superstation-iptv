@@ -21,7 +21,7 @@ V.showProfiles = function () {
     return;
   }
   var last = V.ls.get('lastProfile');
-  scr.innerHTML = '<div class="pf-wrap"><div class="pf-brand">' + V.esc(brand.name || '') + '</div><h1>' + V.t('Who’s watching?') + '</h1><ul class="pf-grid" role="list">' +
+  scr.innerHTML = '<div class="pf-wrap"><div class="pf-brand">' + V.esc(brand.name || '') + '</div><h1>' + V.t('Who’s watching?') + '</h1><ul class="pf-grid' + (b.profiles.length < 7 ? ' pf-few' : '') + '" role="list">' +
     b.profiles.map(function (p) {
       return '<li><button class="pf" data-id="' + p.id + '"' + (p.id === last ? ' data-last' : '') + ' aria-label="' + V.esc(p.name) + (p.hasPin ? ', ' + V.t('PIN protected') : '') + (p.kids ? ', ' + V.t('kids profile') : '') + '">' + V.avatar(p.avatar, 'xl') +
         // (2.9: the lock after the name and "Admin" as a label like "Kids" — nothing on top of the picture; and which
@@ -36,10 +36,16 @@ V.showProfiles = function () {
     var p = e.target.closest('[data-id]');
     if (p) return V.selectProfile(p.dataset.id);
     if (e.target.closest('[data-add]')) return V.addProfileDialog();
-    if (e.target.closest('[data-signout]')) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }).catch(V.fail);
+    // (Asked first, as in the profile menu: a child's press here had the whole family type the site password with a remote.)
+    if (e.target.closest('[data-signout]')) V.signOut();
   };
   var f = V.$('[data-last]', scr) || V.$('.pf', scr);
   if (f) setTimeout(function () { f.focus(); }, 30);
+};
+
+/** This device signed out: asked first, as the site password is needed to come back. */
+V.signOut = function () {
+  V.confirm(V.t('Sign out of this device? You’ll need the site password to come back.'), { ok: V.t('Sign out') }).then(function (ok) { if (ok) return V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }); }).catch(V.fail);
 };
 
 V.selectProfile = function (id, pin) {
@@ -62,21 +68,31 @@ V._selectProfile = function (id, pin) {
   });
 };
 
-/** A big number pad for PINs (works with a TV remote, a keyboard and touch). Resolves to the PIN or null. */
-V.pinPad = function (p, error) {
+/**
+ * A big number pad for PINs (works with a TV remote, a keyboard and touch). Resolves to the PIN or null.
+ * o.title: another question than this profile's PIN (choosing a new one: settings.js), and nothing to remember.
+ */
+V.pinPad = function (p, error, o) {
   return V.dialog({
-    title: V.t('Enter the PIN for {name}', { name: p.name }), cls: 'pin-dlg',
+    title: o && o.title ? o.title : V.t('Enter the PIN for {name}', { name: p.name }), cls: 'pin-dlg',
     body: '<div class="pin-av">' + V.avatar(p.avatar, 'lg') + '</div><div class="pin-dots" aria-live="polite"></div>' + (error ? '<p class="err center">' + V.esc(V.t(error)) + '</p>' : '') + // (the server's words, in the app's language when its file has them)
       '<input class="pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="' + V.t('PIN') + '" autofocus>' +
-      '<label class="check pin-remember"><input type="checkbox" data-remember' + (V.ls.get('pinRemember', true) ? ' checked' : '') + '><span>' + V.t('Remember on this device') + '</span></label>' +
+      (o && o.title ? '' : '<label class="check pin-remember"><input type="checkbox" data-remember' + (V.ls.get('pinRemember', true) ? ' checked' : '') + '><span>' + V.t('Remember on this device') + '</span></label>') +
       '<div class="pin-keys">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 'del', 0, 'ok'].map(function (k) { return '<button class="pin-k' + (k === 'ok' ? ' primary' : '') + '" data-k="' + k + '" aria-label="' + (k === 'del' ? V.t('Delete') : k === 'ok' ? V.t('OK') : k) + '">' + (k === 'del' ? V.icon('back') : k === 'ok' ? V.icon('check') : k) + '</button>'; }).join('') + '</div>',
     onOpen: function (d, finish) {
       var inp = V.$('.pin-input', d), dots = V.$('.pin-dots', d);
       var draw = function () { dots.innerHTML = Array.from({ length: Math.max(4, inp.value.length) }, function (_, i) { return '<i class="' + (i < inp.value.length ? 'on' : '') + '"></i>'; }).join(''); };
       draw();
       inp.addEventListener('input', function () { inp.value = inp.value.replace(/\D/g, '').slice(0, 8); draw(); });
-      V.$('[data-remember]', d).addEventListener('change', function (e) { V.ls.set('pinRemember', e.target.checked); });
-      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && inp.value.length >= 4) finish(inp.value); });
+      var rem = V.$('[data-remember]', d);
+      if (rem) rem.addEventListener('change', function (e) { V.ls.set('pinRemember', e.target.checked); });
+      // (3.2.0: the same press of Enter went on to the button the pad was opened from, and "Change PIN" opened it again.)
+      inp.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; e.preventDefault(); if (inp.value.length >= 4) finish(inp.value); });
+      // A TV: starts on the 5, in the middle, nearest to all the others; the remote's own number keys work from any of them.
+      if (V.tvMode) {
+        setTimeout(function () { var five = V.$('[data-k="5"]', d); if (five && !inp.value) five.focus(); }, 60);
+        d.addEventListener('keydown', function (e) { if (e.target === inp || !/^[0-9]$/.test(e.key || '')) return; e.preventDefault(); if (inp.value.length < 8) { inp.value += e.key; draw(); } });
+      }
       d.addEventListener('click', function (e) {
         var b = e.target.closest('[data-k]');
         if (!b) return;
@@ -113,6 +129,7 @@ V.avatarPicker = function (current, opts) {
       };
       var curCat = A.categories.findIndex(function (c) { return current >= c.from && current <= c.to; });
       show(curCat >= 0 ? curCat : 0);
+      if (V.tvMode) setTimeout(function () { var on = V.$('.av-pick.on', d) || V.$('.av-pick', d); if (on) on.focus(); }, 60); // (it started on the cross that closes it)
       d.addEventListener('click', function (e) { var b = e.target.closest('[data-cat]'); if (b) show(+b.dataset.cat); var a = e.target.closest('[data-av]'); if (a) finish(+a.dataset.av); });
       var ph = V.$('[data-photo]', d);
       if (ph) ph.onchange = function () {
@@ -188,13 +205,29 @@ V.leaveProfile = function (lock) {
   V.rt.close();
   // (A setting changed just before is saved to this profile first, not to the next one picked.)
   V.flushPrefs().then(function () { return V.api('/api/profiles/leave', { body: { lock: !!lock } }); }).catch(function () {}).then(function () {
-    S.profile = null; S.data = null; S.items = []; S.recs = null; S.recsAt = 0; V._recsLoading = null; V._details = null; S.socialCache = null; S.recentShares = null; S.extra = new Map();
+    S.profile = null; S.data = null; S.items = []; S.recs = null; S.recsAt = 0; V._recsLoading = null; V._details = null; S.socialCache = null; S.extra = new Map();
     V.epg.clear();
     // (3.0.9: the server can't be reached — a phone with no signal: the profiles as last known. The page was left as it
     // was with nobody's data in it, and every tap on it was an error, until it was loaded again.)
     return V.api('/api/boot').catch(function (e) { if (!S.boot || !S.boot.profiles) throw e; return S.boot; });
   }).then(function (b) { S.boot = b; V.applyTheme(V.ls.get('theme', 'midnight')); V.showProfiles(); });
 };
+
+/** Straight to another profile (the profile menu, the quick launcher): its PIN pad if it has one; cancelling it leaves "Who's watching?". */
+V.switchProfile = function (id) {
+  if (V.watch && V.watch.it) V.closePlayer();
+  // The page's own clean-up too (multiview tiles would otherwise keep streaming behind "Who's watching?").
+  if (V.pageCleanup) { try { V.pageCleanup(); } catch (e) {} V.pageCleanup = null; }
+  V.rt.close();
+  // As "Switch profile" does, then straight into the one picked (its PIN pad if it has one; cancelling it leaves
+  // you on "Who's watching?").
+  // (A setting changed just before is saved to this profile first, not to the one switched to.)
+  V.flushPrefs().then(function () { return V.api('/api/profiles/leave', { body: {} }); }).catch(function () {}).then(function () {
+    S.profile = null; S.data = null; S.items = []; S.recs = null; S.recsAt = 0; V._recsLoading = null; V._details = null; S.socialCache = null; S.extra = new Map();
+    V.epg.clear();
+    return V.api('/api/boot').catch(function (e) { V.fail(e); return S.boot; }); // (as in V.leaveProfile: not a page with nothing behind it)
+  }).then(function (b) { S.boot = b; V.showProfiles(); return V.selectProfile(id); }).catch(V.fail);
+}
 
 /** A file → a centred square JPEG data URL of size×size (photos are shrunk before they're sent). */
 V.squareImage = function (file, size) {

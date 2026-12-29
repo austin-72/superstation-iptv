@@ -1,0 +1,79 @@
+/* Home (3.2.0): the banner over Continue watching, its cards, and what a row ends with. (web/js/home.js) Its older styles are
+   in app.css, p27.css and p28.css. */
+/* ---- Home, 3.2.0: what you're in the middle of. The banner only as high as it needs to be to say what Resume does; under
+   it narrower cards, so that five of them are on the screen where there were three or four, each with a play button and
+   its options (web/js/home.js V.cwWrap). */
+@media (min-width: 761px) {
+  .view-home .hero.hero-res { min-height: min(46vh, 30rem); padding-top: calc(var(--top) + 1.4rem); padding-bottom: clamp(1.4rem, 2.6vw, 2.4rem); }
+  .view-home .hero.hero-res .hero-t { font-size: clamp(2rem, 4.4vw, 3.4rem); }
+  .view-home .hero.hero-res .hero-t .t-logo { max-height: 6rem; }
+}
+@media (max-width: 760px) { .view-home .hero-acts { gap: .5rem; } 
+  /* (A light look on a phone: the names in the bar are white there, for the banner's picture under it, and the bar was light.) */
+  html.theme-light body[data-page=home]:not(.scrolled):has(#view .hero) #topbar { background: linear-gradient(to bottom, rgba(0, 0, 0, .62), rgba(0, 0, 0, .3)) !important; }
+}
+/* (The picture as a line of text had room for a letter's tail under it: the banner could be moved by that much, a remote
+   going to Play did, and a stripe of the title's colour stood along its bottom edge.) */
+.hero-bg img { display: block; }
+html.tv .view-home .hero { min-height: 50vh; padding-top: calc(var(--top) + 1rem); padding-bottom: 1.8rem; }
+html.tv .view-home .hero.hero-res { min-height: 40vh; padding-top: calc(var(--top) + 1rem); padding-bottom: 1.2rem; }
+html.tv .view-home .hero .hero-acts { margin-top: .8rem; }
+.cw { position: relative; flex: none; width: clamp(10rem, 17vw, 15.5rem); scroll-snap-align: start; }
+.row-scroll .cw .card.wide { width: 100%; }
+.cw-play, .cw-more { position: absolute; display: flex; align-items: center; justify-content: center; border: 0; padding: 0; cursor: pointer; color: #fff; }
+/* (In the middle of the picture: the picture's own box, whatever the lines under it take. 56.25%: 16 to 9.) */
+.cw-play { left: 50%; top: calc(clamp(10rem, 17vw, 15.5rem) * .28125); width: 2.7rem; height: 2.7rem; margin: -1.35rem 0 0 -1.35rem; border-radius: 50%; background: rgba(10, 12, 18, .62); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .75); transition: background .15s, transform .15s; }
+.cw-play .i { width: 1.2rem; height: 1.2rem; margin-left: .1rem; }
+.cw-play:hover, .cw-play:focus-visible { background: var(--accent); color: var(--on); transform: scale(1.1); }
+/* (In the picture's corner: under it, the names had two thirds of the card's width.) */
+.cw-more { right: 0; top: 0; width: 2.5rem; height: 2.4rem; border-radius: 0 var(--r) 0 var(--r); background: none; }
+.cw-more .i { width: 1.25rem; height: 1.25rem; -webkit-filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .9)); filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .9)); }
+.cw-more:hover, .cw-more:focus-visible, .cw-more[aria-expanded=true] { background: rgba(10, 12, 18, .72); }
+/* A remote: a row's "See all" is its last card. And smaller cards than on other pages: a whole row and the start of the next. */
+.card.tail { align-self: flex-start; border: 0; padding: 0; background: none; font: inherit; text-align: center; cursor: pointer; }
+.card.tail .card-art { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.tail-in { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: .6rem; color: var(--text); font-size: .95rem; line-height: 1.25; }
+.tail-in .i { width: 1.6rem; height: 1.6rem; margin-bottom: .5rem; color: var(--dim); }
+.ol-all { flex: none; width: 11rem; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; text-decoration: none; color: var(--text); }
+html.tv .ol-all:focus { outline: none; box-shadow: 0 0 0 4px #fff; }
+html.tv .view-home .row-scroll .card { width: 11.5rem; }
+html.tv .view-home .row-scroll .card.wide, html.tv .view-home .row-scroll .card.channel { width: 15.5rem; }
+html.tv .view-home .row { margin-bottom: 1.3rem; }
+/* A row's options, by its name: there when the mouse is on the row (a finger holds the name). */
+.view-home .row-h .row-dots { width: 1.9rem; height: 1.9rem; min-width: 0; min-height: 0; align-self: center; margin: 0 0 .5rem -.4rem; border: 0; background: none; color: var(--dim); opacity: 0; }
+.view-home .row:hover .row-dots, .view-home .row-h .row-dots:focus-visible, .view-home .row-h .row-dots[aria-expanded=true] { opacity: 1; }
+.view-home .row-h .row-dots:hover { color: var(--text); background: var(--card2); }
+@media (hover: none) { .view-home .row-h .row-dots { display: none; } .view-home .row-h h2 { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
+.rows-edit li.has-sub { flex-wrap: wrap; }
+.rows-sub { flex: 0 0 100%; display: flex; flex-wrap: wrap; padding: 0 0 .5rem 2rem; }
+.rows-sub .check { margin: 0 1.2rem 0 0; font-size: .92rem; }
+.row-wait .card-art, .row-wait .card-meta, .row-wait .card-t, .row-wait .card-s { display: block; }
+.row-wait .card-art { background: var(--card); }
+.cw-edit { list-style: none; margin: 0; padding: 0; }
+.cw-edit li { display: flex; align-items: center; justify-content: space-between; padding: .5rem 0; border-top: 1px solid var(--line); }
+.cw-edit .cw-e-t { display: flex; flex-direction: column; min-width: 0; margin-right: 1rem; }
+.cw-edit li.gone .cw-e-t { opacity: .45; text-decoration: line-through; }
+.cw-edit .btn { flex: none; min-width: 7rem; justify-content: center; }
+/* A mood's own page, "Pick for several of us": posters as on Movies and Series, and the moods in a line at the top. */
+.mood-tabs { margin: 0 calc(var(--gutter) * -1); padding: .2rem var(--gutter) .7rem; }
+.mood-tabs .chip { flex: none; }
+.mood-types { margin: 0 0 1rem; }
+@media (max-width: 700px) {
+  .view-mood .grid, .view-together .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .55rem; }
+  .view-mood .grid .card-meta, .view-together .grid .card-meta { font-size: .78rem; }
+}
+html.tv .view-mood .grid, html.tv .view-together .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2rem 1.2rem; }
+/* "Right now": who's watching is a tile as high as the channels' (web/js/rightnow.js), with the phone remote in its corner. */
+.rn.rn-strip .rn-ch.rn-pt { padding: 0; cursor: default; }
+.rn.rn-strip .rn-pt > .rn-row { display: flex; align-items: center; width: 100%; min-height: 5.2rem; margin: 0; padding: .85rem 1rem; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rn-pt .rn-rem { position: absolute; right: .4rem; top: .4rem; }
+.rn-pt > .rn-row:not(:last-child) .rn-tx { padding-right: 1.4rem; }
+html.tv .rn.rn-strip .rn-ch.rn-pt:focus-within { box-shadow: 0 0 0 4px #fff; transform: scale(1.04); }
+html.tv .rn-pt > .rn-row:focus { outline: none; }
+/* (A tile that's one link — a reminder, what was recorded: the whole tile is marked, as the ones beside it are.) */
+html.tv .rn.rn-strip .rn-sec { position: relative; }
+html.tv .rn.rn-strip .rn-sec > .rn-link:focus { outline: none; }
+html.tv .rn.rn-strip .rn-sec > .rn-link:focus::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 14px; box-shadow: 0 0 0 4px #fff; pointer-events: none; }
+html.tv.theme-light .rn.rn-strip .rn-sec > .rn-link:focus::after { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--text); }
+html.tv.theme-light .rn.rn-strip .rn-ch.rn-pt:focus-within, html.tv.theme-light .ol-all:focus { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--text); }
+@media (min-width: 1000px) { html.tv .view-home .rn.rn-strip .rn-sec:not(.rn-now) { width: 19rem; } }

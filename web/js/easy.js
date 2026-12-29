@@ -31,6 +31,31 @@
   var lastLook = 0;
   V.on('route', function () { if (Date.now() - lastLook > 5000) { lastLook = Date.now(); refresh(); } });
 
+  /** This profile's other screens, as last heard (TVs first): where something can be played, or controlled. */
+  V.screens = function () { return screens.slice().sort(function (a, b) { return (b.tv ? 1 : 0) - (a.tv ? 1 : 0); }); };
+  /**
+   * Plays it on another screen, where it was left (or pos). What plays here is closed first: the provider sees one viewer
+   * move, not two at once. The phone then is the remote for it.
+   */
+  var sentTo = {};
+  V.playOn = function (d, it, pos) {
+    var here = V.watch && V.watch.it, same = here && (here.k === it.k || (here.t === 'catchup' && here.catchupOf === it.k)), p = V.progressOf(it.k);
+    var live = it.t === 'live' || it.t === 'radio';
+    if (pos === undefined && same && V.player.vod && here.t !== 'catchup') pos = V.player._seekFrom();
+    if (pos === undefined && !live && it.t !== 'show' && p && !p.w && p.p > 20) pos = Math.max(0, p.p - 5);
+    if (here && V.closePlayer) V.closePlayer();
+    sentTo[d.conn] = Date.now() + 40000; // (its starting there is no news here: nudge)
+    return V.api('/api/devices/' + encodeURIComponent(d.conn) + '/command', { body: { cmd: 'play', k: it.t === 'catchup' ? it.catchupOf : it.k, sk: it.sk || undefined, pos: live ? undefined : pos } }).then(function () {
+      if (V.device.touch) { V.router.go('#/remote/' + encodeURIComponent(d.conn)); return; }
+      V.toast(V.t('Playing “{n}” on {name}', { n: it.n, name: d.name }), { action: { label: V.t('Remote'), fn: function () { V.router.go('#/remote/' + encodeURIComponent(d.conn)); } } });
+    }).catch(function (e) { if (e && e.status === 404) { refresh(); V.toast(V.t('{name} isn’t open any more.', { name: d.name }), { error: true }); } else V.fail(e); });
+  };
+  /** "Play on …" for a menu: one line for each of the other screens (three at most). */
+  V.playOnItems = function (it) {
+    if (isTV() || !it) return [];
+    return V.screens().slice(0, 3).map(function (d) { return { label: V.t('Play on {name}', { name: d.name + (d.profile ? ' · ' + d.profile : '') }), icon: 'cast', fn: function () { V.playOn(d, it); } }; });
+  };
+
   var playingOn = function () { return screens.filter(function (d) { return d.playing && !d.playing.hidden; }); };
   /** Where the Remote button goes: straight to the one other screen, or the list. */
   var target = function () {
@@ -61,9 +86,10 @@
   };
   // Your TV started playing something while you're on this phone: offer the remote (once per thing per screen).
   var nudge = function () {
-    if (S.nowPlaying || V.player && V.player.started) return;
+    if (S.nowPlaying || V.player && V.player.started || document.body.dataset.page === 'remote') { playingOn().forEach(function (d) { told[d.conn + '|' + d.playing.k] = true; }); return; } // (nor on the remote itself: it says so)
     playingOn().forEach(function (d) {
       var key = d.conn + '|' + d.playing.k;
+      if (V.remote && V.remote.target && V.remote.target.conn === d.conn || sentTo[d.conn] > Date.now()) told[key] = true; // (sent there from here: its bar says so)
       if (told[key] || !d.tv || d.profile) return; // (only your own TVs, not someone else's screen)
       var fresh = Date.now() - (d.playing.at || 0) < 60000;
       told[key] = true;
@@ -76,13 +102,30 @@
   var firstNudge = nudge;
   nudge = function () { if (!primed) { primed = true; playingOn().forEach(function (d) { told[d.conn + '|' + d.playing.k] = true; }); return; } firstNudge(); };
 
+  // ------------------------------------------------------------ on another device a moment ago, carried on here
+  // (Home left open — a TV on it since the morning — went on showing what was last watched here: what's been started on the
+  // phone since wasn't in Continue watching until the page was opened again. Drawn again when another title comes first.)
+  var firstCw = null;
+  var cwFirst = function () { var c = V.continueWatching()[0]; return c ? c.it.k : ''; };
+  var freshHome = function () {
+    if (!S.data || document.hidden || document.body.dataset.page !== 'home' || (V.watch && V.watch.it && !V.watch.mini) || firstCw === null) return;
+    var k = cwFirst();
+    if (k === firstCw) return;
+    firstCw = k;
+    V.redraw();
+  };
+  V.on('route', function (r) { firstCw = r && r.name === 'home' && S.data ? cwFirst() : null; });
+  V.on('remote-progress', V.debounce(freshHome, 3000));
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(freshHome, 1500); });
+
   // ------------------------------------------------------------ the TV: control it from your phone
   /** The address that opens this screen's remote on a phone. */
-  var remoteLink = function () { return location.origin + '/#/remote' + (S.conn ? '/' + encodeURIComponent(S.conn) : ''); };
+  // (d: this device, for when it has another connection by then: remote.js.)
+  var remoteLink = function () { return location.origin + '/#/remote' + (S.conn ? '/' + encodeURIComponent(S.conn) + '?d=' + encodeURIComponent(V.device.id) : ''); };
   V.phoneRemoteDialog = function () {
     var link = remoteLink();
     return V.dialog({
-      title: V.t('Use your phone as a remote'),
+      title: V.t('Use your phone as a remote'), cls: 'pr-d',
       body: '<div class="pr-dlg"><img class="pr-qr" alt="" src="/api/qr?text=' + encodeURIComponent(link) + '" data-rm>' +
         '<div class="pr-txt"><ol class="pr-steps"><li>' + V.t('Point your phone’s camera at the code') + ' <span class="dim">' + V.t('(or open <b>{host}</b> on it)', { host: V.esc(location.host) }) + '</span>.</li>' +
         '<li>' + V.t('Sign in and pick <b>{name}</b>.', { name: V.esc(S.profile.name) }) + '</li>' +
@@ -98,11 +141,11 @@
       if (!isTV() || V.ls.get('tipPhoneRemote', false) || (V.player && V.player.it)) return; // (.it, not .started: it lay over a channel that was still connecting. 3.0.10)
       V.ls.set('tipPhoneRemote', true);
       // (A note in the corner that can't take focus or cover what's on screen: it goes after 8 s, or on any key.
-      // Settings → Phone and TV has it for good.)
+      // Settings → TV and remote has it for good.)
       var tip = document.createElement('div');
       tip.className = 'tv-tip';
       tip.setAttribute('role', 'status');
-      tip.innerHTML = V.icon('remote') + '<span>' + V.t('Tip: you can use your phone as the remote — <b>Settings → Phone and TV</b>') + '</span>';
+      tip.innerHTML = V.icon('remote') + '<span>' + V.t('Tip: you can use your phone as the remote — <b>Settings → TV and remote</b>') + '</span>';
       document.body.appendChild(tip);
       var gone = function () { document.removeEventListener('keydown', gone, true); tip.classList.add('out'); setTimeout(function () { tip.remove(); }, 400); };
       setTimeout(gone, 8000);
@@ -116,6 +159,9 @@
     return function (p, main, pages) {
       if (prev) prev(p, main, pages);
       if (isTV()) main.push({ label: V.t('Control from your phone'), value: '', fn: function () { V.phoneRemoteDialog(); } });
+      // (Sent, or played on, from where you're watching it: only a title's own page had them.)
+      if (p.it) V.playOnItems(p.it).forEach(function (x) { main.push({ label: x.label, icon: x.icon, value: '', fn: x.fn }); });
+      if (p.it && V.shareDialog && !V.areaOff('messages') && !(S.profile && S.profile.guest) && !(V.kidMode && V.kidMode()) && p.it.t !== 'catchup') main.push({ label: V.t('Send to someone…'), icon: 'send', value: '', fn: function () { V.shareDialog(p.it, { pos: p.vod && p._seekFrom() > 60 ? p._seekFrom() : 0 }); } });
     };
   })(V.playerMenuExtras);
 
@@ -123,7 +169,7 @@
   var menu = V.profileMenu;
   V.profileMenu = function (btn) {
     var realMenu = V.menu;
-    V.menu = function (b, items) {
+    V.menu = function (b, items, o) {
       V.menu = realMenu;
       var add = isTV()
         ? { label: V.t('Control from your phone'), icon: 'remote', fn: function () { V.phoneRemoteDialog(); } }
@@ -131,51 +177,8 @@
       var at = 0;
       for (var i = 0; i < items.length; i++) if (items[i] && items[i].label === V.t('Downloads')) at = i + 1;
       items.splice(at || 3, 0, add);
-      return realMenu(b, items);
+      return realMenu(b, items, o);
     };
-    try { return menu(btn); } finally { V.menu = realMenu; }
+    try { return menu.apply(this, arguments); } finally { V.menu = realMenu; }
   };
-
-  // ------------------------------------------------------------ Settings: jump to a section
-  V.on('route', function (r) {
-    if (!r || r.name !== 'settings') return;
-    setTimeout(function () {
-      var view = V.$('#view'), box = V.$('.settings', view);
-      if (!box || V.$('.st-jump', view) || V.settingsGroups) return; // (2.9: settingsnav.js has the sections instead)
-      var secs = V.$$('.settings > .card-sec', view).filter(function (s) { var h = V.$('h2', s); return h && h.textContent.trim(); });
-      if (secs.length < 4) return;
-      var short = { 'Remote and keyboard': V.t('Remote buttons'), 'Phone and TV': V.t('Phone remote'), 'Remove this profile': '' };
-      var nav = document.createElement('nav');
-      nav.className = 'st-jump chips';
-      nav.setAttribute('aria-label', V.t('Settings sections'));
-      var seen = {};
-      nav.innerHTML = secs.map(function (s, i) {
-        var h = V.$('h2', s), t = h.getAttribute('data-h') || h.textContent.trim(); // (data-h: the heading's English, V.secHead)
-        var label = V.t(short[t] !== undefined ? short[t] : t);
-        if (!label || seen[label]) return '';
-        seen[label] = true;
-        if (!s.id) s.id = 'st-' + i;
-        return '<a class="chip" href="#" data-jump="' + s.id + '">' + V.esc(label) + '</a>';
-      }).join('');
-      box.parentNode.insertBefore(nav, box);
-      nav.addEventListener('click', function (e) {
-        var a = e.target.closest('[data-jump]');
-        if (!a) return;
-        e.preventDefault();
-        var s = document.getElementById(a.dataset.jump);
-        if (!s) return;
-        s.scrollIntoView({ block: 'start', behavior: V.$('html.reduce-motion') ? 'auto' : 'smooth' });
-        s.classList.remove('st-flash'); void s.offsetWidth; s.classList.add('st-flash');
-        var f = V.$('input, select, button, a[href]', s);
-        if (f) setTimeout(function () { f.focus({ preventScroll: true }); }, 350);
-      });
-      // "#/settings?s=look" and the like: straight to that section (the remote buttons have their own: keymap.js).
-      var want = r.q && r.q.get ? String(r.q.get('s') || '').toLowerCase() : '';
-      if (want && want !== 'remote') {
-        var hit = V.$$('[data-jump]', nav).filter(function (a) { return a.textContent.trim().toLowerCase().indexOf(want) === 0; })[0];
-        var target = hit && document.getElementById(hit.dataset.jump);
-        if (target) target.scrollIntoView({ block: 'start' });
-      }
-    }, 0);
-  });
 })();

@@ -1,0 +1,222 @@
+/* A film's or series' page (web/js/title.js, titlemore.js) and its episodes (episodes.js): what p13 to p29 left, made shorter,
+   so that a series' episodes begin on the first screen of every device. */
+
+/* ---- the top: one line of what it is, one line of buttons, a few lines of story */
+.tp-a.tp-show .tp-hero { min-height: 0; padding-top: calc(var(--top) + 2.4rem); padding-bottom: 1.4rem; }
+.tp-kind[hidden] { display: none; }
+.tp-kind { margin-bottom: .4rem; }
+.tp-a .tp-info { max-width: none; }
+.tp-a .tp-info h1 { max-width: 50rem; }
+.tp-a .tp-meta { margin-bottom: .5rem; }
+.tp-meta > .tp-genres { display: inline-block; width: auto; margin-top: 0; margin-left: 0; }
+.tp-genres a { color: inherit; text-decoration: none; border-bottom: 1px dotted rgba(255,255,255,.45); }
+.tp-genres a:hover { color: #fff; border-bottom-style: solid; }
+.tv .tp-genres a:focus { outline: none; background: #fff; color: #000; border-radius: 4px; box-shadow: 0 0 0 3px #fff; border-bottom-color: transparent; }
+.tp-meta > .tp-next { margin-top: .25rem; }
+.tp-a .tp-acts { flex-direction: row; flex-wrap: wrap; align-items: center; gap: .6rem .7rem; margin: .7rem 0 .9rem; }
+.tp-pills { align-items: center; }
+.tp-src { margin: 0; padding: 0 .95rem 0 .75rem; font-size: .9rem; font-weight: 600; border-color: rgba(255,255,255,.32); color: #fff; }
+.tp-src b { color: inherit; }
+.tp-story { max-width: 46rem; }
+.tp-story .tp-plot { margin: 0; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.tp-show .tp-story .tp-plot { -webkit-line-clamp: 2; }
+.tp-story .tp-plot.open { display: block; -webkit-line-clamp: none; }
+.tp-story .linkish { font-size: .9rem; }
+.tp-tag { margin: 0 0 .3rem; }
+.tp-a .tp-credits { margin-top: .45rem; }
+.tp-full { max-width: 52rem; line-height: 1.6; margin: 0 0 1.4rem; }
+.tp-full[hidden] { display: none; }
+
+/* (The name stays where it is while the rest comes in under it.) */
+.tp-a .tp-hero, .tp-a .tp-main { align-items: flex-start; }
+.tp-a:not(.tp-show) .tp-hero { min-height: min(50vh, 30rem); }
+.tp-show[data-loading] .tp-plot { min-height: 2.9em; }
+.tp-show[data-loading] .tp-eps { min-height: 27rem; }
+.eps-sk .ep { pointer-events: none; }
+.eps-sk .sk-chip { width: 3rem; height: 2.4rem; border-radius: 999px; }
+.eps-sk .ep-art { border-radius: 8px; }
+.eps-sk .ep-body .sk { margin: .35rem 0; height: .8rem; }
+.eps-sk .eps { overflow: hidden; }
+.eps-sk .eps-row { display: flex; }
+.eps-sk .eps-row .ep-body { min-height: 6.9rem; }
+
+/* ---- the seasons: a line of numbers */
+.tp-panel .tp-eps { margin: 0 0 1rem; }
+.tp-panel .eps-h { flex-wrap: nowrap; gap: .6rem; margin-bottom: .7rem; }
+.eps-sl { flex: none; font-weight: 700; }
+.eps-one { flex: 1; font-weight: 700; }
+.eps-ss.chips { flex: 0 1 auto; min-width: 0; margin: 0; gap: .4rem; }
+.eps-ss .chip { flex: none; justify-content: center; min-width: 2.5rem; min-height: 2.4rem; padding: .3rem .7rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.eps-ss .chip.done:not(.on) { color: var(--dim); }
+.eps-ss .chip .i { color: var(--ok); width: .85em; height: .85em; margin-left: -.05rem; }
+.eps-ss .chip.on .i { color: inherit; }
+.eps-more { margin-left: auto; }
+.eps-parts.chips { margin: 0 0 .8rem; gap: .4rem; }
+.eps-parts[hidden] { display: none; }
+.eps-parts .chip { flex: none; min-height: 2.1rem; font-variant-numeric: tabular-nums; }
+
+/* ---- the episodes */
+.eps { position: relative; }
+.ep { gap: .9rem; padding: .55rem .5rem; background: none; }
+.ep.cur { background: var(--card); }
+.ep-play { gap: 0; }
+.ep-art { width: 11rem; }
+.ep-art img { position: relative; }
+.ep-no { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font-size: 1.7rem; font-weight: 800; color: rgba(255,255,255,.72); }
+.ep-ok { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; justify-content: center; width: 1.45rem; height: 1.45rem; border-radius: 50%; background: rgba(8,10,14,.82); color: #5fe39a; }
+.ep-ok .i { width: .95rem; height: .95rem; stroke-width: 3; }
+.ep.seen .ep-art::after { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(8,10,14,.5); }
+.ep-ok, .ep-pl, .ep-art .bar { z-index: 1; }
+.ep.seen .ep-t b { color: var(--dim); font-weight: 600; }
+.ep-t { margin-bottom: .1rem; column-gap: .5rem; row-gap: 0; }
+.ep-t b { min-width: 0; }
+.ep-m { font-size: .86rem; }
+.ep-left { color: var(--text); font-weight: 700; }
+.ep-body p { font-size: .88rem; margin-top: .2rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ep-gap { padding: .3rem .6rem; font-size: .86rem; }
+.btn.eps-fold { width: 100%; justify-content: flex-start; margin: 0 0 .5rem; background: transparent; }
+.eps-fold .i { transform: rotate(90deg); width: 1rem; height: 1rem; }
+.eps-fold .dim { font-weight: 500; }
+/* (Two columns when there's room: half as far down to the end of a season.) */
+@media (hover: hover) { .ep:hover { background: var(--card); } .ep { cursor: pointer; } .ep.ep-soon { cursor: default; } .ep.ep-soon:hover { background: none; } }
+.eps-two { display: flex; flex-wrap: wrap; margin: 0 -.5rem; }
+.eps-two > .ep { width: 50%; align-items: flex-start; }
+.eps-two > .ep > .icon-btn { align-self: center; }
+.eps-two > .ep-gap { width: 100%; }
+.eps-two > .btn.eps-fold { margin: 0 .5rem .5rem; width: calc(100% - 1rem); }
+.eps-two .ep-art { width: 10rem; }
+.eps-bare .ep { padding: .2rem .4rem; }
+.eps-bare .ep-art { width: 4.4rem; border-radius: 6px; }
+.eps-bare .ep-no { font-size: 1.1rem; }
+.eps-bare .ep-ok { top: 3px; right: 3px; width: 1.1rem; height: 1.1rem; }
+.eps-bare.eps-two > .ep { align-items: center; }
+.eps-bare .ep-pl { width: 1.9rem; height: 1.9rem; }
+.eps-two > .ep:nth-child(n) { border-radius: 10px; }
+
+/* ---- under it: what's like it, the cast */
+/* ("Watch in order" beside the name of the films it's for: at the far end of the line, a remote coming down from Play went there first.) */
+.tp-a .col-h .sp { display: none; }
+.tp-a .tp-col { margin: 0 0 1.8rem; }
+/* (The people's names and faces had the grey boxes of a watch party's messages, which share their name.) */
+.pc-grid .pc, .pc-grid .pc:hover { background: none; max-width: none; align-self: auto; }
+html.tv .tp-alike-grid.grid.poster { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1.6rem 1.2rem; }
+
+/* ---- a TV: the seasons and the episodes a row each, both on the first screen */
+html.tv .tp-a.tp-show .tp-hero { margin-bottom: .2rem; padding-top: calc(var(--top) + 1.1rem); padding-bottom: .9rem; }
+html.tv .tp-show .tp-poster .art { width: 8rem; }
+html.tv .tp-show .tp-info h1 { font-size: 2.6rem; margin: 0 0 .3rem; }
+html.tv .tp-a:not(.tp-show) .tp-plot { -webkit-line-clamp: 5; }
+.tp-credits a:not([href]) { border-bottom: 0; color: inherit; }
+html.tv .tp-acts .tp-play { min-height: 2.9rem; padding: .5rem 1.3rem; }
+/* (One line with Play, in French too.) */
+html.tv .tp-pills { gap: .4rem; }
+html.tv .tp-pill { padding: 0 .8rem 0 .65rem; font-size: .86rem; }
+html.tv .tp-show .tp-credits, html.tv .tp-show .tp-tag { display: none; }
+html.tv .tp-stacked > .tp-panel[data-panel=eps] { margin-bottom: 1.1rem; }
+html.tv .eps-ss.chips, html.tv .eps-parts.chips { flex-wrap: nowrap; overflow-x: auto; padding: 5px; margin-left: -5px; }
+html.tv .eps-ss .chip { min-width: 3rem; min-height: 2.6rem; font-size: 1rem; }
+html.tv .tp-panel .eps-h { margin-bottom: .3rem; }
+html.tv .eps-more { margin-left: 0; }
+/* (Older TVs, with no gap: the space these leave before them.) */
+.no-flexgap .eps.eps-row > * + * { margin-left: 1rem; }
+html.no-flexgap.tv .eps-ss.chips { margin-left: calc(.6rem - 5px); }
+html.no-flexgap.tv .tp-panel .eps-more { margin-left: .6rem !important; }
+.eps.eps-row { margin: 0 calc(var(--gutter) * -1); padding: 8px var(--gutter) 10px; gap: 1rem; align-items: flex-start; scroll-snap-type: none; }
+.eps-row > .ep { flex: none; flex-wrap: wrap; align-items: flex-start; width: 17vw; padding: 0; gap: 0; border-radius: 0; background: none; cursor: default; }
+.eps-row > .ep.cur, .eps-row > .ep:hover { background: none; }
+.eps-row .ep-play { width: 100%; display: block; }
+.eps-row .ep-art { width: 100%; }
+.eps-row .ep-play:focus { box-shadow: 0 0 0 4px #fff; outline: none; border-radius: 10px; }
+.theme-light .eps-row .ep-play:focus { box-shadow: 0 0 0 5px var(--text); }
+.eps-row .ep-body { padding: .45rem .2rem 0 0; width: calc(100% - 2.6rem); }
+.eps-row .ep-t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eps-row .ep-t { flex-wrap: nowrap; }
+.eps-row .ep-m { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eps-row .ep-body p { -webkit-line-clamp: 3; font-size: .84rem; }
+.eps-row .ep > .icon-btn { width: 2.3rem; height: 2.3rem; margin-top: .35rem; }
+/* (OK held on the episode opens its options, as on any card — tv.js, which says so in .holds: one stop fewer on the way down.) */
+.holds .eps-row .ep > .icon-btn { display: none; }
+.holds .eps-row .ep-body { width: 100%; }
+.eps-row > .ep.cur .ep-art { box-shadow: 0 0 0 3px var(--accent); }
+.eps-row > .ep-gap { flex: none; width: 7rem; padding: 2.6rem .4rem 0; text-align: center; }
+
+/* ---- a phone */
+@media (max-width: 600px) {
+  .tp-a .tp-bg { margin-bottom: -3.6rem; overflow: hidden; }
+  .tp-a.tp-show .tp-bg { aspect-ratio: 2 / 1; margin-bottom: -4.4rem; }
+  .tp-show .tp-tag, .tp-show .tp-credits { display: none; }
+  .tp-a.tp-show .tp-hero { padding: var(--top) var(--gutter) .4rem; }
+  .tp-a .tp-main { display: block; }
+  .tp-a .tp-hero.no-bd .tp-poster { display: none; }
+  .tp-a .tp-info h1 { margin: 0 0 .25rem; }
+  .tp-a .tp-acts { margin: .6rem 0 .7rem; }
+  .tp-acts .tp-play { padding: .6rem .7rem; font-size: 1.02rem; }
+  .tp-pills { display: flex; flex-wrap: nowrap; align-items: flex-start; justify-content: space-between; gap: .2rem; }
+  .tp-pill { flex: 1 1 0; min-width: 0; justify-content: flex-start; line-height: 1.15; }
+  .tp-src { gap: .3rem; padding: 0; border: 0; background: none; font-size: .72rem; color: inherit; }
+  .tp-src .tp-src-x, .tp-pill[data-a=shuffle] { display: none; }
+  .tp-genres a { padding: .3rem 0; border-bottom: 0; }
+  .tp-a .tp-credits > span { width: 100%; }
+  .tp-a .tp-credits > .dot-sep { display: none; }
+  .tp-story { position: relative; }
+  .tp-story .tp-plot:not(.open) + .linkish { position: absolute; right: 0; bottom: 0; padding: 0 0 0 1.6rem; background: var(--bg); background: linear-gradient(to right, transparent, var(--bg) 1.3rem); }
+  .tp-show .tp-story .tp-plot { font-size: .95rem; }
+  .btn.eps-fold { min-height: 2.2rem; padding: .3rem .6rem; font-size: .9rem; }
+  .tp-tabs { margin-bottom: .7rem; }
+  .tp-a .tp-meta { font-size: .92rem; }
+  /* (What's under the picture stands on the page itself here: in a light look it was white on white.) */
+  .tp-a .tp-meta, .tp-a .tp-plot, .tp-a .tp-tag, .tp-a .tp-kind, .tp-a .tp-pill, .tp-a .tp-info h1 { color: var(--text); }
+  .tp-a .tp-credits, .tp-a .tp-social, .tp-a .tp-info .dim { color: var(--dim); }
+  .tp-a .tp-credits a, .tp-a .tp-story .linkish { color: var(--text); }
+  .tp-a .tp-genres a:hover { color: var(--text); }
+  .theme-light .tp-a .tp-info h1 { text-shadow: 0 0 14px var(--bg), 0 0 4px var(--bg); }
+  .theme-light .tp-pill .i { color: var(--text); background: var(--card); border-color: var(--line); }
+  .theme-light .tp-pill[aria-pressed=true] .i { color: #fff; background: var(--text); }
+  .tp-alike-grid.grid.poster { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .55rem; }
+  /* (The cast in one line to go along, as wide as a face each.) */
+  .tp-cast .pc-grid { display: flex; overflow-x: auto; gap: .5rem; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .tp-cast .pc-grid::-webkit-scrollbar { display: none; }
+  .tp-cast .pc-grid > li { flex: none; width: 5.6rem; }
+  .tp-tabs .tab { padding: .6rem .6rem; }
+  .tp-panel .eps-h { gap: .5rem; margin-right: calc(var(--gutter) * -1 + .3rem); }
+  .eps-ss.chips, .eps-parts.chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .eps-ss.chips::-webkit-scrollbar, .eps-parts.chips::-webkit-scrollbar { display: none; }
+  .eps-ss.chips { flex: 1 1 auto; }
+  .ep { padding: .5rem 0 .5rem .4rem; margin: 0 -.4rem; gap: .7rem; }
+  .ep-art { width: 7.2rem; }
+  .ep-no { font-size: 1.35rem; }
+  .ep-body p { font-size: .82rem; line-height: 1.35; }
+  .ep-m { font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ep > .icon-btn { width: 2.2rem; margin-left: -.5rem; }
+}
+
+/* ---- a person's page */
+.pp-hh { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; margin-bottom: .8rem; }
+.pp-hh h2 { margin: 0; }
+.chips.pp-sort { margin: 0; }
+html.tv .pp-bio.clamped { -webkit-line-clamp: 4; }
+html.tv .pp-face { width: 10rem; }
+@media (max-width: 600px) { .pp-bio.clamped { -webkit-line-clamp: 3; } .person-page .grid.poster { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .55rem; } }
+html.tv .person-page .grid.poster { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1.8rem 1.2rem; }
+
+/* ---- choosing a copy of a film (sources.js) */
+/* (Many copies: each line kept its smallest height, and its words ran out over the next.) */
+.src-list > * { flex: none; }
+
+/* ---- browsers without flex gap: nothing beside a thing that isn't shown */
+.no-flexgap .tp-a .tp-hero:not(.no-bd) .tp-info, .no-flexgap .tp-a .eps-sl, .no-flexgap .tp-a .eps-one { margin-left: 0; }
+
+/* ---- the Trailers page: on to the next one was a faint arrow at the edge */
+.trl-nav .icon-btn { width: 3rem; height: 3rem; background: var(--card2); }
+.trl-nav .icon-btn[disabled] { opacity: .35; }
+.tp-play .spinner { border-color: rgba(255,255,255,.4); border-top-color: #fff; }
+
+/* ---- a small window or a tablet: the buttons in one line with Play; a phone on its side: the episodes sooner */
+@media (min-width: 601px) and (max-width: 1200px) {
+  html:not(.tv) .tp-pills { gap: .35rem; }
+  html:not(.tv) .tp-pill { padding: 0 .7rem 0 .58rem; font-size: .84rem; gap: .35rem; }
+}
+@media (min-width: 601px) and (max-height: 520px) {
+  html:not(.tv) .tp-a.tp-show .tp-hero { padding-top: calc(var(--top) + .7rem); padding-bottom: .5rem; }
+  html:not(.tv) .tp-show .tp-tag, html:not(.tv) .tp-show .tp-credits { display: none; }
+}

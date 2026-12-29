@@ -477,18 +477,6 @@
     V.dialog({ title: V.t('Test the connection'), body: body, wide: true, actions: [{ label: V.t('Close') }, { label: V.t('Start'), primary: true, fn: run }] });
   };
 
-  // ------------------------------------------------------------ Settings: subtitles, connection test
-  V.settingsExtra = function () {
-    var pf = S.data.prefs;
-    return ((S.settings.subtitles || S.settings.opensubtitles) ? '<section class="card-sec">' + V.secHead('Subtitles found online') +
-        '<label class="switch"><input type="checkbox" data-pref="autoFetchSubs"' + (pf.autoFetchSubs ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Fetch subtitles automatically') + '</b><small>' + V.t('When a film or episode has none in your language and you’d want them') + '</small></span></label>' +
-        '<p class="dim small">' + V.t('You can also pick some yourself while watching: the subtitles button → Find subtitles.') + '</p></section>' : '') +
-      '<section class="card-sec">' + V.secHead('Connection') + '<p class="dim">' + V.t('How fast this device reaches the server and your provider, and what that’s good for.') + '</p><button class="btn" data-a="speedtest">' + V.icon('pulse') + ' ' + V.t('Test my connection') + '</button></section>';
-  };
-  V.settingsExtraBind = function (view) {
-    var st = V.$('[data-a=speedtest]', view);
-    if (st) st.addEventListener('click', function () { V.speedTest(); });
-  };
   // ------------------------------------------------------------ Admin → Overview: watching now, live
   var fmtK = function (kbps) { return kbps >= 1000 ? V.num(Math.round(kbps / 100) / 10) + ' Mbit/s' : kbps ? kbps + ' kbit/s' : '–'; };
   var ROUTE = { local: V.t('Your own file (from this server)'), direct: V.t('Direct from the provider'), browser: V.t('Converted in the browser'), relay: V.t('Through this server'), convert: V.t('Converted on this server'), helper: V.t('Direct (helper)') };
@@ -516,14 +504,16 @@
     if (a.active !== '' && a.active !== undefined) bits.push(V.t('provider says {active} in use', { active: a.active }));
     if (a.checkedAt) bits.push(V.t('checked {checkedAt}', { checkedAt: V.fmtAgo(a.checkedAt) }));
     var note = bits.join(' · ');
-    return { cls: cls, label: a.status ? a.status.charAt(0).toUpperCase() + a.status.slice(1) : a.error ? V.t('Couldn’t check') : '?', note: note.charAt(0).toUpperCase() + note.slice(1), error: a.error };
+    // (3.2.0: one that runs out next week was "Active", in amber: what the colour is for is said.)
+    if (!bad && cls === 'warn' && days !== null && days <= 14) return { cls: cls, label: days === 0 ? V.t('Runs out today') : V.tn(days, 'Runs out in {n} day', 'Runs out in {n} days'), note: note.charAt(0).toUpperCase() + note.slice(1), error: a.error };
+    return { cls: cls, label: a.status ? V.tm(a.status.charAt(0).toUpperCase() + a.status.slice(1)) : a.error ? V.t('Couldn’t check') : '?', note: note.charAt(0).toUpperCase() + note.slice(1), error: a.error };
   };
-  var viewerRow = function (r) {
+  var viewerRow = function (r, from) {
     var s = r.stats;
     var chips = s ? [routeText(s), s.h ? s.h + 'p' : '', s.bitrate ? V.t('stream') + ' ' + fmtK(s.bitrate) : '', s.bandwidth ? V.t('connection') + ' ' + fmtK(s.bandwidth) : '', V.t('buffer {buffer} s', { buffer: s.buffer }),
       s.stalls ? V.t('{count} to load ({stallSecs} s) in {count2}', { count: V.plural(s.stalls, 'pause'), stallSecs: s.stallSecs, count2: V.plural(s.minutes, 'min') }) : '', s.droppedPct ? s.droppedPct + V.t('% frames dropped') : ''].filter(Boolean) : [];
     return '<li class="pv-row"><span class="pv-dot ' + (s ? r.health : 'wait') + '" title="' + (s ? (r.health === 'good' ? V.t('Smooth') : r.health === 'fair' ? V.t('Some trouble') : V.t('Struggling')) : V.t('Waiting for the first report')) + '"></span>' +
-      '<div class="pv-who"><div><b>' + V.esc(r.profile) + '</b> · ' + (r.hidden ? '<span class="dim">' + V.t('(private)') + '</span>' : V.esc(r.n)) + ' <span class="dim">' + V.t('on {device} ·', { device: V.esc(r.device) }) + ' ' + V.fmtAgo(r.at) + '</span></div>' +
+      '<div class="pv-who"><div><b>' + V.esc(r.profile) + '</b> · ' + (r.hidden ? '<span class="dim">' + V.t('(private)') + '</span>' : V.esc(r.n)) + ' <span class="dim">' + V.t('on {device} ·', { device: V.esc(r.device) }) + ' ' + V.fmtAgo(r.at) + (from ? ' · ' + V.esc(from) : '') + '</span></div>' +
       (s ? '<div class="aw-stats small"><span class="aw-h ' + r.health + '">' + (r.health === 'good' ? V.t('Smooth') : r.health === 'fair' ? V.t('Some trouble') : V.t('Struggling')) + '</span>' + chips.map(function (x) { return '<span>' + V.esc(x) + '</span>'; }).join('') + '</div>' : '<div class="dim small">' + V.t('Waiting for the first report…') + '</div>') + '</div>' +
       // (Removing someone: not a device at your own address — that would shut you out too.)
       (r.ip && !r.you ? '<button class="btn sm pv-kick" data-kick="' + V.esc(r.conn) + '" aria-label="' + V.t('Remove {esc}', { esc: V.esc(V.t('{a} on {b}', { a: r.profile, b: r.device })) }) + '">' + V.icon('shield') + ' ' + V.t('Remove') + '</button>' : '') + '</li>';
@@ -573,45 +563,46 @@
           '<button class="btn sm pv-kick" data-unban="' + V.esc(b.id) + '">' + V.t('Let back in') + '</button></li>';
       }).join('') + '</ul></article>';
   };
-  /** Admin → Overview: each provider with its account and connections, and who's watching from it — live. */
-  V.adminWatching = function (sec) {
+  /**
+   * Admin → Overview: who's watching now, then each provider with its account and connections — live. first: what
+   * /api/admin/watching said a moment ago, drawn at once. told: called with each new answer.
+   */
+  V.adminWatching = function (sec, first, told) {
     if (!sec) return;
+    var show = function (w) {
+      var known = {};
+      w.lists.forEach(function (l) { known[l.id] = l.name; });
+      var cards = w.lists.map(function (l) {
+        var st = acctState(l), limit = l.limit || 0, used = l.used || 0;
+        var dots = limit && limit <= 12 ? '<span class="pv-dots" aria-hidden="true">' + Array.from({ length: limit }, function (_, i) { return '<i class="' + (i < used ? 'on' : '') + '"></i>'; }).join('') + '</span>' : '';
+        return '<article class="pv' + (used ? ' busy' : '') + '"><header class="pv-h"><b class="pv-name">' + V.esc(l.name) + '</b><span class="pv-st ' + st.cls + '">' + V.esc(st.label) + '</span></header>' +
+          '<div class="pv-conn' + (limit && used >= limit ? ' full' : '') + '">' + dots + '<span>' + (limit ? V.t('{used} of {count} in use', { used: used, count: V.plural(limit, 'connection') }) : used ? V.t('{count} in use', { count: V.plural(used, 'connection') }) : V.t('Nobody is using it')) + '</span></div>' +
+          (st.note ? '<div class="pv-meta small dim">' + V.esc(st.note) + '</div>' : '') +
+          (st.error ? '<div class="pv-meta small err">' + V.t('Last check: {error}', { error: V.esc(V.tm(st.error)) }) + '</div>' : '') +
+          (l.other && l.other.length ? '<div class="pv-meta small">' + l.other.map(function (o) { return V.esc((o.who ? o.who + ' · ' : '') + (o.device || '') + (o.n ? ': ' + o.n : '')); }).join('<br>') + '</div>' : '') + '</article>';
+      });
+      // (Something from a list that's gone or off, or one's own files, has no provider's name: known is by the ones above.)
+      var html = '<div class="sec-h"><h2>' + V.t('Watching now') + (w.rows.length ? ' <span class="badge-n">' + w.rows.length + '</span>' : '') + '</h2></div>' +
+        (w.rows.length ? '<ul class="pv-list pv-now">' + w.rows.map(function (r) { return viewerRow(r, known[r.lid] || (r.list ? r.list : V.t('Not from a provider'))); }).join('') + '</ul>' : '<p class="dim pv-quiet">' + V.t('Nobody is watching right now.') + '</p>') +
+        bansBlock(w.bans) +
+        '<div class="sec-h pv-ph"><h2>' + V.t('Providers') + '</h2></div>' +
+        (cards.length ? '<div class="pv-grid">' + cards.join('') + '</div>' : '<p class="dim">' + V.t('No provider lists.') + '</p>') +
+        '<div class="btn-row pv-acts"><button class="btn sm" data-acct>' + V.icon('refresh') + ' ' + V.t('Check accounts') + '</button><button class="btn sm" data-a="speedtest">' + V.icon('pulse') + ' ' + V.t('Test the connection') + '</button></div>';
+      sec._rows = w.rows;
+      if (told) told(w);
+      // (Every 5 seconds: redraw only when something changed, and keep focus on the button — a TV remote is often on it.)
+      if (html !== sec._html) {
+        var fa = document.activeElement, had = fa && sec.contains(fa) ? (fa.hasAttribute('data-acct') ? '[data-acct]' : fa.hasAttribute('data-kick') ? '[data-kick="' + fa.getAttribute('data-kick') + '"]' : fa.hasAttribute('data-unban') ? '[data-unban="' + fa.getAttribute('data-unban') + '"]' : '[data-a=speedtest]') : '';
+        sec._html = html;
+        sec.innerHTML = html;
+        if (had) try { V.$(had, sec).focus({ preventScroll: true }); } catch (e) {}
+      }
+      clearTimeout(sec._t);
+      sec._t = setTimeout(draw, 5000);
+    };
     var draw = function () {
       if (!document.body.contains(sec)) return;
-      V.api('/api/admin/watching').then(function (w) {
-        var byList = {};
-        w.rows.forEach(function (r) { (byList[r.lid || ''] = byList[r.lid || ''] || []).push(r); });
-        var cards = w.lists.map(function (l) {
-          var st = acctState(l), rows = byList[l.id] || [];
-          var limit = l.limit || 0, used = l.used || 0;
-          var dots = limit && limit <= 12 ? '<span class="pv-dots" aria-hidden="true">' + Array.from({ length: limit }, function (_, i) { return '<i class="' + (i < used ? 'on' : '') + '"></i>'; }).join('') + '</span>' : '';
-          return '<article class="pv' + (rows.length || used ? ' busy' : '') + '"><header class="pv-h"><b class="pv-name">' + V.esc(l.name) + '</b><span class="pv-st ' + st.cls + '">' + V.esc(st.label) + '</span><span class="sp"></span>' +
-            '<span class="pv-conn' + (limit && used >= limit ? ' full' : '') + '">' + dots + (limit ? V.t('{used} of {count}', { used: used, count: V.plural(limit, 'connection') }) : used ? V.t('{count} in use', { count: V.plural(used, 'connection') }) : V.t('idle')) + '</span></header>' +
-            (st.note ? '<div class="pv-meta small dim">' + V.esc(st.note) + '</div>' : '') +
-            (st.error ? '<div class="pv-meta small err">' + V.t('Last check: {error}', { error: V.esc(V.tm(st.error)) }) + '</div>' : '') +
-            (rows.length ? '<ul class="pv-list">' + rows.map(viewerRow).join('') + '</ul>' : '') +
-            (l.other && l.other.length ? '<div class="pv-meta small">' + l.other.map(function (o) { return V.esc((o.who ? o.who + ' · ' : '') + (o.device || '') + (o.n ? ': ' + o.n : '')); }).join('<br>') + '</div>' : '') +
-            (!rows.length && !(l.other && l.other.length) ? '<div class="pv-none small dim">' + V.t('Nobody watching') + '</div>' : '') + '</article>';
-        });
-        var loose = byList[''] || [];
-        // (Lists that are gone or off, or one's own files: still shown, apart.)
-        Object.keys(byList).forEach(function (k) { if (k && !w.lists.some(function (l) { return l.id === k; })) loose = loose.concat(byList[k]); });
-        var html = '<div class="sec-h"><h2>' + V.t('Providers and watching now') + '</h2><span class="sp"></span><div class="btn-row"><button class="btn sm" data-acct>' + V.icon('refresh') + ' ' + V.t('Check accounts') + '</button><button class="btn sm" data-a="speedtest">' + V.icon('pulse') + ' ' + V.t('Test the connection') + '</button></div></div>' +
-          (w.rows.length ? '' : '<p class="dim small pv-quiet">' + V.t('Nobody is watching right now.') + '</p>') +
-          (cards.length ? '<div class="pv-grid">' + cards.join('') + '</div>' : '<p class="dim">' + V.t('No provider lists.') + '</p>') +
-          (loose.length ? '<article class="pv pv-loose"><header class="pv-h"><b class="pv-name">' + V.t('Not from a provider') + '</b></header><ul class="pv-list">' + loose.map(viewerRow).join('') + '</ul></article>' : '') +
-          bansBlock(w.bans);
-        sec._rows = w.rows;
-        // (Every 5 seconds: redraw only when something changed, and keep focus on the button — a TV remote is often on it.)
-        if (html !== sec._html) {
-          var fa = document.activeElement, had = fa && sec.contains(fa) ? (fa.hasAttribute('data-acct') ? '[data-acct]' : fa.hasAttribute('data-kick') ? '[data-kick="' + fa.getAttribute('data-kick') + '"]' : fa.hasAttribute('data-unban') ? '[data-unban="' + fa.getAttribute('data-unban') + '"]' : '[data-a=speedtest]') : '';
-          sec._html = html;
-          sec.innerHTML = html;
-          if (had) try { V.$(had, sec).focus({ preventScroll: true }); } catch (e) {}
-        }
-        clearTimeout(sec._t);
-        sec._t = setTimeout(draw, 5000);
-      }).catch(function () { clearTimeout(sec._t); sec._t = setTimeout(draw, 15000); });
+      V.api('/api/admin/watching').then(show).catch(function () { clearTimeout(sec._t); sec._t = setTimeout(draw, 15000); });
     };
     sec.onclick = function (e) {
       if (e.target.closest('[data-a=speedtest]')) V.speedTest({ admin: true });
@@ -630,10 +621,10 @@
         c.disabled = true;
         c.innerHTML = '<span class="spinner sm"></span> ' + V.t('Checking…');
         // (Failed: draw again too, or the button stayed "Checking", disabled, until something else changed.)
-        V.api('/api/admin/accounts/check', { method: 'POST' }).then(function () { sec._html = ''; draw(); }).catch(function (x) { sec._html = ''; V.fail(x); });
+        V.api('/api/admin/accounts/check', { method: 'POST' }).then(function () { sec._html = ''; draw(); }).catch(function (x) { sec._html = ''; V.fail(x); draw(); });
       }
     };
-    draw();
+    if (first) show(first); else draw();
   };
 
   // ------------------------------------------------------------ Admin → Integrations

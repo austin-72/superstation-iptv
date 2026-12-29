@@ -1,0 +1,154 @@
+/* Settings (web/js/settingsnav.js, settings.js): a search and the parts down the side, the part chosen beside them, one
+   row for each setting with what it's set to now at its end. And the profile menu's row of people (V.profileMenu). */
+.st-wrap { grid-template-columns: 19rem minmax(0, 44rem); gap: 2rem; }
+.st-side { position: sticky; top: calc(var(--top, 4rem) + 1rem); min-width: 0; }
+.st-nav { position: static; }
+.st-n { padding: .5rem .8rem; }
+.st-n small { display: block; margin-top: .05rem; line-height: 1.25; }
+.st-find { position: relative; margin: 0 0 .8rem; }
+.st-find > .i { position: absolute; left: .8rem; top: 50%; width: 1.1rem; height: 1.1rem; margin-top: -.55rem; color: var(--dim); pointer-events: none; }
+.st-find .input { padding-left: 2.4rem; border-radius: 999px; background: var(--card); }
+.st-back { display: inline-flex; }
+
+/* A row: its name, a few words under it, and at the end the switch, or what it's set to. */
+.st-sec { padding: .4rem 0; }
+.st-sec > .st-sh { margin: 0; padding: .7rem 1.3rem .5rem; }
+.st-row { position: relative; display: flex; align-items: center; width: 100%; min-height: 3.4rem; margin: 0; padding: .6rem 1.3rem; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.st-sec > .st-row:first-child, .st-sec > .st-block:first-child > .st-row:first-child, .km-grid > .st-row:first-child { border-top-color: transparent; }
+.st-l { flex: 1 1 0%; min-width: 0; margin-right: 1rem; }
+.st-l b { display: block; font-weight: 600; }
+.st-l small { display: block; margin-top: .1rem; color: var(--dim); font-size: .85rem; line-height: 1.35; }
+.st-v { flex: none; max-width: 48%; color: var(--dim); text-align: right; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.st-row > .st-chev { display: block; flex: none; width: 1.05rem; height: 1.05rem; margin-left: .5rem; color: var(--faint); }
+.st-row.switch { flex-direction: row-reverse; gap: 0; }
+.st-row.switch .sw { margin: 0; }
+.st-row.danger b { color: var(--danger); }
+.st-row > .st-dn { transform: rotate(90deg); }
+.st-row[aria-expanded=true] > .st-dn { transform: rotate(-90deg); }
+/* (The drop-down list lies over the row, unseen: a press anywhere on it opens it.) */
+.st-pick select { position: absolute; top: 0; left: 0; width: 100%; height: 100%; margin: 0; border: 0; opacity: 0; cursor: pointer; font-size: 1rem; }
+.st-text .input { flex: 0 1 17rem; min-width: 0; }
+.st-block > .st-row { border-top: 1px solid var(--line); }
+.st-plain { padding: 1rem 1.3rem .6rem; border-top: 1px solid var(--line); }
+.st-plain p { margin: 0 0 .4rem; }
+.st-plain > .st-row { min-height: 0; padding: 0 0 .5rem; border: 0; } /* (its name, among what a search found) */
+/* (Help: what didn't play lately, one under the other.) */
+.st-failed h3 { margin: 0 0 .2rem; font-size: 1rem; }
+.st-ft { padding: .7rem 0 .8rem; }
+.st-ft + .st-ft { border-top: 1px solid var(--line); }
+.st-ft b { display: block; overflow-wrap: anywhere; }
+.st-plain .st-ft p { margin: .1rem 0 0; color: var(--dim); font-size: .92rem; line-height: 1.4; }
+.st-ft .btn-row { margin: .5rem 0 0; }
+.st-in { padding: .2rem 1.3rem 1.1rem; }
+.st-in > p:first-child { margin-top: 0; }
+.st-in .km-grid { display: block; margin: 0 -1.3rem .8rem; }
+.st-in h3 { margin: 1rem 0 .3rem; }
+.st-in .km-more { margin: 0 -1.3rem; width: calc(100% + 2.6rem); }
+.st-in .km-more + div { margin-bottom: 0; }
+.st-in .km-more + div > p { margin: .4rem 0; }
+.st-in > .btn-row:last-child { margin-top: 1rem; }
+.st-me { display: flex; align-items: center; padding: .6rem 1.3rem 1.2rem; }
+.st-me .field { flex: 1; margin: 0 0 0 1.5rem; }
+.st-me .avatar.xl { width: 5.5rem; height: 5.5rem; }
+.st-me + .note { margin: 0 1.3rem 1rem; }
+.st-block > .themes { padding: .2rem 1.3rem .4rem; margin: 0; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; }
+.st-block > .themes .theme { font-size: .8rem; padding: 3px; }
+.st-block > .th-all { margin: .3rem 1.3rem 1rem; }
+.st-pre { margin: .2rem 1.3rem .6rem; height: auto; min-height: 7.5rem; overflow: hidden; text-align: center; font-size: 16px; }
+html.tv .st-pre { font-size: 1.25vw; } /* (as over a film: the app's own text size doesn't make them bigger) */ /* (it grows with the letters: "Huge" lay over the row above) */
+/* Smaller, what it is, bigger. */
+.st-step { cursor: default; }
+.st-step .st-v { flex: none; width: 6.5rem; text-align: center; color: var(--text); font-weight: 600; }
+.st-a { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--line); border-radius: 50%; background: var(--card2); color: var(--text); font: inherit; font-weight: 700; font-size: .85rem; line-height: 1; cursor: pointer; }
+.st-a.big { font-size: 1.35rem; }
+.st-a:hover { border-color: var(--dim); }
+.st-a[aria-disabled] { opacity: .4; }
+.st-none { padding: 2.5rem 1rem; }
+@media (hover: hover) { .st-row:not(.st-step):not(.st-text):hover { background: var(--card); } }
+/* What the keyboard or the remote is on: the whole row. */
+.st-row.foc { background: var(--card2); }
+html:not(.tv) .st-row.foc { box-shadow: inset 0 0 0 2px var(--text); }
+.st-row.foc .sw, .st-row:focus { outline: none; }
+html.tv .st-row.foc:not(.st-step):not(.st-text) { background: #fff; color: #0b0b0d; border-top-color: #fff; }
+html.tv .st-row.foc:not(.st-step):not(.st-text) small, html.tv .st-row.foc:not(.st-step):not(.st-text) .st-v, html.tv .st-row.foc:not(.st-step):not(.st-text) .st-chev { color: #3b3f49; }
+html.tv .st-row.foc:not(.st-step):not(.st-text) .sw { background: #c9ccd4; border-color: #9a9ea9; outline: none; }
+html.tv .st-row.foc:not(.st-step):not(.st-text) .sw::after { background: #fff; }
+html.tv .st-row.foc input:checked + .sw { background: #0b0b0d !important; border-color: #0b0b0d !important; }
+html.tv .st-a:focus { outline: none; background: #fff; color: #0b0b0d; border-color: #fff; opacity: 1; }
+html.tv.theme-light .st-row.foc:not(.st-step):not(.st-text), html.tv.theme-light .st-a:focus { background: #14161c; color: #fff; }
+html.tv.theme-light .st-row.foc:not(.st-step):not(.st-text) small, html.tv.theme-light .st-row.foc:not(.st-step):not(.st-text) .st-v, html.tv.theme-light .st-row.foc:not(.st-step):not(.st-text) .st-chev { color: #d6d9e0; }
+html.tv.theme-light .st-row.foc input:checked + .sw { background: #fff !important; border-color: #fff !important; }
+html.tv.theme-light .st-row.foc input:checked + .sw::after { background: #14161c; }
+html.tv .st-wrap { grid-template-columns: 17rem minmax(0, 46rem); gap: 2rem; }
+.st-wrap .settings { max-width: none; }
+html.tv .st-n { padding: .4rem .8rem; }
+html.tv .st-n small { font-size: .72rem; }
+html.tv .st-n:focus small { color: #3b3f49; }
+html.tv.theme-light .st-n:focus small { color: #d6d9e0; }
+html.tv .st-row { min-height: 3rem; padding-top: .45rem; padding-bottom: .45rem; }
+html.tv .view-settings .page-h { margin-bottom: .6rem; }
+/* (A tablet held upright: seven looks side by side ran into each other's names.) */
+@media (max-width: 1000px) {
+  html:not(.tv) .st-wrap { gap: 1.2rem; grid-template-columns: 16rem minmax(0, 1fr); }
+  html:not(.tv) .st-block > .themes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .st-text .input { flex-basis: 11rem; }
+}
+@media (max-width: 760px) {
+  html:not(.tv) .st-wrap { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .st-side { position: static; }
+  .st-wrap:not(.st-listing):not(.st-finding) .st-side { display: none; }
+  .st-wrap.st-finding .st-nav { display: none; }
+  .st-find { margin-bottom: 1rem; }
+  .st-find .input { min-height: 2.9rem; font-size: 1rem; }
+  .st-n { padding: .75rem 1rem; }
+  .st-h { flex-wrap: nowrap; justify-content: flex-start; gap: .5rem; }
+  .st-h h1 { margin-left: 0; }
+  .st-back { margin: 0 0 0 -.6rem; color: var(--text); }
+  .st-sec { padding: 0; border-top: 0; }
+  .st-sec > .st-sh { display: none; }
+  .st-row, .st-plain { padding-left: var(--gutter); padding-right: var(--gutter); }
+  .st-row { min-height: 3.6rem; }
+  .st-in, .st-me, .st-block > .themes { padding-left: var(--gutter); padding-right: var(--gutter); }
+  .st-in .km-grid { margin-left: calc(var(--gutter) * -1); margin-right: calc(var(--gutter) * -1); }
+  .st-in .km-more { margin-left: calc(var(--gutter) * -1); margin-right: calc(var(--gutter) * -1); width: calc(100% + var(--gutter) + var(--gutter)); }
+  .st-pre, .st-block > .th-all { margin-left: var(--gutter); margin-right: var(--gutter); }
+  .st-block > .themes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .st-text { flex-wrap: wrap; }
+  .st-text .input { flex: 1 1 100%; margin-top: .5rem; }
+  .st-step .st-l { margin-right: .4rem; }
+  .st-step .st-v { width: 5.6rem; font-size: .95rem; }
+}
+
+/* The profile menu: the others here side by side. */
+.popmenu.pm-me { min-width: 19rem; max-width: 24rem; max-height: calc(100vh - 6rem); }
+.pm-row { display: flex; padding: .3rem .3rem .5rem; overflow-x: auto; scrollbar-width: none; }
+.pm-row::-webkit-scrollbar { display: none; }
+.pm-p { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; width: 4.6rem; padding: .5rem .2rem; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: .85rem; cursor: pointer; }
+.pm-p span:not(.avatar) { display: block; max-width: 100%; margin-top: .35rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar.md { width: 3rem; height: 3rem; }
+.pm-all { display: inline-flex; align-items: center; justify-content: center; color: var(--dim); }
+.pm-all .i { width: 1.4rem; height: 1.4rem; }
+.pm-lock { position: absolute; top: 2.55rem; right: .75rem; width: 1.15rem; height: 1.15rem; padding: .15rem; border-radius: 50%; background: var(--bg2); color: var(--dim); }
+.pm-p:hover, .pm-p:focus { background: var(--card2); outline: none; }
+.pm-p:focus-visible { box-shadow: 0 0 0 2px var(--text); }
+html.tv .pm-p:focus { background: #fff; color: #0b0b0d; }
+html.tv.theme-light .pm-p:focus { background: #14161c; color: #fff; }
+
+/* Report a problem with nothing playing: what it's about, from what was watched last. */
+.prob-dlg h3 { margin: .4rem 0 .5rem; }
+.prob-about { margin: 0 0 1rem; }
+.prob-about .chip { max-width: 100%; cursor: pointer; font: inherit; font-size: .95rem; }
+.prob-about .pc-check { display: none; width: 1em; height: 1em; flex: none; }
+.prob-about .chip[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 700; }
+.prob-about .chip[aria-pressed=true] .pc-check { display: inline-block; }
+html.tv .prob-dlg .prob-about .chip { font-size: 1.3rem; padding: .6rem 1.2rem; }
+html.tv .prob-about .chip:focus { box-shadow: 0 0 0 4px #fff, 0 0 0 7px rgba(0, 0, 0, .6); outline: none; }
+
+/* "Who's watching?" in a light look: the names were a pale grey on white. */
+.theme-light .pf-n { color: var(--dim); }
+
+/* (A TV's letters are half as big again, and these stayed as wide as on a computer: their text ran down a narrow column.) */
+html.tv dialog.dlg.keys-dlg, html.tv dialog.dlg.pr-d { width: 42rem; max-width: calc(100vw - 4rem); }
+html.tv .keys-dlg .kb-table td:first-child { width: 13rem; }
+html.tv .pr-qr { width: 13rem; height: 13rem; }
+html.tv .pin-k:focus { outline: none; background: var(--text); color: var(--bg); }

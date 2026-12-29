@@ -303,15 +303,16 @@ test('“Send to someone” opens at once, and lists the people once they are kn
   let answer; const social = new Promise((ok) => { answer = ok; });
   const w = page(['web/js/i18n.js', 'web/js/core.js'], { fetch: async () => {} });
   const V = w.V, S = V.S; let dlg = null, closed = 0;
-  const parts = { '.pick-people': { innerHTML: '' }, '.dlg-f .primary': { disabled: false }, '[data-msg]': { value: '' }, '.person input': { focus() { this.at = 1; } } };
+  const parts = { '.faces': { innerHTML: '', addEventListener() {}, q: {} }, '[data-msg]': { value: '' } }, first = { focus() { this.at = 1; } };
+  parts['.faces'].q['.face:not([disabled])'] = first;
   V.areaOff = () => false; V.icon = V.avatar = () => ''; V.toast = () => {}; S.profile = { id: 'me' };
   V.dialog = (o) => { dlg = o; o.onOpen({ q: parts }, () => { closed++; }); return Promise.resolve(); };
-  V.$ = (q, d) => d.q[q] || null; V.api = (p) => (p === '/api/social' ? social : Promise.reject(new Error(p)));
-  const src = read('web/js/ui.js'), at = src.indexOf('V.shareDialog = function'); vm.runInContext(src.slice(at, src.indexOf('// ----', at)), w);
+  V.$ = (q, d) => d.q[q] || null; V.api = (p) => (p === '/api/social?for=a' ? social : Promise.reject(new Error(p)));
+  // (3.2.0: in social.js, one press on a picture sends it.)
+  const src = read('web/js/social.js'), at = src.indexOf('V.peopleFor = function'); vm.runInContext(src.slice(at, src.indexOf('/** A search dialog', at)), w);
   V.shareDialog({ k: 'a', n: 'A Film', t: 'movie' });
   assert.ok(dlg && /spinner/.test(dlg.body), 'there before the answer');
-  assert.strictEqual(parts['.dlg-f .primary'].disabled, true);
-  answer({ profiles: [{ id: 'me', name: 'Me' }, { id: 'sam', name: 'Sam' }] }); await wait(10);
-  assert.match(parts['.pick-people'].innerHTML, /value="all".*value="sam"/); assert.doesNotMatch(parts['.pick-people'].innerHTML, /value="me"/);
-  assert.deepStrictEqual([parts['.dlg-f .primary'].disabled, parts['.person input'].at, closed], [false, 1, 0]);
+  answer({ profiles: [{ id: 'me', name: 'Me' }, { id: 'sam', name: 'Sam' }, { id: 'kim', name: 'Kim', can: false }] }); await wait(10);
+  assert.match(parts['.faces'].innerHTML, /data-p="sam"[^]*data-p="kim"[^>]* disabled[^]*data-p="all"/); assert.doesNotMatch(parts['.faces'].innerHTML, /data-p="me"/);
+  assert.deepStrictEqual([first.at, closed], [1, 0]);
 });

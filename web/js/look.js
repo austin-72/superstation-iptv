@@ -22,21 +22,29 @@
     if (!phone()) return;
     setTimeout(function () {
       var nav = V.$('#topbar .mainnav'), on = nav && V.$('a.on', nav);
-      if (!on) return;
+      if (!on) { if (nav) nav.scrollLeft = 0; return; } // (none of them: from the start, not cut off where the last page left it)
       var l = on.offsetLeft - 16, r = on.offsetLeft + on.offsetWidth + 16;
       if (l < nav.scrollLeft || r > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = Math.max(0, l - nav.clientWidth / 3);
     }, 30);
   });
+
+  // ---------------------------------------------------------------- strips that go on past the side fade there; at their end they don't
+  // (My List, the last of the phone's sections, stayed half see-through with the strip as far as it goes.)
+  var FADES = '.mainnav, .tabs, .lib-chips, .groups';
+  var ends = function (el) { if (V.tvMode) return; el.classList.toggle('at-end', el.scrollLeft + el.clientWidth >= el.scrollWidth - 4); el.classList.toggle('moved', el.scrollLeft > 4); };
+  document.addEventListener('scroll', function (e) { var t = e.target; if (t && t.nodeType === 1 && t !== document.documentElement && t.matches && t.matches(FADES)) ends(t); }, true);
+  var all = function () { V.$$(FADES).forEach(ends); };
+  V.on('route', function () { setTimeout(all, 60); });
+  window.addEventListener('resize', V.debounce(all, 200)); // (a phone turned: what fitted no longer does)
 
   // ---------------------------------------------------------------- Home: rows further down drawn when they're near
   // (content-visibility, with each row's own height kept so the page doesn't jump. A remote moving into one draws it.)
   V.on('route', function (r) {
     if (!r || r.name !== 'home') return;
     setTimeout(function () {
-      V.$$('#view .rows > .row').forEach(function (row, i) {
-        if (i < 3 || row.classList.contains('cv')) return;
-        var h = row.offsetHeight;
-        if (h > 40) { row.style.containIntrinsicSize = 'auto ' + h + 'px'; row.classList.add('cv'); }
+      // (All of them measured, then all of them set: by turns, the page was laid out anew for each. 3.2.0)
+      V.$$('#view .rows > .row').map(function (row, i) { return i < 3 || row.classList.contains('cv') ? null : { row: row, h: row.offsetHeight }; }).forEach(function (x) {
+        if (x && x.h > 40) { x.row.style.containIntrinsicSize = 'auto ' + x.h + 'px'; x.row.classList.add('cv'); }
       });
     }, 400);
   });

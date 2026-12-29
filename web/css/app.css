@@ -85,10 +85,6 @@ body.scrolled #topbar, body:not([data-page=home]) #topbar { background: var(--bg
 .pin-k { height: 4.2rem; border-radius: 50%; border: 1px solid var(--line); background: var(--card); font-size: 1.5rem; font-weight: 600; display: flex; align-items: center; justify-content: center; }
 .pin-k:hover, .pin-k:focus-visible { background: var(--card2); }
 .pin-k.primary { background: var(--accent); color: var(--on); border-color: var(--accent); }
-.pick-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .5rem; margin-bottom: 1rem; }
-.person { display: flex; align-items: center; gap: .6rem; padding: .5rem; border-radius: 10px; border: 1px solid var(--line); cursor: pointer; }
-.person:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.person input { accent-color: var(--accent); }
 
 /* Cards */
 .card { display: block; position: relative; text-decoration: none; color: var(--text); border-radius: var(--r); outline-offset: 3px; flex: none; }
@@ -98,6 +94,10 @@ body.scrolled #topbar, body:not([data-page=home]) #topbar { background: var(--bg
 .card-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card.channel .card-art img { object-fit: contain; padding: 14% 18%; }
 .card.channel .card-art { background: linear-gradient(135deg, var(--card2), var(--card)); }
+/* (On the look's own colour, not on a picture: white on white in the light ones.) */
+.card.channel .ini, .card.channel .chno { color: var(--dim); }
+.card.channel .card-art .card-tt.big { color: var(--text); text-shadow: none; }
+.card.channel .card-art .bar { background: var(--line); background: color-mix(in srgb, var(--text) 24%, transparent); }
 .card .ini { font-size: 1.6rem; font-weight: 800; color: rgba(255,255,255,.75); }
 .card-tt { position: absolute; left: 8px; right: 8px; bottom: 10px; font-weight: 700; font-size: .9rem; text-shadow: 0 1px 3px rgba(0,0,0,.8); color: #fff; text-align: left; }
 .card-tt.big { top: 0; bottom: 0; left: 0; right: 0; padding: 14% 12%; display: flex; flex-direction: column; justify-content: center; text-align: center; font-size: clamp(.95rem, 1.6vw, 1.25rem); line-height: 1.2; letter-spacing: -.01em; overflow: hidden; overflow-wrap: anywhere; text-shadow: none; background: linear-gradient(160deg, rgba(255,255,255,.08), rgba(0,0,0,.22)); }
@@ -165,7 +165,7 @@ body.scrolled #topbar, body:not([data-page=home]) #topbar { background: var(--bg
 .hero-bg img.blur { filter: blur(30px) brightness(.7); transform: scale(1.2); }
 .hero-bg::after { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, var(--bg) 0%, transparent 45%), linear-gradient(to right, rgba(0,0,0,.75) 0%, rgba(0,0,0,.25) 55%, transparent 80%); }
 .hero-body { position: relative; z-index: 1; max-width: 40rem; color: #fff; }
-.hero-kicker { text-transform: uppercase; letter-spacing: .12em; font-size: .78rem; font-weight: 800; color: rgba(255,255,255,.8); }
+.hero-kicker { text-transform: uppercase; letter-spacing: .12em; font-size: .78rem; font-weight: 800; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.75), 0 0 10px rgba(0,0,0,.5); }
 .hero-t { font-size: clamp(2rem, 5.5vw, 4rem); font-weight: 900; letter-spacing: -.02em; margin: .3rem 0 .6rem; text-shadow: 0 2px 20px rgba(0,0,0,.5); }
 .hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; color: rgba(255,255,255,.85); font-weight: 600; margin-bottom: .8rem; }
 .dot-sep { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .6; display: inline-block; margin: 0 .2rem; }

@@ -52,7 +52,9 @@
     if (v && !v._endHooked) { v._endHooked = true; var shown = function () { var e2 = V.player && V.$('.vp-end', V.player.host); return e2 && !e2.hidden; }; v.addEventListener('play', function () { if (shown()) hide(); }); v.addEventListener('seeking', function () { if (shown() && !v.ended) hide(); }); }
     return b;
   }
-  function hide() { clearInterval(timer); timer = null; var b = V.player && V.player.host && V.$('.vp-end', V.player.host); if (b) { b.hidden = true; b.innerHTML = ''; } }
+  function hide() { clearInterval(timer); timer = null; var b = V.player && V.player.host && V.$('.vp-end', V.player.host); if (b) { b.hidden = true; b.innerHTML = ''; over(false); } }
+  // (The controls under it, which showed through and could be walked to with a remote, are away while it's there: playerui.css.)
+  function over(on) { var el = V.player.el; if (el && el.classList) el.classList.toggle('over', on); }
   V.hideEndCard = hide;
   var sw = function () { return '<label class="ve-auto"><input type="checkbox" data-ve-auto' + (autoplay() ? ' checked' : '') + '><span class="ve-sw" aria-hidden="true"></span><span>' + V.t('Autoplay') + '</span></label>'; };
   var art = function (x, fallback) { return V.art((x && x.i) || (fallback && fallback.i) || '', (x && x.n) || '', 'art'); };
@@ -72,7 +74,7 @@
         '<div class="ve-t">' + V.esc(nx.t === 'episode' ? (nx.et || nx.n) : nx.n) + '</div>' + (nx.plot ? '<p class="ve-plot">' + V.esc(nx.plot) + '</p>' : '') + (nx.d ? '<div class="dim small">' + V.fmtLen(nx.d) + '</div>' : '') + '</div></div>'
       : o.unsure ? '<div class="ve-done"><div class="ve-t">' + V.t('Couldn’t get the episodes just now') + '</div></div>'
       : '<div class="ve-done"><div class="ve-t">' + V.t('That was the last episode') + (show.n ? ' ' + V.t('of “{n}”', { n: V.esc(show.n) }) : '') + '</div></div>';
-    b.innerHTML = '<div class="ve-box"><div class="ve-top"><span class="dim small">' + V.esc(show.n || '') + ' ' + V.t('· {it} finished', { it: V.esc(V.epLabel(it)) }) + '</span><span class="sp"></span>' + (nx ? sw() : '') + '<button class="pbtn" data-ve="x" aria-label="' + V.t('Close') + '">' + V.icon('x') + '</button></div>' + head +
+    b.innerHTML = '<div class="ve-box"><div class="ve-top"><span class="dim small">' + V.esc(show.n || it.show || '') + ' ' + V.t('· {it} finished', { it: V.esc(V.epLabel(it)) }) + '</span><span class="sp"></span>' + (nx ? sw() : '') + '<button class="pbtn" data-ve="x" aria-label="' + V.t('Close') + '">' + V.icon('x') + '</button></div>' + head +
       '<div class="ve-acts">' +
         (nx ? '<button class="btn primary" data-ve="next" data-ve-first>' + V.icon('play') + ' <span class="ve-c">' + (queued ? V.t('Play next') : V.t('Next episode')) + '</span></button>' : '') +
         (o.unsure ? '<button class="btn primary" data-ve="retry" data-ve-first>' + V.icon('restart') + ' ' + V.t('Try again') + '</button>' : '') +
@@ -82,7 +84,7 @@
         '<button class="btn" data-ve="again"' + (nx || o.unsure ? '' : ' data-ve-first') + '>' + V.icon('restart') + ' ' + V.t('Watch again') + '</button>' +
         (!nx && show.k ? '<button class="btn" data-ve="page">' + V.t('Series page') + '</button>' : '') +
       '</div></div>';
-    b.hidden = false;
+    b.hidden = false; over(true);
     var left = o.count || COUNT, until = Date.now() + left * 1000;
     var tick = function () {
       var c = V.$('.ve-c', b);
@@ -131,10 +133,25 @@
   // away rather than when "near the screen" (some TV browsers never looked again at a box that had been hidden), and a
   // picture that won't load tries the other source, then shows initials. (3.1.1: the title, in letters meant for a big
   // poster, ran out of the card at both ends, over the name written under it.)
-  var likeOf = { k: '', list: [] };
+  // (3.2.0: what the title's page has under "More like this" — the server's, which knows what each film is about and who
+  // made it: lib/alike.js — less what they've seen; the guess made here only when it doesn't answer. And the next film of
+  // its series asked for then too. That was only known when the film's own page had been open before it.)
+  var likeOf = { k: '', list: [], next: null, ready: null };
+  var fresh = function (x) { return x && x.t === 'movie' && V.pctOf(x.k) < 0.9 && !V.inList('hidden', x.k); };
   var likeFor = function (it) {
-    if (likeOf.k !== it.k) likeOf = { k: it.k, list: V.similar ? V.similar(it, 12) : [] };
-    return likeOf.list;
+    if (likeOf.k === it.k) return likeOf;
+    var o = likeOf = { k: it.k, list: [], next: null, ready: null };
+    var like = V.api('/api/alike', { body: { k: it.k, n: 40 } }).then(function (r) { return ((r && r.keys) || []).map(V.entry).filter(fresh); }).catch(function () { return []; }).then(function (l) {
+      if (l.length < 6 && V.similar) V.similar(it, 24).forEach(function (x) { if (fresh(x) && l.indexOf(x) < 0) l.push(x); });
+      o.list = l.slice(0, 12);
+    });
+    // Its film series (from TMDB): the first part after this one that's here and not finished.
+    var series = V.api('/api/collection/' + encodeURIComponent(it.k)).then(function (c) {
+      var after = false;
+      ((c && c.parts) || []).forEach(function (p) { var x = p.k && V.entry(p.k); if (p.me || (x && x.k === it.k)) after = true; else if (after && !o.next && x && V.pctOf(x.k) < 0.9) { o.next = x; o.name = c.name; } });
+    }).catch(function () {});
+    o.ready = Promise.all([like, series]);
+    return o;
   };
   var pic = function (x) {
     var alt = x.i2 && x.i2 !== x.i ? ' data-alt="' + V.esc(x.i2) + '"' : '';
@@ -149,7 +166,8 @@
       var it = V.watch.it, d = V.player && V.player.duration;
       if (!it || it.t !== 'movie' || !d || !isFinite(d) || d - V.player.position > 120 || fetched[it.k]) return;
       fetched[it.k] = 1;
-      likeFor(it).forEach(function (x) { if (x.i) { var im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = x.i; } });
+      var o = likeFor(it);
+      o.ready.then(function () { o.list.concat(o.next || []).forEach(function (x) { if (x.i) { var im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = x.i; } }); });
     });
   });
 
@@ -157,9 +175,9 @@
   V.showMovieEnd = function (it) {
     var b = box();
     if (!b) return;
-    var like = likeFor(it);
+    var o = likeFor(it);
     var draw = function (seriesNext, colName) {
-      var items = (seriesNext ? [seriesNext] : []).concat(like.filter(function (x) { return !seriesNext || x.k !== seriesNext.k; })).slice(0, 12);
+      var items = (seriesNext ? [seriesNext] : []).concat(o.list.filter(function (x) { return !seriesNext || x.k !== seriesNext.k; })).slice(0, 12);
       // (Drawn again when the film's series arrives: a TV viewer already moving along the row keeps their place.)
       var had = document.activeElement && b.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') || document.activeElement.getAttribute('data-ve') : null;
       b.innerHTML = '<div class="ve-box wide"><div class="ve-top"><span class="dim small">' + V.t('“{n}” finished', { n: V.esc(it.n) }) + '</span><span class="sp"></span><button class="pbtn" data-ve="x" aria-label="' + V.t('Close') + '">' + V.icon('x') + '</button></div>' +
@@ -169,7 +187,7 @@
         }).join('') + '</div>' : '') +
         '<div class="ve-acts">' + (seriesNext ? '<button class="btn primary" data-ve="play" data-k="' + V.esc(seriesNext.k) + '" data-ve-first>' + V.icon('play') + ' ' + V.t('Play “{n}”', { n: V.esc(seriesNext.n) }) + '</button>' : '') +
         '<button class="btn" data-ve="again"' + (seriesNext ? '' : ' data-ve-first') + '>' + V.icon('restart') + ' ' + V.t('Watch again') + '</button><button class="btn" data-ve="close">' + V.t('Close') + '</button></div></div>';
-      b.hidden = false;
+      b.hidden = false; over(true);
       var back = had && (V.$('[data-k="' + had.replace(/"/g, '') + '"]', b) || V.$('[data-ve="' + had.replace(/"/g, '') + '"]', b));
       if (back) back.focus(); else focusFirst(b);
     };
@@ -182,14 +200,9 @@
       if (a && a.dataset.ve === 'again') { hide(); V.play(it, { startAt: 0 }); return; }
       if (c) { var x = V.entry(c.dataset.k); if (x) { hide(); V.play(x, { startAt: V.progressOf(x.k) && !V.progressOf(x.k).w ? V.progressOf(x.k).p : 0 }); } }
     };
-    draw(null);
-    // Its film series (from TMDB): the first part after this one that's here and not finished.
-    if (it.col) V.api('/api/collection/' + encodeURIComponent(it.k)).then(function (c) {
-      if (!c || !c.parts || V.watch.it !== it || b.hidden) return;
-      var after = false, nx = null;
-      c.parts.forEach(function (p) { var x = p.k && V.entry(p.k); if (x && x.k === it.k) after = true; else if (after && !nx && x && V.pctOf(x.k) < 0.9) nx = x; });
-      if (nx) draw(nx, c.name);
-    }).catch(function () {});
+    draw(o.next, o.name);
+    // (Skipped to the end before they were here: drawn again when they are.)
+    if (!o.list.length && !o.next) o.ready.then(function () { if (V.watch.it === it && !b.hidden && (o.list.length || o.next)) draw(o.next, o.name); });
   };
 
   // ------------------------------------------------------------ the player's menu: Autoplay

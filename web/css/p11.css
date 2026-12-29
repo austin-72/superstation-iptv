@@ -45,11 +45,7 @@ dialog.st-end { width: min(480px, calc(100vw - 24px)); }
 
 /* ---- Settings → Remote and keyboard */
 .km-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .6rem 1.2rem; margin-bottom: .8rem; }
-.km-row { margin: 0; min-width: 0; }
-.km-row select { width: 100%; }
-.km-usual { display: block; margin-top: .2rem; font-size: .78rem; }
 @media (max-width: 640px) { .km-grid { grid-template-columns: 1fr; } }
-.km-row > span { display: flex; align-items: center; }
 .km-dot { display: inline-block; width: .85rem; height: .85rem; border-radius: 50%; border: 1px solid rgba(255,255,255,.4); flex: none; margin-right: .5rem; vertical-align: -1px; }
 .km-det { min-height: 6.5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; text-align: center; background: var(--card); border: 1px dashed var(--line); border-radius: var(--r); padding: 1rem; }
 .km-name { font-size: 1.35rem; display: inline-flex; align-items: center; gap: .5rem; }
@@ -85,6 +81,7 @@ html.tv .pal-o { min-height: 3.2rem; font-size: 1.1rem; }
 }
 
 /* The admin's "asks for more time" pop-up: the answer buttons right there. */
-.toast.st-ask-toast { flex-wrap: wrap; }
+.toast.st-ask-toast { flex-wrap: wrap; position: relative; padding-right: 3.4rem; }
+.toast.st-ask-toast .toast-x { position: absolute; top: .3rem; right: .3rem; } /* (in its corner: on a phone it had a line of its own under the two answers) */
 .toast.st-ask-toast > span:first-child { flex: 1 1 14rem; min-width: 0; }
 .toast.st-ask-toast > span .i { width: 1rem; height: 1rem; vertical-align: -3px; }

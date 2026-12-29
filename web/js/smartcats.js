@@ -242,8 +242,22 @@
   };
 
   // ---------------------------------------------------------------- home rows: trending worldwide, the holiday in season
-  V.HOME_ROWS.splice(4, 0, { id: 'trending', name: V.t('Trending worldwide') });
-  V.HOME_ROWS.splice(5, 0, { id: 'holiday', name: V.t('Holiday picks (in season)') });
+  var afterRow = function (id, row) { var at = V.HOME_ROWS.map(function (r) { return r.id; }).indexOf(id); V.HOME_ROWS.splice(at < 0 ? V.HOME_ROWS.length : at + 1, 0, row); };
+  afterRow('new', { id: 'trending', name: V.t('Trending worldwide') });
+  afterRow('trending', { id: 'holiday', name: V.t('Holiday picks (in season)') });
+  /** Holidays in season (their ids), the next one first: the day itself and those still to come by date, then those just past. */
+  var DAYS = { christmas: [12, 25], halloween: [10, 31], thanksgiving: [11, 28], newyear: [12, 31], valentine: [2, 14], stpatricks: [3, 17], july4: [7, 4] };
+  V.holidaysNext = function (ids, now) {
+    var d = now || new Date(), today = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    var far = function (id) {
+      var x = DAYS[String(id).replace(/^h:/, '')];
+      if (!x) return 45; // (Easter and Hanukkah move: after the one that's near, before those that are over)
+      var n = Math.round((new Date(d.getFullYear(), x[0] - 1, x[1]).getTime() - today) / 864e5);
+      if (n < -180) n += 365;
+      return n < 0 ? 100 - n : n;
+    };
+    return (ids || []).map(function (id, i) { return { id: id, f: far(id), i: i }; }).sort(function (a, b) { return (a.f - b.f) || (a.i - b.i); }).map(function (x) { return x.id; });
+  };
   var prevRow = V.homeRowBuilder;
   V.homeRowBuilder = function (id, add) {
     if (id === 'trending') {
@@ -256,15 +270,19 @@
     }
     if (id === 'holiday') {
       if (!V.smart.on()) return;
-      V.smart.season().forEach(function (h) {
+      var any = false;
+      // (3.2.0: one of them on Home's first page — the next one to come: on 29 December New Year's Eve, no longer Christmas,
+      // Hanukkah and New Year's Eve under one another. Any others in season are further down.)
+      V.holidaysNext(V.smart.season()).forEach(function (h) {
         var def = V.smart.def(h);
         if (!def) return;
         var pool = V.groupItems('movie', h).concat(V.groupItems('show', h)).filter(function (x) { return !V.inList('hidden', x.k); });
         pool.sort(function (a, b) { return (b.pp || 0) - (a.pp || 0) || (b.r || 0) - (a.r || 0); });
-        if (pool.length < 3) return;
+        if (pool.length < 3 || (!any && pool.length < 5)) return;
         var row = pool.slice(0, 40), shows = row.filter(function (x) { return x.t === 'show'; }).length;
         // ("See all" goes to Series when most of the row is series, rather than to a Movies page that has only the few films.)
-        add({ id: 'holiday:' + h, title: V.t('{n} picks', { n: V.smart.label(h) }), items: row, more: (shows * 2 > row.length ? '#/series?g=' : '#/movies?g=') + encodeURIComponent(h) });
+        add({ id: 'holiday:' + h, title: V.t('{n} picks', { n: V.smart.label(h) }), items: row, more: (shows * 2 > row.length ? '#/series?g=' : '#/movies?g=') + encodeURIComponent(h) }, any ? 'holiday2' : 'holiday');
+        any = true;
       });
       return;
     }
@@ -272,8 +290,9 @@
   };
 
   // ---------------------------------------------------------------- Admin → Categories: the switch and its choices
-  var prevTab = V.adminTabs.categories;
-  V.adminTabs.categories = function (body, A) {
+  var prevTab = null;
+  V.onAdmin(function () { prevTab = V.adminTabs.categories; V.adminTabs.categories = categoriesTab; });
+  function categoriesTab(body, A) {
     body.innerHTML = '<div class="smart-adm"><div class="spinner"></div></div><div class="smart-rest"></div>';
     prevTab(V.$('.smart-rest', body), A);
     var box = V.$('.smart-adm', body);
@@ -343,5 +362,5 @@
     };
     box.addEventListener('toggle', function (e) { var d = e.target; if (d.classList && d.classList.contains('smart-kind')) { if (d.open) open = d.dataset.kind; else if (open === d.dataset.kind) open = ''; V.ls.set('smartAdmOpen', open); } }, true);
     load();
-  };
+  }
 })();

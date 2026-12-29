@@ -465,7 +465,7 @@ test('a download kept in the app waits for a connection, and one that was stoppe
   const said = [], timers = [], files = {};
   let answer = { free: false }, sent = 0, broken = true;
   const V = {
-    t: (s, o) => s.replace(/\{(\w+)\}/g, (m, k) => (o && o[k]) || m), en: (s) => s, tm: (s) => s, on() {}, emit() {}, toast: (m) => said.push(m), showOf: () => null, icon: () => '', esc: (s) => s,
+    t: (s, o) => s.replace(/\{(\w+)\}/g, (m, k) => (o && o[k]) || m), en: (s) => s, tm: (s) => s, on() {}, emit() {}, ls: { get: (k, d) => d, set() {}, del() {} }, toast: (m) => said.push(m), showOf: () => null, icon: () => '', esc: (s) => s,
     idb: { set() {}, all: async () => [], get: async () => null, del() {} }, api: async (p) => { assert.match(p, /downloads\/active\?k=f/); return answer; }, fmtSize: String, guessKind: () => 'native', $: () => null, $$: () => [], router: { go() {} }, progressOf: () => null, route() {},
   };
   const dir = { getFileHandle: async (n) => ({ createWritable: async () => ({ write: async (c) => { files[n] = (files[n] || 0) + c.length; }, close: async () => {}, abort: async () => { files[n] = 0; } }) }), removeEntry: async () => {} };

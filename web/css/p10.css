@@ -25,16 +25,17 @@
 .wl-search { display: flex; gap: .5rem; max-width: 40rem; margin: 0 0 1rem; }
 .wl-search .input { flex: 1; min-width: 0; }
 .wl-h { margin-top: 1.6rem; }
-.wl-item { display: flex; align-items: center; gap: .9rem; padding: .7rem 0; border-bottom: 1px solid var(--line); max-width: 56rem; }
-.wl-item p { margin: .2rem 0 0; }
-.wl-art { width: 3.2rem; flex: none; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: var(--card); display: flex; align-items: center; justify-content: center; }
-.wl-art img { width: 100%; height: 100%; object-fit: cover; }
-.wl-acts { display: flex; align-items: center; gap: .4rem; flex: none; }
-@media (max-width: 600px) {
-  .wl-item { flex-wrap: wrap; }
-  .wl-acts { width: 100%; padding-left: 4.1rem; }
+.wl-results .grid { margin: .6rem 0 0; }
+.view-wishlist .sr-mi.here .card-art .art { opacity: 1; }
+.view-wishlist .sr-mi.here .sr-mw { background: var(--accent); color: var(--on); }
+.view-wishlist .sr-mi .card-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.25; }
+.wl-import { margin-top: 2rem !important; }
+@media (max-width: 760px) {
+  .view-wishlist .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .55rem; }
+  .view-wishlist .grid .card-meta { font-size: .78rem; }
   .wl-search .btn { padding: .5rem .8rem; }
 }
+html.tv .view-wishlist .grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1.6rem 1.1rem; }
 
 /* ---- alerts (Messages → New for you) */
 .al-list { display: flex; flex-direction: column; gap: .3rem; }
@@ -91,14 +92,14 @@
 .yr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: 1rem; }
 .yr-card { position: relative; overflow: hidden; border-radius: 22px; padding: 1.6rem 1.5rem 1.5rem; min-height: 22rem; display: flex; flex-direction: column; color: #fff; background: #1d1f33; isolation: isolate; }
 .yr-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: -1; opacity: .95; }
-.yr-c1::before { background: radial-gradient(120% 90% at 0% 0%, var(--accent), transparent 60%), linear-gradient(160deg, #2a1846, #0e1022); }
+.yr-c1::before { background: radial-gradient(120% 90% at 0% 0%, var(--accent), transparent 60%), linear-gradient(160deg, #2a1846, #0e1022); background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--accent) 42%, #160c26), transparent 60%), linear-gradient(160deg, #2a1846, #0e1022); } /* (white words on it: a look whose colour is a pale one was too light for them) */
 .yr-c2::before { background: radial-gradient(90% 80% at 100% 0%, #2f80ed, transparent 65%), linear-gradient(200deg, #0f2d4a, #0b1020); }
 .yr-c3::before { background: radial-gradient(90% 80% at 0% 100%, #e2a03f, transparent 60%), linear-gradient(20deg, #3a2410, #120d0a); }
 .yr-c4::before { background: radial-gradient(90% 80% at 100% 100%, #20b486, transparent 60%), linear-gradient(330deg, #0d3a30, #08130f); }
 .yr-c5::before { background: radial-gradient(100% 80% at 50% 0%, #d6457a, transparent 60%), linear-gradient(180deg, #3a1027, #12070d); }
 .yr-c6::before { background: radial-gradient(100% 80% at 0% 50%, #6c63ff, transparent 60%), linear-gradient(90deg, #1b1840, #0b0a18); }
 .yr-card:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-.yr-k { font-size: .82rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .85; margin-bottom: 1rem; }
+.yr-k { font-size: .82rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 1rem; }
 .yr-huge { font-size: clamp(4.5rem, 12vw, 7.5rem); font-weight: 900; line-height: .9; letter-spacing: -.04em; margin-top: auto; }
 .yr-unit { font-size: 1.4rem; font-weight: 700; margin: .3rem 0 1rem; }
 .yr-p { opacity: .88; margin: .3rem 0 0; }

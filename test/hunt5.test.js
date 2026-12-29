@@ -17,7 +17,7 @@ function anyEl(over = {}) {
 function browser({ tv = false } = {}) {
   const on = { hashchange: [], click: [] };
   const world = { scroll: 0, focus: null, view: null, grown: 0 };
-  const card = (k, view) => ({ className: 'card', classList: { contains: (c) => c === 'card' }, getAttribute: (a) => (a === 'data-k' ? k : null), closest: (s) => (s === '[data-k]' ? view.cards.find((c) => c.k === k).el : null), focus() { world.focus = this; } });
+  const card = (k, view) => ({ tagName: 'A', getBoundingClientRect: () => ({ left: 100, top: 300, right: 300, bottom: 600, width: 200, height: 300 }), className: 'card', classList: { contains: (c) => c === 'card' }, getAttribute: (a) => (a === 'data-k' ? k : null), closest: (s) => (s === '[data-k]' ? view.cards.find((c) => c.k === k).el : null), focus() { world.focus = this; } });
   const makeView = () => {
     const v = { className: '', rows: 60, sc: { scrollLeft: 0 }, focus() { world.focus = v; }, cards: [] };
     v.parentNode = { replaceChild: (n) => { world.view = n; if (world.focus && world.focus !== n) world.focus = document.body; } };
@@ -118,7 +118,7 @@ test('what comes together draws the page once, and not over a filter being typed
 // ---------------------------------------------------------------- Live TV and Movies
 function pages(over) {
   const routes = {}, found = {};
-  const V = { farList: () => {}, t: (s) => s, esc: String, norm: String, icon: () => '', plural: (n, a) => n + a, pageHead: () => '', empty: () => '', ls: { get: (k, d) => d, set() {} }, epg: { nowNext: () => ({}) }, favChannels: () => [], recentChannels: () => [], startGroup: () => '', channelGroups: () => [], continueWatching: () => [], groupList: () => [], inList: () => false, topN: () => [], row: () => null, debounce: (f) => f, route: (n, f) => { routes[n] = f; }, entry: () => null, router: { go() {} },
+  const V = { farList: () => {}, t: (s) => s, esc: String, norm: String, icon: () => '', plural: (n, a) => n + a, pageHead: () => '', empty: () => '', ls: { get: (k, d) => d, set() {} }, epg: { nowNext: () => ({}) }, favChannels: () => [], recentChannels: () => [], startGroup: () => '', chanOrder: (l) => l, chanSort: () => '', CHAN_SORTS: [], areaOff: () => false, channelGroups: () => [], continueWatching: () => [], groupList: () => [], inList: () => false, topN: () => [], row: () => null, debounce: (f) => f, route: (n, f) => { routes[n] = f; }, entry: () => null, router: { go() {} },
     $: (s) => found[s] || (found[s] = anyEl({ appendChild() {} })), $$: () => [], ...over };
   const S = { movies: [], shows: [], live: [], radio: [], settings: {}, data: { hidden: [], list: [], progress: {}, history: [], favs: [], home: { pinned: [] } }, genres: new Map(), catalogStamp: 1 };
   const io = { watching: [] };
@@ -144,14 +144,14 @@ test('the channel list can be drawn down to a channel, and goes on from there', 
 });
 test('Movies opens on its rows without sorting every film first', () => {
   const p = pages(); let sorts = 0;
-  for (let i = 0; i < 100; i++) p.S.movies.push({ k: 'm' + i, t: 'movie', n: 'M' + i, ad: i });
+  for (let i = 0; i < 100; i++) p.S.movies.push({ k: 'm' + i, t: 'movie', n: 'M' + i, ad: i * 86400 });
   const real = p.V.sortItems; p.V.sortItems = (...a) => { sorts++; return real(...a); };
   p.routes.movies(anyEl(), { name: 'movies', q: new URLSearchParams('') });
   assert.strictEqual(sorts, 0);
   let grid = null; p.V.grid = (h, items) => { grid = items; return null; };
-  p.routes.movies(anyEl(), { name: 'movies', q: new URLSearchParams('all=1') });
+  p.routes.movies(anyEl(), { name: 'movies', q: new URLSearchParams('all=1&sort=new') });
   assert.strictEqual(sorts, 1); assert.strictEqual(grid[0].k, 'm99'); assert.strictEqual(grid.length, 100);
-  p.routes.movies(anyEl(), { name: 'movies', q: new URLSearchParams('all=1&rmin=7') });
+  p.routes.movies(anyEl(), { name: 'movies', q: new URLSearchParams('all=1&sort=new&rmin=7') });
   assert.strictEqual(grid.length, 0, 'filters still count');
 });
 
@@ -242,7 +242,7 @@ test('an arrow key on a TV asks only about what’s nearby, not every card drawn
   };
   for (let i = 0; i < 1200; i++) cards.push(mk(i));
   const body = {}, doc = { body, documentElement: { classList: { contains: () => true } }, addEventListener() {}, get activeElement() { return focused; } };
-  const V = { S: {}, $: () => null, $$: (s) => (/a\[href\]/.test(s) ? cards : []), device: {}, watch: {} };
+  const V = { S: {}, $: () => null, $$: (s) => (/a\[href\]/.test(s) ? cards : []), device: {}, watch: {}, ls: { get: (k, d) => d, set() {} } };
   const ctx = vm.createContext({ V, S: {}, document: doc, window: { innerHeight: 1080, pageYOffset: 9000, scrollBy() {}, scrollTo() {} }, getComputedStyle: () => ({ position: 'static' }), location: { hash: '' }, matchMedia: () => ({ matches: false }), setTimeout, console });
   vm.runInContext(src('tv.js'), ctx);
   const from = 6 * 31 + 2; // (31 rows down: the second row in view)
@@ -336,17 +336,18 @@ test('the guide keeps each row’s programmes at hand: scrolling doesn’t searc
   assert.strictEqual(moved.length, 10, 'one on each row in view');
   assert.ok(moved.every((k) => k.style.paddingLeft === '368px'), moved[0] && moved[0].style.paddingLeft);
 });
-test('newest and by year are the same order as before, read from each title once', () => {
+test('newest and by year: the best known first among a day’s (3.2.0) and a year’s, each title read once', () => {
   const p = pages(); let reads = 0;
   const mk = (i, ad, y) => ({ i, y, get ad() { reads++; return ad; } });
   const list = Array.from({ length: 3000 }, (_, i) => mk(i, i % 7 ? 1.7e9 + ((i * 7919) % 900) : undefined, i % 5 ? 1950 + ((i * 31) % 70) : undefined));
-  const old = (f) => list.slice().sort((a, b) => (b[f] || 0) - (a[f] || 0)).map((x) => x.i);
-  const want = old('ad'); reads = 0;
+  const known = (x) => Math.floor(p.V.suggestScore(x) * 100), day = (x) => Math.floor((+x.ad || 0) / 86400);
+  const order = (l, f) => l.slice().sort((a, b) => f(b) - f(a) || known(b) - known(a)).map((x) => x.i);
+  const want = order(list, day); reads = 0;
   assert.deepStrictEqual(Array.from(p.V.sortItems(list, 'new'), (x) => x.i), want);
   assert.ok(reads <= 6000, String(reads));
-  assert.deepStrictEqual(Array.from(p.V.sortItems(list, 'year'), (x) => x.i), old('y'));
+  assert.deepStrictEqual(Array.from(p.V.sortItems(list, 'year'), (x) => x.i), order(list, (x) => x.y || 0));
   // A value that doesn't fit is sorted the usual way.
-  for (const odd of [1.5, -3, 5e12, '12']) { const l = list.concat(mk(9999, odd, 1)); assert.deepStrictEqual(Array.from(p.V.sortItems(l, 'new'), (x) => x.i), l.slice().sort((a, b) => (b.ad || 0) - (a.ad || 0)).map((x) => x.i)); }
+  for (const odd of [1.5, -3, 5e12, '12']) { const l = list.concat(mk(9999, odd, 1)); assert.deepStrictEqual(Array.from(p.V.sortItems(l, 'new'), (x) => x.i), order(l, day)); }
 });
 test('until the guide is here, Home doesn’t ask every channel what’s on; with it, the same ones as before', () => {
   let asked = 0, guide = {};
@@ -438,6 +439,15 @@ test('a long list is drawn around a place far down it, and filled in going back 
   assert.strictEqual(st.from, 0); assert.ok(ordered()); assert.strictEqual(box.children[0].k, 0); assert.ok(ks().length <= 120);
   // Near what's drawn already, it's only drawn on.
   box._around(60); assert.strictEqual(st.from, 0); assert.ok(ordered());
+  // Down a long way with the remote: what's far above is let go, and nothing moves.
+  box.insertBefore = (e, ref) => box.children.splice(box.children.indexOf(ref), 0, e);
+  box._upTo(900); w.y = 80000; const eight = box._at(820);
+  box._trim();
+  assert.ok(st.from > 700 && st.from <= 776, String(st.from)); assert.ok(ordered() && ks().length < 260);
+  assert.strictEqual(eight.offsetTop, 82000); assert.strictEqual(w.y, 80000);
+  const n0 = st.from; box._trim(); assert.strictEqual(st.from, n0, 'only when it is worth it');
+  w.y = n0 * 100 + 100; ios[ios.length - 1].f([{ isIntersecting: true }]);
+  assert.strictEqual(st.from, n0 - 60); assert.ok(ordered()); assert.strictEqual(eight.offsetTop, 82000, 'and back again on the way up');
 });
 test('the copy is kept in small parts, and one kept in bigger parts before is still read', async () => {
   const d = kept(), A = d.tab();

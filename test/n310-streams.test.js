@@ -530,7 +530,7 @@ test('a download broken off goes on from where it was, when it’s still the sam
 
 test('a recording that waits to go on can be stopped and kept, and deleting it says what goes', async () => {
   const vm = require('vm'), said = [];
-  const V = { t: (s) => s, tm: (s) => s, esc: String, icon: () => '', plural: () => '', fmtDay: () => '', fmtClock: () => '', fmtSize: () => '', entry: () => null, on() {}, emit() {}, pageHead: () => '', $: () => ({}), $$: () => [], adminExtraTabs: [], adminTabs: {}, confirm: (q) => { said.push(q); return Promise.resolve(false); }, route: (n, f) => { V.page = f; }, api: () => Promise.resolve({ can: true, ffmpeg: true, rules: [], recs: [] }), router: {} };
+  const V = { t: (s) => s, tm: (s) => s, esc: String, icon: () => '', plural: () => '', fmtDay: () => '', fmtClock: () => '', fmtSize: () => '', entry: () => null, on() {}, emit() {}, pageHead: () => '', $: () => ({}), $$: () => [], adminExtraTabs: [], adminTabs: {}, confirm: (q) => { said.push(q); return Promise.resolve(false); }, route: (n, f) => { V.page = f; }, api: () => Promise.resolve({ can: true, ffmpeg: true, rules: [], recs: [] }), del: (u) => { said.push('sent ' + u); return Promise.resolve(); }, toast() {}, router: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'web/js/dvr.js'), 'utf8'), { V, S: { profile: { id: 'p1' } }, window: {}, document: { activeElement: null, addEventListener() {} }, setInterval() {}, clearInterval() {}, setTimeout, location: {} });
   const now = Date.now(), base = { id: 'r', k: 'c', t: 'Film', s: now - 60e3, e: now + 3600e3, state: 'waiting' };
   for (const [r, stop] of [[{ ...base, started: now - 50e3 }, true], [{ ...base, started: 0 }, false]]) {
@@ -539,7 +539,7 @@ test('a recording that waits to go on can be stopped and kept, and deleting it s
     V.dvr.progActions({ k: 'c', t: 'live' }, { s: r.s, e: r.e, t: 'Film' }, acts);
     assert.strictEqual(acts[1].label, stop ? 'Stop recording' : 'Don’t record');
     V.dvr.cancel(r);
-    assert.match(said.pop(), stop ? /delete what’s been recorded/ : /^Don’t record/);
+    assert.match(said.pop(), stop ? /delete what’s been recorded/ : /^sent \/api\/dvr\/r$/); // (3.2.0: one that hasn't begun goes at once, with Undo)
   }
 });
 

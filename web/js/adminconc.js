@@ -33,8 +33,12 @@
     if (!ps.length) { box.innerHTML = ''; return; }
     var cur = ps.filter(function (p) { return p.id === pick; })[0] || ps[0];
     var anyData = ps.some(function (p) { return p.mins; });
-    var html = '<section class="card-sec cc"><div class="st-head"><h2>' + V.t('Watching at once') + '</h2></div>' +
-      '<p class="dim">' + V.t('Streams each provider served at the same time, counted every minute (each device and multiview tile, a watch party once, recordings too). Compare it with each account’s connection limit to see when you’re running out.') + '</p>';
+    var html = '<section class="card-sec cc"><div class="st-head"><h2>' + V.t('Watching at once') + '</h2></div>';
+    // (3.2.0: the answer first — was anybody ever short of a connection? — and how it's counted below the table.)
+    if (anyData) {
+      var short = ps.filter(function (p) { return p.away || (p.limit && p.fullMins); });
+      html += '<p>' + (short.length ? short.map(function (p) { return '<b>' + esc(p.name) + '</b>: ' + (p.fullMins ? V.t('every connection in use for {dur}', { dur: dur(p.fullMins) }) : '') + (p.fullMins && p.away ? ', ' : '') + (p.away ? V.tn(p.away, '{n} person turned away', '{n} people turned away') : ''); }).join('<br>') : V.icon('check', 'tiny ok') + ' ' + V.t('There was always a free connection.')) + '</p>';
+    }
     if (!anyData) html += '<p class="dim">' + V.t('Counting started {esc} — check back after people have watched for a while.', { esc: esc(new Date(d.since).toLocaleString(V.locale)) }) + '</p>';
     // The table: every provider.
     html += '<div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table cc-table"><thead><tr><th>' + V.t('Provider') + '</th><th class="r">' + V.t('Now') + '</th><th class="r hide-sm">' + V.t('Limit') + '</th><th class="r">' + V.t('Busiest') + '</th><th class="r hide-sm">' + V.t('On average') + '</th><th class="r">' + V.t('At the limit') + '</th><th class="r">' + V.t('Turned away') + '</th></tr></thead><tbody>' +
@@ -50,7 +54,7 @@
           '<td class="r num' + (full ? ' warn' : '') + '">' + (p.limit ? (full ? dur(p.fullMins) + '<br><small class="dim">' + Math.max(1, Math.round(pctFull * 100)) + V.t('% of the time') + '</small>' : V.t('Never')) : '–') + '</td>' +
           '<td class="r num' + (p.away ? ' warn' : '') + '">' + (p.away || 0) + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="dim small">' + V.t('“At the limit”: every connection the account allows was in use. “Turned away”: someone pressed play and every copy was busy. Pick a provider to see when.') + '</p>';
+      '<p class="dim small">' + V.t('Streams each provider served at the same time, counted every minute (each device and multiview tile, a watch party once, recordings too). Compare it with each account’s connection limit to see when you’re running out.') + ' ' + V.t('“At the limit”: every connection the account allows was in use. “Turned away”: someone pressed play and every copy was busy. Pick a provider to see when.') + '</p>';
     // The stream relay: the times it couldn't keep up with the films being watched (relay 5).
     if (d.strain && d.strain.length) {
       var mbit = function (b) { return b > 0 ? V.num(Math.round(b * 8 / 1e5) / 10) + ' Mbit/s' : '?'; };

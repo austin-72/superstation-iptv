@@ -265,7 +265,7 @@ V.Player = function (host) {
     '<div class="vp-top">' +
     '  <div class="vz vz-l" data-z="top-left">' +
     '  <button class="pbtn" data-a="back" aria-label="' + V.t('Back') + '">' + V.icon('back') + '</button>' +
-    '  <div class="vp-titles"><div class="vp-title"></div><div class="vp-sub"></div></div></div>' +
+    '  <div class="vp-titles"><div class="vp-title"></div><div class="vp-sub"></div><p class="vp-plot" hidden></p></div></div>' +
     '  <span class="sp"></span>' +
     '  <div class="vz" data-z="top-right">' +
     '  <button class="pbtn" data-a="mini" aria-label="' + V.t('Minimise') + '" title="' + V.t('Keep watching while you browse') + '">' + V.icon('mini') + '</button>' +
@@ -285,7 +285,10 @@ V.Player = function (host) {
     '    <button class="pbtn" data-a="rw" aria-label="' + V.t('Back 10 seconds') + '">' + V.icon('rw') + '</button>' +
     '    <button class="pbtn" data-a="ff" aria-label="' + V.t('Forward 30 seconds') + '">' + V.icon('ff') + '</button>' +
     '    <span class="vol-wrap"><button class="pbtn" data-a="mute" aria-label="' + V.t('Mute') + '">' + V.icon('vol') + '</button><input class="vol" type="range" min="0" max="1" step="0.05" aria-label="' + V.t('Volume') + '"></span>' +
-    '    <button class="live-badge" data-a="golive" hidden>' + V.t('Live') + '</button></div>' +
+    '    <button class="live-badge" data-a="golive" hidden>' + V.t('Live') + '</button>' +
+    '    <button class="pbtn" data-a="restart" aria-label="' + V.t('Start over') + '" title="' + V.t('Start over') + '" hidden>' + V.icon('restart') + '</button>' +
+    '    <button class="pbtn" data-a="lastch" aria-label="' + V.t('Last channel') + '" title="' + V.t('Last channel') + '" hidden>' + V.icon('swap') + '</button>' +
+    '    <button class="pbtn" data-a="rec" aria-label="' + V.t('Record this') + '" title="' + V.t('Record this') + '" hidden>' + V.icon('recoff') + '</button></div>' +
     '    <span class="vp-ttl truncate"></span>' +
     '    <span class="sp"></span>' +
     '    <div class="vz" data-z="row-right">' +
@@ -448,7 +451,7 @@ PP.load = function (it, opts) {
   if (V.audioOnly) V.audioOnly.onLoad(this, it, opts);
   if (!opts.quiet) { this._stT0 = this._clickAt || Date.now(); this._srcNames = {}; }
   if (opts.quiet && !this._everStarted && this._stT0) this._step(this._stepTitle || V.t('Starting…'), V.t('Trying copy') + ' ' + (this.alt + 2) + (it.a ? ' ' + V.t('of {x}', { x: (it.a.length + 1) }) : ''));
-  else if (opts.quiet) this._msg({ spin: true, title: V.t('Reconnecting…') });
+  else if (opts.quiet) this._msg({ spin: true, title: opts.say !== undefined ? opts.say : V.t('Reconnecting…') }); // (say: what the viewer asked for, rather than as if something had gone wrong)
   else this._step(V.t('Starting “{x}”', { x: (it.t === 'episode' && it.et ? it.et : it.n) }), it.a && it.a.length ? V.t('Choosing the best of {x} copies', { x: (it.a.length + 1) }) : V.t('Asking the server for it'));
   this._wake(true);
   // Which copy to play: one whose provider has a free connection and that this page can play directly.
@@ -1035,6 +1038,7 @@ PP._planNow = function (it, force) {
 
   if (g === 'local') {
     var parts = url.split(':');
+    if (it.growAt) { if (sessions.length) return sessions; throw new Error(V.en('It’s still being recorded.')); } // (a recording still going on: read as it grows, by the server — dvr.js)
     return [{ via: 'local', kind: 'native', url: '/api/local/' + parts[1] + '/' + parts[2] }].concat(sessions);
   }
   if (g === 'file') return [{ via: 'local', kind: 'native', url: '/api/file/' + encodeURIComponent(it.t === 'catchup' ? it.catchupOf : it.k) + '?alt=' + this.alt }].concat(sessions);
@@ -1242,7 +1246,7 @@ PP._quality = function () {
   return n > 0 ? n : 0;
 };
 /**
- * Data saver (Settings → Playback): on, or on only away from home — the server says whether this device reached it
+ * Data saver (Settings → Playing): on, or on only away from home — the server says whether this device reached it
  * from outside the home network; the browser, where it tells, whether it's on mobile data.
  * It never has anything converted that would play as it is: a stream that comes in several sizes is held to 480p,
  * less is buffered ahead, and what the server has to convert anyway is made smaller.
@@ -2492,7 +2496,7 @@ PP._error = function (err, cut) {
   // (Converting doesn't help when the server can't reach the stream at all.)
   // (Nor when that was just tried — it starts with the first copy again: another half a minute for the same. 3.0.10)
   var tried = (this._attemptLog || []).some(function (x) { return x.via === 'session' && x.kind === 'transcode' && x.alt === -1; });
-  if (!cut && S.settings.ffmpeg && !(this.attempt && this.attempt.via === 'session') && !tried && !/couldn.t reach|provider/i.test(err.message || '')) acts.push({ label: V.t('Convert on the server'), fn: function () { me.load(me.it, { force: 'transcode', startAt: me._lastPos || 0 }); } });
+  if (!cut && S.settings.ffmpeg && !(this.attempt && this.attempt.via === 'session') && !tried && !/couldn.t reach|provider/i.test(err.message || '')) acts.push({ label: V.t('Try another way'), fn: function () { me.load(me.it, { force: 'transcode', startAt: me._lastPos || 0 }); } });
   // A channel that's down: one press to the next one.
   if (!cut && this.it && (this.it.t === 'live' || this.it.t === 'radio') && V.zap) acts.push({ label: V.t('Next channel'), fn: function () { V.zap(1); } });
   // (3.1.2: an episode that can't be had: on with the next one — first, when it's this one file that's missing at its
@@ -2529,7 +2533,7 @@ PP._error = function (err, cut) {
 PP._healthFail = function (err, backup) {
   var it = this.it, d = err && err.detail;
   if (!it || it.offlineUrl) return;
-  V.api('/api/stats/play', { body: { k: it.t === 'catchup' ? it.catchupOf : it.k, alt: this.alt, failed: true, backup: backup || undefined, msg: String((err && err.message) || '').slice(0, 200), code: d && d.http ? d.http : undefined, started: this._startedAlt === this.alt || undefined, cu: it.t === 'catchup' ? 1 : undefined } }).catch(function () {});
+  V.api('/api/stats/play', { body: { k: it.t === 'catchup' ? it.catchupOf : it.k, alt: this.alt, failed: true, backup: backup || undefined, msg: String((err && err.message) || '').slice(0, 200), code: d && d.http ? d.http : undefined, started: this._startedAlt === this.alt || undefined, cu: it.t === 'catchup' ? 1 : undefined, n: it.t === 'catchup' ? it.n : undefined } }).catch(function () {});
 };
 
 /* Starting to play, step by step: what's happening now (which provider, which way, which copy), how long it's been,
@@ -2719,6 +2723,8 @@ PP._needBits = function () {
 PP._msg = function (m) {
   var box = V.$('.vp-msg', this.host);
   box.removeAttribute('data-step');
+  // (Something to answer, nothing playing: the bar and "Skip intro" lay on its buttons on a phone. playerui.css)
+  if (this.el.classList) this.el.classList.toggle('asks', !!(m && m.actions && m.actions.length));
   if (!m) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;
   box.innerHTML = '<div>' + (m.spin ? '<div class="spinner" role="progressbar" aria-label="' + V.t('Loading') + '"></div>' : '') + (m.title ? '<div class="t">' + V.esc(m.title) + '</div>' : '') + (m.sub ? '<div class="s">' + V.esc(m.sub) + '</div>' : '') + (m.hint !== undefined ? '<div class="s h"' + (m.hint ? '' : ' hidden') + '>' + V.esc(m.hint) + '</div>' : '') + '<div class="acts"></div></div>';
@@ -2805,6 +2811,7 @@ Object.defineProperty(PP, 'base', { configurable: true, get: function () { retur
 Object.defineProperty(PP, 'position', { configurable: true, get: function () { return this._stoppedAt ? this._stoppedAt : this.base + (this.video.currentTime || 0); } });
 Object.defineProperty(PP, 'duration', { configurable: true, get: function () {
   if (this.it && this.it.t === 'catchup') return this.it.d;
+  if (this.it && this.it.growAt) return Math.max(1, (Date.now() - this.it.growAt) / 1000); // (still being recorded: longer by the second — dvr.js)
   if (this.sessionDuration) return this.sessionDuration;
   var d = this.video.duration;
   if (isFinite(d) && d > 0) return d + this.base;
@@ -2886,7 +2893,7 @@ PP._has = function (rel) {
 PP._jumpTo = function (t, a, tot) {
   if (this._jump) clearTimeout(this._jump.T);
   tot = tot || this.duration; // (not known while it loads)
-  this.load(this.it, { startAt: t, only: a, quiet: true, alt: this.alt });
+  this.load(this.it, { startAt: t, only: a, quiet: true, alt: this.alt, say: '' });
   this._jump = { tok: this.token, to: t, at: t, a: a, tot: tot, T: null };
 };
 /**
@@ -2913,9 +2920,34 @@ PP._seekOn = function (t, fromRemote) {
   if (!fromRemote && this.onUserAction) this.onUserAction('seek');
 };
 PP.skip = function (d) {
+  if (this.started && !this.vod && !this.liveWindow) return; // (a channel with nothing to go back in yet: it said "−10 s" and stayed where it was)
   if (!this.vod && this.liveWindow) { if (d < 0) this._userBehind = true; this.seek(this.video.currentTime + d); }
   else this.seek(this._seekFrom() + d);
-  this.osd((d > 0 ? '+' : '−') + Math.abs(d) + ' s', 900, 'skipfx');
+  // (Pressed again within the second: what the presses come to, "+30 s", not "+10 s" three times.)
+  var now = Date.now(), was = this._skipSum;
+  var sum = this._skipSum = { d: was && now - was.at < 1000 && was.d > 0 === d > 0 ? was.d + d : d, at: now };
+  this.osd((sum.d > 0 ? '+' : '−') + Math.abs(sum.d) + ' s', 900, 'skipfx ' + (d > 0 ? 'fwd' : 'back'));
+};
+/**
+ * Left or Right (dir: -1, 1), the keys or a remote's. One press: the skip length. Held down: along the bar in steps that
+ * grow with how long it's held and how long the video is, about ten a second whatever the remote sends, with the time it
+ * has got to over the bar; the video goes there once, when it's let go. (It jumped with every repeat: up to thirty jumps
+ * a second, each loading the video there, and 10 seconds at a time all the way through a film.)
+ */
+PP.arrow = function (dir, e) {
+  var len = V.skipLen(dir < 0 ? 'back' : 'fwd'), h = this._held, now = Date.now();
+  if (!e || !e.repeat) { this._held = null; if (this._alongEnd) this._alongEnd(true); this.skip(dir * (e && e.shiftKey ? 60 : len)); return; }
+  if (!h || h.dir !== dir || now - h.last > 800) h = this._held = { dir: dir, at: now, last: 0, step: 0 };
+  h.last = now;
+  if (now - h.step < 95) return;
+  h.step = now;
+  if (!this._along(dir * this._arrowStep((now - h.at) / 1000, len), 700)) this.skip(dir * len);
+};
+/** How far one step goes, held for so many seconds. */
+PP._arrowStep = function (secs, len) {
+  var w = this.vod ? null : this.liveWindow, tot = this.vod ? this.duration || 0 : w ? w.end - w.start : 0;
+  if (secs < 0.7) return len;
+  return Math.max(len, Math.round(tot / (secs < 2.2 ? 300 : 120) / 5) * 5);
 };
 PP.goLive = function () {
   if (this.it && this.it.t === 'catchup') { if (this.onBackToLive) this.onBackToLive(this.it); return; }
@@ -2937,7 +2969,7 @@ PP._saveProgress = function (final) {
   if (!this.it || !this.vod || !this.started || this.it.t === 'catchup' || this.it.t === 'radio' && !this.it.d) return;
   if (!final) this._heard(this.video, Date.now());
   var pos = final ? this.duration : this.position;
-  var dur = this.duration;
+  var dur = this.it.growAt ? Math.max(this.it.full || 0, this.duration) : this.duration; // (watched up to now isn't watched to the end)
   this._lastPos = pos;
   if (!final && pos < 10) return;
   V.saveProgress(this.it, pos, dur, final);
@@ -3393,14 +3425,14 @@ PP.fileAudio = function (i) {
     return this._menuRefresh();
   }
   // Converting in this browser: start again on that track, at the same spot.
-  if (this.mb) return this.load(this.it, { startAt: this._seekFrom(), only: a, quiet: true, alt: this.alt });
+  if (this.mb) return this.load(this.it, { startAt: this._seekFrom(), only: a, quiet: true, alt: this.alt, say: V.t('Changing the language…') });
   // A film or episode this browser can convert itself (through the stream relay, which lets the page read it): that
   // track here, the server's conversion only if that doesn't work.
   var ri = this.reachInfo, src = (ri && ri.url) || (a && a.via === 'direct' && a.url);
   if (this.vod && src && /^https?:/i.test(src) && V.mbSupported() && (!ri || ri.relay || ri.mse) && !this._quality()) {
-    return this.load(this.it, { startAt: this._seekFrom(), plan: [{ via: 'browser', kind: 'mb', url: src }].concat(S.settings.ffmpeg ? [{ via: 'session', mode: 'remux' }] : []), quiet: true, alt: this.alt });
+    return this.load(this.it, { startAt: this._seekFrom(), plan: [{ via: 'browser', kind: 'mb', url: src }].concat(S.settings.ffmpeg ? [{ via: 'session', mode: 'remux' }] : []), quiet: true, alt: this.alt, say: V.t('Changing the language…') });
   }
-  this.load(this.it, { force: 'remux', startAt: this._seekFrom(), quiet: true, alt: this.alt });
+  this.load(this.it, { force: 'remux', startAt: this._seekFrom(), quiet: true, alt: this.alt, say: V.t('Changing the language…') });
 };
 
 PP._tracks = function () {
@@ -3442,7 +3474,11 @@ PP._tracks = function () {
     out.audio = { value: (at.filter(function (t) { return t.enabled; })[0] || {}).label || '', items: at.map(function (t, i) { return { label: t.label || V.langName(t.language) || V.t('Track {x}', { x: (i + 1) }), on: t.enabled, fn: function () { self.fileAudio(i); } }; }) };
   }
   if (ft && ft.audio.length > 1 && !out.audio && (S.settings.ffmpeg || this.mb)) {
-    out.audio = { value: V.trackName(ft.audio[this.audioTrack || 0]) || V.t('Track') + ' ' + ((this.audioTrack || 0) + 1), items: ft.audio.map(function (a) { return { label: [V.trackName(a) || V.t('Track {x}', { x: (a.i + 1) }), a.codec ? a.codec.toUpperCase() : '', a.channels > 2 ? a.channels + 'ch' : ''].filter(Boolean).join(' · '), on: (self.audioTrack || 0) === a.i, fn: function () { self.fileAudio(a.i); } }; }) };
+    out.audio = { value: V.trackName(ft.audio[this.audioTrack || 0]) || V.t('Track') + ' ' + ((this.audioTrack || 0) + 1), items: ft.audio.map(function (a, i, all) {
+      // (Its format only where two would read the same: "English · AAC" says nothing to who only wants English.)
+      var name = function (b) { return [V.trackName(b) || V.t('Track {x}', { x: (b.i + 1) }), b.channels > 5 ? (b.channels - 1) + '.1' : ''].filter(Boolean).join(' · '); };
+      var twin = all.some(function (b) { return b !== a && name(b) === name(a); });
+      return { label: name(a) + (twin && a.codec ? ' · ' + a.codec.toUpperCase() : ''), on: (self.audioTrack || 0) === a.i, fn: function () { self.fileAudio(a.i); } }; }) };
   }
   if (V.extSubsInto) V.extSubsInto(this, out); // (subtitles found online)
   return out;
@@ -3524,9 +3560,12 @@ PP._menuPages = function (kind) {
   pages.boost = [1, 1.5, 2, 3].map(function (x) { return { label: x === 1 ? V.t('Off') : Math.round(x * 100) + '%', on: self.boost === x, fn: function () { self.setBoost(x); } }; });
   var left = V.sleepLeft();
   // ("End of this video" isn't a time: V._sleepAt -1.)
-  var atEnd = V._sleepAt === -1;
+  var atEnd = V._sleepAt === -1, prog = !this.vod && this.it && /^(live|radio)$/.test(this.it.t) ? V.epg.nowNext(this.it).now : null;
+  if (prog && prog.ph) prog = null;
   main.push({ label: V.t('Sleep timer'), value: atEnd ? V.t('End of video') : left ? V.t('{n} min left', { n: Math.ceil(left / 60000) }) : V.t('Off'), page: 'sleep' });
-  pages.sleep = [0, 15, 30, 45, 60, 90, 120].map(function (m) { return { label: m ? V.t('{m} minutes', { m: m }) : V.t('Off'), on: m === 0 ? !left : false, fn: function () { V.setSleep(m); } }; }).concat(this.vod || atEnd ? [{ label: V.t('End of this video'), on: atEnd, fn: function () { V.setSleep(-1); } }] : []);
+  pages.sleep = [0, 15, 30, 45, 60, 90, 120].map(function (m) { return { label: m ? V.t('{m} minutes', { m: m }) : V.t('Off'), on: m === 0 ? !left : false, fn: function () { V.setSleep(m); } }; }).concat(this.vod || atEnd ? [{ label: V.t('End of this video'), on: atEnd, fn: function () { V.setSleep(-1); } }] : [])
+    // (A channel: when what's on is over, by the guide. 3.2.0)
+    .concat(prog && prog.e - Date.now() > 60000 && prog.e - Date.now() < 6 * 3600000 ? [{ label: V.t('When “{t}” ends', { t: prog.t }) + ' (' + V.fmtClock(prog.e) + ')', fn: function () { V.setSleep((prog.e - Date.now()) / 60000); } }] : []);
   if (this.it && this.it.a && this.it.a.length) {
     // Each copy as the source list says it (sources.js: its picture size, a rough copy, its provider), best first;
     // until that's in, by number. (It said "Backup 2 · " and the provider's address.)
@@ -3563,11 +3602,11 @@ PP._menuPages = function (kind) {
 /** A converted size picked (0: the stream as it is), from where it is — kept for what's played next. */
 PP._pickSize = function (h) {
   V.setPref('quality', h ? String(h) : 'auto');
-  this.load(this.it, { startAt: this.vod ? this._seekFrom() : undefined, quiet: true, alt: this.alt, force: h ? 'transcode' : undefined });
+  this.load(this.it, { startAt: this.vod ? this._seekFrom() : undefined, quiet: true, alt: this.alt, force: h ? 'transcode' : undefined, say: V.t('Changing the quality…') });
 };
 // (Both tables are written by the entries' English names; an entry's label is in the app's language.)
 var menuKeys = function (m) { var o = {}; for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) o[V.t(k)] = m[k]; return o; };
-var MENU_GROUP = { Quality: 0, Speed: 0, Source: 0, Chapters: 0, 'Sleep timer': 0, 'Sound only': 0, Reload: 0, 'Autoplay next episode': 0, Picture: 1, Zoom: 1, 'Brightness & colour': 1, 'Mark intro / credits': 1, Screenshot: 1, 'Volume boost': 2, 'Clear dialogue': 2, 'Night mode': 2, 'Audio sync': 2 };
+var MENU_GROUP = { Quality: 0, Speed: 0, Source: 0, Chapters: 0, 'Sleep timer': 0, 'Sound only': 0, 'Start over': 0, Reload: 0, 'Autoplay next episode': 0, Picture: 1, Zoom: 1, 'Brightness & colour': 1, 'Mark intro / credits': 1, Screenshot: 1, 'Volume boost': 2, 'Clear dialogue': 2, 'Night mode': 2, 'Audio sync': 2 };
 // A small picture for each setting, so it's quick to see what's what.
 var MENU_ICON = {
   Quality: 'hd', Speed: 'gauge', Source: 'server', Chapters: 'stack', 'Sleep timer': 'timer', 'Sound only': 'headphones', Reload: 'refresh', 'Autoplay next episode': 'skipnext',
@@ -3587,11 +3626,17 @@ PP._openMenu = function (page, kind) {
   var m = V.$('.vp-menu', this.host);
   kind = kind || this._menuKind || 'gear';
   this._menuKind = kind;
+  if (!this._menuOff) { var self0 = this; this._menuOff = V.overBack(function () { self0._menuOff = null; self0._menuBack(); }); } // (a phone's Back: out of a setting's choices first)
   var pages = this._menuPages(kind);
   var items = pages[page] || pages.main;
+  // Subtitles and audio: every choice on the one page (it was a list of two settings, each with a page of its own).
+  var cc = kind === 'cc' && items === pages.main ? this._ccPage(pages) : null;
+  if (cc) items = cc.items;
   // The same page drawn again (a step in a setting, new tracks): keep the highlighted line where it was.
   var keep = (page || 'main') === this._menuPage && !m.hidden && document.activeElement && m.contains(document.activeElement) ? document.activeElement.getAttribute('data-i') : null;
   var scrollWas = keep !== null && V.$('.mb', m) ? V.$('.mb', m).scrollTop : 0;
+  // (Back from a setting's choices, or one chosen: on that setting, not on the first of them all. 3.2.0)
+  var came = !m.hidden && this._menuPage !== (page || 'main') ? this._menuPage : '', cameI = -1;
   this._menuPage = page || 'main';
   m.hidden = false;
   var parent = this._menuPage.indexOf('adj-') === 0 ? 'adjust' : 'main';
@@ -3603,13 +3648,19 @@ PP._openMenu = function (page, kind) {
     '<button class="mh-x" data-close role="menuitem" aria-label="' + V.t('Close') + '" title="' + V.t('Close') + '">' + V.icon('x') + '</button></div>';
   // A line that does nothing when pressed (Audio sync's "Sound in sync", say) just says how things are.
   var inert = function (it) { return it.inert ? ' data-inert' : ''; };
-  var row = function (it, i) {
-    if (radio) return '<button class="mi opt' + (it.on ? ' on' : '') + '" data-i="' + i + '"' + inert(it) + ' role="menuitemradio" aria-checked="' + !!it.on + '"><span class="dot">' + (it.on ? V.icon('check') : '') + '</span><span class="ml">' + V.esc(it.label) + '</span>' + (it.value ? '<span class="mv">' + V.esc(it.value) + '</span>' : '') + '</button>';
+  var row = function (it, i, opt) {
+    if (radio || opt === true) return '<button class="mi opt' + (it.on ? ' on' : '') + '" data-i="' + i + '"' + inert(it) + ' role="menuitemradio" aria-checked="' + !!it.on + '"><span class="dot">' + (it.on ? V.icon('check') : '') + '</span><span class="ml">' + V.esc(it.label) + '</span>' + (it.value ? '<span class="mv">' + V.esc(it.value) + '</span>' : '') + '</button>';
     var val = it.value !== undefined && it.value !== '' ? '<span class="mv">' + V.esc(it.value) + '</span>' : '';
     return '<button class="mi tile" data-i="' + i + '"' + inert(it) + ' role="menuitem"><span class="mic">' + V.icon(menuIcon(it)) + '</span><span class="mtx"><span class="ml">' + V.esc(it.label) + '</span>' + val + '</span>' + (it.page ? V.icon('next', 'mnx') : '') + '</button>';
   };
   var body, wide = false;
-  if (this._menuPage === 'main' && kind !== 'cc' && items.length > 7) {
+  if (cc) {
+    var at = 0;
+    body = '<div class="mb cols" style="--cols:' + cc.groups.length + '">' + cc.groups.map(function (g) {
+      var from0 = at; at += g.list.length;
+      return '<div class="mcol' + (g.pick ? ' pick' : '') + '" role="group" aria-label="' + g.name + '"><div class="mg" role="presentation">' + g.name + '</div>' + g.list.map(function (it, i) { return row(it, from0 + i, !!g.pick); }).join('') + '</div>';
+    }).join('') + '</div>';
+  } else if (this._menuPage === 'main' && kind !== 'cc' && items.length > 7) {
     // In sections (Playback, Picture, Sound, More), side by side.
     var groups = [[V.t('Playback'), []], [V.t('Picture'), []], [V.t('Sound'), []], [V.t('More'), []]];
     items.forEach(function (it, i) {
@@ -3620,7 +3671,7 @@ PP._openMenu = function (page, kind) {
     wide = true;
     body = '<div class="mb cols" style="--cols:' + groups.length + '">' + groups.map(function (g) { return '<div class="mcol" role="group" aria-label="' + g[0] + '"><div class="mg" role="presentation">' + g[0] + '</div>' + g[1].join('') + '</div>'; }).join('') + '</div>';
   } else body = '<div class="mb' + (radio ? ' opts' + (items.length > 6 ? ' many' : '') : ' list') + '">' + items.map(row).join('') + '</div>';
-  m.className = 'vp-menu big' + (wide ? ' wide' : '') + (radio ? ' radio' : '');
+  m.className = 'vp-menu big' + (wide ? ' wide' : '') + (cc ? ' ccp n' + cc.groups.length : '') + (radio ? ' radio' : '') + (/^(subdelay|avsync)$/.test(this._menuPage) ? ' pairs' : ''); // (earlier beside later)
   // (The button that opened it shows it's open.)
   var host = this.host;
   ['gear', 'cc'].forEach(function (x) { var bt = V.$('[data-a=' + x + ']', host); if (bt) bt.setAttribute('aria-expanded', String(x === (kind === 'cc' ? 'cc' : 'gear'))); });
@@ -3640,13 +3691,30 @@ PP._openMenu = function (page, kind) {
     if (self._menuPage === 'main') self._closeMenu(); else self._openMenu(it.back || parent);
   };
   // (The highlight starts on the first line that does something, so a remote's first press isn't wasted.)
-  var first = (keep !== null && V.$('.mi[data-i="' + keep + '"]', m)) || V.$('.mi[aria-checked=true]', m) || V.$('.mb .mi:not([data-inert])', m) || V.$('.mb .mi', m);
+  if (came) items.forEach(function (x, i) { if (x.page === came) cameI = i; });
+  var first = (keep !== null && V.$('.mi[data-i="' + keep + '"]', m)) || (cameI >= 0 && V.$('.mi[data-i="' + cameI + '"]', m)) || V.$('.mi[aria-checked=true]', m) || V.$('.mb .mi:not([data-inert])', m) || V.$('.mb .mi', m);
   // (Not on touch screens: there the highlight just looks like a stuck tap. Remotes and keyboards still get it.)
   var touch = !V.tvMode && window.matchMedia && matchMedia('(hover: none)').matches;
   if (first && (!touch || keep !== null)) first.focus({ preventScroll: true });
+  if (cc && keep === null) V.$$('.mi[aria-checked=true]', m).forEach(function (x) { var c = x.parentNode; if (c.scrollHeight > c.clientHeight) c.scrollTop = x.offsetTop - c.clientHeight / 2; }); // (a long list: at the one that's on)
   var mb = V.$('.mb', m);
   if (mb) mb.scrollTop = scrollWas;
   m.scrollTop = 0;
+};
+/** The "Subtitles & audio" page: { groups: [{ name, list, pick }], items: all of them in that order }. The viewer's own
+    languages come first (a film with thirty subtitles had them by the file's order), then the rest as they are. */
+PP._ccPage = function (pages) {
+  var mine = [V.pref('subLang') || ''].concat((S.profile && S.profile.langs) || (S.settings && S.settings.defaultLangs) || []).filter(Boolean);
+  var groups = [], subs = pages.subs;
+  if (subs) {
+    var rank = function (x, i) { if (!i) return -1; for (var j = 0; j < mine.length; j++) if (x.lang && sameLang(x.lang, mine[j])) return j; return x.on ? 0 : mine.length; };
+    subs = subs.map(function (x, i) { return { x: x, i: i, r: rank(x, i) }; }).sort(function (a, b) { return a.r - b.r || a.i - b.i; }).map(function (y) { return y.x; });
+  }
+  groups.push({ name: V.t('Subtitles'), pick: !!subs, list: subs || [{ label: V.t('None'), inert: true, fn: function () {} }] });
+  if (pages.audio) groups.push({ name: V.t('Audio'), pick: true, list: pages.audio });
+  var rest = pages.main.filter(function (x) { return x.page !== 'subs' && x.page !== 'audio' && !x.inert; });
+  if (rest.length) groups.push({ name: V.t('More'), list: rest });
+  return { groups: groups, items: groups.reduce(function (a, g) { return a.concat(g.list); }, []) };
 };
 /** Back (Esc, a remote's Back): from a setting's choices to the settings; from the settings, closed. */
 PP._menuBack = function () {
@@ -3655,7 +3723,7 @@ PP._menuBack = function () {
   this._openMenu(pg.indexOf('adj-') === 0 ? 'adjust' : 'main');
 };
 PP._menuRefresh = function () { var m = V.$('.vp-menu', this.host); if (m && !m.hidden) this._openMenu(this._menuPage); this._ccButton(); };
-PP._closeMenu = function () { var m = V.$('.vp-menu', this.host); var host = this.host; ['gear', 'cc'].forEach(function (x) { var bt = V.$('[data-a=' + x + ']', host); if (bt) bt.setAttribute('aria-expanded', 'false'); }); if (m && !m.hidden) { m.hidden = true; var b = V.$('[data-a=' + (this._menuKind === 'cc' ? 'cc' : 'gear') + ']', this.host); if (b && this.el.contains(document.activeElement)) { b.focus(); if (this._ptr) this._keysBack(); } } };
+PP._closeMenu = function () { var m = V.$('.vp-menu', this.host); var host = this.host; ['gear', 'cc'].forEach(function (x) { var bt = V.$('[data-a=' + x + ']', host); if (bt) bt.setAttribute('aria-expanded', 'false'); }); if (this._menuOff) { var off = this._menuOff; this._menuOff = null; off(); } if (m && !m.hidden) { m.hidden = true; var b = V.$('[data-a=' + (this._menuKind === 'cc' ? 'cc' : 'gear') + ']', this.host); if (b && this.el.contains(document.activeElement)) { b.focus(); if (this._ptr) this._keysBack(); } } };
 PP._ccButton = function () { var t = this._tracks(); var b = V.$('[data-a=cc]', this.host); if (b) b.classList.toggle('dim', !t.subs && !t.audio); };
 
   // ------------------------------------------------------------ stats
@@ -3706,6 +3774,7 @@ PP._titles = function () {
     pb.hidden = !now;
     if (now) V.$('i', pb).style.width = V.clamp((Date.now() - now.s) / (now.e - now.s), 0, 1) * 100 + '%';
     this._ptAt = Date.now();
+    if (V.drawLiveCard) V.drawLiveCard();
   }
   else { t.textContent = it.n; s.textContent = [it.y, it.d ? V.fmtLen(it.d).trim() : ''].filter(Boolean).join(' · '); }
   V.$('.vp-ttl', this.host).textContent = '';
@@ -3780,7 +3849,9 @@ PP._tick = function () {
     tkText(t1, V.fmtDur(pos));
     // Time left, or (a tap on it switches, and it's remembered) the time it ends — at the speed it's playing.
     var left = Math.max(0, tot - pos);
-    tkText(t2, !tot ? '' : V.pref('timeEnds') ? V.t('Ends {clock}', { clock: V.fmtClock(Date.now() + left / (v.playbackRate || 1) * 1000) }) : '−' + V.fmtDur(left));
+    var ends = tot && (V.tvMode || V.pref('timeEnds')) ? V.t('Ends {clock}', { clock: V.fmtClock(Date.now() + left / (v.playbackRate || 1) * 1000) }) : '';
+    tkText(t2, !tot ? '' : V.tvMode ? '−' + V.fmtDur(left) + ' · ' + ends : ends || '−' + V.fmtDur(left));
+    if (t2.disabled !== !!V.tvMode) t2.disabled = !!V.tvMode; // (a TV has both, and Up goes to the bar, not to this)
     if (seek.hidden !== !tot) seek.hidden = !tot;
     if (tot) {
       var f = V.clamp(pos / tot, 0, 1);
@@ -3802,6 +3873,7 @@ PP._tick = function () {
   var lb = E.lb;
   if (lb.classList.contains('behind') !== behind > 12) lb.classList.toggle('behind', behind > 12);
   tkText(lb, behind > 12 ? V.t('Go live') : V.t('Live'));
+  if (V.tvMode && lb.disabled !== behind <= 12) lb.disabled = behind <= 12; // (at live already: nothing for a remote to stop at)
   tkText(t1, behind > 12 ? '−' + V.fmtDur(behind) : '');
   tkText(t2, '');
   var w = this.liveWindow;
@@ -3981,8 +4053,8 @@ PP._bind = function () {
           if (V.device.touch && !self._recentWake) { self._wake(); return; }
           if (self.vod) self.togglePlay(); else if (self.onTap) self.onTap();
         } else if (self._touchAt && Date.now() - self._touchAt < 800) {
+          // (A channel too: a tap there brought up a card about it, again and again, and the controls never went.)
           if (self._idleAtTouch) self._wake();
-          else if (!self.vod && self.onTap) self.onTap();
           else if (!self.video.paused) self.hideControls();
           else self._wake(true);
         } else if (!self.vod && self.onTap) self.onTap();
@@ -4079,13 +4151,14 @@ PP._bind = function () {
   // (a conversion on the server starts again at each jump). The mouse wheel over the bar steps 5 seconds (1 with Shift).
   var drag = false, cur = 0, lastX = 0, fine = 1, wheelT = null;
   var span = function () { var w = self.liveWindow; return self.vod ? [0, self.duration || 0] : w ? [w.start, w.end] : [0, 0]; };
-  var show = function (t, note) {
-    var sp = span(), r = seek.getBoundingClientRect();
+  var show = function (t, note, sp) {
+    sp = sp || span();
+    var r = seek.getBoundingClientRect();
     var f = sp[1] > sp[0] ? V.clamp((t - sp[0]) / (sp[1] - sp[0]), 0, 1) : 0;
     V.$('.fill', seek).style.width = f * 100 + '%'; V.$('.knob', seek).style.left = f * 100 + '%';
     V.$('.fill', seek)._css = V.$('.knob', seek)._css = seek._at = null; // (written here, not by _tick: it writes them again after)
     tip.style.left = V.clamp(f * r.width, 60, Math.max(60, r.width - 60)) + 'px';
-    var d = t - (self.vod ? self.position : self.video.currentTime), by = Math.abs(d) >= 1 ? ' (' + (d > 0 ? '+' : '−') + V.fmtDur(Math.abs(d)) + ')' : '';
+    var d = t - (self.vod ? self._seekFrom() : self.video.currentTime), by = Math.abs(d) >= 1 ? ' (' + (d > 0 ? '+' : '−') + V.fmtDur(Math.abs(d)) + ')' : '';
     tipT.textContent = (self.vod ? V.fmtDur(t) + by : '−' + V.fmtDur(sp[1] - t)) + (note ? ' · ' + note : '');
     seek.setAttribute('aria-valuetext', self.vod ? V.t('{pos} of {total}', { pos: V.fmtDur(t), total: V.fmtDur(sp[1]) }) : V.t('{x} behind live', { x: V.fmtDur(sp[1] - t) }));
   };
@@ -4121,28 +4194,45 @@ PP._bind = function () {
   seek.addEventListener('pointerup', function () { if (drag) { endDrag(); self.seek(cur); } });
   // (The touch was taken away — a call coming in, the system's own swipe: nothing moves.)
   seek.addEventListener('pointercancel', function () { if (drag) { endDrag(); self._tick(); } });
-  seek.addEventListener('wheel', function (e) {
-    if (!self.started || drag || (!self.vod && !self.liveWindow)) return;
-    var d = e.deltaY || e.deltaX;
-    if (!d) return;
-    e.preventDefault();
+  // Moved by steps (the wheel, an arrow held down: PP.arrow): the bar shows where it's going, and the video goes there
+  // once, when the steps stop.
+  this._along = function (d, ms) {
+    // (Also while a jump made just before is still loading — the first press of a held key, in a film being converted:
+    // every step of the way was a new jump then, and the conversion began again for several of them.)
+    var loading = !self.started && self.vod && !!self._jump && self._jump.tok === self.token;
+    if (drag || (!self.started && !loading) || (!self.vod && !self.liveWindow)) return false;
     var sp = span();
-    if (!wheelT) cur = self.vod ? self.position : self.video.currentTime; // (a live window is in the video's own time)
-    cur = V.clamp(cur + (d < 0 ? 1 : -1) * (e.shiftKey ? 1 : 5), sp[0], sp[1]);
+    if (loading && !sp[1]) sp[1] = self._jump.tot || 0;
+    if (!wheelT) cur = self.vod ? self._seekFrom() : self.video.currentTime; // (a live window is in the video's own time)
+    cur = V.clamp(cur + d, sp[0], sp[1]);
     seek.classList.add('drag');
-    show(cur);
+    show(cur, '', sp);
     clearTimeout(wheelT);
-    wheelT = setTimeout(function () { wheelT = null; seek.classList.remove('drag'); self.seek(cur); }, 350);
+    var tok = self.token;
+    wheelT = setTimeout(function () { self._alongEnd(tok === self.token); }, ms);
+    return true;
+  };
+  /** Stops moving along: there (go), or back where it was. False when nothing was moving. */
+  this._alongEnd = function (go) {
+    if (!wheelT) return false;
+    clearTimeout(wheelT); wheelT = null;
+    seek.classList.remove('drag');
+    if (go) self.seek(cur); else self._tick();
+    return true;
+  };
+  seek.addEventListener('wheel', function (e) {
+    var d = e.deltaY || e.deltaX;
+    if (d && self._along((d < 0 ? 1 : -1) * (e.shiftKey ? 1 : 5), 350)) e.preventDefault();
   }, { passive: false });
   seek.addEventListener('keydown', function (e) {
-    if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); self.skip(e.shiftKey ? -60 : -V.skipLen('back')); }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); self.skip(e.shiftKey ? 60 : V.skipLen('fwd')); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); self.arrow(-1, e); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); self.arrow(1, e); }
     else if (e.key === 'Home') { e.preventDefault(); self.seek(0); }
     else if (e.key === 'End' && self.vod) { e.preventDefault(); self.seek(self.duration - 5); }
   });
 
   // Touch: double-tap sides to skip, swipe up/down on live TV to change channel.
-  var sw = null, lastTap = 0;
+  var sw = null, lastTap = 0, skipTap = { at: 0, side: 0 };
   this.el.addEventListener('pointerdown', function (e) {
     if (e.pointerType !== 'touch' || e.target.closest('.vp-ctrl, .vp-menu, .vp-top, .vp-center, .vp-msg button, .vp-side, .vp-skip, .vp-upnext, .vp-end')) return;
     sw = { x: e.clientX, y: e.clientY, t: Date.now() };
@@ -4155,7 +4245,11 @@ PP._bind = function () {
     if (Math.abs(dy) > 60 && Math.abs(dx) < 50 && self.onSwipe) { self._swiped = true; self.onSwipe(dy < 0 ? 'up' : 'down'); return; }
     if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && (self.vod || self.liveWindow) && self.started) {
       var now = Date.now();
-      if (now - lastTap < 320) { var r = self.el.getBoundingClientRect(); var x = (e.clientX - r.left) / r.width; if (x < 0.35) { self._swiped = true; self.skip(-V.skipLen('back')); } else if (x > 0.65) { self._swiped = true; self.skip(V.skipLen('fwd')); } lastTap = 0; } else lastTap = now;
+      var r = self.el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, side = x < 0.35 ? -1 : x > 0.65 ? 1 : 0;
+      // (And every tap after the second, on the same side, another one: three taps are 20 seconds.)
+      if (side && (now - lastTap < 320 || (now - skipTap.at < 700 && skipTap.side === side))) {
+        self._swiped = true; self.skip(side * V.skipLen(side < 0 ? 'back' : 'fwd')); skipTap = { at: now, side: side }; lastTap = 0;
+      } else lastTap = now;
     }
   });
   var wake = function () { self._wake(); };
@@ -4172,6 +4266,9 @@ PP._bind = function () {
   // (Whether the controls were hidden when the finger came down — before this wakes them: the tap's click decides.)
   this.el.addEventListener('touchstart', function () {
     self._touchAt = Date.now(); self._idleAtTouch = self.el.classList.contains('idle');
+    // (Nor on what comes up under the finger: a tap in the middle of the picture paused it, and the second tap of a
+    // double one, low on the right, went to the end of the episode.)
+    if (self._idleAtTouch) { self.el.classList.add('fresh'); clearTimeout(self._freshT); self._freshT = setTimeout(function () { self.el.classList.remove('fresh'); }, 450); }
     // (A new touch after a tap hid them brings them back, however soon: the wait is for a mouse's stray moves.)
     if (self._hiddenAt && Date.now() - self._hiddenAt > 250) self._hiddenAt = 0;
   }, { passive: true, capture: true });
@@ -4180,6 +4277,18 @@ PP._bind = function () {
   this.el.addEventListener('mouseleave', function () { if (!self.video.paused && V.$('.vp-menu', h).hidden && !V.$('.vp-seek.drag', h)) self.el.classList.add('idle'); });
 };
 
+/** A TV with the remote on one of the buttons. (They stay longer then: somebody is reading them.) */
+PP._onButton = function () {
+  var f = V.tvMode && document.activeElement;
+  return !!(f && f.closest && this.el.contains(f) && f.closest('.vp-ctrl, .vp-top, .vp-center'));
+};
+/** A TV: from a button that is about to go, the remote goes back to the picture, where Left and Right skip. (It stayed on
+    the button nobody could see: Left moved to the one beside it.) */
+PP._toPicture = function () {
+  if (!this._onButton()) return;
+  try { this.el.focus({ preventScroll: true }); } catch (e) {}
+  clearTimeout(this._idleT);
+};
 /** The keys to the player itself, from one of its buttons used with the mouse or a finger. (Not on a TV: there the
     highlight is where the remote is.) */
 PP._keysBack = function () {
@@ -4221,8 +4330,9 @@ PP._idleArm = function (sticky) {
     var hold = V.$('.vp-seek.drag', self.host) || (menu && !menu.hidden) || (side && !side.hidden) || !self.started ||
       (document.activeElement && document.activeElement.classList.contains('vol'));
     if (hold) return self._idleArm(sticky);
+    self._toPicture();
     self.el.classList.add('idle'); self._recentWake = false;
-  }, sticky ? 4500 : 2500);
+  }, this._onButton() ? 7000 : sticky ? 4500 : 2500);
 };
 
 // ---------------------------------------------------------------- sleep timer
@@ -4235,6 +4345,7 @@ V.setSleep = function (min) {
   // paused it anyway.)
   clearInterval(V._sleepFade);
   if (V._sleepVol) { if (V._sleepVol.p.video) V._sleepVol.p.video.volume = V._sleepVol.v; V._sleepVol = null; }
+  if (V._sleepAwake) V._sleepAwake();
   if (min === -1) { V._sleepAt = -1; V.toast(V.t('Stopping at the end of this video')); return; }
   V._sleepAt = min ? Date.now() + min * 60000 : 0;
   if (min) {
@@ -4243,11 +4354,20 @@ V.setSleep = function (min) {
       var p = V.player; if (!p) return;
       var v0 = p.video.volume, steps = 30;
       V._sleepVol = { p: p, v: v0 };
+      // (3.2.0: somebody still awake says so with any key, a click or a tap: half an hour more. It stopped in the middle of
+      // things, and the way to it was the settings, in thirty seconds.)
+      if (!p.video.paused) {
+        var gone = V.toast(V.t('Stopping in 30 seconds. Press anything to go on.'), { ms: 30000 });
+        var awake = function (e) { V._sleepAwake(); if (e && e.type === 'keydown') { e.preventDefault(); e.stopPropagation(); } V.setSleep(30); };
+        V._sleepAwake = function () { document.removeEventListener('keydown', awake, true); document.removeEventListener('mousedown', awake, true); document.removeEventListener('touchstart', awake, true); V._sleepAwake = null; if (typeof gone === 'function') gone(); };
+        ['keydown', 'mousedown', 'touchstart'].forEach(function (n) { document.addEventListener(n, awake, true); });
+      }
       V._sleepFade = setInterval(function () {
         steps--;
         p.video.volume = Math.max(0, v0 * steps / 30);
         if (steps > 0) return;
         clearInterval(V._sleepFade);
+        if (V._sleepAwake) V._sleepAwake();
         V._sleepVol = null;
         V._sleepAt = 0;
         p.video.pause();
@@ -4256,7 +4376,7 @@ V.setSleep = function (min) {
         V._sleepT = setTimeout(function () { if (V.player.video.paused && V.watch.it) V.closePlayer(); }, 10 * 60000);
       }, 1000);
     }, Math.max(0, min * 60000 - 30000));
-    V.toast(V.t('Sleep timer: {min} minutes', { min: min }));
+    V.toast(V.t('Sleep timer: it stops at {t}', { t: V.fmtClock(V._sleepAt) }), { action: { label: V.t('Turn it off'), fn: function () { V.setSleep(0); } } });
   } else V.toast(V.t('Sleep timer off'));
 };
 

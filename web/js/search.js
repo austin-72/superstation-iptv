@@ -283,7 +283,8 @@ V.search = (function () {
    */
   function fame(it) {
     if (it.t !== 'live' && it.t !== 'radio') return it.fm ? it.fm * 0.55 : it.pp ? Math.min(16, 3 * Math.log(1 + it.pp)) : 0; // (none yet: a catalogue saved by an older version)
-    var s = (it.E ? 6 : 0) + Math.min(5, it.a ? it.a.length : it.na || 0), sc = it.sc, home = S.settings && S.settings.smart && S.settings.smart.region;
+    // (fm: how well known the channel is, lib/chanfame.js, 3.2.0. By its copies alone "cbs" was a station in Reno. And your city's.)
+    var s = (it.E ? 6 : 0) + (it.fm ? 2 + it.fm * 0.2 : Math.min(5, it.a ? it.a.length : it.na || 0)) + (V.isLocal && V.isLocal(it) ? 8 : 0), sc = it.sc, home = S.settings && S.settings.smart && S.settings.smart.region;
     if (home && sc && sc.indexOf('c:' + home) >= 0) s += 5;
     // (A provider's numbered event channels — "NHL | 08" — are empty most of the time.)
     if (it.evc || NUMBERED.test(it.n)) s -= it.es === 'live' ? 2 : it.es === 'none' || !it.ev ? 18 : 8;

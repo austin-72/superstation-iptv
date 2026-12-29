@@ -109,7 +109,7 @@
       if (reasons.length) {
         html += '<section class="card-sec"><h2>' + V.t('Why streams went through this server') + '</h2><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table"><thead><tr><th>' + V.t('Reason') + '</th><th class="r">' + V.t('Plays') + '</th></tr></thead><tbody>' +
           reasons.map(function (k) { return '<tr><td>' + V.esc(REASONS[k] || k) + '</td><td class="r num">' + d.reasons[k].toLocaleString(V.locale) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-          (d.reasons.blocked || d.reasons['direct-failed'] ? '<p class="dim small">' + V.t('Viewers on a computer can make these direct with the direct-streams helper (Settings → Direct streaming).') + '</p>' : '') +
+          (d.reasons.blocked || d.reasons['direct-failed'] ? '<p class="dim small">' + V.t('Viewers on a computer can make these direct with the direct-streams helper (Settings → Help).') + '</p>' : '') +
           (d.reasons.https ? '<p class="dim small">' + V.t('Opening the site by its home address (<code>http://</code> + this computer’s IP) at home lets these go direct.') + '</p>' : '') + '</section>';
       }
 

@@ -85,7 +85,7 @@ const { Catalog, genresOf, norm: catalogNorm } = require('./lib/catalog');
 const catsnap = require('./lib/catsnap');
 const Titles = require('./lib/titles');
 const Smart = require('./lib/smartcats');
-const { cssFallbacks } = require('./lib/cssfallbacks');
+const { cssFallbacks, withoutGaps, hasGap } = require('./lib/cssfallbacks');
 const { I18n } = require('./lib/i18n');
 const { Accounts } = require('./lib/accounts');
 const { UserData } = require('./lib/userdata');
@@ -93,6 +93,8 @@ const { Hub, Social } = require('./lib/social');
 const { Bans, norm: ipNorm } = require('./lib/bans');
 const { BadCopies, copyId } = require('./lib/badcopies');
 const { Tmdb, ownYear: tmdbOwnYear, yearConflict: tmdbYearConflict } = require('./lib/tmdb');
+const turns = require('./lib/turns');
+turns.setPage(() => Tmdb.forPage(20e3)); // (work for a page someone has open goes before the server's own; what a press starts for later — recommendations — is its own)
 const { TmdbFixes, run: runTmdbFix } = require('./lib/tmdbfix');
 const { MdbList } = require('./lib/mdblist');
 const CopyFit = require('./lib/copyfit');
@@ -107,7 +109,7 @@ const { downloadAudio } = require('./lib/download-audio');
 const P = require('./lib/parse');
 const { xmlEsc, fmtTime, moreTags } = require('./lib/xmltv');
 const { readText, HttpError, sendJSON, sendText, readBody, readJSON, isUrl, clampInt, log, isGuestId, wireStatus, dropComments } = require('./lib/util');
-const { ErrorReports, scrub } = require('./lib/errors');
+const { ErrorReports, scrub, causeOf } = require('./lib/errors');
 const { makeRelay, testRelay, testRelayProxy, newSecret, relayDownloads, updateRelay, bundledRelay, playId, acctId, relayCfg, relayWire, pushRelaySettings, clearRelay } = require('./lib/streamrelay');
 const frontLink = require('./lib/front'); // (telling the front when this server is about to stop)
 
@@ -244,6 +246,13 @@ const badCopies = new BadCopies(D);
 // TMDB matches put right in the background, from what the provider says about each title: lib/tmdbfix.js.
 const tmdbFixes = new TmdbFixes(D);
 const social = new Social(D, { hub, accounts });
+// (May this profile see this title? An episode goes by its series. One that isn't in the catalogue — a recording, a title
+// gone since — isn't held back here: its page says so.)
+social.canSee = (pid, x) => {
+  // (Both, not the first of the two: they come from the sender's device. And never a locked channel: a child has no PIN to open it with.)
+  const prof = accounts.profile(pid), its = catalog && x ? [x.sk, x.k].filter((y) => y && catalog.get(y)) : [];
+  return !prof || its.every((k) => catalog.visible(prof, k) && !(prof.kids && overrides.hasLocks && overrides.isLocked(catalog.get(k), (y) => catalog.get(y))));
+};
 // The admin's channel edits, guide offsets and parental locks (Admin → Channels).
 const overrides = new Overrides(D);
 // (The saved guides are read in the background: a big set is gigabytes, and the server answers meanwhile.)
@@ -258,7 +267,7 @@ const scheduleRebuild = (ms = 1500, onlyLists = false) => {
   clearTimeout(rebuildTimer);
   rebuildLists = onlyLists === true && (!rebuildAt || rebuildLists);
   rebuildAt = Date.now() + ms;
-  rebuildTimer = setTimeout(() => { rebuildAt = 0; rebuildCatalog(false, rebuildLists); }, ms);
+  rebuildTimer = setTimeout(() => { rebuildAt = 0; Tmdb.job(() => rebuildCatalog(false, rebuildLists)); }, ms); // (the server's own work, also when a settings page asked for it: lib/turns.js)
 };
 const lists = new Lists({
   dir: path.join(D, 'lists'), media, getSettings: settings,
@@ -283,6 +292,7 @@ catalog.copySplit = (l, t, u) => copySplits.of(copyId(l, t, u));
 catalog.splitList = () => copySplits.all();
 catalog.overrides = overrides;
 const metaOf = (k) => tmdb.meta.data.m[k] || (catalog.keyWas && tmdb.meta.data.m[catalog.keyWas.get(k)]); // (a title's, by its key or the one it has just had: lib/catalog.js keyWas)
+catalog.metaOf = (it) => metaOf(it.k) || null; // (its keywords and networks say whether it's for children: lib/forkids.js)
 catalog.decorate = (it) => applyMeta(it, metaOf(it.k)); // (applyMeta and tmdb: further down, used once built)
 // Smarter categories (lib/smartcats.js): each item's, worked out when the catalogue is built (and again when the
 // admin changes them, or details come in). A channel's guide says what it shows: the next 12 hours' categories.
@@ -290,6 +300,7 @@ catalog.tagger = () => Smart.tagger(settings(), {
   meta: (k) => metaOf(k) || null,
   epgCats: (it) => { try { const out = []; for (const p of epg.range(it.epg, Date.now(), Date.now() + 12 * 3600e3)) for (const c of p.c || []) out.push(c); return out; } catch { return []; } },
 });
+require('./lib/chanfame').setRegion(() => Smart.config(settings()).region); // (which channels people here know: Live TV's and the guide's order)
 // The TMDB entry each title was matched to (by its key in the last build): titles that are one entry are merged.
 // (Only a sure match: picked by hand, or TMDB's title is clearly this title — a match found by searching a name is
 // sometimes another film, and merging on it would hide one of them.)
@@ -409,7 +420,8 @@ let detailsIn = snapFile.catch(() => {}).then(() => tmdb.meta.warm(8, afterSaved
 // (Each series' episode details are read when it's opened — lib/store.js lazy; the rest in the background a while
 // after the start.)
 { const t = setTimeout(() => { if (tmdb.eps.warm) tmdb.eps.warm().catch(() => {}); }, 90e3); if (t.unref) t.unref(); }
-const recs = new Recs({ dir: path.join(D, 'users'), catalog, userdata, accounts, tmdb });
+// (about: what TMDB says a title is about — "heist", "high school" —, kept with its details.)
+const recs = new Recs({ dir: path.join(D, 'users'), catalog, userdata, accounts, tmdb, about: (it) => { const m = tmdb.meta.data.m[it.k]; return m && m.kw; } });
 // Guests (Admin → Profiles): nothing they watch, like or list is kept, and nothing of theirs reaches anyone else.
 accounts.guestCfg = () => { const s = settings(); return { on: !!s.guestProfile, kids: !!s.guestKids, maxCert: s.guestMaxCert, adult: !!s.guestAdult }; };
 accounts.onGuestEnd = (id) => { userdata.remove(id); recs.forget(id); };
@@ -572,9 +584,11 @@ function afterCatalog() {
   // (In slices: it goes through every title's name — lib/catalog.js pendingSameTmdbAsync.)
   const items = catalog.items;
   const looked = sameTmdbLooked = detailsIn.then(() => catalog.pendingSameTmdbAsync()).catch(() => []).then((l) => { if (looked === sameTmdbLooked && items === catalog.items) sameTmdbLeft = new Set(l); });
+  trending.prepare().catch(() => {}); // (which titles TMDB's charts are here: ready before the first Home asks)
   jobsAfterCatalog();
 }
 function jobsAfterCatalog() {
+  guideAhead();
   setTimeout(() => checkNewEpisodes().catch((e) => log('New episodes:', e.message)), 20e3);
   // (The original language of titles looked up before it was kept: from TMDB's answers on disk, once.)
   setTimeout(() => backfillLangs(), 25e3);
@@ -1458,7 +1472,11 @@ route('GET', '/api/item/:k', async (req, res, p, q, ctx) => {
   if (library) out.libraryName = library.name(source);
   if (it.sk) { const show = catalog.get(it.sk); if (show) out.show = { k: show.k, n: show.n, i: show.logo || '' }; }
   // Others in the household who watched it.
-  out.watchedBy = accounts.profiles.filter((x) => x.id !== prof.id && userdata.of(x.id).data.history.some((h) => h.k === it.k || h.sk === it.k)).map((x) => x.id);
+  // (3.2.0: only of those who let others see what they watch — Settings → Privacy — and who liked it, and who sent it here.)
+  const open = accounts.profiles.filter((x) => x.id !== prof.id && userdata.prefs(x.id).presence !== false);
+  out.watchedBy = open.filter((x) => userdata.of(x.id).data.history.some((h) => h.k === it.k || h.sk === it.k)).map((x) => x.id);
+  out.likedBy = open.filter((x) => userdata.of(x.id).data.ratings[it.k] > 0).map((x) => x.id);
+  if (!prof.guest && !areaOff('messages')) { const m = social.lastSent(prof.id, it.k); if (m) out.sent = { by: m.from, text: m.text.slice(0, 200), at: m.at }; }
   return out;
 });
 /** A YouTube video id from what a provider sends as its trailer (an id, or a link to it): '' if neither. */
@@ -1735,6 +1753,7 @@ route('GET', '/api/collection/:k', async (req, res, p, q, ctx) => {
     let match = byTmdb.get(String(part.id));
     if (!match) match = catalog.findTitle(part.title, part.year).map((k) => catalog.get(k)).filter((x) => x && x.t === 'movie' && f.test(x) && (!x.y || !part.year || Math.abs(x.y - part.year) <= 1));
     if (match && match.length) part.k = best(match).k;
+    if (String(part.id) === String(it.tmdb)) part.me = 1; // (this film: k can be another copy of it)
   }
   return { ...col, have: col.parts.filter((x) => x.k).length };
 });
@@ -1786,75 +1805,21 @@ route('GET', '/api/recs/group', async (req, res, p, q, ctx) => {
   // (3.0.9: something everyone picked may watch — a child's age limit, adult titles, blocked categories; not each one's
   // languages. With nothing in common, the grown-ups' own picks were suggested for watching with the child.)
   const fs1 = [catalog.filterFor(prof), ...ids.filter((id) => id !== prof.id).map((id) => catalog.filterFor({ ...accounts.profile(id), langs: [], unknownLang: true }))];
-  const f = { test: (it) => fs1.every((x) => x.test(it)) };
-  const each = await Promise.all(ids.map((id) => recs.fresh(id, 6 * 3600e3).catch(() => null)));
-  const score = new Map(); // key → [score per profile]
-  each.forEach((r, i) => {
-    if (!r) return;
-    const ranked = [...(r.top || [])];
-    for (const row of r.rows || []) for (const k of row.keys || []) if (!ranked.includes(k)) ranked.push(k);
-    ranked.slice(0, 400).forEach((k, pos) => { const a = score.get(k) || new Array(ids.length).fill(0); a[i] = Math.max(a[i], 1 - pos / 400); score.set(k, a); });
-  });
-  const seen = new Set();
-  const disliked = new Set();
-  for (const id of ids) {
-    const d = userdata.of(id).data;
-    for (const h of d.history) { seen.add(h.k); if (h.sk) seen.add(h.sk); }
-    for (const [k, v] of Object.entries(d.ratings)) if (v < 0) disliked.add(k);
-    for (const k of d.hidden) disliked.add(k);
-  }
-  const out = [];
-  for (const [k, a] of score) {
-    if (seen.has(k) || disliked.has(k)) continue;
-    const it = catalog.get(k);
-    if (!it || !f.test(it) || (it.t !== 'movie' && it.t !== 'show')) continue;
-    // Everyone should like it: the least keen person counts most.
-    const min = Math.min(...a), mean = a.reduce((x, y) => x + y, 0) / a.length;
-    if (min <= 0) continue;
-    out.push([k, min * 0.7 + mean * 0.3]);
-  }
-  // Nothing in common yet: the best of each person's picks, taking turns.
-  if (out.length < 12) {
-    for (let pos = 0; pos < 30; pos++) for (const r of each) { const k = r && r.top && r.top[pos]; if (k && !seen.has(k) && !disliked.has(k) && !out.some((x) => x[0] === k)) { const it = catalog.get(k); if (it && f.test(it)) out.push([k, -pos]); } }
-  }
-  out.sort((x, y) => y[1] - x[1]);
-  return { ids, keys: out.slice(0, 40).map((x) => x[0]), common: out.filter((x) => x[1] > 0).length };
+  // (3.2.0: every title is weighed for each of them, not only the ones in each one's own rows: those have little in common.)
+  return { ids, ...(await recs.group(ids, (it) => fs1.every((x) => x.test(it)))) };
 });
 
 // ---- a new profile says what it likes (so recommendations are good from the start)
-route('GET', '/api/onboard', (req, res, p, q, ctx) => {
-  const prof = requireProfile(ctx);
-  const f = catalog.filterFor(prof);
-  const pop = new Map();
-  for (const pr of accounts.profiles) for (const h of userdata.of(pr.id).data.history.slice(0, 300)) { const k = h.sk || h.k; pop.set(k, (pop.get(k) || 0) + 1); }
-  const year = new Date().getFullYear();
-  const cands = [];
-  for (const it of catalog.items) {
-    if ((it.t !== 'movie' && it.t !== 'show') || !f.test(it) || !(it.poster || it.logo) || !it.gn || !it.gn.length) continue;
-    const r = it.r || 0;
-    if (r < 6.3 && !pop.has(it.k)) continue;
-    const recent = it.y ? Math.max(0, 1 - (year - it.y) / 30) : 0.3;
-    cands.push([it, r / 10 + recent * 0.6 + Math.min(1, (pop.get(it.k) || 0) / 3) + (it.tmdb ? 0.2 : 0)]);
-  }
-  cands.sort((a, b) => b[1] - a[1]);
-  // A spread across genres, films and series.
-  const per = new Map();
-  const out = [];
-  for (const [it] of cands) {
-    const g = it.gn[0] + it.t;
-    if ((per.get(g) || 0) >= 4) continue;
-    per.set(g, (per.get(g) || 0) + 1);
-    out.push(it.k);
-    if (out.length >= 48) break;
-  }
-  return { keys: out };
-});
+route('GET', '/api/onboard', async (req, res, p, q, ctx) => ({ keys: await recs.starters(requireProfile(ctx)) }));
 route('POST', '/api/onboard', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   const b = await readObj(req);
   for (const k of (Array.isArray(b.keys) ? b.keys : []).slice(0, 30)) if (catalog.get(String(k))) userdata.rate(prof.id, String(k), 1);
   userdata.setPrefs(prof.id, { onboarded: true });
-  recs.touch(prof.id, 500);
+  // (3.2.0: worked out now, by what's known here; and once more with what TMDB says of them. The device asks for them two
+  // seconds later: TMDB took longer, and somebody new saw the picks made for nobody for five more minutes.)
+  await recs.compute(prof.id, { saved: true }).catch(() => {});
+  recs.touch(prof.id, 1000);
   changed(ctx, prof, 'ratings');
   return { ok: true };
 });
@@ -1878,7 +1843,31 @@ function epgVisible(prof) {
 }
 /** A channel's own guide shift in ms (tvg-shift plus the admin's offset): the device applies it to /api/epg data. */
 const chanShift = (it) => ((it.sh || 0) + (it.eoff || 0)) * 3600e3;
-const progOut = (x) => { const o = { s: x.s, e: x.e, t: x.t }; if (x.st) o.st = x.st; if (x.d) o.d = x.d.length > 320 ? x.d.slice(0, 320) + '…' : x.d; if (x.c) o.c = x.c; if (x.ep) o.ep = x.ep; if (x.ic) o.ic = x.ic; if (x.n) o.n = 1; if (x.r) o.r = x.r; return o; };
+// What each programme is, when its guide doesn't say (3.2.0, lib/tvkinds.js): kn, one letter of KIND_LETTER; m, the film of the catalogue it is.
+const TvKinds = require('./lib/tvkinds'), tvKinds = new TvKinds.Kinds(), KIND_LETTER = { sport: 's', film: 'f', news: 'n', kids: 'k', doc: 'd', music: 'm' };
+const tvFilms = () => tvKinds.films(catalog.items, String(catalog.version).split('.')[0], Catalog.fameOf).catch((e) => log('Films on TV:', e.message));
+/**
+ * What the guide, On later and Live TV's first page need of the whole catalogue: the films by name, how well known each
+ * channel is and what it mostly shows. Worked out once for each catalogue, as the server's own work, when the guides are
+ * in: the first device after a start or a refresh waited for all of it (3.2.0).
+ */
+const guideAhead = () => epg.ready.then(() => Tmdb.job(async () => {
+  await tvFilms();
+  const items = catalog.items, { of: known } = require('./lib/chanfame');
+  await Catalog.runSliced((function* () { let n = 0; for (const it of items) { if (it.t !== 'live') continue; if ((++n & 63) === 0) yield; known(it); if (it.epg) tvKinds.channel(it); } })(), 15);
+})).catch((e) => log('The guide, ahead:', e && e.message));
+// (g: it's a game itself, and how many would want to know: lib/tvkinds.js gameWeight, more when it's marked live.)
+const kindOut = (o, x, it) => {
+  const r = tvKinds.of(x, it);
+  if (r.kn) o.kn = KIND_LETTER[r.kn];
+  if (r.m) o.m = r.m.k;
+  if (r.kn === 'sport' || it.rn) { const live = TvKinds.LIVE.test(x.t || '') || !!it.rn; if (TvKinds.gameOf(x.t, x.c)) o.g = TvKinds.gameWeight(x.t + ' ' + (x.st || '') + (it.rn ? ' ' + it.n : ''), tvRegion()) + (live ? 14 : 0); }
+};
+let tvReg = '', tvRegAt = 0;
+const tvRegion = () => { if (Date.now() - tvRegAt > 10e3) { tvRegAt = Date.now(); tvReg = Smart.config(settings()).region; } return tvReg; };
+const progOut = (x, it) => { const o = { s: x.s, e: x.e, t: x.t }; if (x.st) o.st = x.st; if (x.d) o.d = x.d.length > 320 ? x.d.slice(0, 320) + '…' : x.d; if (x.c) o.c = x.c; if (x.ep) o.ep = x.ep; if (x.ic) o.ic = x.ic; if (x.n) o.n = 1; if (x.r) o.r = x.r; if (it) kindOut(o, x, it); return o; };
+/** A channel's programmes as sent; on a kids profile those that aren't for children are marked (x: 1; lib/forkids.js): the app doesn't play the channel meanwhile. */
+const guideOut = (prof, it, list) => { const g = catalog.grownOn(prof, it, list); return g ? list.map((x) => { const o = progOut(x, it); if (g.has(x)) o.x = 1; return o; }) : list.map((x) => progOut(x, it)); };
 const nowMaking = new Map(); // (several devices asking at once — a server just back: one answer made for all of them)
 route('GET', '/api/epg/now', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
@@ -1909,20 +1898,22 @@ route('GET', '/api/epg/now', async (req, res, p, q, ctx) => {
   pack.on('drain', () => go());
   packed.catch(() => {});
   const making = Catalog.runSliced((function* () {
+    yield tvFilms();
+    if (prof.kids) yield* catalog.kidNameSteps();
     let text = `{"at":${now},"p":{`, first = true, n = 0;
     const seen = new Map(), same = {};
     for (const it of epgVisible(prof)) {
       if ((++n & 15) === 0) yield;
       // (In the guide's own times: a channel shown some hours shifted needs its window moved by as much.)
       const sh = chanShift(it);
-      if (once) { const id = sh + '|' + it.epg, had = seen.get(id); if (had) { same[it.k] = had; continue; } seen.set(id, it.k); }
+      if (once) { const id = sh + '|' + it.epg + (prof.kids && overrides.kidPick(it) === 'yes' ? '|all' : ''), had = seen.get(id); if (had) { same[it.k] = had; continue; } seen.set(id, it.k); }
       const list = epg.range(it.epg, now - 3 * 3600e3 - sh, now + 8 * 3600e3 - sh);
       if (!list.length) continue;
       // (Each programme's description only for what's on and coming up in the next three hours — what the rows, the
       // channel panel and the player show. The rest went to every device on every start and every 20 minutes: 6.5 of
       // the 10.8 MB, for 4,000 channels. The guide and a channel's page ask for their own, with descriptions.)
       const soon = now + 3 * 3600e3 - sh, past = now - sh;
-      text += (first ? '' : ',') + JSON.stringify(it.k) + ':' + JSON.stringify(list.map((x) => { const o = progOut(x); if (o.d && (x.e <= past || x.s >= soon)) delete o.d; return o; }));
+      text += (first ? '' : ',\n') + JSON.stringify(it.k) + ':' + JSON.stringify((prof.kids ? guideOut(prof, it, list) : list.map((x) => progOut(x, it))).map((o) => { if (o.d && (o.e <= past || o.s >= soon)) delete o.d; return o; }));
       first = false;
       if (text.length > 1 << 19) { const room = pack.write(Buffer.from(text)); text = ''; if (!room) yield new Promise((ok) => { go = ok; }); }
     }
@@ -1948,7 +1939,7 @@ route('GET', '/api/epg/range', (req, res, p, q, ctx) => {
   const out = {};
   for (const k of keys) {
     const it = catalog.visible(prof, k);
-    if (it && it.epg && !(overrides.hasLocks && overrides.isLocked(it) && !overrides.allowed(ctx))) out[k] = epg.range(it.epg, from, to).map(progOut);
+    if (it && it.epg && !(overrides.hasLocks && overrides.isLocked(it) && !overrides.allowed(ctx))) out[k] = guideOut(prof, it, epg.range(it.epg, from, to));
   }
   sendJsonGz(req, res, out);
 });
@@ -1978,6 +1969,7 @@ route('GET', '/api/epg/why/:k', (req, res, p, q, ctx) => {
   if (id) return out('empty', 'A guide lists this channel but has no programmes for it — the guide’s provider sends none.', 'Admin → Lists → edit channels → pick another guide channel for it, or add a second guide.');
   return out('no-match', 'None of the ' + (guides.length || 'added') + ' TV guide' + (guides.length === 1 ? '' : 's') + ' carr' + (guides.length === 1 ? 'ies' : 'y') + ' this channel' + (it.tvgId ? (admin ? ' (the provider calls it “' + String(it.tvgId).slice(0, 60) + '”)' : '') : ' (the provider gave it no guide name)') + '. The channel itself still plays.', 'Admin → Lists → edit channels → pick its guide channel by hand, or add a guide that covers it (“Find guides”).');
 }, 'site');
+const { of: chanFame } = require('./lib/chanfame'), chanKnown = (it) => (chanFame(it) || { fm: 0 }).fm;
 route('GET', '/api/epg/search', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   // (Accents off both sides: "cafe" finds "Café", "søren" finds "Soren". Titles are only folded when the quick test
@@ -1986,8 +1978,9 @@ route('GET', '/api/epg/search', async (req, res, p, q, ctx) => {
   const hit = titleFinder(String(q.get('q') || '').slice(0, 100), fold);
   if (!hit) return [];
   const now = Date.now();
-  let hits = []; // [how far from now, channel, programme, its shift]
-  const nearest = (l) => l.sort((a, b) => a[0] - b[0]).slice(0, 150);
+  let hits = []; // [how far from now, channel, programme, its shift, the channel's title, how well known it is]
+  // (3.2.0: of those as near, the ones on channels people know: "news" had a hundred and fifty stations on at once.)
+  const nearest = (l) => l.sort((a, b) => a[0] - b[0] || b[5] - a[5]).slice(0, 150);
   // (3.0.9: every channel's, the 150 nearest to now kept as it goes. It stopped at the first 600 found, a few channels'
   // two weeks of "news", and what was on now on all the others wasn't there. With a breath every 20 ms: a rare word had
   // every programme of every guide gone through in one go.)
@@ -1997,24 +1990,29 @@ route('GET', '/api/epg/search', async (req, res, p, q, ctx) => {
   // (3.0.10: and shown once, on the best of those channels — a favourite, one with catch-up, one in HD. The same
   // programme on seven lists' copies of a channel, in HD, SD and 4K, was the whole answer.)
   const favs = new Set(userdata.of(prof.id).data.favs || []);
-  const rate = (it) => (favs.has(it.k) ? 4 : 0) + (it.cu ? 2 : 0) + (/\b(?:HD|FHD|UHD|4K)\b/i.test(it.n) ? 1 : 0);
   const chans = new Map();
+  let nc = 0;
   for (const it of epgVisible(prof)) {
-    const sh = chanShift(it), key = it.epg + '|' + sh, c = chans.get(key), v = rate(it);
-    if (!c) chans.set(key, { it, sh, v }); else if (v > c.v) { c.it = it; c.v = v; }
+    if ((++nc & 255) === 0 && Date.now() - breath > 20) { await turns.next(); breath = Date.now(); }
+    const fm = chanKnown(it), v = (favs.has(it.k) ? 4 : 0) + (it.cu ? 2 : 0) + (/\b(?:HD|FHD|UHD|4K)\b/i.test(it.n) ? 1 : 0) + fm / 20;
+    const sh = chanShift(it), key = it.epg + '|' + sh, c = chans.get(key);
+    if (!c) chans.set(key, { it, sh, v, fm }); else if (v > c.v) { c.it = it; c.v = v; c.fm = fm; }
   }
-  for (const { it, sh } of chans.values()) {
-    if (Date.now() - breath > 20) { await new Promise((r) => setImmediate(r)); breath = Date.now(); }
+  for (const { it, sh, fm } of chans.values()) {
+    if (Date.now() - breath > 20) { await turns.next(); breath = Date.now(); }
     const kept = it.cu ? Math.min(2, it.cu.days || 2) * 86400e3 : 0;
-    for (const x of epg.range(it.epg, now - 7 * 86400e3 - sh, now + 8 * 86400e3 - sh)) {
+    const all = epg.range(it.epg, now - 7 * 86400e3 - sh, now + 8 * 86400e3 - sh);
+    let not = null; // (a kids profile: what isn't for children, worked out for a channel with something found)
+    for (const x of all) {
       if (!hit(x.t, x.st)) continue;
+      if (prof.kids && (not || (not = catalog.grownOn(prof, it, all) || new Set())).has(x)) continue;
       const s = x.s + sh, e = x.e + sh;
       // (What's on now first; what's over and can't be played any more last.)
-      hits.push([s <= now && e > now ? 0 : e <= now && now - s > kept ? 30 * 86400e3 + now - s : Math.abs(s - now), it.k, x, sh]);
+      hits.push([s <= now && e > now ? 0 : e <= now && now - s > kept ? 30 * 86400e3 + now - s : Math.abs(s - now), it.k, x, sh, it, fm]);
     }
     if (hits.length > 3000) hits = nearest(hits);
   }
-  return nearest(hits).map(([, k, x, sh]) => { const o = progOut(x); o.s += sh; o.e += sh; return { k, ...o }; });
+  return nearest(hits).map(([, k, x, sh, it]) => { const o = progOut(x, it); o.s += sh; o.e += sh; return { k, ...o }; });
 });
 
 // ---- your data
@@ -2024,6 +2022,13 @@ route('POST', '/api/progress', async (req, res, p, q, ctx) => {
   const rec = userdata.progress(prof.id, b);
   hub.toProfile(prof.id, 'progress', { k: b.k, rec }, ctx.conn);
   return rec || {};
+});
+// (Several episodes at once: a season, or everything up to one, marked watched or not from a series' page.)
+route('POST', '/api/progress/many', async (req, res, p, q, ctx) => {
+  const prof = requireProfile(ctx);
+  const n = userdata.watchedMany(prof.id, await readObj(req));
+  if (n) { recs.touch(prof.id, 20e3); changed(ctx, prof, 'progress'); }
+  return { ok: true, n };
 });
 route('POST', '/api/played', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
@@ -2421,7 +2426,7 @@ const relayFinished = (() => {
 /** Filled in by feature modules (lib/routes-p2.js): watch-party connection sharing. */
 const p2Hooks = { sharedPartyOf: null, partyShareDefault: null };
 /** Filled in by lib/routes-p9.js (channel health): each play's outcome, and which copy of a channel to try first. */
-const p9Hooks = { played: null, rank: null, renamed: null };
+const p9Hooks = { played: null, rank: null, renamed: null, summary: null };
 /**
  * What's inside one copy of a film or episode — { v: 'h264', a: 'ac3', pix } — as its Xtream provider describes it
  * (episodes carry it from the series details; films ask get_vod_info once, cached for a week). null when unknown.
@@ -3051,6 +3056,12 @@ route('POST', '/api/stats/play', async (req, res, p, q, ctx) => {
   // (Given up on as slow to start, never having played: its list's copies aren't the first ones tried for a while.)
   if (it && b.failed && !b.started && /slow to start/i.test(String(b.msg || ''))) noteStart(srcList(it, Number.isInteger(b.alt) ? b.alt : -1), 0, true);
   if (it && !b.cu && !b.failed && Number.isInteger(b.alt)) noteCopy(it, b.alt, true);
+  // (3.2.0: what didn't play for this person, and what does after all: Settings → Help.)
+  if (it && !String(it.k).startsWith('rec:')) {
+    const as = b.cu ? 'catchup' : it.t, why = b.failed ? causeOf({ kind: 'playback', title: String(b.msg || '').slice(0, 300) }) : '';
+    if (b.failed && !b.backup) userdata.didntPlay(prof.id, { k: it.k, sk: it.sk, t: as, n: (b.cu && b.n) || it.n, show: b.cu ? it.n : it.sk ? (catalog.get(it.sk) || {}).n : '', s: it.s, e: it.e, why: b.started && /^(play|slow)$/.test(why) ? 'stop' : why, alt: b.alt }); // (it had started)
+    else if (!b.failed) userdata.failedNow(prof.id, it.k, 'ok', as);
+  }
   if (b.failed) { if (!b.backup) stats.fail(); return { ok: true }; } // (a copy that failed: Channel health's to rank, as the admin set it)
   // (cms: how long this copy itself took, when an earlier copy was given up on first — its wait isn't this one's doing.)
   const sms = Number(b.cms) > 0 ? Number(b.cms) : Number(b.ms);
@@ -3058,6 +3069,19 @@ route('POST', '/api/stats/play', async (req, res, p, q, ctx) => {
   // (Played straight from the provider: how long it took is the provider's doing. A converted start isn't counted.)
   if (it && sms > 0 && !b.failed && /^(native|direct|helper)$/.test(String(b.route || ''))) noteSpeed(srcList(it, Number.isInteger(b.alt) ? b.alt : -1), Math.min(sms, 120000), true);
   return { id: stats.play({ route: String(b.route || ''), reason: String(b.reason || ''), provider, host: String(b.host || req.headers.host || ''), profile: prof.guest ? 'guest' : prof.id, type, startMs: b.ms, phases: b.ph && typeof b.ph === 'object' ? b.ph : null }) };
+});
+/**
+ * What didn't play lately on this profile (Settings → Help asks when it's opened): its own, by title, with why in one word
+ * (web/js/problem.js says it). Which list it came from, and the reports about it, only for who looks after the server.
+ */
+route('GET', '/api/me/failed', (req, res, p, q, ctx) => {
+  const prof = requireProfile(ctx), all = prof.admin || isManager(prof);
+  return { list: userdata.failed(prof.id).slice(0, 4).map((x) => {
+    const it = catalog.visible(prof, x.k), show = !it && x.sk ? catalog.visible(prof, x.sk) : null, l = all && it ? lists.get(srcList(it, x.alt)) : null;
+    let ok = x.ok || 0;
+    if (!ok && it && x.t !== 'catchup' && x.why !== 'format' && p9Hooks.lastOk) ok = p9Hooks.lastOk(it) > x.at ? p9Hooks.lastOk(it) : 0;
+    return { k: x.k, sk: x.sk, t: x.t, n: x.n, show: x.show || undefined, s: x.s, e: x.e, at: x.at, why: x.why, ok: ok || undefined, told: x.told ? true : undefined, here: !!(it || show), from: l ? l.name : undefined, reports: all ? reports.whyNot(x.k).n : undefined };
+  }) };
 });
 route('POST', '/api/stats/watch', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
@@ -3280,7 +3304,7 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
     // (MP4 pieces for a copy of AV1 or VP9 — MPEG-TS can't carry them — and of HEVC for Apple's own player.)
     const seg = !transcode && !audioOnly && media.segmentsFor(pr, caps) === 'fmp4' ? 'fmp4' : 'ts';
     return {
-      finite, live: !finite, transcode, audioOnly, audioTrack, seek: finite ? Math.max(0, Number(b.seek) || 0) : 0, duration: finite ? (pr && pr.duration > 0 ? pr.duration : Number(it.d) || 0) : 0,
+      finite, live: !finite, transcode, audioOnly, audioTrack, seek: finite ? Math.max(0, Number(b.seek) || 0) : 0, duration: finite ? (pr && pr.duration > 0 && !it.growing ? pr.duration : Number(it.d) || 0) : 0, // (growing: a recording still going on, longer by now than when it was looked at)
       // (A film's; not a channel's, whose sound can change kind from one programme to the next, nor for a console's or
       // TV's own player, which gets its copies as it always has.)
       copySound: finite && !transcode && !audioOnly && !noAudio && seg === 'ts' && !own && media.soundCopies(tracks.find((a) => a.i === audioTrack)),
@@ -3289,7 +3313,7 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
   };
   const cantConvert = (d) => new HttpError(415, `This video’s format (${d.cant.toUpperCase()}) is one the server’s ffmpeg can’t convert${media.version ? ` (ffmpeg ${media.version})` : ''}. A newer ffmpeg may.`);
   const start = (d, sig = left.signal) => startIt(d, sig).catch(async (e) => { throw await whyRefused(it, alt, e); });
-  const startIt = (d, sig) => media.startSession({ input: src.input, headers: src.headers, live: d.live, seek: d.seek, video: d.transcode ? 'h264' : 'copy', audioOnly: d.audioOnly, audioTrack: d.audioTrack, height: height || (d.transcode ? (saverH && (!capH || saverH < capH) ? saverH : capH) : 0), label: it.n, owner: prof.id, ip: clientIp(req), priority: (pid) => !!(accounts.profile(pid) || {}).priority, fmp4: d.seg === 'fmp4', hdr: d.hdr, interlaced: d.interlaced, noAudio: d.noAudio, copySound: d.copySound, vcodec: d.vcodec, keyed: !!(caps && caps.keyed), own, signal: sig, ahead: b.sign === true && !d.live ? 3 : 1 }).catch((e) => { if (sig.aborted) return null; throw e; });
+  const startIt = (d, sig) => media.startSession({ input: src.input, headers: src.headers, live: d.live, seek: d.seek, video: d.transcode ? 'h264' : 'copy', audioOnly: d.audioOnly, audioTrack: d.audioTrack, height: height || (d.transcode ? (saverH && (!capH || saverH < capH) ? saverH : capH) : 0), label: it.n, owner: prof.id, ip: clientIp(req), priority: (pid) => !!(accounts.profile(pid) || {}).priority, fmp4: d.seg === 'fmp4', hdr: d.hdr, interlaced: d.interlaced, noAudio: d.noAudio, copySound: d.copySound, vcodec: d.vcodec, keyed: !!(caps && caps.keyed), own, signal: sig, ahead: b.sign === true && !d.live ? 3 : 1, follow: !!(src.local && src.local.follow) }).catch((e) => { if (sig.aborted) return null; throw e; });
   // Quicker: when the format is already known (the provider's details for a film or episode; a live channel is almost
   // always H.264) and the account has room for two connections, the conversion starts straight away with the look
   // inside alongside, instead of one after the other — a few seconds sooner. If the look finds it needs something
@@ -3728,6 +3752,7 @@ async function download(req, res, p, q, ctx) {
   const it = await itemAsync(ctx, p.k, q.get('sk'));
   const alt = downloadCopy(prof, it, q);
   if (it.t === 'live' || it.t === 'show') throw new HttpError(400, 'Only movies, episodes and audio can be downloaded.');
+  if (it.growing) throw new HttpError(409, 'It’s still being recorded.'); // (the half there is by now would pass for all of it)
   const src = inputOf(it, alt);
   if (!src) throw new HttpError(404, 'Not found');
   // (3.0.10: it takes one of the provider's connections for as long as it lasts, and nothing knew: on an account of two
@@ -3812,6 +3837,9 @@ route('POST', '/api/markers/:k', async (req, res, p, q, ctx) => {
 const isTvName = (name) => /\bTV\b|Tizen|webOS|BRAVIA|Android TV|GoogleTV|AFT/i.test(name || '');
 route('GET', '/api/social', (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
+  // (for: a title about to be sent — who can't have it on their profile, and who has seen it, or some of it.)
+  const about = q.get('for') ? { k: String(q.get('for')).slice(0, 300), sk: String(q.get('sk') || '').slice(0, 300) || undefined } : null;
+  const seen = (id) => { try { return userdata.prefs(id).presence !== false && userdata.of(id).data.history.some((h) => h.k === about.k || h.sk === about.k || (about.sk && h.sk === about.sk)); } catch { return false; } };
   const presence = [];
   for (const c of hub.conns) {
     if (c.pid === prof.id || !c.playing || c.playing.hidden) continue;
@@ -3823,8 +3851,8 @@ route('GET', '/api/social', (req, res, p, q, ctx) => {
     if (it) presence.push({ pid: c.pid, k: c.playing.k, n: it.n, i: it.logo || '', at: c.playing.at, tv: isTvName(c.deviceName), ...(it.t === 'episode' && it.sk ? { sk: it.sk, s: it.s, e: it.e, et: it.et || '' } : {}) });
   }
   return {
-    profiles: accounts.profiles.map((x) => ({ ...accounts.summary(x), online: hub.online().includes(x.id) })),
-    conversations: social.conversations(prof.id), unread: social.unread(prof.id), lists: social.lists(), parties: social.partiesFor(prof.id), presence,
+    profiles: accounts.profiles.map((x) => ({ ...accounts.summary(x), online: hub.online().includes(x.id), ...(about && x.id !== prof.id ? { can: social.canSee(x.id, about), seen: seen(x.id) } : {}) })),
+    conversations: social.conversations(prof.id), unread: social.unread(prof.id), lists: social.lists(), parties: social.partiesFor(prof.id), presence, ...(about || prof.guest ? {} : { sent: social.sentTo(prof.id) }),
   };
 });
 route('GET', '/api/messages/:conv', (req, res, p, q, ctx) => social.thread(requireProfile(ctx).id, p.conv, Number(q.get('before')) || Infinity));
@@ -3835,6 +3863,25 @@ route('DELETE', '/api/messages/:id', (req, res, p, q, ctx) => { const prof = req
 route('POST', '/api/lists', async (req, res, p, q, ctx) => social.createList(requireProfile(ctx).id, (await readObj(req)).name));
 route('PUT', '/api/lists/:id', async (req, res, p, q, ctx) => { const prof = requireProfile(ctx); return social.editList(prof.id, p.id, await readObj(req), prof.admin); });
 route('DELETE', '/api/lists/:id', (req, res, p, q, ctx) => { const prof = requireProfile(ctx); social.removeList(prof.id, p.id, prof.admin); return { ok: true }; });
+// (The parties this profile is in, or has been asked to: looked at as a device connects.)
+route('GET', '/api/parties', (req, res, p, q, ctx) => { const prof = requireProfile(ctx); return prof.guest || settings().allowParties === false ? [] : social.partiesFor(prof.id).filter((x) => x.members.includes(prof.id) || social.canSee(prof.id, x)); });
+/**
+ * "Watch it with them": somebody who's watching is asked to be joined. Only their screen with the film on it hears of it,
+ * and it makes the party (from where they are) if they say yes. Only what they let others see: Settings → Privacy.
+ */
+const partyAsks = new Map(); // "<who>|<whom>" → when
+route('POST', '/api/party/ask', async (req, res, p, q, ctx) => {
+  const prof = requireProfile(ctx);
+  if (settings().allowParties === false) throw new HttpError(403, 'Watch parties are turned off.');
+  const to = String((await readObj(req)).to || ''), now = Date.now(), key = prof.id + '|' + to;
+  const on = [...hub.conns].filter((c) => c.pid === to && c.playing && !c.playing.hidden && userdata.prefs(to).presence !== false && catalog.visible(prof, c.playing.k));
+  if (to === prof.id || !on.length) throw new HttpError(404, 'They aren’t watching any more.');
+  for (const [k, at] of partyAsks) if (now - at > 60e3) partyAsks.delete(k);
+  if (now - (partyAsks.get(key) || 0) < 20e3) return { ok: true }; // (pressed twice)
+  partyAsks.set(key, now);
+  for (const c of on) hub.send(c, 'party', { kind: 'ask', who: prof.id, party: '' });
+  return { ok: true };
+});
 route('POST', '/api/party', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   if (settings().allowParties === false) throw new HttpError(403, 'Watch parties are turned off.');
@@ -3846,6 +3893,7 @@ route('POST', '/api/party', async (req, res, p, q, ctx) => {
 });
 route('GET', '/api/party/:id', (req, res, p, q, ctx) => { requireProfile(ctx); return social.partyView(social.party(p.id)); });
 route('POST', '/api/party/:id/join', (req, res, p, q, ctx) => social.joinParty(requireProfile(ctx).id, p.id));
+route('POST', '/api/party/:id/decline', (req, res, p, q, ctx) => { social.declineParty(requireProfile(ctx).id, p.id); return { ok: true }; });
 route('POST', '/api/party/:id/leave', (req, res, p, q, ctx) => { social.leaveParty(requireProfile(ctx).id, p.id); return { ok: true }; });
 route('POST', '/api/party/:id/state', async (req, res, p, q, ctx) => social.partyState(requireProfile(ctx).id, p.id, await readObj(req)));
 route('POST', '/api/party/:id/chat', async (req, res, p, q, ctx) => social.partyChat(requireProfile(ctx).id, p.id, await readObj(req)) || { ok: true });
@@ -3855,6 +3903,7 @@ route('POST', '/api/party/:id/settings', async (req, res, p, q, ctx) => { social
 route('GET', '/api/events', (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   hub.open(req, res, { pid: prof.id, sess: ctx.sess.id, ip: clientIp(req), deviceId: String(q.get('device') || '').slice(0, 40), deviceName: String(q.get('name') || ctx.sess.name).slice(0, 60), app: (bundle && bundle.v) || '' });
+  social._lookAround(); // (back in a party: the others see it now, not at its next look)
 });
 // A device's live connection ended: what it was playing stops counting (webhooks "stopped", the viewing dashboard,
 // the stream relay's share). (Can be called twice — on the request closing and on a write error.)
@@ -3870,6 +3919,19 @@ hub.onClose = (c) => {
 };
 /** A device no longer plays this: what's read of it for its viewer (its subtitles) stops, unless another device is at it. */
 const leftTitle = (k) => { for (const c of hub.conns) if (!c.closed && ((c.playing && c.playing.k === k) || (c.multi || []).some((t) => t.k === k))) return; held.left(k); };
+/** What somebody lets others see of what they watch has changed: Home and Messages ask again. (They looked every two minutes.) */
+const sayWho = (pid, was, is) => {
+  const open = (x) => (x && !x.hidden ? x.k : '');
+  if (open(was) === open(is) || !accounts.profile(pid) || userdata.prefs(pid).presence === false) return; // (its profile may just have been removed)
+  hub.toProfiles(accounts.profiles.map((x) => x.id).filter((id) => id !== pid), 'who', {});
+};
+// (Gone for good, not back in a second or two on a new connection.)
+const connClosed = hub.onClose;
+hub.onClose = (c) => {
+  const was = !c.closed && c.playing;
+  connClosed(c);
+  if (was) setTimeout(() => { if (![...hub.conns].some((x) => x.pid === c.pid && x.playing && x.playing.k === was.k)) sayWho(c.pid, was, null); }, 5000).unref();
+};
 /**
  * Ends live connections whose device was signed out (sign out, Admin → Devices, a new site password), whose profile
  * was removed, or whose profile's PIN was changed since this device entered it. Their page reconnects and is asked
@@ -3899,6 +3961,7 @@ route('POST', '/api/presence', async (req, res, p, q, ctx) => {
     // What plays now needs its connections, and what was read for a title they left isn't needed any more (lib/held.js).
     for (const t of [Number.isInteger(b.playing && b.playing.alt) ? c.playing : null, ...('multi' in b && c.multi ? c.multi : [])]) { const it = t && catalog.get(t.k); if (it) makeRoom(it, t.alt, '', { wait: false, said: true }).catch(() => {}); }
     if (was && was.k !== (c.playing && c.playing.k)) leftTitle(was.k);
+    sayWho(c.pid, was, c.playing);
     p5.onPresence(c); // (webhooks: playback started / stopped)
   }
   return { ok: true };
@@ -3941,7 +4004,7 @@ route('GET', '/api/devices', (req, res, p, q, ctx) => {
     return { conn: c.id, name: c.deviceName + nth(c), deviceId: ok ? c.deviceId : '', playing: ok ? shown(c) : null, at: c.at, profile: c.pid !== ctx.profile.id ? (accounts.profile(c.pid) || {}).name || '' : '', tv: isTvName(c.deviceName), ok, asked };
   });
 });
-const COMMANDS = ['play', 'pause', 'resume', 'stop', 'seek', 'toggle', 'skip', 'volume', 'mute', 'subs', 'audio', 'next', 'prev', 'zap', 'channel', 'sleep', 'watch', 'unwatch', 'restart', 'live', 'takeover', 'key', 'nav'];
+const COMMANDS = ['play', 'pause', 'resume', 'stop', 'seek', 'toggle', 'skip', 'volume', 'mute', 'subs', 'audio', 'next', 'prev', 'zap', 'channel', 'sleep', 'watch', 'unwatch', 'restart', 'live', 'takeover', 'key', 'nav', 'text', 'act', 'skipnow', 'say'];
 const REMOTE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'GoBack', 'ContextMenu'];
 const REMOTE_PAGES = ['home', 'live', 'guide', 'movies', 'series', 'mine', 'search', 'recordings', 'onlater'];
 route('POST', '/api/devices/:conn/command', async (req, res, p, q, ctx) => {
@@ -3966,6 +4029,10 @@ route('POST', '/api/devices/:conn/command', async (req, res, p, q, ctx) => {
   // The phone as the TV's remote control: its arrow keys, OK and Back, and going to a page (with a search).
   if (b.cmd === 'key') { if (!REMOTE_KEYS.includes(b.key)) throw new HttpError(400, 'Unknown key'); out.key = b.key; }
   if (b.cmd === 'nav') { if (!REMOTE_PAGES.includes(b.to)) throw new HttpError(400, 'Unknown page'); out.to = b.to; if (typeof b.q === 'string') out.q = b.q.slice(0, 100); }
+  // (What's typed on the phone, for the box that has the focus on the TV, or its search.)
+  if (b.cmd === 'text') { out.text = String(b.text || '').slice(0, 200); out.enter = b.enter === true; }
+  // (Said in the watch party that screen is in, by the phone that is its remote.)
+  if (b.cmd === 'say') { if (b.emoji) out.emoji = String(b.emoji).slice(0, 16); else out.text = String(b.text || '').slice(0, 500); }
   hub.send(c, 'command', out);
   return { ok: true };
 });
@@ -4247,7 +4314,7 @@ route('GET', '/api/admin', async (req, res, p, q, ctx) => {
       lists: lists.all().map((l) => ({ id: l.id, name: l.name, type: l.type, enabled: l.enabled !== false, status: st(l.status), refreshing: lists.running.has(l.id) })),
       guides: lists.guides().map((g) => ({ id: g.id, name: g.name, enabled: g.enabled !== false, status: st(g.status) })),
       profiles: accounts.profiles.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar, kids: !!x.kids, admin: !!x.admin })),
-      status: { version: cfg.version, catalog: { version: catalog.version, total: catalog.items.length }, errors: reports.summary() },
+      status: { version: cfg.version, catalog: { version: catalog.version, total: catalog.items.length }, errors: reports.summary(who.id) },
     };
   }
   const s = settings();
@@ -4271,7 +4338,8 @@ route('GET', '/api/admin', async (req, res, p, q, ctx) => {
       epg: epg.stats(), tmdb: { enabled: tmdb.enabled(), error: tmdb.lastError, matched: tmdb.metaCount },
       mdblist: { enabled: mdblist.enabled(), rated: mdblist.count(), usedToday: mdblist.used(), error: mdblist.data.err || '', fill: mdblist.status }, intro: !!markers.detector,
       dataDir: D, listen: `${cfg.host}:${cfg.port}`, platform: `${process.platform} ${os.release()}`, node: process.version, uptime: Math.round(process.uptime()), mem: process.memoryUsage().rss, items: catalog.items.length,
-      defaultPassword: accounts.d.site.isDefault, needsRestart: !!update.needsRestart, exportBase: `/k/${s.exportKey}`, alerts: accountAlerts(), errors: reports.summary(), disk: await diskState(),
+      defaultPassword: accounts.d.site.isDefault, needsRestart: !!update.needsRestart, exportBase: `/k/${s.exportKey}`, alerts: accountAlerts(), errors: reports.summary(who.id), disk: await diskState(),
+      channels: p9Hooks.summary ? p9Hooks.summary() : null, backup: lastBackup(),
       damaged: JsonFile.damaged.slice(-10).map((x) => ({ file: path.relative(D, x.file).replace(/\\/g, '/'), from: x.from, at: x.at })),
       unsaved: JsonFile.unsaved().slice(0, 5).map((x) => ({ file: path.relative(D, x.file).replace(/\\/g, '/'), why: x.why })),
       backupFailed,
@@ -5043,6 +5111,7 @@ route('GET', '/api/smart/trending', async () => {
   const c = Smart.config(settings());
   if (!c.on || !c.kinds.top) return { at: 0, lists: {} };
   if (!trending.raw) await Promise.race([smartTrending(), new Promise((r) => setTimeout(r, 4000))]);
+  await trending.prepare();
   return trending.view();
 });
 // What Admin → Categories shows: every category with how many channels, films and series it has now.
@@ -5282,6 +5351,18 @@ function backupList() {
 // (3.0.10: what's left of one the server was stopped in the middle of. Never listed, never overwritten when it was made
 // by hand — its name has the minute in it — and as big as a backup.)
 try { for (const f of fs.readdirSync(BACKUPS)) if (/^backup-[\w-]+\.json\.gz\.tmp$/.test(f)) fs.unlinkSync(path.join(BACKUPS, f)); } catch {}
+/**
+ * The newest backup, for Admin → Overview: when it was made, and how many are kept every night (0: none are made). By their
+ * names, which begin with the day: only the last two are looked at (each look is a millisecond or more on a folder shared
+ * into Docker, and this is asked with every page of Admin).
+ */
+function lastBackup() {
+  const days = settings().backupDays === undefined ? 7 : settings().backupDays;
+  try {
+    const l = fs.readdirSync(BACKUPS).filter((f) => /^backup-[\w-]+\.json\.gz$/.test(f)).sort();
+    return { at: Math.max(0, ...l.slice(-2).map((f) => fs.statSync(path.join(BACKUPS, f)).mtimeMs)), n: l.length, days };
+  } catch { return { at: 0, n: 0, days }; }
+}
 let backupRunning = null;
 let backupFailed = null; // the last one that couldn't be made: { at, error } (Admin → Overview, and the list of backups)
 async function writeBackup(name = backupName()) {
@@ -5587,7 +5668,7 @@ require('./lib/routes-p1')({ route, requireProfile, readJSON, HttpError, item, i
 require('./lib/routes-p2')({ route, requireProfile, readJSON, social, item, inputOf, isUrl, proxy, srcList, connLimit, fetchAny, hooks: p2Hooks, stats, makeRoom, lastFree });
 
 // [routes:p3]
-require('./lib/routes-p3')({ route, requireProfile, requireAdmin, readJSON, HttpError, serveFile, catalog: () => catalog, epg, lists, overrides, hub, settings, progOut, chanShift, scheduleRebuild, nowCache });
+require('./lib/routes-p3')({ route, requireProfile, requireAdmin, readJSON, HttpError, serveFile, catalog: () => catalog, epg, lists, overrides, hub, settings, progOut, guideOut, chanShift, scheduleRebuild, nowCache, kinds: tvKinds, region: () => Smart.config(settings()).region, profiles: () => accounts.profiles });
 
 // [routes:p4]
 const p4 = require('./lib/routes-p4')({
@@ -5613,6 +5694,8 @@ p5Public = p5.publicFlags;
 
 // [routes:errors] Error reports from devices (and the admin's view of them).
 reports.sourceOf = (k, alt) => { const it = catalog && catalog.get(k), l = it && lists.get(srcList(it, alt)); return l ? { id: l.id, name: l.name } : null; }; // (a provider's refusals are one report each: lib/errors.js)
+reports.titleOf = (k) => { const it = catalog && catalog.get(k), show = it && it.sk && catalog.get(it.sk); return it ? { n: show ? `${show.n} S${it.s}:E${it.e}` : it.n, sk: it.sk } : null; };
+reports.onUser = (prof, k) => userdata.failedNow(prof.id, k, 'told');
 reports.install({ route, requireAdmin, readBody, HttpError, clientIp });
 
 // [routes:p11] Screen time and bedtime for profiles (enforced on the server), the profile's default remote buttons.
@@ -5621,7 +5704,7 @@ serverDownloads = require('./lib/server-downloads').install({
   route, requireProfile, requireAdmin, readObj, D, accounts, media, lists, settings, item, itemAsync,
   inputOf, copiesFor, dlSpot, held, changed: () => hub.toAll('settings', publicSettings()),
 });
-require('./lib/routes-p12')({ route, requireProfile, requireAdmin, readJSON, D, catalog: () => catalog, epg, chanShift, inputOf, srcList, connLimit, listUsage, accounts, hub, media, lists, item, hooks: dvrHooks, userdata, overrides, starting: () => catalogReady, relayExtra: (id) => relayFinished.extra(id), held });
+require('./lib/routes-p12')({ route, requireProfile, requireAdmin, readJSON, D, catalog: () => catalog, epg, chanShift, inputOf, srcList, connLimit, listUsage, accounts, hub, media, lists, item, hooks: dvrHooks, userdata, overrides, starting: () => catalogReady, relayExtra: (id) => relayFinished.extra(id), held, serveFile });
 // [routes:p10] Home rows from TMDB lists, the Wishlist and new-arrival alerts, and "Your viewing".
 const p10 = require('./lib/routes-p10')({ route, requireProfile, requireAdmin, readJSON, D, userdata, accounts, hub, tmdb, mdblist, catalog: () => catalog, areaOff });
 followsOf = p10.followsOf;
@@ -5654,6 +5737,8 @@ const p14 = require('./lib/routes-p14')(p14deps);
 { const prev = p5Public; p5Public = () => ({ ...prev(), ...p13.publicFlags() }); }
 // [routes:p15] Titles alike, for "More like this" on a title's page (and more like those).
 require('./lib/routes-p15')({ route, requireProfile, readJSON, HttpError, catalog: () => catalog, recs, tmdb, userdata });
+// [routes:p16] Children's profiles, for a parent: what they watch, and titles always or never there.
+require('./lib/routes-p16')({ route, requireAdmin, readJSON, HttpError, catalog: () => catalog, overrides, accounts, userdata, settings, pushCatalog: () => { catalog.metaChanged(); hub.toAll('catalog', { version: catalog.version }); } });
 // [routes:p7] The play queue (per profile, synced between its devices).
 require('./lib/routes-p7')({ route, requireProfile, readJSON, HttpError, userdata, hub, catalog: () => catalog });
 // [routes:p9] Channel health (dead channels, uptime, background checks) and finding guides and logos in public databases.
@@ -5789,27 +5874,28 @@ const langs = () => (process.env.DEV || !i18n ? (i18n = new I18n(path.join(WEB, 
 async function webTexts() {
   const texts = new Map(), read = async (f) => { texts.set(f, await fs.promises.readFile(f, 'utf8')); };
   const order = JSON.parse(await fs.promises.readFile(path.join(WEB, 'order.json'), 'utf8'));
-  await Promise.all([...order.js.map((f) => path.join(WEB, 'js', f)), ...order.css.map((f) => path.join(WEB, 'css', f)), path.join(WEB, 'index.html')].map(read));
+  await Promise.all([...order.js.concat(order.admin || []).map((f) => path.join(WEB, 'js', f)), ...order.css.map((f) => path.join(WEB, 'css', f)), path.join(WEB, 'index.html')].map(read));
   return texts;
 }
 function buildBundle(texts) {
   const readText1 = (f) => (texts && texts.get(f)) || readText(f);
   const order = JSON.parse(readText(path.join(WEB, 'order.json')));
-  const parts = order.js.map((f) => ({ file: f, text: readText1(path.join(WEB, 'js', f)) }));
-  const js = parts.map((p) => `/* ${p.file} */\n` + p.text).join('\n;\n');
+  const files = (list) => (list || []).map((f) => ({ file: f, text: readText1(path.join(WEB, 'js', f)) })), join = (l) => l.map((p) => `/* ${p.file} */\n` + p.text).join('\n;\n');
+  // (What only an admin opens is a script of its own, fetched when it's wanted: web/js/later.js.)
+  const parts = files(order.js), later = files(order.admin), js = join(parts), admin = join(later);
   const css = cssFallbacks(order.css.map((f) => readText1(path.join(WEB, 'css', f))).join('\n'));
   const html = readText1(path.join(WEB, 'index.html'));
   const tr = langs();
   // (3.1.1: a letter first. The styles say which version they are too, and Chrome up to 2021 — most TVs — reads what is
   // written there as a number when it can: "081a141c23" came back as "81a141c23", another version than the page's, so
   // the app offered itself again and again, or loaded itself anew, on one version in eight.)
-  const v = 'v' + crypto.createHash('sha1').update(js + css + html + fs.readFileSync(path.join(WEB, 'early.js'), 'utf8') + tr.stamp()).digest('hex').slice(0, 9);
+  const v = 'v' + crypto.createHash('sha1').update(js + admin + css + html + fs.readFileSync(path.join(WEB, 'early.js'), 'utf8') + tr.stamp()).digest('hex').slice(0, 9);
   const mk = (s) => { const raw = Buffer.from(s); return { raw, gz: zlib.gzipSync(raw, { level: 9 }), etag: `"${crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16)}"` }; };
   // (3.0.10: each says itself which version it is, on its first and its last line. The address says which one was asked
   // for, which isn't always the one that came: when the new app.js can't be fetched just after an update, the service
   // worker gives the one it kept — see V.checkApp.)
-  bundle = { v, js: mk(`window.APP_V="${v}";${dropComments(js)}`), css: mk(`${dropComments(css)}\n:root{--app-v:${v}}`), html, lang: new Map(tr.list().filter((l) => l.code !== 'en').map((l) => [l.code, mk(tr.script(l.code))])), sw: mk(fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8').replace('__VERSION__', v)) };
-  reports.setBundle(v, parts); // (so error reports can name the file and line in web/js)
+  bundle = { v, js: mk(`window.APP_V="${v}";${dropComments(js)}`), admin: mk(`window.ADMIN_V="${v}";${dropComments(admin)}`), css: mk(`${dropComments(css)}\n:root{--app-v:${v}}`), cssGap: mk(`${withoutGaps(dropComments(css))}\n:root{--gap-only:1}\n:root{--app-v:${v}}`), html, lang: new Map(tr.list().filter((l) => l.code !== 'en').map((l) => [l.code, mk(tr.script(l.code))])), sw: mk(fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8').replace('__VERSION__', v)) };
+  reports.setBundle(v, parts, later); // (so error reports can name the file and line in web/js)
   return bundle;
 }
 const getBundle = () => (process.env.DEV ? buildBundle() : bundle || buildBundle());
@@ -5820,6 +5906,7 @@ function sendLang(req, res, pathname, kept) {
   if (!l) throw new HttpError(404, 'Not found');
   return sendGz(req, res, l.raw, l.gz, 'text/javascript; charset=utf-8', l.etag, kept);
 }
+let pageGz = { of: '', gz: null };
 function appHtml(req) {
   const b = getBundle();
   const s = settings();
@@ -6039,7 +6126,11 @@ async function handle(req, res) {
     // ask again at every start: a round trip each before anything is drawn. Any other version, or none: checked, as before.)
     const kept = u.searchParams.get('v') === b.v && !process.env.DEV ? 'private, max-age=31536000, immutable' : '';
     if (pathname === '/app.js') return sendGz(req, res, b.js.raw, b.js.gz, 'text/javascript; charset=utf-8', b.js.etag, kept);
-    if (pathname === '/app.css') return sendGz(req, res, b.css.raw, b.css.gz, 'text/css; charset=utf-8', b.css.etag, kept);
+    if (pathname === '/admin.js') return sendGz(req, res, b.admin.raw, b.admin.gz, 'text/javascript; charset=utf-8', b.admin.etag, kept);
+    if (pathname === '/app.css') {
+      const css = !u.searchParams.get('full') && hasGap(req.headers['user-agent']) ? b.cssGap : b.css;
+      return sendGz(req, res, css.raw, css.gz, 'text/css; charset=utf-8', css.etag, kept);
+    }
     if (pathname.startsWith('/lang/')) return sendLang(req, res, pathname, kept);
     // (The page's two small scripts that used to be written into it: see CSP.)
     if (pathname === '/early.js' || pathname === '/login.js') return serveFile(req, res, path.join(WEB, pathname.slice(1)), { type: 'text/javascript; charset=utf-8', ...(kept && pathname === '/early.js' ? { cache: kept } : {}) }); // (early.js: 3.0.10, as the others above; the page waits for it before anything else)
@@ -6060,7 +6151,14 @@ async function handle(req, res) {
       }
       return serveFile(req, res, path.join(PUBLIC, 'icon.svg'));
     }
-    if (pathname === '/' || !path.extname(pathname)) return sendText(res, 200, appHtml(req), 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache', 'X-Page': 'app' });
+    if (pathname === '/' || !path.extname(pathname)) {
+      const page = appHtml(req), h = { 'Cache-Control': 'no-cache', 'X-Page': 'app' };
+      if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return sendText(res, 200, page, 'text/html; charset=utf-8', h);
+      // (3.2.0: small, as everything else is: 19 KB of it, the icons mostly, came as it was at every start. The same for everybody with that language.)
+      if (pageGz.of !== page) pageGz = { of: page, gz: zlib.gzipSync(page, { level: 9 }) };
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Encoding': 'gzip', 'Content-Length': pageGz.gz.length, Vary: 'Accept-Encoding', ...h });
+      return res.end(req.method === 'HEAD' ? undefined : pageGz.gz);
+    }
     const file = path.join(PUBLIC, path.normalize(pathname.slice(1)));
     if (!file.startsWith(PUBLIC + path.sep)) throw new HttpError(403, 'Forbidden');
     return serveFile(req, res, file, { cache: pathname.startsWith('/vendor/') ? 'public, max-age=2592000, immutable' : 'no-cache' });
@@ -6088,6 +6186,7 @@ const handlePage = (req, res) => {
   const e = [reqLabel(req), Date.now(), 0];
   reqLog.push(e); if (reqLog.length > 400) reqLog.shift();
   res.once('close', () => { e[2] = Date.now(); });
+  turns.came(res); // (the long jobs wait a moment for it: lib/turns.js)
   return Tmdb.page(() => handle(req, res));
 };
 const server = tls ? https.createServer(tls, handlePage) : http.createServer(handlePage);
@@ -6194,7 +6293,7 @@ process.on('unhandledRejection', (e) => { console.error('Unhandled promise rejec
   const T = { modules: process.uptime() };
   let t = Date.now();
   // (Read while ffmpeg is looked for and the app's files are put together.)
-  const saved = catsnap.load(snapFile).then((snap) => ({ snap }), (e) => ({ e }));
+  let saved = catsnap.load(snapFile).then((snap) => ({ snap }), (e) => ({ e }));
   snapFile = null; // (tens of megabytes: not kept)
   // (3.0.10: the app's files put together while ffmpeg answers, not after.)
   const pages = webTexts().catch(() => null).then((texts) => { buildBundle(texts); });
@@ -6218,7 +6317,7 @@ process.on('unhandledRejection', (e) => { console.error('Unhandled promise rejec
   const sayReady = (rest) => answering.then(() => log(`Ready ${process.uptime().toFixed(1)} s after starting${rest}`));
   catalogReady = (async () => {
     let snap = null;
-    { const r = await saved; snap = r.snap; if (r.e) log(`The saved catalogue can’t be used (${r.e.message}): building it from the lists`); }
+    { const r = await saved; saved = null; snap = r.snap; if (r.e) log(`The saved catalogue can’t be used (${r.e.message}): building it from the lists`); }
     if (snap && snap.head && snap.head.v === 1 && snap.items.length) {
       lists.fromSnapshot(snap.head.lists || {});
       catalog.restore(snap.items, snap.head, snap.extras);

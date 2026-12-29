@@ -74,6 +74,16 @@ V.downloads = (function () {
   var full = function (e) { return !!e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || '')); };
   var FULL_MSG = V.t('There’s no room left on this device. Delete some downloads and try again.');
 
+  // One window at a time (3.2.0): what's being downloaded is said to the app's other windows on this device now and then. Now that
+  // a download that was cut off goes on by itself, a second window took one still going in the first for that: it was asked
+  // of the provider twice, and written twice into one file.
+  var TAB = String(Math.random()).slice(2), lookT = 0;
+  function beat() { if (active) V.ls.set('dlBeat', { tab: TAB, k: active.r.k, at: Date.now() }); }
+  /** What another window is downloading just now, or ''. (A minute without a word: that one was closed. A window out of sight speaks that seldom.) */
+  function elsewhere() { var b = V.ls.get('dlBeat', null); return b && b.tab !== TAB && Date.now() - b.at < 65000 ? b.k : ''; }
+  function unbeat() { var b = V.ls.get('dlBeat', null); if (b && b.tab === TAB) V.ls.del('dlBeat'); }
+  if (window.addEventListener) window.addEventListener('pagehide', unbeat);
+  if (window.setInterval) window.setInterval(beat, 20000); // (also while a conversion takes its time to start)
   function load() {
     return V.idb.all('dl').then(function (list) {
       items.clear();
@@ -82,8 +92,14 @@ V.downloads = (function () {
       // (Only this profile's waiting ones: another profile's on this device wait for that profile.)
       var pid = S.profile && S.profile.id, mine = function (r) { return !pid || !r.pid || r.pid === pid; };
       queue = queue.filter(mine);
+      var other = elsewhere();
+      if (other) { clearTimeout(lookT); lookT = setTimeout(load, 10000); } // (how far it is there, and whether it's done)
       (list || []).forEach(function (r) {
+        if (r.gone) { if (!going[r.k]) remove(r.k, true); return; } // (taken away, and the app closed before its file was)
         if (active && active.r.k === r.k) { items.set(r.k, active.r); return; }
+        if (r.status === 'downloading' && r.k === other) { items.set(r.k, r); return; }
+        // (Cut off — the app closed, the phone locked: it goes on by itself, from its beginning; three times, then it says so. 3.2.0)
+        if (r.status === 'downloading' && (r.cut || 0) < 3 && pid && mine(r)) { r.status = 'queued'; r.cut = (r.cut || 0) + 1; r.bytes = 0; r.progress = undefined; V.idb.set(r.k, r, 'dl'); }
         if (r.status === 'downloading') { r.status = 'failed'; r.error = V.en('Interrupted'); /* (kept in English like the other errors: shown through V.tm in the app's language) */ }
         items.set(r.k, r);
         place(r, pid, mine(r));
@@ -93,6 +109,7 @@ V.downloads = (function () {
         }
       });
       V.emit('downloads');
+      setTimeout(keepPics, 4000);
       if (queue.length && S.profile && S.profile.id) pump();
     });
   }
@@ -121,7 +138,65 @@ V.downloads = (function () {
   V.on('progress', note);
   V.on('progress-unsent', function (k) { var r = items.get(k); if (r && r.pr && !r.unsent) { r.unsent = true; V.idb.set(k, r, 'dl'); } });
   V.on('progress-sent', function (b) { var r = items.get(b.k); if (r && r.unsent && r.pr && r.pr.at <= b.at) { r.unsent = false; V.idb.set(b.k, r, 'dl'); autoDel(b.k); } });
-  function save(r) { items.set(r.k, r); V.idb.set(r.k, r, 'dl'); V.emit('downloads'); }
+
+  // ---- pictures (3.2.0): kept with each download, since the ones the lists have can't be had without a connection
+  var urls = {};
+  /** Its picture's address: this device's own copy, else where it came from. */
+  function pic(r) {
+    if (!r.pic) return r.i || '';
+    if (!urls[r.k]) { try { urls[r.k] = URL.createObjectURL(new Blob([r.pic], { type: r.picType || 'image/jpeg' })); } catch (e) { return r.i || ''; } }
+    return urls[r.k];
+  }
+  /** (An episode's own picture, else the series'. One that can't be read from here: none, and its initials stand there.) */
+  function keepPic(r) {
+    var src = r.i && (V.imgSrc ? V.imgSrc(r.i) : r.i);
+    if (r.pic || !src || !window.fetch) return Promise.resolve();
+    return fetch(src, { referrerPolicy: 'no-referrer' }).then(function (x) {
+      var type = x.headers.get('Content-Type') || '';
+      if (!x.ok || !/^image\//.test(type)) throw new Error('no picture');
+      return x.arrayBuffer().then(function (b) { if (b.byteLength > 1.5e6 || !items.get(r.k)) return; r.pic = b; r.picType = type; V.idb.set(r.k, r, 'dl'); V.emit('downloads'); });
+    }).catch(function () { r.noPic = Date.now(); });
+  }
+  function keepPics() {
+    if (!S.profile || !S.profile.id) return; // (no connection)
+    var todo = Array.from(items.values()).filter(function (r) { return !r.pic && r.i && !r.gone && !(r.noPic > Date.now() - 86400e3); });
+    (function next() { var r = todo.shift(); if (r) keepPic(r).then(next); })();
+  }
+
+  /** Is it on this device, whole? And its line in a title's or an episode's menu: Download, or off the device again. */
+  function here(k) { var r = items.get(k); return !!r && r.status === 'done' && !r.gone && (!r.pid || !S.profile || r.pid === S.profile.id); }
+  function menuItem(it) {
+    return here(it.k) ? { label: V.t('Remove from this device'), icon: 'trash', fn: function () { trash([it.k]); } }
+      : S.settings.allowDownloads || S.profile.admin ? { label: V.t('Download'), icon: 'download', fn: function () { start(it); } } : null;
+  }
+
+  // ---- taken away with one press, and back with another: the file goes 9 seconds later
+  var going = {};
+  function trash(ks) {
+    ks = ks.filter(function (k) { return items.has(k); });
+    if (!ks.length) return;
+    ks.forEach(function (k) {
+      var r = items.get(k);
+      r.gone = Date.now(); V.idb.set(k, r, 'dl');
+      clearTimeout(going[k]);
+      going[k] = setTimeout(function () { delete going[k]; remove(k, true); }, 9000);
+    });
+    V.emit('downloads');
+    var r0 = items.get(ks[0]);
+    V.toast(ks.length > 1 ? V.t('{n} removed', { n: ks.length }) : V.t('Removed “{n}”', { n: r0.show ? r0.show + ' S' + r0.s + ':E' + r0.e : r0.n }), { action: { label: V.t('Undo'), fn: function () {
+      ks.forEach(function (k) { var r = items.get(k); if (!r || !going[k]) return; clearTimeout(going[k]); delete going[k]; delete r.gone; V.idb.set(k, r, 'dl'); });
+      V.emit('downloads');
+    } } });
+  }
+  /** After an episode that plays from this device: the next one that's here too (V.upNext: watch.js). */
+  function after(it) {
+    if (!it || !it.offlineUrl || !it.sk) return null;
+    var own = items.get(it.k) || it, l = Array.from(items.values()).filter(function (r) { return r.sk === it.sk && r.status === 'done' && !r.gone && r.k !== it.k && (r.s > own.s || r.s === own.s && r.e > own.e); }).sort(function (a, b) { return a.s - b.s || a.e - b.e; });
+    var r = l[0], n = V.nextInOrder ? V.nextInOrder(it) : null;
+    if (!r || (n && n.k !== r.k)) return null; // (one between them isn't here: the usual next one, when there's a connection)
+    return Object.assign({}, V.entry(r.k) || { k: r.k, n: r.n, t: r.t, i: pic(r), sk: r.sk, s: r.s, e: r.e, et: r.et, d: r.dur || r.d }, { here: true });
+  }
+  function save(r) { if (active && active.r === r && r.status === 'downloading') beat(); items.set(r.k, r); V.idb.set(r.k, r, 'dl'); V.emit('downloads'); }
 
   // A list can hold just part of a series. A deliberate choice applies to every file,
   // including retries. It never silently fills gaps using a different subscription.
@@ -212,6 +287,7 @@ V.downloads = (function () {
     if (opts.source) r.source = opts.source;
     if (opts.audio != null) r.audio = opts.audio;
     if (opts.audioLang) r.audioLang = opts.audioLang;
+    if (going[r.k]) { clearTimeout(going[r.k]); delete going[r.k]; } // (taken away a moment ago: wanted after all)
     save(r);
     // (Asked again while it still waits: this choice replaces the waiting one, rather than both going in the queue —
     // the first would download, then the second all over again into the same file.)
@@ -230,7 +306,7 @@ V.downloads = (function () {
   function startMany(eps, opts) {
     // (Inside the app: this profile's own copies count, not another profile's on this device. As files: nothing to go by.)
     var refs = opts.refs || {};
-    var have = function (k) { var r = items.get(k); return !opts.asFile && r && (!r.pid || r.pid === S.profile.id) && r.status !== 'failed' && r.status !== 'cancelled'; };
+    var have = function (k) { var r = items.get(k); return !opts.asFile && r && !r.gone && (!r.pid || r.pid === S.profile.id) && r.status !== 'failed' && r.status !== 'cancelled'; };
     var todo = eps.filter(function (e) { return e && e.k && !have(e.k); });
     if (!todo.length) return V.toast(V.t('Those are all downloaded already.'));
     if (opts.asFile) {
@@ -316,8 +392,34 @@ V.downloads = (function () {
     };
   }
 
+  // How big it will be at most in the size chosen, beside what's free on this device (3.2.0: "no room left" came when the
+  // last of it was gone, an hour later). Nothing for the original: only the provider knows how big that is.
+  var KBPS = { 1080: 6200, 720: 3200, 480: 1600 };
+  function sizeNote(d, picked) {
+    var box = V.$('[data-est]', d), q = V.$('[data-q]', d), w = V.$('[data-which]', d);
+    if (!box || !q) return;
+    // (The size chosen last time on this device.)
+    var was = V.ls.get('dlQuality', null);
+    if (was !== null && Array.prototype.some.call(q.options, function (o) { return o.value === String(was); })) q.value = String(was);
+    q.addEventListener('change', function () { V.ls.set('dlQuality', +q.value); });
+    var free = -1;
+    var tell = function () {
+      var list = picked(), secs = 0, known = 0;
+      list.forEach(function (e) { if (e.d) { secs += e.d; known++; } });
+      if (known) secs = secs / known * list.length;
+      var bytes = KBPS[+q.value] && secs ? secs * KBPS[+q.value] * 125 : 0, tight = free >= 0 && bytes * 0.6 > free;
+      box.className = 'small ' + (tight ? 'sv-err' : 'dim');
+      box.textContent = [bytes ? V.t('At most about {size}', { size: V.fmtSize(bytes) }) : '', free >= 0 ? V.t('{size} free on this device', { size: V.fmtSize(free) }) : ''].filter(Boolean).join(' · ') + (tight ? '. ' + V.t('There may not be room for it: choose a smaller size, or fewer.') : '');
+    };
+    q.addEventListener('change', tell);
+    if (w) w.addEventListener('change', tell);
+    tell();
+    if (canStore() && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { free = Math.max(0, (e.quota || 0) - (e.usage || 0)); tell(); }, function () {});
+  }
+
   /** A series' Download: which episodes (this season, the whole series, the ones not watched yet), quality and language. */
-  function chooseSeries(show, season) {
+  // (shown: the season its page has open; another than the one being watched is what's wanted.)
+  function chooseSeries(show, season, shown) {
     if (!S.settings.allowDownloads && !S.profile.admin) return V.toast(V.t('Downloads are turned off on this server.'), { error: true });
     var stored = canStore();
     V.loadEpisodes(show).then(function (eps) {
@@ -327,19 +429,25 @@ V.downloads = (function () {
       eps.forEach(function (e) { if (seasons.indexOf(e.s) < 0) seasons.push(e.s); });
       var unwatched = eps.filter(function (e) { var pr = V.progressOf(e.k); return !(pr && pr.w); });
       var cur = season !== undefined && seasons.indexOf(season) >= 0 ? season : seasons[0];
+      // (3.2.0: "three episodes for the car": the next ones to watch that aren't here yet. It was a whole season, or one at a time.)
+      var from = V.resumePoint ? eps.indexOf(V.resumePoint(show, eps).ep) : 0;
+      if (season === undefined && shown !== undefined && eps[Math.max(0, from)].s !== shown && seasons.indexOf(shown) >= 0) season = cur = shown;
+      var ahead = eps.slice(Math.max(0, from)).filter(function (e) { var r = items.get(e.k), pr = V.progressOf(e.k); return !(pr && pr.w) && !(r && !r.gone && r.status !== 'failed' && (!r.pid || r.pid === S.profile.id)); });
+      var nexts = [3, 5, 10].filter(function (n) { return ahead.length >= n; });
       function selectedEpisodes(d) {
         var w = V.$('[data-which]', d).value;
-        return w === 'all' ? eps : w === 'new' ? unwatched : eps.filter(function (e) { return 's' + e.s === w; });
+        return w.charAt(0) === 'n' && +w.slice(1) ? ahead.slice(0, +w.slice(1)) : w === 'all' ? eps : w === 'new' ? unwatched : eps.filter(function (e) { return 's' + e.s === w; });
       }
       var opt = function (v, label, n, sel) { return '<option value="' + v + '"' + (sel ? ' selected' : '') + '>' + V.esc(label) + ' (' + V.plural(n, 'episode') + ')</option>'; };
       V.dialog({
         title: V.t('Download “{n}”', { n: show.n }),
-        onOpen: function (d) { sourcePicker(d, show, function () { return selectedEpisodes(d); }); V.serverDownloads.picker(d); },
+        onOpen: function (d) { sourcePicker(d, show, function () { return selectedEpisodes(d); }); V.serverDownloads.picker(d); sizeNote(d, function () { return selectedEpisodes(d); }); },
         body: '<label class="field"><span>' + V.t('Episodes') + '</span><select class="input" data-which>' +
-            seasons.map(function (s) { return opt('s' + s, s ? V.t('Season {s}', { s: s }) : V.t('Specials'), eps.filter(function (e) { return e.s === s; }).length, s === cur); }).join('') +
+            nexts.map(function (n, i) { var a = ahead[0], z = ahead[n - 1]; return '<option value="n' + n + '"' + (season === undefined && !i ? ' selected' : '') + '>' + V.esc(V.t('The next {n}', { n: n }) + ' (S' + a.s + ':E' + a.e + '–' + (z.s === a.s ? '' : 'S' + z.s + ':') + 'E' + z.e + ')') + '</option>'; }).join('') +
+            seasons.map(function (s) { return opt('s' + s, s ? V.t('Season {s}', { s: s }) : V.t('Specials'), eps.filter(function (e) { return e.s === s; }).length, s === cur && !(season === undefined && nexts.length)); }).join('') +
             (unwatched.length && unwatched.length < eps.length ? opt('new', V.t('Not watched yet'), unwatched.length) : '') +
             (seasons.length > 1 ? opt('all', V.t('The whole series'), eps.length) : '') + '</select></label>' +
-          '<label class="field"><span>' + V.t('Quality') + '</span><select class="input" data-q><option value="0">' + V.t('Original') + '</option><option value="1080">1080p</option><option value="720" selected>' + V.t('720p (smaller)') + '</option><option value="480">' + V.t('480p (smallest)') + '</option></select></label>' +
+          '<label class="field"><span>' + V.t('Quality') + '</span><select class="input" data-q><option value="0">' + V.t('Original') + '</option><option value="1080">1080p</option><option value="720" selected>' + V.t('720p (smaller)') + '</option><option value="480">' + V.t('480p (smallest)') + '</option></select><small class="dim small" data-est></small></label>' +
           audioOptions(true) +
           '<div data-device-only>' + (stored ? '<label class="check"><input type="checkbox" data-file><span>' + V.t('Save as files on this device instead of inside the app') + '</span></label>' : '<p class="dim small">' + V.t('This address isn’t secure (https), so each episode is saved as an MP4 file. On https they can be kept inside the app for offline watching.') + '</p>') +
           '<p class="dim small">' + V.t('They download one at a time. You can keep watching meanwhile; Downloads shows how far along they are.') + '</p></div>',
@@ -360,8 +468,8 @@ V.downloads = (function () {
     var stored = canStore();
     V.dialog({
       title: V.t('Download “{n}”', { n: it.n }),
-      onOpen: function (d) { sourcePicker(d, it); audioTracks(d, it); if (it.t === 'movie' || it.t === 'episode') V.serverDownloads.picker(d); },
-      body: '<label class="field"><span>' + V.t('Quality') + '</span><select class="input" data-q><option value="0">' + V.t('Original') + '</option><option value="1080">1080p</option><option value="720" selected>' + V.t('720p (smaller)') + '</option><option value="480">' + V.t('480p (smallest)') + '</option></select></label>' +
+      onOpen: function (d) { sourcePicker(d, it); audioTracks(d, it); sizeNote(d, function () { return [it]; }); if (it.t === 'movie' || it.t === 'episode') V.serverDownloads.picker(d); },
+      body: '<label class="field"><span>' + V.t('Quality') + '</span><select class="input" data-q><option value="0">' + V.t('Original') + '</option><option value="1080">1080p</option><option value="720" selected>' + V.t('720p (smaller)') + '</option><option value="480">' + V.t('480p (smallest)') + '</option></select><small class="dim small" data-est></small></label>' +
         (it.t === 'movie' || it.t === 'episode' ? audioOptions(false) : '') +
         '<div data-device-only>' + (stored ? '<label class="check"><input type="checkbox" data-file><span>' + V.t('Save as a file on this device instead of inside the app') + '</span></label>' : '<p class="dim small">' + V.t('This address isn’t secure (https), so the video is saved as an MP4 file you open with any player. On https it can be kept inside the app for offline watching.') + '</p>') +
         '<p class="dim small">' + V.t('Original quality can download straight from the provider. Choosing audio or a smaller size uses the server.') + '</p></div>',
@@ -385,8 +493,22 @@ V.downloads = (function () {
   function room(it, ref) { return V.api('/api/downloads/active?k=' + encodeURIComponent(it.k) + sourceArgs(it, ref)).catch(function () { return {}; }); }
   var WAIT = { wait: 1 }, waitT = null;
 
+  // A phone's screen stays on while something downloads and the app is open: locked, the download stops (3.2.0).
+  var lock = null;
+  function awake() {
+    var want = !!active && V.device.touch && !V.tvMode && !document.hidden;
+    if (!want) { if (lock) { try { lock.release(); } catch (e) {} lock = null; } return; }
+    if (lock || !navigator.wakeLock) return;
+    lock = { release: function () { lock = null; } };
+    navigator.wakeLock.request('screen').then(function (l) { if (!lock) { l.release(); return; } lock = l; l.addEventListener('release', function () { if (lock === l) lock = null; }); }, function () { lock = null; });
+  }
+  if (document.addEventListener) document.addEventListener('visibilitychange', awake);
+
   function pump() {
+    setTimeout(awake, 0);
+    if (!active) unbeat();
     if (active || !queue.length) return;
+    if (elsewhere()) { clearTimeout(waitT); waitT = setTimeout(pump, 10000); return; } // (one at a time, whichever window it's in)
     // (One waiting for a free connection is asked for again every 20 seconds; the others, of other providers, go first.)
     var now = Date.now(), n = 0;
     while (n < queue.length && queue[n].till > now) n++;
@@ -394,7 +516,8 @@ V.downloads = (function () {
     if (n === queue.length) { waitT = setTimeout(pump, 5000); return; }
     var r = queue.splice(n, 1)[0];
     active = { r: r, ac: new AbortController() };
-    r.status = 'downloading'; save(r);
+    r.status = 'downloading'; r.began = Date.now(); r.bytes = 0; save(r);
+    keepPic(r);
     if (r.u && !r.viaServer) {
       var ac = active.ac, wd = null, cur0 = active;
       r.direct = true;
@@ -406,7 +529,7 @@ V.downloads = (function () {
           r.status = 'done'; r.doneAt = Date.now();
           return navigator.storage.getDirectory().then(function (dir) { return dir.getFileHandle(fileName(r.k)); }).then(function (fh) { return fh.getFile(); }).then(function (f) { r.size = r.bytes = f.size; });
         })
-        .then(function () { save(r); V.toast(V.t('Downloaded: {n}', { n: r.n })); active = null; if (cur0.done) cur0.done(); pump(); }, function (e) {
+        .then(function () { save(r); landed(r); active = null; if (cur0.done) cur0.done(); pump(); }, function (e) {
           var stop = function () { if (active === cur0) active = null; if (cur0.done) cur0.done(); };
           (wd ? wd.abort().catch(function () {}) : Promise.resolve()).then(function () {
             if (e && e.name === 'AbortError' || ac.signal.aborted) { r.status = 'cancelled'; stop(); if (!cur0.removing) remove(r.k, true); pump(); return; }
@@ -454,7 +577,7 @@ V.downloads = (function () {
       .then(function () {
         r.status = 'done'; r.size = r.bytes; r.doneAt = Date.now();
         save(r);
-        V.toast(V.t('Downloaded: {n}', { n: r.n }));
+        landed(r);
       }, function (e) {
         // Close the half-written file first (an open one can't be deleted, and its part would stay and use space).
         if (reader) reader.cancel().catch(function () {});
@@ -472,6 +595,12 @@ V.downloads = (function () {
       }).then(function () { if (active === cur) active = null; if (cur.done) cur.done(); pump(); });
   }
 
+  // (Several one after another: said once, when the last of them is here. And not on the page that shows it.)
+  function landed(r) {
+    if (queue.length || ((document.body && document.body.dataset) || {}).page === 'downloads') return;
+    V.toast(V.t('Downloaded: {n}', { n: r.n }));
+  }
+
   function remove(k, quiet) {
     queue = queue.filter(function (x) { return x.k !== k; });
     // Downloading now: stop it, and wait until its file is closed before deleting it.
@@ -487,6 +616,7 @@ V.downloads = (function () {
     });
     return gone.then(function () {
       items.delete(k);
+      if (urls[k]) { URL.revokeObjectURL(urls[k]); delete urls[k]; }
       return V.idb.del(k, 'dl');
     }).then(function () {
       V.emit('downloads');
@@ -494,7 +624,7 @@ V.downloads = (function () {
     });
   }
 
-  function play(k) {
+  function play(k, o) {
     var r = items.get(k);
     if (!r) return Promise.resolve();
     return navigator.storage.getDirectory().then(function (dir) { return dir.getFileHandle(fileName(k)); })
@@ -506,8 +636,8 @@ V.downloads = (function () {
         var off = V.on('player-teardown', function (p) {
           setTimeout(function () { if (!p.it || p.it.offlineUrl !== url) { off(); URL.revokeObjectURL(url); } }, 0);
         });
-        var base = V.entry(k) || { k: r.k, n: r.n, t: r.t, i: r.i, sk: r.sk, s: r.s, e: r.e, et: r.et, d: r.dur || r.d };
-        V.play(Object.assign({}, base, { offlineUrl: url, d: r.dur || base.d }));
+        var base = V.entry(k) || { k: r.k, n: r.n, t: r.t, i: pic(r), sk: r.sk, s: r.s, e: r.e, et: r.et, show: r.show, d: r.dur || r.d };
+        V.play(Object.assign({}, base, { offlineUrl: url, d: r.dur || base.d }), o);
       }).catch(function () { V.toast(V.t('That download is missing. Download it again.'), { error: true }); });
   }
 
@@ -529,59 +659,129 @@ V.downloads = (function () {
     setTimeout(function () { Object.keys(laterDel).forEach(function (k) { if (!playingCopy(k)) { delete laterDel[k]; autoDel(k); } }); }, 0);
   });
 
-  return { busy: function () { return !!(active || queue.length); }, start: start, startMany: startMany, chooseSeries: chooseSeries, remove: remove, play: play, load: load, list: function () { return Array.from(items.values()).sort(function (a, b) { return b.at - a.at; }); }, canStore: canStore, retry: function (k) { var r = items.get(k); if (r) { r.status = 'queued'; r.bytes = 0; r.viaServer = false; save(r); queue.push(r); pump(); } } };
+  return { busy: function () { return !!(active || queue.length); }, start: start, startMany: startMany, chooseSeries: chooseSeries, remove: remove, trash: trash, here: here, menuItem: menuItem, pic: pic, after: after, play: play, load: load, list: function () { return Array.from(items.values()).sort(function (a, b) { return b.at - a.at; }); }, canStore: canStore, retry: function (k) { var r = items.get(k); if (r) { r.status = 'queued'; r.bytes = 0; r.viaServer = false; save(r); queue.push(r); pump(); } } };
 })();
 
-V.route('downloads', function (view) {
-  var server = V.serverDownloads.queue();
-  // The title and progress of one row (what changes while it downloads).
-  var rowBody = function (r) {
-    var pct = r.size ? r.bytes / r.size : 0;
-    return '<b>' + V.esc(r.show ? r.show + ' · S' + r.s + ':E' + r.e : r.n) + '</b>' +
-      '<span class="dim">' + (r.status === 'done' ? V.fmtSize(r.size) + (r.quality ? ' · ' + r.quality + 'p' : '') : r.status === 'downloading' ? (r.progress !== undefined && r.direct && !r.size ? V.t('Converting in this browser · {n}%', { n: Math.round(r.progress * 100) }) : V.fmtSize(r.bytes) + (r.size ? ' ' + V.t('of {size}', { size: V.fmtSize(r.size) }) : r.direct ? ' ' + V.t('(straight from the provider)') : ' ' + V.t('(converting on the server)'))) : r.status === 'failed' ? V.t('Failed: {esc}', { esc: V.esc(V.tm(r.error) || '') }) : r.wait ? V.t('Waiting for a free connection') : V.t('Waiting…')) + '</span>' +
-      (r.status === 'downloading' ? (r.progress !== undefined && r.direct && !r.size ? '<span class="bar"><i style="width:' + Math.round(r.progress * 100) + '%"></i></span>' : '<span class="bar"><i style="width:' + (r.size ? pct * 100 : 30) + '%"' + (r.size ? '' : ' class="indet"') + '></i></span>') : '');
+/** The way back from a series' or a programme's own page to where it was chosen (a phone without a connection has no other; a remote has Back). */
+V.savedBack = function (to, name) { return V.tvMode ? '' : '<a class="sv-back" href="' + to + '">' + V.icon('back') + ' ' + V.esc(name) + '</a>'; };
+/** "Delete the 3 you've seen" (here and in Recordings). */
+V.deleteSeen = function (n) { return n === 1 ? V.t('Delete the one you’ve seen') : V.t('Delete the {n} you’ve seen', { n: n }); };
+
+/**
+ * Downloads (3.2.0): what can be watched on this device without a connection, as pictures — a series' episodes together —
+ * with how much there's room for on top; what's still on its way over it. #/downloads?of=<series> is one series' own page.
+ */
+V.route('downloads', function (view, rt) {
+  var of = rt && rt.q && rt.q.get('of'), offline = !S.profile || !S.profile.id;
+  var server = of || offline ? null : V.serverDownloads.queue();
+  var edit = false, last = '', first = true, t0 = Date.now(), space = null, bodies = {};
+  view.innerHTML = '<div class="dl"></div>';
+  var root = V.$('.dl', view);
+  var mine = function () { return V.downloads.list().filter(function (r) { return !r.gone && (offline || r.pid === S.profile.id || !r.pid); }); };
+  var seen = function (r) { var p = V.progressOf(r.k); return !!(p && p.w); };
+  var part = function (r) { var p = V.progressOf(r.k); return p && !p.w && p.d && p.p > 20 ? V.clamp(p.p / p.d, 0, 1) : 0; };
+  var nameOf = function (r) { return r.show ? r.show + ' · S' + r.s + ':E' + r.e : r.n; };
+  var lenOf = function (r) { return r.dur || r.d || 0; };
+  var art = function (r) { return V.art(V.downloads.pic(r), r.show || r.n, 'art' + (r.t === 'movie' ? ' sv-up' : '')); };
+  /** What there is, a series' together: [{ id, t, items (in order) }], the newest first. */
+  var groups = function (list) {
+    var by = {}, out = [];
+    list.filter(function (r) { return r.status === 'done'; }).forEach(function (r) {
+      var id = r.sk && r.show ? r.sk : r.k, g = by['$' + id];
+      if (!g) { g = by['$' + id] = { id: id, t: r.show || r.n, items: [] }; out.push(g); }
+      g.items.push(r);
+    });
+    out.forEach(function (g) { g.items.sort(function (a, b) { return (a.s || 0) - (b.s || 0) || (a.e || 0) - (b.e || 0); }); });
+    return out;
   };
-  var shape = null, bodies = []; // which rows are drawn, in order, with their status (their buttons depend on it); what each says
-  var usage = function () {
-    if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { var u = V.$('[data-usage]', view); if (u) u.textContent = V.t('{size} used of {size2} available', { size: V.fmtSize(e.usage || 0), size2: V.fmtSize(e.quota || 0) }); });
+  var nextOf = function (g) { return g.items.filter(part)[0] || g.items.filter(function (r) { return !seen(r); })[0] || g.items[0]; };
+  /** One that's on its way: what it says changes every moment. */
+  var going = function (r) {
+    var pct = r.size ? r.bytes / r.size : r.progress !== undefined && r.direct ? r.progress : 0, rate = r.began && r.bytes ? r.bytes / Math.max(1, (Date.now() - r.began) / 1000) : 0;
+    var left = rate && r.size > r.bytes ? V.fmtLeft((r.size - r.bytes) / rate) : pct > 0.02 && r.began ? V.fmtLeft((Date.now() - r.began) / 1000 * (1 - pct) / pct) : '';
+    var text = r.status === 'downloading' ? (r.progress !== undefined && r.direct && !r.size ? V.t('Converting in this browser · {n}%', { n: Math.round(r.progress * 100) }) : V.fmtSize(r.bytes) + (r.size ? ' ' + V.t('of {size}', { size: V.fmtSize(r.size) }) : '')) + (left ? ' · ' + left : '')
+      : r.status === 'failed' ? V.t('Failed: {esc}', { esc: V.tm(r.error) || '' }) : r.wait ? V.t('Waiting for a free connection') : V.t('Waiting…');
+    return '<b class="truncate">' + V.esc(nameOf(r)) + '</b><span class="' + (r.status === 'failed' ? 'sv-err' : 'dim') + '">' + V.esc(text) + '</span>' +
+      (r.status === 'downloading' ? '<span class="bar"><i style="width:' + (pct ? Math.round(pct * 1000) / 10 : 30) + '%"' + (pct ? '' : ' class="indet"') + '></i></span>' : '');
+  };
+  var goingRow = function (r) {
+    bodies[r.k] = going(r);
+    return '<li class="sv-t' + (r.status === 'failed' ? ' s-failed' : '') + '" data-k="' + V.esc(r.k) + '"><span class="sv-tb"><span class="sv-ti">' + art(r) + '</span><span class="sv-m">' + bodies[r.k] + '</span></span>' +
+      (r.status === 'failed' ? '<button class="btn sm" data-d="retry" data-k="' + V.esc(r.k) + '">' + V.t('Retry') + '</button>' : '') +
+      '<button class="icon-btn sm" data-d="stop" data-k="' + V.esc(r.k) + '" aria-label="' + V.esc((r.status === 'failed' ? V.t('Remove') : V.t('Cancel')) + ' ' + nameOf(r)) + '" title="' + (r.status === 'failed' ? V.t('Remove') : V.t('Cancel')) + '">' + V.icon('x') + '</button></li>';
+  };
+  var bar = function (x) { return x ? '<span class="bar"><i style="width:' + Math.round(x * 100) + '%"></i></span>' : ''; };
+  var card = function (g) {
+    var r = nextOf(g), n = g.items.length, fresh = g.items.filter(function (x) { return !seen(x); }).length, x = n === 1 ? part(r) : 0;
+    var sub = n > 1 ? V.tn(n, '{n} episode', '{n} episodes') + (fresh && fresh < n ? ' · ' + V.t('{n} not seen', { n: fresh }) : !fresh ? ' · ' + V.t('Watched') : '') : [r.show ? 'S' + r.s + ':E' + r.e : '', seen(r) ? V.t('Watched') : x ? V.fmtLeft(lenOf(r) * (1 - x)) : V.fmtLen(lenOf(r)), V.fmtSize(r.size)].filter(Boolean).join(' · ');
+    return '<li class="sv-c' + (n > 1 ? ' many' : '') + (fresh ? '' : ' seen') + '"><button class="sv-cb" data-d="' + (edit ? 'rm' : n > 1 ? 'open' : 'play') + '" data-g="' + V.esc(g.id) + '" data-k="' + V.esc(r.k) + '" aria-label="' + V.esc((edit ? V.t('Remove') + ' ' : n > 1 ? '' : V.t('Play') + ' ') + g.t + ', ' + sub) + '"><span class="sv-pic">' + art(r) + (n > 1 ? '<span class="sv-n num">' + n + '</span>' : '') +
+      (edit ? '<span class="sv-rm">' + V.icon('trash') + '</span>' : n > 1 ? '' : '<span class="sv-go">' + V.icon('play') + '</span>') + bar(x) + '</span><b class="truncate">' + V.esc(g.t) + '</b><small class="truncate dim">' + V.esc(sub) + '</small></button></li>';
+  };
+  var row = function (r) {
+    var x = part(r);
+    return '<li class="sv-e' + (seen(r) ? ' seen' : '') + '"><button class="sv-eb" data-d="play" data-k="' + V.esc(r.k) + '" aria-label="' + V.t('Play') + ' ' + V.esc(nameOf(r)) + '"><span class="sv-pic">' + art(r) + '<span class="sv-go">' + V.icon('play') + '</span>' + bar(x) + '</span><span class="sv-m"><b>' + V.esc('S' + r.s + ':E' + r.e + (r.et ? ' · ' + r.et : '')) + '</b><span class="dim">' +
+      (seen(r) || x ? '<b class="sv-st">' + V.esc(seen(r) ? V.t('Watched') : V.fmtLeft(lenOf(r) * (1 - x))) + '</b> · ' : '') + V.esc([V.fmtLen(lenOf(r)), V.fmtSize(r.size), r.quality ? r.quality + 'p' : ''].filter(Boolean).join(' · ')) + '</span></span></button>' +
+      '<span class="sv-ea"><button class="icon-btn sm" data-d="del" data-k="' + V.esc(r.k) + '" aria-label="' + V.t('Delete download') + ' ' + V.esc(nameOf(r)) + '" title="' + V.t('Delete') + '">' + V.icon('trash') + '</button></span></li>';
+  };
+  /** "3 videos · 2.1 GB on this device · 7.9 GB free", with a line that shows it. */
+  var roomLine = function (list) {
+    var done = list.filter(function (r) { return r.status === 'done'; }), used = done.reduce(function (a, r) { return a + (r.size || 0); }, 0), free = space ? Math.max(0, space.quota - space.usage) : -1;
+    return { text: (done.length ? V.tn(done.length, '{n} video on this device', '{n} videos on this device') + ' · ' + V.fmtSize(used) : '') + (free >= 0 ? (done.length ? ' · ' : '') + V.t('{size} free', { size: V.fmtSize(free) }) : ''), pct: free > 0 && used ? Math.max(1, Math.round(used / (used + free) * 100)) : 0 };
   };
   var draw = function () {
-    var list = V.downloads.list().filter(function (r) { return !S.profile || !S.profile.id || r.pid === S.profile.id || !r.pid; });
-    // While something downloads this runs every half second or so: when the same rows are there, only rewrite the
-    // text and bar of the ones that changed, rather than the whole page with its pictures (slow on TV browsers).
-    var now = list.map(function (r) { return r.k + '\n' + r.status; }).join('\n\n');
-    if (now === shape && list.length && V.$('.dl-list', view)) {
-      var rows = V.$$('.dl-list > li', view);
-      list.forEach(function (r, i) {
-        var body = rowBody(r), el = rows[i] && V.$('.dl-b', rows[i]);
-        if (el && body !== bodies[i]) { el.innerHTML = body; bodies[i] = body; }
-      });
-      usage();
+    var all = mine(), list = of ? all.filter(function (r) { return r.sk === of; }) : all;
+    var way = list.filter(function (r) { return r.status !== 'done'; }).sort(function (a, b) { return (b.status === 'downloading') - (a.status === 'downloading') || (a.status === 'failed') - (b.status === 'failed') || a.at - b.at; }), gs = groups(list), g = of ? gs[0] : null;
+    if (of && !list.length) { V.router.go('#/downloads', true); return; }
+    var watched = list.filter(function (r) { return r.status === 'done' && seen(r); }), room = roomLine(all), title = of ? list[0].show || list[0].n : V.t('Downloads');
+    // (While something downloads this runs every half second or so: only what the ones on their way say is written again.)
+    var sig = JSON.stringify([edit, room.text.replace(/[\d.,]+ \S+ \S+$/, ''), list.map(function (r) { return [r.k, r.status, r.status === 'done' && [seen(r), Math.round(part(r) * 20)], !!r.pic]; })]);
+    if (sig === last) {
+      V.$$('.dl-way > li', root).forEach(function (li) { var r = way.filter(function (x) { return x.k === li.dataset.k; })[0], b = r && going(r), el = V.$('.sv-m', li); if (el && b !== bodies[r.k]) { el.innerHTML = b; bodies[r.k] = b; } });
       return;
     }
-    shape = now;
-    bodies = list.map(rowBody);
-    view.innerHTML = V.pageHead(V.t('Downloads'), '<div class="page-tools"><span class="dim" data-usage></span></div>') +
-      (V.downloads.canStore() ? '' : '<p class="note">' + V.icon('info') + ' ' + V.t('This address isn’t secure (https), so downloads are saved as MP4 files instead of inside the app. See the README to turn on https.') + '</p>') +
-      (list.length ? '<ul class="dl-list">' + list.map(function (r, i) {
-        return '<li data-k="' + V.esc(r.k) + '">' + V.art(r.i, r.n, 'art dl-art') + '<div class="dl-b">' + bodies[i] + '</div>' +
-          (r.status === 'done' ? '<button class="btn sm primary" data-d="play">' + V.icon('play') + ' ' + V.t('Play') + '</button>' : r.status === 'failed' ? '<button class="btn sm" data-d="retry">' + V.t('Retry') + '</button>' : '') +
-          '<button class="icon-btn" data-d="del" aria-label="' + V.t('Delete download') + '">' + V.icon('trash') + '</button></li>';
-      }).join('') + '</ul>' : V.empty(V.t('No downloads'), V.t('Use {icon} on a film, an episode or a series (a season, or all of it) to watch it without a connection.', { icon: V.icon('download', 'tiny') }), '', 'download')) +
-      '<label class="check"><input type="checkbox" data-auto' + (V.pref('autoDeleteWatched') ? ' checked' : '') + '><span>' + V.t('Delete downloads automatically once watched') + '</span></label>';
-    if (server) view.insertBefore(server.el, view.firstElementChild.nextSibling);
-    usage();
-    var auto = V.$('[data-auto]', view);
+    last = sig;
+    var ae = document.activeElement, keep = ae && root.contains(ae) && ae.dataset.d ? { d: ae.dataset.d, k: ae.dataset.k, li: ae.closest('li') } : null;
+    if (keep && keep.li) { keep.cls = keep.li.className.split(' ')[0]; keep.i = V.$$('.' + keep.cls, root).indexOf(keep.li); }
+    var nx = g && nextOf(g), y = window.pageYOffset;
+    root.innerHTML = '<header class="page-h sv-h"><div>' + (of ? V.savedBack('#/downloads', V.t('Downloads')) : '') + '<h1>' + V.esc(title) + '</h1><p class="dim sv-room" data-usage>' + V.esc(room.text) + '</p>' + (room.pct && !of ? '<span class="bar dl-room"><i style="width:' + room.pct + '%"></i></span>' : '') + '</div><div class="page-tools">' +
+        (nx ? '<button class="btn primary" data-d="play" data-k="' + V.esc(nx.k) + '">' + V.icon('play') + ' ' + (part(nx) ? V.t('Resume') : V.t('Play')) + ' S' + nx.s + ':E' + nx.e + '</button>' : '') +
+        (watched.length && (of || edit) ? '<button class="btn" data-d="seen">' + V.icon('trash') + ' ' + V.deleteSeen(watched.length) + '</button>' : '') +
+        (gs.length && !of ? '<button class="btn' + (edit ? ' primary' : '') + '" data-d="edit" aria-pressed="' + edit + '">' + V.icon(edit ? 'check' : 'edit') + ' ' + (edit ? V.t('Done') : V.t('Edit')) + '</button>' : '') + '</div></header>' +
+      (offline && !of ? '<p class="note dl-off">' + V.icon('info') + ' <span>' + (navigator.onLine === false ? V.t('No connection.') : V.t('Can’t reach the server.')) + ' ' + V.t('These play without it. The rest comes back by itself.') + '</span></p>' : '') +
+      (V.downloads.canStore() ? '' : '<p class="note">' + V.icon('info') + ' <span>' + V.t('This address isn’t secure (https), so downloads are saved as MP4 files instead of inside the app. See the README to turn on https.') + '</span></p>') +
+      '<div class="dl-server"></div>' +
+      (way.length ? '<section class="sv-s"><h2>' + V.t('On their way') + (way.length > 1 ? ' <span class="dim num">' + way.length + '</span>' : '') + '</h2><ul class="sv-g dl-way">' + way.map(goingRow).join('') + '</ul>' + (V.device.touch && !V.tvMode && way.some(function (r) { return r.status !== 'failed'; }) ? '<p class="dim small dl-open">' + V.t('Keep the app open until they’re here.') + '</p>' : '') + '</section>' : '') +
+      (g ? '<ul class="sv-list">' + g.items.map(row).join('') + '</ul>' : gs.length ? '<section class="sv-s">' + (way.length || server ? '<h2>' + V.t('Ready to watch') + '</h2>' : '') + '<ul class="sv-grid' + (edit ? ' edit' : '') + '">' + gs.map(card).join('') + '</ul></section>' : '') +
+      (list.length ? '' : V.empty(V.t('No downloads'), offline ? V.t('Nothing was downloaded on this device.') : V.t('Use {icon} on a film, an episode or a series (a season, or all of it) to watch it without a connection.', { icon: V.icon('download', 'tiny') }), offline ? '' : '<div class="btn-row empty-acts"><a class="btn" href="#/movies">' + V.t('Browse movies') + '</a><a class="btn" href="#/series">' + V.t('Browse series') + '</a></div>', 'download')) +
+      (of || offline ? '' : '<label class="check dl-auto"><input type="checkbox" data-auto' + (V.pref('autoDeleteWatched') ? ' checked' : '') + '><span>' + V.t('Delete downloads automatically once watched') + '</span></label>');
+    if (server) V.$('.dl-server', root).appendChild(server.el);
+    var auto = V.$('[data-auto]', root);
     if (auto) auto.onchange = function (e) { V.setPref('autoDeleteWatched', e.target.checked); };
+    if (keep) {
+      var bs = V.$$('[data-d]', root), same = bs.filter(function (b) { return b.dataset.d === keep.d && b.dataset.k === keep.k; })[0], lis = keep.cls ? V.$$('.' + keep.cls, root) : [], li = lis[Math.min(keep.i, lis.length - 1)];
+      var f = same || (li && (V.$('[data-d="' + keep.d + '"]', li) || V.$('button', li))) || bs[0] || V.$('a[href], button', root);
+      if (f) { f.focus({ preventScroll: true }); window.scrollTo(0, y); }
+    } else if (first && V.tvMode && !((V.pressedAt || 0) > t0)) { var ff = V.$('.sv-cb, .sv-eb', root); if (ff) ff.focus({ preventScroll: true }); }
+    first = false;
   };
+  var measure = function () { if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { space = { usage: e.usage || 0, quota: e.quota || 0 }; var u = V.$('[data-usage]', root), t = roomLine(mine()).text; if (u) { if (u.textContent !== t) u.textContent = t; } }, function () {}); };
   draw();
-  view.addEventListener('click', function (e) {
+  measure();
+  root.addEventListener('click', function (e) {
     var b = e.target.closest('[data-d]'); if (!b) return;
-    var k = b.closest('[data-k]').dataset.k;
-    if (b.dataset.d === 'play') V.downloads.play(k);
-    else if (b.dataset.d === 'retry') V.downloads.retry(k);
-    else V.confirm(V.t('Delete this download from this device?'), { ok: V.t('Delete'), danger: true }).then(function (ok) { if (ok) V.downloads.remove(k); });
+    var k = b.dataset.k, a = b.dataset.d, g = b.dataset.g !== undefined ? groups(mine()).filter(function (x) { return x.id === b.dataset.g; })[0] : null;
+    if (a === 'play') V.downloads.play(k);
+    else if (a === 'open') V.router.go('#/downloads?of=' + encodeURIComponent(b.dataset.g));
+    else if (a === 'retry') V.downloads.retry(k);
+    else if (a === 'edit') { edit = !edit; draw(); }
+    else if (a === 'rm' && g) V.downloads.trash(g.items.map(function (r) { return r.k; }));
+    else if (a === 'del') V.downloads.trash([k]);
+    else if (a === 'seen') V.downloads.trash(mine().filter(function (r) { return r.status === 'done' && seen(r) && (!of || r.sk === of); }).map(function (r) { return r.k; }));
+    else if (a === 'stop') V.downloads.remove(k);
   });
-  var off = V.on('downloads', V.throttle(draw, 500));
-  V.pageCleanup = function () { off(); if (server) server.stop(); };
+  // (Back on a remote, or Escape: Edit closes, and not the page.)
+  root.addEventListener('keydown', function (e) { if (edit && (e.key === 'Escape' || e.key === 'Esc' || e.key === 'GoBack' || e.key === 'BrowserBack' || e.keyCode === 10009 || e.keyCode === 461)) { edit = false; draw(); e.preventDefault(); e.stopPropagation(); } });
+  var there = function () { return document.documentElement.contains(root); };
+  var off = V.on('downloads', V.throttle(function () { if (there()) { draw(); measure(); } }, 500)), off2 = V.on('progress', function () { if (there() && !(V.watch && V.watch.it && !V.watch.mini)) draw(); });
+  V.pageCleanup = function () { off(); if (typeof off2 === 'function') off2(); if (server) server.stop(); };
 });

@@ -40,11 +40,13 @@ test('one title: the same kind, most alike first, the title itself and its other
 
 test('what the profile may not see, and what was already shown, are left out', async () => {
   const al = new Alike({ catalog: () => catalog, recs, tmdb: noTmdb });
-  const out = await al.of(['a'], { filter: (it) => !it.adult, skip: ['b'] });
-  assert.ok(!out.includes('g'), 'adult title filtered');
+  const out = await al.of(['a'], { filter: (it) => it.k !== 'c', skip: ['b'] });
+  assert.ok(!out.includes('c'), 'filtered');
   assert.ok(!out.includes('b'), 'already shown');
   const all = await al.of(['a']);
-  assert.ok(all.includes('g'));
+  assert.ok(all.includes('c'));
+  // (3.2.0: an adult title is never “like” an ordinary one, whoever asks.)
+  assert.ok(!all.includes('g'), 'adult title');
 });
 
 test('several titles (the More step): alike to the set, the set itself left out', async () => {

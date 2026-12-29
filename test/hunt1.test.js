@@ -29,7 +29,7 @@ function zapper(n, over) {
   const V = { watch: { it: list[0], list }, _playSeq: 1, entry: (k) => list.find((c) => c.k === k), player: { osd() {} },
     play(it, o) { V._playSeq++; played.push(it.k + (o && o.mini ? ' small' : '')); if (!V.slow) V.watch.it = it; }, ...over };
   const ctx = vm.createContext({ V, S: { live: list }, Date: { now: () => now }, setTimeout: (f, ms) => { const t = { f, at: now + ms }; timers.push(t); return t; }, clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); } });
-  vm.runInContext(slice(watch, 'V.zap = function', 'V.zapTo = function'), ctx);
+  vm.runInContext(slice(watch, 'V.zapList = function', 'V.zapTo = function'), ctx);
   const go = (ms) => { now += ms; for (const t of timers.slice()) if (t.at <= now) { timers.splice(timers.indexOf(t), 1); t.f(); } };
   return { V, list, played, go };
 }
@@ -206,7 +206,7 @@ test('start over: at the end of the archive so far it carries on, and one that b
 
 test('live channels have the converted sizes in the player’s menu too, showing what’s playing, and Original goes back', () => {
   const body = slice(player, '  else if (S.settings.ffmpeg && this.it && (', '  if (this.vod) {\n    main.push({ label: V.t(\'Speed\')');
-  const set = [], size = vm.createContext({ PP: {}, V: { setPref: (k, v) => set.push(v) } });
+  const set = [], size = vm.createContext({ PP: {}, V: { setPref: (k, v) => set.push(v), t: (x) => x } });
   vm.runInContext(slice(player, 'PP._pickSize = function', '// (Both tables'), size);
   const menu = (vod, attempt, q, t = 'live') => {
     const pages = {}, main = [], loads = []; set.length = 0;

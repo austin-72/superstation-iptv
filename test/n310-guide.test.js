@@ -58,8 +58,8 @@ test('people: what they play is said on every card, not the first sixty; a lone 
   const g = V2.grid(el(), got.grid[0], got.grid[1]);
   g._upTo(79);
   assert.strictEqual(cards.length, 80);
-  assert.strictEqual(cards[0].sub, 'Role 0');
-  assert.strictEqual(cards[79].sub, 'Role 79', 'past the first sixty too');
+  assert.strictEqual(cards[0].sub, '2000 · Role 0'); // (3.2.0: its year too)
+  assert.strictEqual(cards[79].sub, '2000 · Role 79', 'past the first sixty too');
   const page = el(); page.x = 1;
   V.$ = (s) => (s === '.title-page' ? page : /tp-crew$/.test(s) ? parts[s] || (parts[s] = el()) : null);
   V.titleMore(el(), { k: 'k', t: 'movie', n: 'k' }, {});
@@ -182,6 +182,27 @@ test('the guide: Down goes on through channels without listings, and rows drawn 
   assert.ok(g.canvas.kids.includes(g.doc.activeElement));
 });
 
+test('the guide: Up and Down keep to the time one is at, past long programmes, and a page of channels at a time (3.2.0)', async () => {
+  // Half hours on the even channels, one six-hour film on the odd ones.
+  const g = guide({ progs: (i, t0) => (i % 2 ? [0, 6, 12, 18, 24, 30, 36, 42].map((h) => ({ s: t0 + h * 3600e3, e: t0 + (h + 6) * 3600e3, t: 'Film' })) : Array.from({ length: 96 }, (_, j) => ({ s: t0 + j * 1800e3, e: t0 + (j + 1) * 1800e3, t: 'P' + j }))) });
+  await g.start;
+  // (Noon to one of a day that isn't today: "now" plays no part.)
+  await g.open('d=1');
+  await g.scroll(13 * 360, 0);
+  const at = () => [+g.doc.activeElement.dataset.r, Math.round((parseFloat(g.doc.activeElement.style.left) / 6) / 30) / 2];
+  const el = g.canvas.kids.find((x) => x.dataset.r === '0' && parseFloat(x.style.left) === 13 * 360);
+  g.doc.activeElement = el;
+  g.canvas.h.focusin({ target: el });
+  const seen = [];
+  for (let i = 0; i < 6; i++) { await g.key('ArrowDown'); seen.push(at()); }
+  assert.deepStrictEqual(seen, [[1, 12], [2, 13], [3, 12], [4, 13], [5, 12], [6, 13]], 'one o’clock on every channel');
+  await g.key('PageDown');
+  assert.deepStrictEqual(at(), [15, 12], 'nine channels on, at the same time');
+  assert.ok(g.body.scrollTop > 0);
+  await g.key('PageUp');
+  assert.deepStrictEqual(at(), [6, 13]);
+});
+
 test('the guide: another day at the channel it was at; Later goes on into tomorrow', async () => {
   const g = guide({ progs: (i, t0) => [{ s: t0, e: t0 + 24 * 3600e3, t: 'P' }] });
   await g.start;
@@ -214,9 +235,9 @@ test('the player’s channel list: opens at the channel that’s on, and all the
   const boxes = {}, S = { live: Array.from({ length: 30000 }, (_, i) => ({ k: 'c' + i, t: 'live', n: 'C' + i, no: i + 1, g: 'G' })) };
   const list = { h: {}, rows: [], style: {}, clientHeight: 600, scrollTop: 0, get scrollHeight() { return this.rows.length * 50; }, addEventListener(k, f) { this.h[k] = f; },
     set innerHTML(t) { this.html = t; this.rows = this.read(t); }, read: (t) => [...t.matchAll(/data-k="c(\d+)"/g)].map((m) => +m[1]), insertAdjacentHTML(w, t) { this.rows = w === 'afterbegin' ? this.read(t).concat(this.rows) : this.rows.concat(this.read(t)); } };
-  const V = { S, watch: { it: { ...S.live[20000] }, list: S.live }, player: { host: 'host' }, t: (s) => s, esc: String, icon: () => '', art: () => '', norm: (q) => q.toLowerCase(), normNames: (l) => l.map((c) => c.n.toLowerCase()), epg: { nowNext: () => ({}) },
+  const V = { S, watch: { it: { ...S.live[20000] }, list: S.live }, overBack: () => () => {}, player: { host: 'host' }, t: (s) => s, esc: String, icon: () => '', art: () => '', norm: (q) => q.toLowerCase(), normNames: (l) => l.map((c) => c.n.toLowerCase()), epg: { nowNext: () => ({}) },
     $: (s, b) => (s === '.side-list' ? list : s === '.on' ? { scrollIntoView() { list.scrollTop = Math.max(0, list.rows.indexOf(20000) * 50 - 275); } } : s === '.side-grp' ? null : boxes[s] || (boxes[s] = { focus() {}, scrollIntoView() {}, addEventListener(k, f) { this[k] = f; } })), $$: () => [] };
-  vm.runInContext(src.slice(a, z), vm.createContext({ V, S, document: {} }));
+  vm.runInContext(src.slice(src.indexOf('V.zapList = function'), src.indexOf('V.zap = function')) + src.slice(a, z), vm.createContext({ V, S, document: {} }));
   V.openSide('channels');
   const top = () => list.rows[Math.floor(list.scrollTop / 50)];
   assert.ok(list.rows.includes(20000) && Math.abs(top() - 20000) < 12, 'at the one that’s on (another copy of it, after an update)');
@@ -252,35 +273,6 @@ test('titles this profile hid aren’t offered for the wishlist: a list’s page
   deps.people.get = async () => ({ id: 6, name: 'Y', credits: Array.from({ length: 171 }, (_, i) => ({ type: 'movie', id: 10 + i, title: 'F' + i })) });
   const r2 = await routes['GET /api/person/:id']({}, {}, { id: '6' }, new URLSearchParams(), {});
   assert.deepStrictEqual([r2.here.length, r2.total], [170, 171]);
-});
-
-test('title page: a long season has “Go to” for the episode that’s next, and an episode’s menu keeps the focus', () => {
-  const src = js('title.js'), a = src.indexOf('  function drawEpisodes('), z = src.indexOf('  // Bookmarks for this title');
-  const eps = Array.from({ length: 550 }, (_, i) => ({ k: 'e' + (i + 1), t: 'episode', s: 1, e: i + 1, n: 'E' })), S = { data: { progress: { e300: { p: 5, d: 9 } } }, settings: {}, profile: {} };
-  let menu = null, next = eps[299], focused = '', rows = [];
-  const row = (k, cur) => ({ k, cur, getAttribute: () => k, scrollIntoView() { row.at = k; } });
-  const read = (t) => [...t.matchAll(/class="ep( cur)?" data-k="(\w+)"/g)].map((m) => row(m[2], !!m[1])), seen = [];
-  const box = { set innerHTML(t) { rows = read(t); } }, end = { insertAdjacentHTML(w, t) { rows = rows.concat(read(t)); } }, go = {}, sel = {};
-  const IO = class { constructor(f) { this.f = f; seen.push(this); } observe() {} disconnect() { seen.splice(seen.indexOf(this), 1); } };
-  const V = { t: (s2, o) => s2.replace(/\{(\w+)\}/g, (m, k) => (o && k in o ? o[k] : m)), esc: String, icon: () => '', tint: () => '', pctOf: () => 0, isNewEpisode: () => false, epLabel: (e) => 'S' + e.s + ':E' + e.e, resumePoint: () => ({ ep: next }), entry: (k) => eps.find((e) => e.k === k), progressOf: () => null, areaOff: () => true, menu: (b, items) => { menu = items; }, saveProgress() {}, play() {},
-    $: (s2, b) => (s2 === '.eps' ? box : s2 === '[data-season]' ? sel : s2 === '[data-epgo]' ? go : s2 === '.eps-end' ? end : s2 === '.ep.cur' ? rows.find((r) => r.cur) : { focus() { focused = b.k + (/menu/.test(s2) ? ' menu' : ''); } }), $$: () => rows };
-  const ctx = vm.createContext({ V, S, view: {}, it: { n: 'Show', k: 's' }, drawActs() {}, document: { documentElement: { contains: () => true } }, IntersectionObserver: IO, window: { IntersectionObserver: IO } });
-  vm.runInContext(src.slice(a, z) + ';this.f = drawEpisodes;', ctx);
-  ctx.f(eps, []);
-  assert.strictEqual(rows.length, 60, 'not all 550 at once');
-  assert.strictEqual(go.hidden, false);
-  assert.match(go.innerHTML, /Go to S1:E300/);
-  go.onclick();
-  assert.deepStrictEqual([row.at, focused], ['e300', 'e300']);
-  const target = { dataset: { ep: 'menu', k: 'e20' } };
-  box.onclick({ target: { closest: () => target } });
-  menu.find((m) => m && /Mark as watched/.test(m.label)).fn();
-  assert.strictEqual(focused, 'e20 menu');
-  assert.ok(rows.length >= 300 && rows.length < 400, 'as many as there were');
-  while (seen.length) seen[0].f([{ isIntersecting: true }]);
-  assert.deepStrictEqual(rows.map((x) => x.k), eps.map((e) => e.k), 'scrolled down: all of them, once');
-  next = eps[3]; sel.value = '1'; sel.onchange();
-  assert.strictEqual(go.hidden, true, 'near the top: no need');
 });
 
 test('“What do you like?” isn’t opened over a title’s page or a film: it waits for Home', async () => {

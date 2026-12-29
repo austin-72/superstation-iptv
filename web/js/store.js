@@ -337,14 +337,17 @@ V.readCatalogCache = function (key) {
 };
 
 /**
- * One page of a big catalogue. The answer is read in a worker and handed over a few thousand titles at a time: reading
+ * One page of a big catalogue. The answer is fetched in a worker and handed over a thousand titles at a time: reading
  * 100,000 titles at once holds the page up for a quarter of a second here, and seconds on a TV. (Browsers without
  * workers, or where one can't start, read it here.)
+ * (3.2.0: handed over as the text it is — a line for each thousand, lib/catalog.js — and read here. Read in the worker,
+ * each title was then written out again and read once more on its way here, which took this page longer than the text does.)
  */
 V.fetchCatalogPage = (function () {
   var w = null, broken = false, seq = 0, waiting = {};
   var SRC = 'onmessage=function(e){var id=e.data.id;try{fetch(e.data.url,{credentials:"same-origin"}).then(function(r){if(!r.ok){postMessage({id:id,status:r.status});return;}' +
-    'return r.json().then(function(d){var it=d.items||[];for(var i=0;i<it.length;i+=2000)postMessage({id:id,part:it.slice(i,i+2000)});postMessage({id:id,status:200});});})' +
+    'return r.text().then(function(t){var a=t.indexOf("\\"items\\":["),b=t.lastIndexOf("]"),l=a<0||b<a?[]:t.slice(a+9,b).split(",\\n"),i;' +
+    'if(l.length<2){var it=JSON.parse(t).items||[];for(i=0;i<it.length;i+=2000)postMessage({id:id,part:it.slice(i,i+2000)});}else for(i=0;i<l.length;i++)postMessage({id:id,text:l[i]});postMessage({id:id,status:200});});})' +
     '.catch(function(err){postMessage({id:id,error:String(err&&err.message||err)});});}catch(err){postMessage({id:id,error:String(err&&err.message||err),nofetch:true});}};';
   var here = function (url) {
     return fetch(url, { credentials: 'same-origin' }).then(function (r) {
@@ -366,6 +369,7 @@ V.fetchCatalogPage = (function () {
       w.onmessage = function (e) {
         var m = e.data, job = waiting[m.id];
         if (!job) return;
+        if (m.text) try { m.part = JSON.parse('[' + m.text + ']'); } catch (er) { delete waiting[m.id]; job.no(er); return; }
         if (m.part) { for (var i = 0; i < m.part.length; i++) job.items.push(m.part[i]); return; }
         if (m.nofetch) { fallback(); return; }
         delete waiting[m.id];
@@ -468,7 +472,9 @@ var viaServer = location.protocol === 'https:';
 var sameList = new Map();
 function shared(l) {
   if (!l || !l.length || l.length > 4) return l;
-  var k = l.length === 1 && typeof l[0] === 'string' ? l[0] : JSON.stringify(l), had = sameList.get(k);
+  var k = l[0], i = 1, had;
+  for (; i < l.length; i++) k += '\n' + l[i]; // (words, all of them; 3.2.0: not by JSON.stringify, for each of 100,000 titles)
+  had = sameList.get(k);
   if (had) return had;
   if (sameList.size > 5000) sameList.clear();
   sameList.set(k, l);
@@ -637,6 +643,7 @@ V.warmEpisodes = function () {
   Object.keys(prog).sort(function (a, b) { return prog[b].at - prog[a].at; }).forEach(function (k) { add(k, prog[k].sk); });
   S.data.history.forEach(function (h) { add(h.k, h.sk); });
   want = want.slice(0, 20);
+  S.warmTried = { of: S.profile && S.profile.id, k: {} }; want.forEach(function (sh) { S.warmTried.k[sh.k] = 1; });
   if (!want.length) return (S.warming = Promise.resolve(false));
   var i = 0;
   var next = function () { if (i >= want.length) return Promise.resolve(); var sh = want[i++]; return V.loadEpisodes(sh).catch(function () {}).then(next); };
@@ -684,8 +691,30 @@ V.saveProgress = function (it, pos, dur, immediate) {
   var prev = S.data.progress[it.k] || {};
   S.data.progress[it.k] = { p: watched ? 0 : pos, d: dur, w: watched || !!prev.w, at: Date.now(), sk: it.sk, n: it.n, t: it.t };
   pendingProgress[it.k] = { k: it.k, p: pos, d: dur, sk: it.sk || '', n: it.n, t: it.t, at: Date.now() };
+  if ((S.data.prefs.cwOff || {})[it.sk || it.k]) V.leaveContinue(it, true); // (watched again)
   if (immediate) V.flushProgress(true); else flushProgress();
   V.emit('progress', it.k);
+};
+/**
+ * Several episodes of one series, in order, marked watched (on) or not, without playing them: a season, or everything up
+ * to one. behind: they come before the episode you're at, which stays the one you're at. → a promise
+ */
+V.markWatched = function (eps, on, behind) {
+  if (!eps.length) return Promise.resolve();
+  if (on && S.data.prefs.historyPaused) return Promise.reject(new Error(V.t('History is paused, so nothing was marked.')));
+  var P = S.data.progress, sk = eps[0].sk, now = Date.now(), last = now;
+  if (behind) {
+    var mine = {}, top = 0;
+    eps.forEach(function (e) { mine[e.k] = 1; });
+    Object.keys(P).forEach(function (k) { if (P[k].sk === sk && !mine[k]) top = Math.max(top, P[k].at); });
+    if (top) last = Math.min(now, top - 1);
+  }
+  eps.forEach(function (e, i) {
+    delete pendingProgress[e.k];
+    if (on) P[e.k] = { p: 0, d: e.d || 1, w: true, at: last - (eps.length - 1 - i), sk: sk, n: e.n, t: 'episode' }; else delete P[e.k];
+  });
+  eps.forEach(function (e) { V.emit('progress', e.k); });
+  return V.api('/api/progress/many', { body: { sk: sk, on: !!on, ago: now - last, eps: eps.map(function (e) { return on ? { k: e.k, d: e.d || 0, n: e.n } : { k: e.k }; }) } });
 };
 window.addEventListener('pagehide', function () { V.flushProgress(true); });
 document.addEventListener('visibilitychange', function () { if (document.hidden) V.flushProgress(true); });
@@ -809,13 +838,15 @@ V.impression = function (k) { impressions.add(k); flushImpressions(); };
 V.saveHome = function () { return V.put('/api/home', S.data.home).catch(V.fail); };
 
 // ---------------------------------------------------------------- what to show
-/** Continue watching: started and unfinished, newest first. For series, the episode to resume or the next one. */
-V.continueWatching = function () {
+/** Continue watching: started and unfinished, newest first. For series, the episode to resume or the next one.
+ *  waiting: a series whose episodes haven't been read yet is in it as itself (wait: its last episode's place), so that Home
+ *  has everything in its place from the start, and not another film in the banner until then. (3.2.0) */
+V.continueWatching = function (waiting) {
   var out = [];
   var seenShows = new Set();
   // (No profile open — back at "Who's watching?" while something was still on its way: nothing to continue.)
   if (!S.data || !S.data.progress) return out;
-  var prog = S.data.progress;
+  var prog = S.data.progress, off = (S.data.prefs || {}).cwOff, tried = S.warmTried && S.profile && S.warmTried.of === S.profile.id ? S.warmTried.k : null;
   var keys = Object.keys(prog).sort(function (a, b) { return prog[b].at - prog[a].at; });
   // (How many entries each series has, counted once: looking through every entry again for each series took a third
   // of a second per call with a few thousand of them — and Home and the Movies / Series pages call this several times.)
@@ -824,9 +855,17 @@ V.continueWatching = function () {
   for (var i = 0; i < keys.length && out.length < 40; i++) {
     var k = keys[i], p = prog[k];
     var it = V.entry(k);
-    if (!it) continue;
+    if (!it) {
+      var sh = waiting && p.sk && !seenShows.has(p.sk) ? V.entry(p.sk) : null;
+      // (Once they're being read: only the ones that are. Series further back aren't, and may have been seen to the end.)
+      if (!sh || sh._eps || (tried && !tried[p.sk]) || sh.t !== 'show' || V.inList('hidden', p.sk) || (off && off[p.sk]) || !(p.w || p.p > 20 || perShow[p.sk] > 1)) continue;
+      seenShows.add(p.sk);
+      out.push({ it: sh, wait: p, next: !!p.w, at: p.at });
+      continue;
+    }
     if (V.inList('hidden', k)) continue;
     if (it.sk && V.inList('hidden', it.sk)) continue; // "Not interested" on the series
+    if (off && off[it.sk || k]) continue; // (taken out by hand: V.leaveContinue)
     if (it.t === 'episode') {
       if (seenShows.has(it.sk)) continue;
       seenShows.add(it.sk);
@@ -845,6 +884,23 @@ V.continueWatching = function () {
     if (it.t === 'movie' && !p.w && p.p > 30) out.push({ it: it, at: p.at });
   }
   return out;
+};
+
+/**
+ * Taken out of Continue watching by hand (back: put in again): a film, or a series whichever of its episodes it is. Its
+ * place and the episodes seen are kept; watching it again brings it back (V.saveProgress here, userdata.js on the server).
+ */
+V.leaveContinue = function (it, back) {
+  var k = it.sk || it.k, was = (S.data.prefs || {}).cwOff || {}, now = {};
+  // (The place just reached, if it hasn't been sent yet: after this, it would bring it back.)
+  V.flushProgress();
+  Object.keys(was).sort(function (a, b) { return was[b] - was[a]; }).slice(0, 299).forEach(function (x) { if (x !== k) now[x] = was[x]; });
+  if (!back) now[k] = Date.now();
+  V.setPref('cwOff', now);
+};
+V.inContinue = function (it) {
+  var k = it.sk || it.k;
+  return V.continueWatching().some(function (c) { return (c.it.sk || c.it.k) === k; });
 };
 
 V.nextEpisode = function (ep) {
@@ -868,7 +924,7 @@ V.resumePoint = function (show, eps) {
   if (p.w) {
     var i = eps.indexOf(best);
     var nx = eps[i + 1];
-    return nx ? { ep: nx, pos: 0, label: V.t('Play {nx}', { nx: V.epLabel(nx) }) } : { ep: start, pos: 0, label: V.t('Watch again') };
+    return nx ? { ep: nx, pos: 0, label: V.t('Play {nx}', { nx: V.epLabel(nx) }) } : { ep: start, pos: 0, label: V.t('Watch again'), done: best };
   }
   return { ep: best, pos: p.p, label: V.t('Resume {best}', { best: V.epLabel(best) }) };
 };

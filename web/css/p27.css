@@ -173,9 +173,8 @@ body.off-themes [data-area~="themes"] { display: none !important; }
 .mg-row .grow { flex: 1 1 12rem; min-width: 0; }
 .mg-h { margin: 1rem 0 0; font-size: 1rem; }
 
-/* Wishlist → Import a watchlist; Recordings → how many episodes a series keeps */
+/* Wishlist → Import a watchlist */
 .wl-import { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; margin: .8rem 0 0; }
-.dvr-keepn .input { width: auto; max-width: 13rem; }
 
 /* Find subtitles → made from the sound (web/js/integrations.js) */
 .os-gen { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
@@ -458,35 +457,19 @@ button.rn-row:hover, a.rn-row:hover { background: rgba(255,255,255,.08); }
   .pc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-/* ---- Movies and Series: categories down the side, the titles of the one chosen beside them (web/js/browse.js) */
+/* ---- Movies and Series (web/js/browse.js; more in p28.css), and the lists of channel groups (.lib-sheet) */
 .lib { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 1.6rem; align-items: start; padding-top: 1rem; }
-.lib-side { padding: .6rem .45rem .8rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .lib-find { display: flex; align-items: center; gap: .5rem; padding: 0 .65rem; margin: 0 0 .5rem; border-radius: 8px; background: var(--card2); color: var(--dim); }
 .lib-find .i { flex: none; }
 .lib-find .input { flex: 1; min-width: 0; border: 0; background: none; padding: .5rem 0; box-shadow: none; }
-.lib-list, .lib-found { display: flex; flex-direction: column; gap: 2px; }
-.lib-i { text-decoration: none; }
+/* (The ring goes round the whole box, not round the words beside its magnifying glass.) */
+html:not(.tv) .lib-find .input:focus { outline: none; box-shadow: none; }
+html:not(.tv) .lib-find:focus-within { box-shadow: 0 0 0 2px var(--text); }
+.lib-list { display: flex; flex-direction: column; gap: 2px; }
 .lib .grp.on, .lib-sheet .grp.on { background: var(--text); color: var(--bg); }
 .lib .grp.on small, .lib-sheet .grp.on small { color: inherit; opacity: .75; }
-.lib-kh { display: flex; align-items: center; gap: .45rem; width: calc(100% - 1rem); box-sizing: border-box; border: 0; background: none; cursor: pointer; padding: .35rem .25rem; margin: .8rem .5rem .2rem; border-radius: 6px; text-align: left; }
-.lib-kh:hover { color: var(--text); }
-.lib-kh span { flex: 1; }
-.lib-kh small { font-weight: 600; letter-spacing: 0; text-transform: none; }
-.lib-chev { width: .85rem; height: .85rem; transition: transform .15s; }
-.lib-kh[aria-expanded=true] .lib-chev { transform: rotate(90deg); }
-.lib-all { color: var(--text); }
-.lib-catbtn, .lib-recent { display: none; }
-.lib-crumb { font-size: .85rem; margin-top: .2rem; }
 .lib-h { display: flex; align-items: baseline; gap: .9rem; flex-wrap: wrap; margin: .1rem 0 .8rem; }
 .lib-h h1 { margin: 0; font-size: clamp(1.6rem, 3vw, 2.1rem); }
-.lib-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1.1rem; }
-.lib-tools .sp { flex: 1; }
-.lib-chip .i { width: .9rem; height: .9rem; margin-left: .15rem; }
-.lib-addf { border-style: dashed; cursor: pointer; font: inherit; font-size: .9rem; }
-.lib-chip { cursor: pointer; font: inherit; font-size: .9rem; }
-.lib-sort { display: flex; align-items: center; gap: .5rem; font-size: .9rem; color: var(--dim); }
-.lib-sort .input { width: auto; }
-.lib-source .input { max-width: min(16rem, 55vw); text-overflow: ellipsis; }
 .lib-body { display: flex; gap: .6rem; align-items: flex-start; }
 .lib-body .grid-host { flex: 1; min-width: 0; }
 .lib-az { position: sticky; top: calc(var(--top) + .8rem); display: flex; flex-direction: column; align-items: center; gap: 1px; flex: none; width: 1.7rem; }
@@ -495,25 +478,13 @@ button.rn-row:hover, a.rn-row:hover { background: rgba(255,255,255,.08); }
 .lib-az button:hover, .lib-az button:focus-visible { background: var(--text); color: var(--bg); outline: none; }
 .tv .lib-az button:focus { background: #fff; color: #000; outline: none; }
 .lib-az-x { color: var(--faint); }
-.lib-ff { display: grid; gap: .6rem; }
-.lib-sheet .lib-list, .lib-sheet .lib-found { max-height: 62vh; overflow: auto; }
+.lib-sheet .lib-list { max-height: 62vh; overflow: auto; }
 @media (max-width: 760px) {
   .lib { grid-template-columns: minmax(0, 1fr); gap: .8rem; padding-top: .4rem; }
-  .lib-side { display: none; }
-  .lib-catbtn { display: flex; align-items: center; gap: .6rem; width: 100%; box-sizing: border-box; min-height: 3.3rem; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-  .lib-cb-t { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-  .lib-cb-t small { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
-  .lib-cb-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .lib-cb-all { font-size: .82rem; color: var(--dim); }
-  .lib-catbtn .lib-chev { transform: rotate(90deg); }
   .lib-sheet .grp { border: 0; border-radius: 8px; padding: .55rem .7rem; white-space: normal; }
   .lib-sheet .grp span { flex: 1; }
-  .lib-recent { display: flex; gap: .4rem; align-items: center; overflow-x: auto; scrollbar-width: none; margin-top: .6rem; white-space: nowrap; }
-  .lib-recent::-webkit-scrollbar { display: none; }
-  .lib-crumb { display: none; }
   .lib-h { margin-top: .6rem; }
   .lib-h h1 { font-size: 1.5rem; }
-  .lib-sort > span { display: none; }
   .lib-az { width: 1.3rem; }
   .lib-az button, .lib-az span { width: 1.3rem; height: 1.15rem; font-size: .66rem; }
 }
@@ -556,9 +527,8 @@ button.rn-row:hover, a.rn-row:hover { background: rgba(255,255,255,.08); }
    Popular worldwide, Genres…), Admin's sections (Lists & channels, Status…) and its profile settings, the phone's
    category button, and the player's menu. A little towards the text colour, so they stay readable on their
    backgrounds in every theme (pure accent red on the dark themes falls under the 4.5:1 small text needs). */
-.grp-h, .adm-gh, .ap-sec h4, .lib-cb-t small { color: var(--accent); color: color-mix(in srgb, var(--accent) 64%, var(--text)); }
+.grp-h, .adm-gh, .ap-sec h4 { color: var(--accent); color: color-mix(in srgb, var(--accent) 64%, var(--text)); }
 .vp-menu .mg { color: var(--accent); color: color-mix(in srgb, var(--accent) 60%, #fff); }
-.lib .lib-kh:hover, .lib-sheet .lib-kh:hover { color: var(--text); }
 
 /* Reviews: a sort and "More reviews" (2.8.4). */
 .rv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: -.4rem 0 .6rem; }
@@ -579,19 +549,33 @@ body.docked #topbar, body.docked #tabbar { display: none; }
 #player-layer.dock .vp-title { font-size: .95rem; }
 #player-layer.dock .vp-sub { font-size: .78rem; }
 #player-layer.dock .vp-ctrl { padding: 20px 6px 2px; }
+/* (The strip has no room for a dark edge as deep as full screen has: the times and the line under the name were grey on whatever was playing.) */
+#player-layer.dock .vp-sub, #player-layer.dock .vp-t1, #player-layer.dock .vp-t2 { color: #fff; opacity: 1; text-shadow: 0 0 2px #000, 0 1px 3px rgba(0,0,0,.95), 0 0 8px rgba(0,0,0,.8); }
+#player-layer.dock .vp-title { text-shadow: 0 0 2px #000, 0 1px 4px rgba(0,0,0,.9); }
+#player-layer.dock .vp-top { background: linear-gradient(to bottom, rgba(0,0,0,.8), rgba(0,0,0,.6) 60%, transparent); }
+#player-layer.dock .vp-ctrl { background: linear-gradient(to top, rgba(0,0,0,.85), rgba(0,0,0,.6) 72%, transparent); }
+/* (Full screen too, on a bright picture.) */
+html:not(.tv) #player-layer:not(.dock) .vp-sub, html:not(.tv) #player-layer:not(.dock) .vp-sub > span { color: #fff; }
+html:not(.tv) #player-layer.dock .vp-sub > span, html:not(.tv) #player-layer .vp-t1, html:not(.tv) #player-layer .vp-t2 { color: #fff; }
+html:not(.tv) #player-layer .vp-t1, html:not(.tv) #player-layer .vp-t2 { text-shadow: 0 0 2px #000, 0 1px 3px rgba(0,0,0,.9); }
+html:not(.tv) #player-layer:not(.dock) .vp-ctrl { background: linear-gradient(to top, rgba(0,0,0,.82), rgba(0,0,0,.5) 60%, transparent); }
+html:not(.tv) #player-layer:not(.dock) .vp-top { background: linear-gradient(to bottom, rgba(0,0,0,.8), rgba(0,0,0,.6) 55%, transparent); }
+html:not(.tv) #player-layer:not(.dock) .vp-sub, html:not(.tv) #player-layer:not(.dock) .vp-title { text-shadow: 0 0 2px rgba(0,0,0,.8), 0 1px 4px rgba(0,0,0,.8); }
 #player-layer.dock .vp-row .pbtn { width: 2.4rem; height: 2.4rem; }
 /* (The page below has what is on the channel. Which buttons show: the layout — playerlayout.js.) */
 #player-layer.dock .vp-ttl, #player-layer.dock .vp-live { display: none; }
 #player-layer.dock .vp-msg { padding: .5rem 1rem; }
+#player-layer.dock .vp-msg[data-step]:not([hidden]) ~ .vp-ctrl { visibility: hidden; } /* ("Connecting…", how far it is and what's being tried: its lines lay over the buttons) */
 #player-layer.dock .vp-msg .t { font-size: 1rem; margin-bottom: .2rem; }
 #player-layer.dock .vp-msg .s { font-size: .85rem; margin-bottom: .5rem; }
 /* Menus and side panels open as a sheet below the video instead of squeezed into it. */
 #player-layer.dock .vp-menu, #player-layer.dock .vp-menu.big { position: fixed; top: var(--dockh); left: 0; right: 0; bottom: 0; width: auto; min-width: 0; max-width: none; max-height: none; transform: none; border-radius: 0; border-width: 1px 0 0; }
-#player-layer.dock .vp-side { position: fixed; top: var(--dockh); left: 0; right: 0; bottom: 0; width: auto; border-left: 0; border-top: 1px solid var(--line); padding-top: 10px; }
+#player-layer.dock .vp-side { position: fixed; top: var(--dockh); left: 0; right: 0; bottom: 0; width: auto; border-left: 0; border-top: 1px solid var(--line); padding-top: 10px; background: #101117; } /* (nothing of the page under it shines through: it's words there, not the picture) */
 /* The page: no big picture behind the title (the video is the picture), and the tabs stop under the video. */
 body.docked .view-title .tp-hero { padding-top: calc(var(--top) + 1rem); }
 body.docked .tp-a .tp-hero { min-height: 0; padding-bottom: .4rem; }
 body.docked .tp-a .tp-hero .tp-poster { display: none; }
+body.docked .view-title .tp-primary { display: none; } /* (it's playing, right above) */
 body.docked .tp-a .tp-bg { opacity: .35; }
 
 /* ---- The player's layout (2.8.7): each control in a zone, as Admin → Player layout arranges it (playerlayout.js) */
@@ -606,14 +590,15 @@ body.docked .tp-a .tp-bg { opacity: .35; }
 .vp-center:empty { display: none; }
 .vp.idle .vp-center { opacity: 0; pointer-events: none; }
 .vp:not(.has-media) .vp-center, .vp-msg:not([hidden]) ~ .vp-center { visibility: hidden; }
-.vp-center .pbtn { width: 3.6rem; height: 3.6rem; background: rgba(0,0,0,.42); }
+.vp-center .pbtn { width: 3.6rem; height: 3.6rem; background: rgba(0,0,0,.55); }
 .vp-center .pbtn:hover { background: rgba(0,0,0,.62); }
 .vp-center .pbtn .i { width: 1.8rem; height: 1.8rem; }
 .vp-center .pbtn[data-a=play] { width: 4.6rem; height: 4.6rem; }
 .vp-center .pbtn[data-a=play] .i { width: 2.5rem; height: 2.5rem; }
 .vp-center .live-badge { background: rgba(0,0,0,.42); }
 #player-layer.mini .vp-center { display: none; }
-#player-layer.dock .vp-center { gap: 2.2rem; }
+#player-layer.dock .vp-center { gap: 2.2rem; z-index: 5; } /* (over the dark edges of the bars, which took the upper and lower third of each press) */
+#player-layer.dock .vp-top .pbtn { width: 44px; height: 44px; }
 #player-layer.dock .vp-center .pbtn { width: 2.8rem; height: 2.8rem; }
 #player-layer.dock .vp-center .pbtn .i { width: 1.5rem; height: 1.5rem; }
 #player-layer.dock .vp-center .pbtn[data-a=play] { width: 3.4rem; height: 3.4rem; }

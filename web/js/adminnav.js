@@ -1,79 +1,161 @@
-/* Admin, 2.9: on a phone one "where am I ▾" button opens every section (instead of two strips of chips and tabs cut off
-   at the edge); the Overview opens with one "Needs attention" list — what's most serious first, each with what to do —
-   then the figures as one strip of links; Playback's long explanations fold to a line until you look. */
+/* Admin: on a phone one "where am I ▾" button opens every section, with the search beside it (adminfind.js); long pages
+   are one line for each section, with what it's set to, until it's opened; Playback's three ways are cards. */
 'use strict';
 (function () {
-  // ---------------------------------------------------------------- the phone's section picker
+  // ---------------------------------------------------------------- the phone's section picker, and the search beside it
   V.on('route', function (r) {
     if (!r || r.name !== 'admin') return;
     var view = V.$('#view'), nav = V.$('.adm-nav', view), main = V.$('.adm-main', view);
     if (!nav || !main || V.$('.adm-pick', view)) return;
+    // (A computer, a TV: the search stands over the list of sections.)
+    if (V.adminFindBox) V.adminFindBox(nav);
     var on = V.$('.adm-l.on', nav), g = on && on.closest('.adm-g'), gh = g && V.$('.adm-gh', g);
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'adm-pick';
-    b.setAttribute('aria-haspopup', 'dialog');
-    b.innerHTML = '<span><small>' + V.esc(gh ? gh.textContent : V.t('Admin')) + '</small><b>' + V.esc(on ? on.textContent : V.t('Overview')) + '</b></span>' + V.icon('next', 'adm-chev');
-    main.insertBefore(b, main.firstChild);
-    b.onclick = function () {
-      V.dialog({ title: V.t('Admin sections'), cls: 'lib-sheet adm-sheet', body: '<nav class="adm-nav adm-nav-sheet">' + nav.innerHTML + '</nav>',
+    var bar = document.createElement('div');
+    bar.className = 'adm-bar';
+    bar.innerHTML = '<button type="button" class="adm-pick" aria-haspopup="dialog"><span><small>' + V.esc(gh ? gh.textContent : V.t('Admin')) + '</small><b>' + V.esc(on ? on.textContent : V.t('Overview')) + '</b></span>' + V.icon('next', 'adm-chev') + '</button>' +
+      (V.adminFindBox ? '<button type="button" class="adm-find-b" aria-label="' + V.t('Find a setting') + '">' + V.icon('search') + '</button>' : '');
+    main.insertBefore(bar, main.firstChild);
+    var sheet = function (find) {
+      V.dialog({ title: V.t('Admin'), cls: 'lib-sheet adm-sheet', body: '<nav class="adm-nav adm-nav-sheet">' + V.$$('.adm-g', nav).map(function (x) { return x.outerHTML; }).join('') + '</nav>',
         onOpen: function (d) {
           d.addEventListener('click', function (e) { if (e.target.closest('a')) d.close(); });
+          if (V.adminFindBox) V.adminFindBox(V.$('.adm-nav-sheet', d), function () { if (d._finish) d._finish(null); });
+          var q = find && V.$('.af-q', d);
+          if (q) { q.setAttribute('autofocus', ''); q.focus(); return; } // (in the press itself: an iPhone opens its keyboard for nothing else)
           var cur = V.$('.adm-l.on', d); if (cur) { cur.setAttribute('autofocus', ''); if (cur.scrollIntoView) cur.scrollIntoView({ block: 'center' }); }
         } });
     };
+    V.$('.adm-pick', bar).onclick = function () { sheet(false); };
+    var fb = V.$('.adm-find-b', bar); if (fb) fb.onclick = function () { sheet(true); };
   });
 
-  // ---------------------------------------------------------------- the Overview
-  var overview = V.adminTabs.overview;
-  V.adminTabs.overview = function (body, A) {
-    overview(body, A);
-    // Every note at the top (an account running out, the default password, error reports, an update waiting…) in one
-    // list: the security ones first, then the warnings, then the rest — each with its link as a button.
-    var notes = [];
-    for (var n = body.firstElementChild; n && n.classList.contains('note'); n = n.nextElementSibling) notes.push(n);
-    if (notes.length) {
-      var rank = function (x) { return V.$('use[href="#i-shield"]', x) && x.classList.contains('warn') ? 0 : x.classList.contains('warn') ? 1 : 2; };
-      notes.sort(function (a, b) { return rank(a) - rank(b); });
-      var sec = document.createElement('section');
-      sec.className = 'card-sec adm-attn';
-      sec.innerHTML = '<h2>' + V.t('Needs attention') + ' <span class="badge-n">' + notes.length + '</span></h2>';
-      var ul = document.createElement('div');
-      ul.className = 'attn-list';
-      notes.forEach(function (x) {
-        x.classList.add('attn', rank(x) === 0 ? 'sev-hi' : rank(x) === 1 ? 'sev-mid' : 'sev-lo');
-        var links = V.$$('a, .linkish', x);
-        if (links.length) {
-          var acts = document.createElement('span'); acts.className = 'attn-acts';
-          links.forEach(function (l) { l.classList.add('btn', 'sm'); acts.appendChild(l); });
-          // (What was left of the sentence round the link: "…the default. ." → "…the default.")
-          var sp = V.$('span', x); if (sp) sp.innerHTML = sp.innerHTML.replace(/[\s·]*(\.\s*)+$/, '.').replace(/\s+—\s*\.$/, '.');
-          x.appendChild(acts);
+  // ---------------------------------------------------------------- a TV: where the remote is once a section is drawn
+  /* (3.2.0: a section draws a moment after its page, so the remote was put on the first link of the list, "Overview",
+     each time. It stays on the section that was pressed, to go on down the list or Right into it; come here from anywhere
+     else, it's on the page's first button.) */
+  var fromList = 0;
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.adm-l')) fromList = Date.now(); }, true);
+  V.adminFocus = function (body) {
+    if (!V.tvMode) return;
+    var stay = Date.now() - fromList < 8000, was = document.activeElement, n = 0;
+    fromList = 0;
+    (function look() {
+      var a = document.activeElement;
+      if (!body.isConnected || (a && a !== document.body && a !== was && !a.matches('#view, #view .adm-l')) || body.contains(a) || V.$('dialog[open]')) return; // (it's somewhere on purpose)
+      var el = stay ? V.$('#view .adm-l.on') : V.$$('button, a[href], input, select, summary', body).filter(function (x) { return !x.disabled && x.offsetParent && !x.closest('[hidden]'); })[0];
+      if (el) { el.focus({ preventScroll: !stay }); return; }
+      if (++n < 40) setTimeout(look, 100);
+    })();
+  };
+
+  // ---------------------------------------------------------------- long pages: one line for each section
+  /* Playback was five screens of a phone, Recommendations seven (3.2.0). Their sections are one line each now, with what
+     they're set to at its end; pressing one opens it, and those left open are open the next time (on this device). The
+     page's own code is as it was: a section is only hidden below its heading (.adm-shut, web/css/admin.css), so what's
+     drawn into it while it's shut is there when it opens. */
+  var FOLD = { playback: 1, content: 1, recs: 1, network: 1, integrations: 1, api: 1, apps: 1, security: 1, guides: 1, categories: 1, outputs: 1, dvr: 1 };
+  var opened = function () { return V.ls.get('adm.open', {}) || {}; };
+  var headOf = function (sec) {
+    for (var c = sec.firstElementChild; c; c = c.nextElementSibling) { if (c.tagName === 'H2') return c; if (c.classList.contains('sec-h')) return V.$('h2', c); }
+    return null;
+  };
+  var nameOf = function (h) { return h.getAttribute('data-fold') || (h.firstChild && h.firstChild.nodeType === 3 && h.firstChild.nodeValue.trim()) || h.textContent.trim(); };
+  var short = function (s) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > 44 ? s.slice(0, 42).replace(/\s+\S*$/, '') + '…' : s; };
+  /* The few words for sections whose switches don't say it: by their name (in English). s: the settings, st: the server's state. */
+  var few = function (n, none) { return n ? V.num(n) : none; };
+  var NOW = {
+    'Default languages': function (s) { return (s.defaultLangs || []).length ? s.defaultLangs.map(function (c) { return V.langName(c) || c; }).join(', ') : V.t('Every language'); },
+    'Adult content': function (s) { return s.noAdult ? V.t('Left out') : V.t('By profile'); },
+    'Hidden categories': function (s) { return few((s.hiddenGroups || []).length, V.t('None')); },
+    'Copies that play something else': function (s, st, sec) { return few(V.$$('li[data-id], li[data-bc]', sec).length, V.t('None')); },
+    'Options': function (s) { return s.tmdbLang ? s.tmdbLang.split('-')[0].toUpperCase() : ''; },
+    'The Movie Database (TMDB)': function (s, st) { return st.tmdb && st.tmdb.enabled ? (st.tmdb.error ? V.t('Trouble') : V.t('Works')) : V.t('Not set up'); },
+    'Corrected matches': function (s) { return s.tmdbAutoFix === false ? V.t('Off') : V.t('On'); },
+    'Site password': function (s, st) { return st.defaultPassword ? V.t('Still the default') : ''; },
+    'Signed-in devices': function (s, st, sec) { return ''; },
+    'Addresses this server answers to': function (s) { return few((s.allowedHosts || []).length, ''); },
+    'Time zone': function (s, st) { return ((st.tz || {}).now || '').replace(/_/g, ' '); },
+    'Proxies': function (s) { return few((s.proxies || []).length, V.t('None')); },
+    'Stream relay': function (s) { return s.relay && s.relay.url ? V.t('On') : V.t('Not set up'); },
+    'Direct playback from an https address': function (s) { return s.directAddress ? V.t('Set up') : V.t('Not set up'); },
+    'Use the combined list in other apps': function () { return ''; },
+    'Storage': function (s, st) { return st.disk && st.disk.free >= 0 ? V.t('{size} free', { size: V.fmtSize(st.disk.free) }) : ''; },
+    'Backups': function (s, st) { return !st.backup ? '' : st.backup.at ? V.fmtAgo(st.backup.at) : V.t('None yet'); },
+    'Updates': function (s, st) { return st.needsRestart ? V.t('Waiting for a restart') : V.t('Version') + ' ' + st.version; },
+    'Subtitles made from the sound': function (s, st, sec) { var m = V.$('[data-subgen-mode]', sec); return m ? short(m.options[m.selectedIndex].textContent) : V.t('Not set up'); },
+    'Your rules': function (s) { return few((s.groupRules || []).length, V.t('None')); },
+    'Categories now': function () { return ''; },
+    'Smarter categories': function (s) { return s.smart && s.smart.on === false ? V.t('Off') : V.t('On'); },
+    'Webhooks': function (s, st, sec) { return few(V.$$('[data-htest]', sec).length, V.t('None')); },
+    'API keys': function (s, st, sec) { return few(V.$$('[data-revoke]', sec).length, V.t('None')); }
+  };
+  /** What a section is set to, in a few words: what it says itself (data-now), what NOW has for it, the choice made in it, its switches. */
+  V.adminNow = function (sec) {
+    var own = sec.getAttribute('data-now'), h = headOf(sec), name = h ? nameOf(h) : '', A = S.admin || {}, k;
+    if (own !== null) return own;
+    for (k in NOW) if (V.t(k) === name) { try { return NOW[k](A.settings || {}, A.status || {}, sec); } catch (e) { return ''; } }
+    var live = function (x) { return !x.closest('table, .adm-list, .lang-pick, .groups-adm, .tf-groups, [hidden]'); };
+    var r = V.$$('input[type=radio]', sec).filter(live).filter(function (x) { return x.checked; })[0];
+    if (r) { var lb = r.closest('label'); return short(((lb && V.$('b', lb)) || lb || r).textContent); }
+    var sw = V.$$('input[type=checkbox]', sec).filter(live), sel = V.$$('select', sec).filter(live)[0];
+    var key = V.$$('input[data-key], input[data-mdb-key], .int-fields input.input', sec)[0];
+    if (key) return key.value ? V.t('Set up') : V.t('Not set up');
+    if (sw.length === 1) return sw[0].checked ? V.t('On') : V.t('Off');
+    if (sw.length > 1) { var n = sw.filter(function (x) { return x.checked; }).length; return n === sw.length ? V.t('All on') : n ? V.t('{x} of {n} on', { x: n, n: sw.length }) : V.t('Off'); }
+    if (sel && sel.selectedIndex >= 0) return short(sel.options[sel.selectedIndex].textContent);
+    return '';
+  };
+  var setShut = function (sec, b, shut) { sec.classList.toggle('adm-shut', shut); b.setAttribute('aria-expanded', shut ? 'false' : 'true'); };
+  // (Sections a search led to: open too, also when their page draws them again — a rule added to "Your rules" shut it.)
+  var led = {}, here = '';
+  V.adminFold = function (tab, body) {
+    led = {}; here = tab;
+    if (!FOLD[tab]) return;
+    var key = function (h) { return tab + '|' + nameOf(h); };
+    var dress = function () {
+      var secs = V.$$('section.card-sec', body).filter(function (x) { return headOf(x) && !x.parentNode.closest('.card-sec'); });
+      if (secs.length < 2) return;
+      var op = opened();
+      secs.forEach(function (sec) {
+        var h = headOf(sec), b = V.$('.fold-b', h);
+        if (!b) {
+          var name = nameOf(h);
+          h.setAttribute('data-fold', name);
+          b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'fold-b';
+          b.innerHTML = '<span class="fold-t"></span><span class="fold-v"></span>' + V.icon('next', 'fold-c');
+          var t = V.$('.fold-t', b);
+          while (h.firstChild) t.appendChild(h.firstChild);
+          h.appendChild(b);
+          (h.parentNode === sec ? h : h.parentNode).classList.add('fold-h');
+          sec.classList.add('adm-fold');
+          setShut(sec, b, !op[key(h)] && !led[key(h)]);
+          b.onclick = function (e) {
+            e.stopPropagation(); // (the page's own buttons are told apart by where they are)
+            var shut = !sec.classList.contains('adm-shut'), o = opened();
+            setShut(sec, b, shut);
+            if (shut) { delete o[key(h)]; delete led[key(h)]; } else o[key(h)] = 1;
+            V.ls.set('adm.open', o);
+            if (!shut) { var top = sec.getBoundingClientRect().top; if (top < (V.$('#topbar') || body).offsetHeight || sec.getBoundingClientRect().bottom > window.innerHeight) window.scrollBy(0, top - ((V.$('#topbar') || {}).offsetHeight || 60) - 12); }
+          };
         }
-        ul.appendChild(x);
+        var v = V.$('.fold-v', b), now = V.adminNow(sec);
+        if (v.textContent !== now) v.textContent = now;
       });
-      sec.appendChild(ul);
-      body.insertBefore(sec, body.firstChild);
-    } else {
-      var ok = document.createElement('p');
-      ok.className = 'attn-ok';
-      ok.innerHTML = V.icon('check', 'ok') + ' ' + V.t('All clear: nothing needs attention.');
-      body.insertBefore(ok, body.firstChild);
+    };
+    dress();
+    // (A section that comes later, or is drawn again after a save, gets its line too; and its few words follow what's chosen.)
+    if (window.MutationObserver) { var t = 0, mo = new MutationObserver(function () { if (t) return; t = setTimeout(function () { t = 0; if (body.isConnected) dress(); else mo.disconnect(); }, 60); }); mo.observe(body, { childList: true, subtree: true }); }
+    body.addEventListener('change', function () { setTimeout(dress, 0); setTimeout(dress, 700); });
+  };
+  /** Opens the section something is in (a search that leads there). */
+  V.adminUnfold = function (el) {
+    for (var x = el; x && x !== document.body; x = x.parentNode) {
+      if (x.tagName === 'DETAILS') x.open = true;
+      if (x.tagName === 'SECTION' && headOf(x)) led[here + '|' + nameOf(headOf(x))] = 1; // (its page may not be all there yet, nor folded)
+      if (x.classList && x.classList.contains('adm-shut')) { var b = V.$('.fold-b', x); if (b) setShut(x, b, false); }
     }
-    // The figures: one strip, each a link to where it's managed.
-    var LINK = { Channels: '#/admin/channels', Movies: '#/movies?all=1', Series: '#/series?all=1', Episodes: '#/series?all=1', Radio: '#/radio', 'Guide programmes': '#/admin/guides', Profiles: '#/admin/profiles', 'Signed-in devices': '#/admin/security' };
-    V.$$('.stats .stat', body).forEach(function (s) {
-      var lab = V.$('span', s), href = lab && LINK[lab.textContent];
-      if (lab && !href) for (var en in LINK) if (V.t(en) === lab.textContent) href = LINK[en]; // (the tile's text is in the app's language)
-      if (!href) return;
-      var a = document.createElement('a');
-      a.className = s.className + (/^0$/.test((V.$('b', s) || {}).textContent || '') ? ' zero' : '');
-      a.href = href;
-      a.innerHTML = s.innerHTML;
-      s.parentNode.replaceChild(a, s);
-    });
-    var stats = V.$('.stats', body);
-    if (stats) stats.classList.add('stat-strip');
   };
 
   // ---------------------------------------------------------------- Playback: the three ways as cards; less text up front

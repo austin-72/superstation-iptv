@@ -324,7 +324,7 @@ test('through the server: a title’s extras, a person, episode orders, a row by
     // A person: what is here first (the walk-on in Obscura too, though its own page lists only the leads), the rest for the Wishlist.
     const p = (await a.req('GET', '/api/person/6384')).json;
     assert.deepStrictEqual([p.name, p.dept, p.img, p.total], ['Keanu Reeves', 'Actor', 'http://img.test/h632/kr.jpg', 3]);
-    assert.deepStrictEqual(p.here.map((h) => [h.k, h.as]), [[odd.k, 'Walk-on'], [film.k, 'Neo']]);
+    assert.deepStrictEqual(p.here.map((h) => [h.k, h.as]), [[film.k, 'Neo'], [odd.k, 'Walk-on']]); // (3.2.0: the best known first)
     assert.deepStrictEqual(p.more, [{ tmdb: 245891, type: 'movie', title: 'John Wick', year: 2014, poster: 'http://img.test/w185/jw.jpg', as: 'John Wick' }]);
     // By name: of two people called that, the one whose work is here.
     assert.strictEqual((await a.req('GET', '/api/person/0?n=' + encodeURIComponent('Keanu Reeves'))).json.id, 6384);

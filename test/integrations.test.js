@@ -218,7 +218,7 @@ test('Webhooks: signed, only the events asked for, retried after a failure', asy
     assert.throws(() => h.save({ url: `${m.base}/hook`, events: ['nope'] }));
     assert.strictEqual(h.emit('playback.stopped', {}), 0, 'not subscribed');
     assert.strictEqual(h.emit('playback.started', { title: 'Film' }), 1);
-    for (let i = 0; i < 40 && m.state.hooks.length < 2; i++) await wait(25);
+    for (let i = 0; i < 80 && (m.state.hooks.length < 2 || h.log.length < 2); i++) await wait(25); // (and its answer read)
     assert.strictEqual(m.state.hooks.length, 2, 'failed once, then delivered');
     const got = m.state.hooks[1];
     assert.strictEqual(got.headers['x-signature'], sign(saved.secret, got.body));

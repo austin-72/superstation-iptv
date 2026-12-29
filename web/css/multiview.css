@@ -9,6 +9,7 @@ div.mv { display: flex; flex-direction: column; height: 100vh; height: 100dvh; b
 .mv-bar .sp { flex: 1; }
 .mv-bar .chips { display: flex; gap: .4rem; }
 .mv .empty { color: #bbb; margin: auto; }
+.mv .empty h2 { color: #fff; } /* (black behind it in every look: in a light one it was black on black) */
 .mv-grid { flex: 1; min-height: 0; display: grid; gap: 4px; padding: 4px; }
 .mv-one { grid-template-columns: 1fr; }
 .mv-big .mv-tile.big { grid-row: 1 / -1; grid-column: 1; }
@@ -30,13 +31,27 @@ div.mv { display: flex; flex-direction: column; height: 100vh; height: 100dvh; b
 .mv-tile:hover .mv-acts, .mv-tile:focus-within .mv-acts { opacity: 1; }
 .mv-acts .pbtn { width: 2.3rem; height: 2.3rem; }
 .mv-acts .pbtn .i { width: 1.2rem; height: 1.2rem; }
-.mv-pick { display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow: auto; margin-top: .6rem; }
-.mv-pick-i { display: flex; align-items: center; gap: .7rem; padding: .45rem .5rem; border: 0; border-radius: 8px; background: none; color: inherit; text-align: left; width: 100%; }
-.mv-pick-i:hover, .mv-pick-i:focus { background: var(--card2); }
-.mv-pick-i .num { width: 2.2rem; text-align: right; color: var(--dim); flex: none; }
-.mv-pick-i .art { width: 2.6rem; height: 1.8rem; border-radius: 5px; background: var(--card2); display: flex; align-items: center; justify-content: center; overflow: hidden; flex: none; }
-.mv-pick-i .art img { width: 90%; height: 90%; object-fit: contain; }
-.mv-pick-i .b { display: flex; flex-direction: column; min-width: 0; }
+dialog.dlg.wide.mv-pick-dlg { width: 94vw; max-width: 66rem; }
+.mv-find { display: flex; align-items: center; margin-bottom: .6rem; }
+.mv-find .input { flex: 1; min-width: 0; }
+.mv-find .btn { flex: none; margin-left: .6rem; }
+.mv-pick { max-height: 62vh; overflow: auto; padding: 4px; margin: 0 -4px; }
+.mv-pick h3 { font-size: 1rem; margin: .9rem 0 .45rem; }
+.mv-pick h3:first-child { margin-top: 0; }
+.mv-cs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
+.mv-c { position: relative; display: flex; align-items: center; min-width: 0; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mv-c:hover, .mv-c:focus-visible { background: var(--card2); }
+.mv-c .art { flex: none; width: 2.9rem; height: 2.1rem; margin-right: .65rem; border-radius: 6px; background: var(--card2); display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: .75rem; }
+.mv-c .art img { width: 90%; height: 90%; object-fit: contain; }
+.mv-c .b { flex: 1; min-width: 0; }
+.mv-c .b b, .mv-c .b small { display: block; }
+.mv-tick { display: none; flex: none; width: 1.5rem; height: 1.5rem; margin-left: .4rem; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); align-items: center; justify-content: center; }
+.mv-tick .i { width: 1rem; height: 1rem; }
+.mv-c.on { border-color: var(--accent); }
+.mv-c.on .mv-tick { display: flex; }
+.tv .mv-c:focus { box-shadow: 0 0 0 4px #fff; outline: none; }
+.tv.theme-light .mv-c:focus { box-shadow: 0 0 0 4px var(--text); }
+@media (max-width: 760px) { .mv-cs { grid-template-columns: minmax(0, 1fr); } .mv-pick { max-height: 58vh; } .mv-find { flex-wrap: wrap; } .mv-find .btn { width: 100%; margin: .5rem 0 0; } }
 /* Phones: two channels, one above the other. */
 @media (max-width: 760px) {
   .mv-hint { display: none; }
@@ -51,3 +66,6 @@ div.mv { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-a
 @media (hover: none) { html:not(.tv) .mv-acts { opacity: 1; } }
 /* (3.0.10: multiview is black in every look; the light look's grey for what matters less was dark on it.) */
 .theme-light .mv-hint.dim { color: rgba(255,255,255,.7); }
+/* (A TV: the page itself never moves. Going to a channel at its foot pushed the line of buttons half off the screen.) */
+.tv .view.view-multiview { position: fixed; top: 0; right: 0; bottom: 0; left: 0; min-height: 0; padding: 0; }
+.tv div.mv { height: 100%; }

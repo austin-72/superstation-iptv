@@ -15,16 +15,6 @@
 .pr-ic .i { width: 1.05em; height: 1.05em; vertical-align: -.15em; }
 @media (max-width: 560px) { .pr-dlg { flex-direction: column; align-items: stretch; } .pr-qr { align-self: center; width: 170px; height: 170px; } }
 
-/* ---- Settings: links to each section, kept in reach while scrolling */
-.st-jump { position: sticky; top: var(--top, 64px); z-index: 5; display: flex; flex-wrap: nowrap; gap: .4rem; overflow-x: auto; scrollbar-width: none; margin: -.25rem 0 1rem; padding: .5rem 0; background: var(--bg); max-width: 980px; }
-.st-jump::-webkit-scrollbar { display: none; }
-.st-jump .chip { flex: none; text-decoration: none; }
-.settings > .card-sec { scroll-margin-top: calc(var(--top, 64px) + 4rem); }
-.card-sec.st-flash { animation: stFlash 1.2s ease-out; }
-@keyframes stFlash { 0% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
-.reduce-motion .card-sec.st-flash { animation: none; }
-@media (min-width: 900px) { .st-jump { flex-wrap: wrap; overflow: visible; } }
-
 /* ---- Live TV / Radio: the shortcuts (guide, on later, recordings, lists, multiview) */
 .pt-links { display: contents; }
 @media (max-width: 700px) {

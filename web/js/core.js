@@ -54,11 +54,10 @@ V.norm = function (s) {
   // (Letters that have no accent to take off — "Søren", "Straße", "Łódź" — spelt out first, or they were dropped:
   // "soren" never found Søren. The same letters as the server's snorm. And older TV browsers have no normalize().)
   s = String(s || '').toLowerCase();
-  if (/[^\x00-\x7f]/.test(s)) {
-    var tr = { '\u00df': 'ss', '\u00f8': 'o', '\u00e6': 'ae', '\u0153': 'oe', '\u0142': 'l', '\u0111': 'd', '\u00fe': 'th', '\u0131': 'i', '\u00f0': 'd' };
-    s = s.replace(/[\u00df\u00f8\u00e6\u0153\u0142\u0111\u00fe\u0131\u00f0]/g, function (c) { return tr[c]; });
-    if (s.normalize) s = s.normalize('NFKD');
-  }
+  if (!/[^\x00-\x7f]/.test(s)) return s.replace(/[^a-z0-9]+/g, ' ').trim(); // (most names; 3.2.0: not looked through for accents as well)
+  var tr = { '\u00df': 'ss', '\u00f8': 'o', '\u00e6': 'ae', '\u0153': 'oe', '\u0142': 'l', '\u0111': 'd', '\u00fe': 'th', '\u0131': 'i', '\u00f0': 'd' };
+  s = s.replace(/[\u00df\u00f8\u00e6\u0153\u0142\u0111\u00fe\u0131\u00f0]/g, function (c) { return tr[c]; });
+  if (s.normalize) s = s.normalize('NFKD');
   return s.replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9Ѐ-ӿ؀-ۿ぀-ヿ一-鿿가-힯]+/g, ' ').trim();
 };
 /** V.norm of each item's name, in the list's order: kept for the last few lists (by identity — catalogue updates
@@ -198,6 +197,46 @@ V.off = function (n, fn) { V._ev[n] = (V._ev[n] || []).filter(function (x) { ret
 V.emit = function (n, d) { (V._ev[n] || []).slice().forEach(function (fn) { try { fn(d); } catch (e) { console.error(e); } }); };
 
 // ---------- server calls
+/**
+ * A phone's Back (its button, or a swipe from the side) closes what's open on the page — a menu, a sheet, the video full
+ * screen — and the page stays. It went a page back under it, and the sheet closed with it. A browser that knows Back is for
+ * closing (CloseWatcher: Chrome on Android) is told what's open; elsewhere (an iPhone) an entry in the history, with the
+ * page's own address, stands for it: Back takes that one.
+ * V.overBack(close): something has opened, `close` is what Back does. → what to call when it has been closed another way.
+ */
+V.overBack = (function () {
+  var open = [], due = 0; // (what's open, the last one on top; when we went a step back ourselves)
+  var marked = function () { try { return !!(history.state && history.state.over); } catch (e) { return false; } };
+  var mark = function () { try { if (!marked()) history.pushState({ over: 1 }, '', location.href); } catch (e) {} };
+  // (Closed with its own button: its entry goes too, or the next Back would seem to do nothing. Not at once: a choice in it often opens a page.)
+  // (Once: with two things closed in the same moment — the player, and its settings open over it — the second step went a page back, or out of the app.)
+  var tidy = function () { if (!open.length && marked() && Date.now() - due > 800) { due = Date.now(); history.back(); } };
+  window.addEventListener('popstate', function () {
+    if (Date.now() - due < 800) { due = 0; return; }
+    if (!open.length || marked()) return;
+    var o = open.pop();
+    if (open.length) mark();
+    o.close();
+  });
+  var over = function (close) {
+    var none = function () {};
+    if (!V.device || !V.device.touch || V.tvMode) return none;
+    if (window.CloseWatcher) {
+      var w = null;
+      try { w = new window.CloseWatcher(); } catch (e) { return none; }
+      w.onclose = function () { if (w) { w = null; close(); } };
+      return function () { var x = w; w = null; if (x) x.destroy(); };
+    }
+    if (!window.history || !history.pushState) return none;
+    var o = { close: close };
+    open.push(o); mark();
+    return function () { var i = open.indexOf(o); if (i < 0) return; open.splice(i, 1); setTimeout(tidy, 80); };
+  };
+  /** The entry on top stands for something open: a page opened from it takes its place (ui.js). */
+  over.marked = marked;
+  return over;
+})();
+
 /** What was asked before the app was here to ask it (early.js), once: the answer that's coming, or null. */
 V.askedAhead = function (path) {
   var q = window._ahead, p = q && q[path];
@@ -266,14 +305,19 @@ V.del = function (path, body) { return V.api(path, { method: 'DELETE', body: bod
 V.announce = function (text) { var el = V.$('#sr-live'); if (!el) return; el.textContent = ''; setTimeout(function () { el.textContent = text; }, 50); };
 V.toast = function (msg, o) {
   o = o || {};
-  var box = V.$('#toasts');
+  var box = V.$('#toasts') || V._toasts;
   if (!box) return;
+  V._toasts = box;
+  // (Over an open dialog, not under it: "Couldn't save" stood dimmed behind the box it was about, and Undo couldn't be pressed.)
+  var dl = V.$$('dialog[open]').pop(), on = dl && dl.showModal ? dl : document.body;
+  if (box.parentNode !== on) on.appendChild(box);
   var t = document.createElement('div');
   if (V.crumb) V.crumb('toast', (o.error ? 'error: ' : '') + msg);
   t.className = 'toast' + (o.error ? ' error' : '');
   t.setAttribute('role', o.error ? 'alert' : 'status');
-  t.innerHTML = '<span>' + V.esc(msg) + '</span>' + (o.action ? '<button class="toast-act">' + V.esc(o.action.label) + '</button>' : '') + '<button class="toast-x" aria-label="' + V.t('Dismiss') + '">' + V.icon('x') + '</button>';
-  var close = function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 250); };
+  t.innerHTML = '<span>' + V.esc(msg) + '</span>' + (o.action ? '<button class="toast-act">' + (V.tvMode ? '<span class="toast-dn" aria-hidden="true">▼</span> ' : '') + V.esc(o.action.label) + '</button>' : '') + '<button class="toast-x" aria-label="' + V.t('Dismiss') + '">' + V.icon('x') + '</button>';
+  // (Gone with the remote on it: back to where that was. tv.js)
+  var close = function () { t.classList.add('out'); setTimeout(function () { var on = t.contains(document.activeElement); t.remove(); if (on && V.leaveNote && !V.leaveNote() && V.tvMode) V.focusNear(); }, 250); };
   if (o.action) t.querySelector('.toast-act').onclick = function () { o.action.fn(); close(); };
   t.querySelector('.toast-x').onclick = close;
   // The same message again (saving twice, say) takes the old one's place instead of stacking up.
@@ -284,7 +328,7 @@ V.toast = function (msg, o) {
   var plain = Array.prototype.filter.call(box.children, function (x) { return x !== t && x._said && !x.querySelector('.toast-act'); });
   while (box.children.length > 3 && plain.length) plain.shift().remove();
   while (box.children.length > 4) box.firstChild.remove();
-  setTimeout(close, o.ms || (o.action ? 8000 : 4200));
+  setTimeout(close, o.ms || (o.action ? (V.tvMode ? 12000 : 8000) : 4200));
   return close;
 };
 V.fail = function (e) {
@@ -309,14 +353,18 @@ V.dialog = function (o) {
     var b = d.querySelector('.dlg-b');
     if (typeof o.body === 'string') b.innerHTML = o.body; else if (o.body) b.appendChild(o.body);
     var done = false;
-    var veil = null, escKey = null;
+    var veil = null, escKey = null, offBack = null;
     // (What had focus before, to go back to when it closes: browsers without <dialog> — and older TVs — leave focus
     // nowhere, so a remote's arrows have nothing to move from.)
     var before = document.activeElement;
     var finish = function (v) {
-      if (done) return; done = true; try { d.close(); } catch (e) {} d.remove(); if (veil) veil.remove(); if (escKey) document.removeEventListener('keydown', escKey, true);
+      if (done) return; done = true; try { d.close(); } catch (e) {}
+      if (V._toasts && V._toasts.parentNode === d) document.body.appendChild(V._toasts); // (a message shown over it stays)
+      d.remove(); if (veil) veil.remove(); if (escKey) document.removeEventListener('keydown', escKey, true); if (offBack) offBack();
       var a = document.activeElement;
       if ((!a || a === document.body) && before && before !== document.body && before.focus && document.documentElement.contains(before)) { try { before.focus({ preventScroll: true }); } catch (e) {} }
+      // (Opened from something that has gone since — a note, a line drawn again: a remote goes on from the nearest thing. 3.2.0)
+      else if ((!a || a === document.body) && V.tvMode) setTimeout(function () { var b = document.activeElement; if ((!b || b === document.body) && !V.$('dialog[open]') && !V.$('.popmenu') && !(V.leaveNote && V.leaveNote()) && V.focusNear) V.focusNear(); }, 120);
       if (o.onClose) { try { o.onClose(v); } catch (e) { console.error(e); } } resolve(v); // (a page's onClose that throws mustn't leave whoever waits on the dialog hanging)
     };
     (o.actions || []).forEach(function (a) {
@@ -362,6 +410,7 @@ V.dialog = function (o) {
       };
       document.addEventListener('keydown', escKey, true);
     }
+    if (o.dismiss !== false && !(window.CloseWatcher && d.showModal)) offBack = V.overBack(function () { finish(null); }); // (the browser does it for a <dialog> where it can)
     if (o.onOpen) o.onOpen(d, finish);
     var f = d.querySelector('[autofocus]') || d.querySelector('.dlg-b input, .dlg-b select, .dlg-b textarea, .dlg-b button, .dlg-f .primary');
     // (3.0.10: on a phone, without scrolling to it: "Customise your home page" opened in the middle of what explains it.)
@@ -424,11 +473,13 @@ V.menu = function (anchor, items, o) {
   items = items.filter(function (it) { return it && !(it.area && V.areaOff(it.area)); });
   V.closeMenus();
   var m = document.createElement('div');
-  m.className = 'popmenu';
+  m.className = 'popmenu' + (o.cls ? ' ' + o.cls : '');
   m.setAttribute('role', 'menu');
   m.innerHTML = items.filter(Boolean).map(function (it, i) {
     if (it.sep) return '<div class="pm-sep" role="separator"></div>';
     if (it.header) return '<div class="pm-h">' + V.esc(it.header) + '</div>';
+    // (Several side by side, each a picture with its name: the profiles in the profile menu. it.row: [{ label, art, fn }])
+    if (it.row) return '<div class="pm-row" role="group" aria-label="' + V.esc(it.label) + '">' + it.row.map(function (x, j) { return '<button class="pm-p" role="menuitem" data-i="' + i + '" data-j="' + j + '" aria-label="' + V.esc(x.says || x.label) + '">' + x.art + '<span>' + V.esc(x.label) + '</span></button>'; }).join('') + '</div>';
     return '<button class="pm-i' + (it.danger ? ' danger' : '') + '" role="' + (it.checked !== undefined ? 'menuitemcheckbox' : 'menuitem') + '"' + (it.checked !== undefined ? ' aria-checked="' + !!it.checked + '"' : '') + ' data-i="' + i + '">' +
       (it.icon ? V.icon(it.icon) : '') + '<span>' + V.esc(it.label) + '</span>' + (it.checked ? V.icon('check', 'pm-c') : '') + (it.hint ? '<small>' + V.esc(it.hint) + '</small>' : '') + '</button>';
   }).join('');
@@ -437,12 +488,24 @@ V.menu = function (anchor, items, o) {
   var dlg = anchor.closest && anchor.closest('dialog[open]');
   if (dlg && !dlg.showModal) m.style.zIndex = 1002;
   (dlg && dlg.showModal ? dlg : document.body).appendChild(m);
-  var r = anchor.getBoundingClientRect();
+  var r = anchor.getBoundingClientRect(), box = null;
+  // (Something longer than what shows of it — an eight-hour programme in the guide: by the part of it that's to be seen.
+  // Its options were in the far corner of the screen, over the channels' names. 3.2.0)
+  if (r.left < 0 || r.right > window.innerWidth) {
+    for (box = anchor.parentNode; box && box !== document.body && box.nodeType === 1; box = box.parentNode) if (box.scrollWidth > box.clientWidth + 2 && getComputedStyle(box).overflowX !== 'visible') break;
+    var bx = box && box.nodeType === 1 && box !== document.body ? box.getBoundingClientRect() : { left: 0, right: window.innerWidth }, bl = Math.max(r.left, bx.left, 0), br = Math.min(r.right, bx.right, window.innerWidth);
+    if (br > bl) r = { left: bl, right: br, top: r.top, bottom: r.bottom, width: br - bl, height: r.height };
+  }
   var mw = m.offsetWidth, mh = m.offsetHeight;
   var left = o.align === 'left' ? r.left : r.right - mw;
   left = V.clamp(left, 8, window.innerWidth - mw - 8);
   var top = r.bottom + 6;
   if (top + mh > window.innerHeight - 8) top = Math.max(8, r.top - mh - 6);
+  // (o.beside: on a TV, a card's options are next to the card, not over it.)
+  if (o.beside && r.width < window.innerWidth * 0.45) {
+    var right = r.right + 14 + mw < window.innerWidth - 8 ? r.right + 14 : r.left - 14 - mw >= 8 ? r.left - 14 - mw : 0;
+    if (right) { left = right; top = V.clamp(r.top, 8, Math.max(8, window.innerHeight - mh - 8)); }
+  } else if (o.beside && top < r.bottom && top + mh > r.top) left = V.clamp(r.right - mw, 8, window.innerWidth - mw - 8); // (over it all the same: at its end, so its name is still to be seen)
   m.style.left = left + 'px';
   m.style.top = top + 'px';
   m.addEventListener('click', function (e) {
@@ -450,6 +513,7 @@ V.menu = function (anchor, items, o) {
     var b = e.target.closest('[data-i]');
     if (!b) return;
     var it = items.filter(Boolean)[+b.dataset.i];
+    if (it && it.row) it = it.row[+b.dataset.j];
     V.closeMenus();
     if (it && it.fn) it.fn();
   });
@@ -458,13 +522,21 @@ V.menu = function (anchor, items, o) {
     var step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
     if (step) {
       e.preventDefault(); e.stopPropagation();
-      var list = V.$$('.pm-i', m), i = list.indexOf(document.activeElement);
+      // (Things side by side are one stop on the way: the one that was last on, or the first.)
+      var here = document.activeElement, row = here && here.closest ? here.closest('.pm-row') : null;
+      if (row) row._on = here;
+      var list = V.$$('.pm-i, .pm-row', m).map(function (x) { return x.classList.contains('pm-row') ? x._on || V.$('.pm-p', x) : x; }), i = list.indexOf(here);
       var n = list[(i + step + list.length) % list.length];
       if (n) n.focus();
-    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); }
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Tab') {
+      e.preventDefault(); e.stopPropagation();
+      var p = document.activeElement, to = p && p.classList.contains('pm-p') ? e.key === 'ArrowLeft' || e.shiftKey ? p.previousElementSibling : p.nextElementSibling : null;
+      if (to) { to.focus(); if (to.scrollIntoView) to.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    }
   });
   m._anchor = anchor;
-  setTimeout(function () { var f = m.querySelector('.pm-i'); if (f) f.focus(); }, 20);
+  m._offBack = V.overBack(function () { V.closeMenus(); });
+  setTimeout(function () { var f = m.querySelector('.pm-i, .pm-p'); if (f) f.focus(); }, 20);
   return m;
 };
 /**
@@ -487,13 +559,13 @@ V.selectMenu = function (sel) {
     if (n.tagName === 'OPTGROUP') { items.push({ header: n.label }); Array.prototype.forEach.call(n.children, add); } else if (n.tagName === 'OPTION') add(n);
   });
   if (!items.length) return false;
-  var m = V.menu(sel, items, { align: 'left' });
+  var m = V.menu(sel, items, { align: sel.getAttribute('data-menu') || 'left' });
   m.classList.add('pm-select');
   m.setAttribute('aria-label', sel.getAttribute('aria-label') || V.t('Choose'));
   if (cur !== null) setTimeout(function () { var b = m.querySelector('[data-i="' + cur + '"]'); if (b) { b.focus(); b.scrollIntoView({ block: 'nearest' }); } }, 30);
   return true;
 };
-V.closeMenus = function (by) { V.$$('.popmenu').forEach(function (m) { var a = m._anchor; V._menuClosed = { a: a, by: by || null, t: Date.now() }; m.remove(); if (a && document.activeElement === document.body) a.focus(); }); };
+V.closeMenus = function (by) { V.$$('.popmenu').forEach(function (m) { var a = m._anchor; V._menuClosed = { a: a, by: by || null, t: Date.now() }; m.remove(); if (m._offBack) m._offBack(); if (a && document.activeElement === document.body) a.focus(); }); };
 /**
  * On a TV, a drop-down list clicked (a remote's pointer mode) or tapped opens the app's own menu too, in the look's
  * colours: the TV's own list is drawn by the TV in white or black, whatever the look (web pages can't colour it).
@@ -513,9 +585,21 @@ V.closeMenus = function (by) { V.$$('.popmenu').forEach(function (m) { var a = m
   document.addEventListener('mousedown', own, true);
   document.addEventListener('touchend', own, { capture: true, passive: false });
 })();
+// (With a finger, a tap beside a menu closes it and does no more: it opened the film behind it too, or the menu again when
+// the tap was on its own button.)
+var tapped = 0;
+document.addEventListener('click', function (e) {
+  if (!tapped || Date.now() - tapped > 800) return;
+  tapped = 0; e.preventDefault(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); else e.stopPropagation();
+}, true);
 // (Without Pointer Events — iPhones before iOS 13, older TVs — a press outside is a mousedown or a touchstart.)
 (window.PointerEvent ? ['pointerdown'] : ['mousedown', 'touchstart']).forEach(function (ev) {
-  document.addEventListener(ev, function (e) { if (!(e.target && e.target.closest && e.target.closest('.popmenu'))) V.closeMenus(e.target); }, true);
+  document.addEventListener(ev, function (e) {
+    if (ev !== 'mousedown') tapped = 0;
+    if (e.target && e.target.closest && e.target.closest('.popmenu')) return;
+    if (!V.tvMode && (e.pointerType === 'touch' || ev === 'touchstart') && V.$('.popmenu')) tapped = Date.now();
+    V.closeMenus(e.target);
+  }, true);
 });
 // (Escape closes only the menu, not the dialog it was opened from as well.)
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && V.$('.popmenu')) { e.preventDefault(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); else e.stopPropagation(); V.closeMenus(); } }, true);

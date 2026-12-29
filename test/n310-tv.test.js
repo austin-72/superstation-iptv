@@ -23,7 +23,7 @@ function one(el, sel) { // tag#id.class[attr=v]:not(...)
 }
 const is = (el, sel) => splitTop(sel, ',').some((s) => { const p = splitTop(s, ' '); if (!one(el, p.pop())) return false; let a = el.parentNode; while (p.length) { const q = p.pop(); while (a && !one(a, q)) a = a.parentNode; if (!a) return false; a = a.parentNode; } return true; });
 function page({ height = 5000, tv = true } = {}) {
-  const w = { y: 0, moves: [], on: {}, late: 0, now: 1000 };
+  const w = { y: 0, moves: [], on: {}, late: 0, now: 1000, timers: [] };
   const body = make('body');
   function make(d, rect, at = {}) {
     const [, tag, id, cls] = /^([a-z0-9]+)(?:#([\w-]+))?((?:\.[\w-]+)*)$/.exec(d);
@@ -39,19 +39,21 @@ function page({ height = 5000, tv = true } = {}) {
       focus: () => { doc.activeElement = el; (w.on.focusin || []).forEach((f) => f({ target: el })); }, blur: () => { doc.activeElement = body; }, scrollIntoView() {}, click() { w.clicked = el; } });
   }
   const all = (root) => root.children.flatMap((c) => [c, ...all(c)]);
-  const doc = { body, documentElement: { classList: { contains: () => false }, style: { scrollBehavior: '' } }, activeElement: body, addEventListener: (n, f) => { (w.on[n] = w.on[n] || []).push(f); } };
-  const V = { tvMode: tv, device: { tv }, watch: {}, router: {}, t: (s) => s, $: (s, r) => all(r || body).find((e) => is(e, s)) || null, $$: (s, r) => all(r || body).filter((e) => is(e, s)) };
+  const root = new Set(), ls = { m: {}, get(k, d) { return k in this.m ? this.m[k] : d; }, set(k, v) { this.m[k] = v; } };
+  const doc = { body, documentElement: { classList: { contains: (c) => root.has(c), add: (c) => root.add(c) }, style: { scrollBehavior: '' } }, activeElement: body, addEventListener: (n, f) => { (w.on[n] = w.on[n] || []).push(f); } };
+  const V = { ls, tvMode: tv, device: { tv }, watch: {}, router: {}, t: (s) => s, $: (s, r) => all(r || body).find((e) => is(e, s)) || null, $$: (s, r) => all(r || body).filter((e) => is(e, s)) };
   const scroll = (to) => { w.moves.push(to); w.y = Math.max(0, Math.min(height - 1080, to)); };
   const window = { innerHeight: 1080, innerWidth: 1920, get pageYOffset() { return w.y; }, scrollBy: (x, d) => scroll(w.y + d), scrollTo: (x, t) => scroll(typeof x === 'object' ? x.top : t), performance: { now: () => w.now }, matchMedia: null };
-  const ctx = vm.createContext({ V, S: { profile: { id: 'me' } }, document: doc, window, performance: window.performance, location: { hash: '#/x' }, getComputedStyle: (e) => ({ position: 'static', overflowY: e.overflowY || 'visible' }), setTimeout: () => 0, Date, console });
+  const ctx = vm.createContext({ V, S: { profile: { id: 'me' } }, document: doc, window, performance: window.performance, location: { hash: '#/x' }, getComputedStyle: (e) => ({ position: 'static', overflowY: e.overflowY || 'visible' }), setTimeout: (f) => { w.timers.push(f); return w.timers.length; }, clearTimeout: (n) => { if (n) w.timers[n - 1] = null; }, Date, console });
   vm.runInContext(read('web/js/tv.js'), ctx);
   const ui = read('web/js/ui.js');
+  vm.runInContext(/function markEl\([\s\S]*?\n\}/.exec(ui)[0], ctx);
   for (const n of ['focusMark', 'focusSig', 'focusBack']) vm.runInContext(new RegExp(`V\\.${n} = function[\\s\\S]*?\\n(\\};)|V\\.${n} = function.*?\\n`).exec(ui)[0], ctx);
   const key = (k, o = {}) => { let stop = false, prevented = false; const e = { key: k, keyCode: { Enter: 13, Back: 10009 }[k] || 0, target: doc.activeElement, timeStamp: w.now - w.late, preventDefault() { prevented = true; }, stopPropagation() {}, stopImmediatePropagation() { stop = true; }, ...o }; for (const f of w.on.keydown) { if (stop) break; f(e); } return { prevented, stop }; };
   const bar = body.add('header#topbar', [0, 0, 1920, 114]); bar.fixed = true;
   const home = bar.add('nav.mainnav', [300, 40, 700, 60]).add('a', [310, 40, 100, 60], { 'data-nav': 'home', text: 'Home' }); home.fixed = true;
   const view = body.add('main#view');
-  return { V, w, doc, body, view, bar, home, key, ctx, ui };
+  return { V, w, doc, body, view, bar, home, key, ctx, ui, root };
 }
 
 test('a TV: Up past tall posters keeps what has the focus on the screen, below the top bar, and comes back to the page’s top', () => {
@@ -70,7 +72,7 @@ test('a TV: something always has the focus — the nearest thing, when what had 
   x.focus(); x.remove(); assert.strictEqual(p.doc.activeElement, p.body);
   p.V.focusNear(); assert.strictEqual(p.doc.activeElement, y);
   p.home.focus(); p.V.focusNear(); assert.strictEqual(p.doc.activeElement, p.home, 'only when nothing has it');
-  assert.match(p.ui, /V\.focusBack\(view, mark\); V\.focusNear\(\);/);
+  assert.match(p.ui, /V\.focusBack\(view, mark\);[\s\S]{0,700}V\.focusNear, 2\);/);
 });
 test('search on a TV: Up and Down stay in the keyboard or in the results, Right from the keyboard goes to what was found', () => {
   const p = page(), side = p.view.add('div.sr-side', [100, 230, 500, 700]), keys = [];
@@ -82,6 +84,22 @@ test('search on a TV: Up and Down stay in the keyboard or in the results, Right 
   p.key('ArrowUp'); assert.strictEqual(p.doc.activeElement, all); p.key('ArrowDown'); assert.strictEqual(p.doc.activeElement, play, 'not the keyboard, whose keys are nearer below the chips');
   p.key('ArrowDown'); assert.strictEqual(p.doc.activeElement, card);
   keys[12].focus(); p.key('ArrowDown'); assert.strictEqual(p.doc.activeElement, word); keys[0].focus(); p.key('ArrowRight'); assert.strictEqual(p.doc.activeElement, keys[1], 'and along the keys as before');
+});
+test('Settings on a TV: Up and Down stay in the list of parts, or in the part beside it, however much nearer the other column is', () => {
+  const p = page(), wrap = p.view.add('div.st-wrap'), side = wrap.add('div.st-side', [60, 200, 400, 700]), box = wrap.add('div.settings', [560, 200, 1000, 800]);
+  const n = [0, 1, 2, 3].map((i) => side.add('a.st-n', [60, 220 + i * 80, 400, 70])), one = box.add('button.st-row', [560, 220, 1000, 70]), two = box.add('button.st-row', [560, 620, 1000, 70]);
+  one.focus(); p.key('ArrowDown'); assert.strictEqual(p.doc.activeElement, two, 'over the picture between them, not into the list');
+  p.key('ArrowUp'); assert.strictEqual(p.doc.activeElement, one);
+  n[1].focus(); p.key('ArrowDown'); assert.strictEqual(p.doc.activeElement, n[2]);
+});
+test('a TV: the bar at the top goes round — Left from Home is the profile picture, Right from there Home', () => {
+  const p = page(), nav = p.home.parentNode, live = nav.add('a', [430, 40, 100, 60], { 'data-nav': 'live' }), me = p.bar.add('button.me-btn', [1800, 40, 60, 60]);
+  live.fixed = me.fixed = true; p.view.add('a.card', [100, 300, 200, 300]);
+  p.home.focus(); p.key('ArrowLeft'); assert.strictEqual(p.doc.activeElement, me);
+  p.key('ArrowRight'); assert.strictEqual(p.doc.activeElement, p.home);
+  live.focus(); p.key('ArrowLeft'); assert.strictEqual(p.doc.activeElement, p.home, 'one at a time in between');
+  const pc = page({ tv: false }), pic = pc.bar.add('button.me-btn', [1800, 40, 60, 60]); pic.fixed = true;
+  pc.home.focus(); pc.key('ArrowLeft'); assert.notStrictEqual(pc.doc.activeElement, pic, 'only with a remote');
 });
 test('a slow TV: Home in the top bar keeps the focus however long the first drawing takes, and until a key is pressed', () => {
   const p = page(); const rule = /if \(a && a\.closest && a\.closest\('#topbar'\) && \((.*?)\)\) return;/.exec(p.ui); assert.ok(rule);
@@ -151,8 +169,8 @@ test('old TV browsers: inset, gap in a grid and place-items have their older nam
 });
 test('TVs without CSS grid (Tizen 4, webOS 4): the same columns as wrapping boxes, in a block newer browsers skip', () => {
   const css = sheet(), blocks = [...css.matchAll(/@supports not \(display: grid\) \{ ((?:[^{}]*\{[^{}]*\} ?)+)\}/g)].map((m) => m[1]).join('\n');
-  // Posters six across on a TV, the keyboard ten, the PIN pad three; Live TV's groups beside its channels; the guide in its four parts.
-  assert.match(blocks, /html\.tv \.lib \.grid > \* \{ flex: none; width: calc\(16\.6667% - 1\.2rem - \.1px\); margin: 0 1\.2rem 2rem 0; \}/);
+  // Posters seven across on a TV (six until 3.1.3), the keyboard ten, the PIN pad three; Live TV's groups beside its channels; the guide in its four parts.
+  assert.match(blocks, /html\.tv \.lib \.grid > \* \{ flex: none; width: calc\(14\.2857% - 1\.1rem - \.1px\); margin: 0 1\.1rem 1\.6rem 0; \}/);
   assert.match(blocks, /\.osk-keys > \* \{ flex: none; width: calc\(10% - \.4rem - \.1px\)/);
   assert.match(blocks, /\.pin-keys \{ display: flex; flex-wrap: wrap; max-width: calc\(\(4\.2rem \+ \.7rem\) \* 3 \+ 1px\); \}/);
   assert.match(blocks, /html\.tv \.live-layout > :nth-child\(3n\+2\) \{ flex: 0 0 calc\(\(100% - 11\.5rem - 17rem - 1\.4rem \* 3\) \/ 1 - \.1px\)/);
@@ -178,7 +196,7 @@ test('typing with the remote: the search waits for a pause between presses, and 
   // Rows: two, then one at a time; dropped when something else has been typed.
   const part = /var typing = [\s\S]*?var addLater = function \(\) \{[\s\S]*?\n    \};\n/.exec(s)[0];
   const rows = { list: [], appendChild(x) { this.list.push(x.id); }, insertBefore(x) { this.list.push(x.id); } }, timers = [];
-  const make = (typing) => { const c = vm.createContext({ V: { tvMode: true, row: (o) => o, $: () => null }, osk: { contains: () => typing }, document: { contains: () => true }, rows, uniq: (x) => x, inCat: () => true, inDec: () => true, any: false, setTimeout: (fn) => timers.push(fn) }); vm.runInContext(`var drawNo = 0; (function () { ${part}; this.add = add; this.go = function () { if (later.length) addLater(); }; }).call(this); this.again = function () { drawNo++; };`, c); return c; };
+  const make = (typing) => { const c = vm.createContext({ V: { tvMode: true, row: (o) => o, $: () => null }, osk: { contains: () => typing }, document: { contains: () => true }, rows, uniq: (x) => x, inCat: () => true, inDec: () => true, any: false, setTimeout: (fn) => timers.push(fn) }); vm.runInContext(`var drawNo = 0, kept = {}, keptOf = null, late = false, D = {}; (function () { ${part}; this.add = add; this.go = function () { if (later.length) addLater(); }; }).call(this); this.again = function () { drawNo++; };`, c); return c; };
   const all = ['top', 'mv', 'sh', 'none', 'ep'];
   let c = make(true); all.forEach((id) => c.add({ id, items: id === 'none' ? [] : [1] }));
   assert.deepStrictEqual(rows.list, ['top', 'mv']);
@@ -206,7 +224,7 @@ test('a drop-down or a menu in a dialog opens in that dialog, on top', () => {
   const open = (showModal) => {
     const el = () => ({ style: {}, offsetWidth: 100, offsetHeight: 50, on: {}, setAttribute() {}, addEventListener(n, f) { this.on[n] = f; }, querySelector: () => null });
     const host = { dlg: [], body: [] }, dlg = { showModal, appendChild: (m) => host.dlg.push(m) };
-    const V = { areaOff: () => false, closeMenus() {}, esc: String, icon: () => '', clamp: (v) => v };
+    const V = { areaOff: () => false, closeMenus() {}, overBack: () => () => {}, esc: String, icon: () => '', clamp: (v) => v };
     vm.runInNewContext(menu, { V, document: { createElement: el, body: { appendChild: (m) => host.body.push(m) } }, window: { innerWidth: 1920, innerHeight: 1080 }, setTimeout() {} });
     const m = V.menu({ closest: (q) => (q === 'dialog[open]' ? dlg : null), getBoundingClientRect: () => ({ left: 0, right: 100, top: 0, bottom: 20 }) }, [{ label: 'x' }]);
     return { host, m };
@@ -219,7 +237,7 @@ test('a drop-down or a menu in a dialog opens in that dialog, on top', () => {
 test('a TV: a channel’s page that opens at what’s on now takes the remote along', () => {
   const p = page(), head = p.view.add('header.ch-head', [96, 130, 1700, 300]), watch = head.add('button.btn', [300, 300, 200, 70], { 'data-a': 'play' });
   const cur = p.view.add('li.prog.now', [96, 2000, 1700, 90]), now = cur.add('button.btn', [1500, 2010, 150, 50], { 'data-p': 'live' });
-  const go = () => vm.runInContext(/if \(cur\) (setTimeout\(function \(\) \{\n[\s\S]*?\n    \}, 50\);)/.exec(read('web/js/browse.js'))[1], Object.assign(p.ctx, { cur, setTimeout: (f) => f() }));
+  const go = () => vm.runInContext(/if \(cur[^)]*\) (setTimeout\(function \(\) \{\n[\s\S]*?\n    \}, 50\);)/.exec(read('web/js/browse.js'))[1], Object.assign(p.ctx, { cur, setTimeout: (f) => f() }));
   watch.focus(); go(); assert.strictEqual(p.doc.activeElement, now);
   p.home.focus(); go(); assert.strictEqual(p.doc.activeElement, p.home, 'not when it’s elsewhere by then');
   p.V.tvMode = false; watch.focus(); go(); assert.strictEqual(p.doc.activeElement, watch, 'nor off a TV');

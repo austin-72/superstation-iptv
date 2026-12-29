@@ -22,6 +22,9 @@
     golive: { n: V.t('Live / Back to live'), t: 'live', some: 1, when: V.t('Live TV and catch-up.') },
     next: { n: V.t('Next episode'), ic: 'skipnext', some: 1, when: V.t('Episodes with a next one.') },
     episodes: { n: V.t('Episodes'), ic: 'stack', some: 1, when: V.t('Episodes: the series’ episodes beside the video.') },
+    restart: { n: V.t('Start over'), ic: 'restart', some: 1, when: V.t('Live TV, on channels with an archive: the programme that’s on, from its beginning. On a TV, films and episodes too.') },
+    lastch: { n: V.t('Last channel'), ic: 'swap', some: 1, when: V.t('Live TV and radio: back to the channel watched before this one.') },
+    rec: { n: V.t('Record'), ic: 'recoff', some: 1, when: V.t('Live TV and radio, for profiles that may record: the programme that’s on. Red while it’s recorded.') },
     channels: { n: V.t('Channels'), ic: 'list', some: 1, when: V.t('Live TV, radio and catch-up: the channel list beside the video.') },
     audioonly: { n: V.t('Sound only'), ic: 'headphones', some: 1, when: V.t('Live TV: picture off, less data. Also in Settings.') },
     cc: { n: V.t('Subtitles and audio'), ic: 'cc', when: V.t('Always.') },
@@ -47,15 +50,24 @@
   var TOP = function () { return { 'top-left': ['back', 'title'], 'top-right': ['mini', 'party', 'cast', 'gear'] }; };
   var mk = function (o) { var t = TOP(); Object.keys(o).forEach(function (k) { t[k] = o[k]; }); return t; };
   var VOD_BIG = function () { return mk({ center: ['rw', 'play', 'ff'], 'seek-left': ['elapsed'], 'seek-right': ['timeleft'], 'row-left': ['vol'], 'row-right': ['next', 'episodes', 'cc', 'bookmark', 'pip', 'fs'], hidden: ['golive', 'channels', 'audioonly', 'hidectl'] }); };
-  var LIVE_BIG = function () { return mk({ center: ['play'], 'seek-left': ['elapsed'], 'seek-right': [], 'row-left': ['vol', 'golive'], 'row-right': ['channels', 'cc', 'pip', 'fs'], hidden: ['rw', 'ff', 'bookmark', 'timeleft', 'next', 'episodes', 'audioonly', 'hidectl'] }); };
+  var LIVE_BIG = function () { return mk({ center: ['play'], 'seek-left': ['elapsed'], 'seek-right': [], 'row-left': ['vol', 'golive', 'restart', 'lastch'], 'row-right': ['rec', 'channels', 'cc', 'pip', 'fs'], hidden: ['rw', 'ff', 'bookmark', 'timeleft', 'next', 'episodes', 'audioonly', 'hidectl'] }); };
   var MINI = function () { return { 'mini-left': ['mclose'], 'mini-right': ['mmute', 'mopen'], hidden: ['mplay', 'mrw', 'mff', 'mnext'] }; };
   var phoneUp = VOD_BIG(); phoneUp['row-right'] = ['next', 'cc', 'bookmark', 'pip', 'fs']; phoneUp.hidden = ['episodes', 'golive', 'channels', 'audioonly', 'hidectl'];
+  // On top of its page the Back arrow makes it the small player already: without a second button for that, a channel's
+  // or an episode's name has room.
+  var DOCK = function (z) { z['top-right'] = ['party', 'cast', 'gear']; z.hidden = z.hidden.concat(['mini']); return z; };
+  // A TV: everything on one line in the order it's wanted, each with its name on it (playerui.css), for a remote.
+  // (Volume, full screen, casting and the small player aren't shown on a TV, whatever the layout: p28.css.)
+  var TV = function (left, right, hidden) { return { 'top-left': ['back', 'title'], 'top-right': [], center: [], 'seek-left': ['elapsed'], 'seek-right': ['timeleft'], 'row-left': left, 'row-right': right, hidden: hidden }; };
   V.PL_DEFAULT = {
+    // (Back and forward at the end: a remote has Left and Right for them.)
+    'tv-episode': TV(['play', 'next', 'episodes', 'cc', 'gear', 'restart'], ['rw', 'ff', 'bookmark', 'party'], ['golive', 'channels', 'lastch', 'audioonly']),
+    'tv-live': TV(['play', 'channels', 'lastch', 'rec', 'restart', 'cc', 'gear', 'golive'], ['party'], ['rw', 'ff', 'bookmark', 'next', 'episodes', 'audioonly']),
     'desk-episode': mk({ center: [], 'seek-left': ['elapsed'], 'seek-right': ['timeleft'], 'row-left': ['play', 'rw', 'ff', 'vol'], 'row-right': ['next', 'episodes', 'cc', 'bookmark', 'pip', 'fs'], hidden: ['golive', 'channels', 'audioonly', 'hidectl'] }),
-    'desk-live': mk({ center: [], 'seek-left': ['elapsed'], 'seek-right': [], 'row-left': ['play', 'vol', 'golive'], 'row-right': ['channels', 'cc', 'pip', 'fs'], hidden: ['rw', 'ff', 'bookmark', 'timeleft', 'next', 'episodes', 'hidectl', 'audioonly'] }),
+    'desk-live': mk({ center: [], 'seek-left': ['elapsed'], 'seek-right': [], 'row-left': ['play', 'vol', 'golive', 'restart', 'lastch'], 'row-right': ['rec', 'channels', 'cc', 'pip', 'fs'], hidden: ['rw', 'ff', 'bookmark', 'timeleft', 'next', 'episodes', 'hidectl', 'audioonly'] }),
     'desk-mini': MINI(),
-    'phone-up-episode': phoneUp,
-    'phone-up-live': LIVE_BIG(),
+    'phone-up-episode': DOCK(phoneUp),
+    'phone-up-live': DOCK(LIVE_BIG()),
     'phone-up-full': VOD_BIG(),
     'phone-up-full-live': LIVE_BIG(),
     'phone-side-episode': VOD_BIG(),
@@ -64,6 +76,8 @@
   };
   // How each one is shown in the editor.
   var LAYOUTS = [
+    { id: 'tv-episode', g: V.t('TV'), name: V.t('Film or episode'), shape: 'desk', note: V.t('With a remote. Each button has its name on it.') },
+    { id: 'tv-live', g: V.t('TV'), name: V.t('Live TV'), shape: 'desk', live: 1, note: V.t('With a remote. Each button has its name on it.') },
     { id: 'desk-episode', g: V.t('Computer'), name: V.t('Film or episode'), shape: 'desk', note: V.t('The player filling the window or the screen.') },
     { id: 'desk-live', g: V.t('Computer'), name: V.t('Live TV'), shape: 'desk', live: 1, note: V.t('Live channels and radio, and catch-up (which also gets the film controls this one hides, where Film or episode has them).') },
     { id: 'desk-mini', g: V.t('Computer'), name: V.t('Small player'), shape: 'mini', note: V.t('In a corner while you browse.') },
@@ -93,16 +107,24 @@
     });
     return out;
   };
-  V.plLayout = function (id) {
-    var all = S.settings && S.settings.playerLayout;
-    return complete(id, all && all[id]);
+  // (A TV had the computer's layout until 3.2.0. It has its own now, also where the admin arranged the computer's; what
+  // he left out there is left out on the TV too, until the TV's own is arranged.)
+  var arranged = function (all, id) {
+    if (!all || all[id] || id.indexOf('tv-') !== 0) return all && all[id];
+    var desk = 'desk-' + id.slice(3), was = all[desk], tv = V.PL_DEFAULT[id], out = {};
+    if (!was) return null;
+    var left = (was.hidden || []).filter(function (c) { return V.PL_DEFAULT[desk].hidden.indexOf(c) < 0 && tv.hidden.indexOf(c) < 0 && C[c] && !C[c].lock; });
+    Object.keys(tv).forEach(function (z) { out[z] = z === 'hidden' ? tv.hidden.concat(left) : tv[z].filter(function (c) { return left.indexOf(c) < 0; }); });
+    return out;
   };
+  V.plLayout = function (id) { return complete(id, arranged(S.settings && S.settings.playerLayout, id)); };
 
   // ---------------------------------------------------------------- which one, and putting the controls there
   var isPhone = function () { return !!(V.device && V.device.touch) && !V.tvMode && Math.min(window.innerWidth, window.innerHeight) <= 900; };
   V.plLayoutId = function () {
     var it = V.watch && V.watch.it, live = !!(it && /^(live|radio|catchup)$/.test(it.t)), phone = isPhone();
     if (V.watch && V.watch.mini) return phone ? 'phone-mini' : 'desk-mini';
+    if (V.tvMode) return live ? 'tv-live' : 'tv-episode';
     if (!phone) return live ? 'desk-live' : 'desk-episode';
     if (V.watch && V.watch.dock) return live ? 'phone-up-live' : 'phone-up-episode';
     if (window.innerHeight > window.innerWidth) return live ? 'phone-up-full-live' : 'phone-up-full';
@@ -133,7 +155,7 @@
     var z = forItem(id, it), key = id + JSON.stringify(z);
     if (p._plKey === key) return;
     p._plKey = key;
-    if (!p._plEls) { p._plEls = {}; Object.keys(C).forEach(function (c) { if (!C[c].act) p._plEls[c] = V.$('.vz ' + (EL[c] || '[data-a=' + c + ']'), p.host); }); }
+    if (!p._plEls) { p._plEls = {}; Object.keys(C).forEach(function (c) { if (C[c].act) return; var el = p._plEls[c] = V.$('.vz ' + (EL[c] || '[data-a=' + c + ']'), p.host); if (el && C[c].ic) el.setAttribute('data-n', C[c].n); }); }
     var had = document.activeElement;
     Object.keys(z).forEach(function (zn) {
       var box = V.$('.vz[data-z="' + zn + '"]', p.host);
@@ -142,6 +164,7 @@
     // (Moving a control takes the focus off it: put it back.)
     if (had && had !== document.activeElement && p.host.contains(had)) try { had.focus({ preventScroll: true }); } catch (e) {}
     p.host.setAttribute('data-layout', id);
+    V.emit('relayout', id);
   };
 
   // The small player's buttons, drawn for the layout in force.
@@ -153,6 +176,7 @@
     ['mini-left', 'mini-right'].forEach(function (zn) {
       var box = V.$('.mini-bar[data-z="' + zn + '"]', layer);
       if (!box) return;
+      var at = document.activeElement, on = at && box.contains(at) ? at.getAttribute('data-mini') : null; // (Mute pressed with a remote, and drawn again as Unmute: still on it. 3.2.0)
       box.innerHTML = z[zn].map(function (c) {
         var d = C[c], ic = d.ic, n = d.n;
         if (c === 'mmute' && v && v.muted) { ic = 'mute'; n = V.t('Unmute'); }
@@ -160,6 +184,7 @@
         var off = ((c === 'mrw' || c === 'mff') && !vod) || (c === 'mnext' && (!nextB || nextB.hidden));
         return off ? '' : '<button class="icon-btn sm" data-mini="' + d.act + '" aria-label="' + V.esc(n) + '" title="' + V.esc(n) + '">' + V.icon(ic) + '</button>';
       }).join('');
+      if (on) { on = V.$('[data-mini="' + on + '"]', box); if (on) on.focus({ preventScroll: true }); }
     });
   };
   V.drawMiniBar = function () { if (V.watch && V.watch.mini) drawMini(V.plLayoutId()); };
@@ -171,11 +196,10 @@
 
   // ---------------------------------------------------------------- Admin → Player layout
   (V.adminExtraTabs = V.adminExtraTabs || []).push(['player', V.t('Player layout'), 'playback']);
-  V.adminTabs = V.adminTabs || {};
   V.adminTabs.player = function (body, A) {
     var saved = JSON.parse(JSON.stringify((A.settings && A.settings.playerLayout) || {}));
     var work = {};
-    LAYOUTS.forEach(function (l) { work[l.id] = complete(l.id, saved[l.id]); });
+    LAYOUTS.forEach(function (l) { work[l.id] = complete(l.id, arranged(saved, l.id)); });
     var cur = 'desk-episode', sel = null, drag = null, saveT = null;
     try { var rem = V.ls.get('plEditor', ''); if (V.PL_DEFAULT[rem]) cur = rem; } catch (e) {}
     var L = function (id) { return LAYOUTS.filter(function (l) { return l.id === id; })[0]; };
@@ -211,7 +235,7 @@
       var l = L(cur), z = sel && work[cur], at = null;
       if (sel) Object.keys(z).forEach(function (k) { if (z[k].indexOf(sel) >= 0) at = k; });
       var d = sel && C[sel];
-      var groups = [V.t('Computer'), V.t('Phone')].map(function (g) {
+      var groups = [V.t('Computer'), V.t('Phone'), V.t('TV')].map(function (g) {
         return '<div class="ple-g"><span class="ple-gh">' + g + '</span>' + LAYOUTS.filter(function (x) { return x.g === g; }).map(function (x) {
           return '<button type="button" class="chip' + (x.id === cur ? ' on' : '') + '" data-lay="' + x.id + '" aria-pressed="' + (x.id === cur) + '">' + V.esc(x.name) + (changed(x.id) ? ' <span class="ple-dot" title="' + V.t('Changed') + '">•</span>' : '') + '</button>';
         }).join('') + '</div>';

@@ -85,7 +85,7 @@ test('listings: every word typed, in any order, whatever stands between them; on
   const now = Date.now(), H = 36e5;
   const chans = [{ k: 'sd', epg: 'g', n: 'Arena' }, { k: 'hd', epg: 'g', n: 'Arena HD' }, { k: 'raw', epg: 'g', n: 'Arena' }, { k: 'cu', epg: 'h', n: 'Other', cu: { days: 2 } }];
   const progs = { g: [{ s: now - 3 * H, e: now - 2 * H, t: 'Quiz' }, { s: now - H, e: now + H, t: 'Quiz' }, { s: now + 5 * H, e: now + 6 * H, t: 'Quiz' }], h: [{ s: now - 20 * H, e: now - 19 * H, t: 'Quiz' }, { s: now - 90 * H, e: now - 89 * H, t: 'Quiz' }] };
-  const deps = { requireProfile: () => ({ id: 'p' }), epgVisible: () => chans, chanShift: () => 0, translit: (s) => s, progOut: (x) => ({ ...x }), titleFinder, userdata: { of: () => ({ data: { favs: [] } }) }, epg: { range: (id) => progs[id] } };
+  const deps = { requireProfile: () => ({ id: 'p' }), chanKnown: () => 0, epgVisible: () => chans, chanShift: () => 0, translit: (s) => s, progOut: (x) => ({ ...x }), titleFinder, userdata: { of: () => ({ data: { favs: [] } }) }, epg: { range: (id) => progs[id] } };
   const h = new Function(...Object.keys(deps), `return ${src}`)(...Object.values(deps));
   const r = await h({}, {}, {}, new URLSearchParams('q=quiz'), {});
   assert.deepStrictEqual(r.map((x) => [x.k, Math.round((x.s - now) / H)]), [['hd', -1], ['hd', 5], ['cu', -20], ['hd', -3], ['cu', -90]]);
@@ -189,10 +189,12 @@ test('recommendations: a film here in two languages once in a row, by the copy t
   const items = [];
   const add = (k, n, x) => items.push({ k, t: 'movie', n, y: 2000, g: 'Movies', gn: ['Crime'], lg: ['en'], ...x });
   add('seen', 'Seen'); add('listed', 'Listed');
-  for (let i = 1; i <= 12; i++) { add('fr' + i, 'Titre ' + i, { tmdb: i, lg: ['fr'], r: 9 }); add('en' + i, 'Title ' + i, { tmdb: i, r: 5 }); }
+  // (3.2.0: "Title 1", "Title 2"… would be one film series, of which Top picks has one.)
+  const word = (i) => 'abcdefghijklm'[i].repeat(5);
+  for (let i = 1; i <= 12; i++) { add('fr' + i, word(i) + ' titre', { tmdb: i, lg: ['fr'], r: 9 }); add('en' + i, word(i) + ' title', { tmdb: i, r: 5 }); }
   const by = new Map(items.map((x) => [x.k, x]));
   const catalog = { version: '1', items, get: (k) => by.get(k) || null, filterFor: () => ({ test: () => true, langs: ['en', 'fr'], sig: '' }), findTitle: (t, y, id) => items.filter((x) => x.tmdb === id).map((x) => x.k) };
-  const tmdb = { enabled: () => true, related: async (it) => Array.from({ length: 12 }, (_, i) => ({ title: 'Title ' + (i + 1), id: i + 1, type: 'movie', w: 1 })) };
+  const tmdb = { enabled: () => true, related: async (it) => Array.from({ length: 12 }, (_, i) => ({ title: word(i + 1) + ' title', id: i + 1, type: 'movie', w: 1 })) };
   const data = { history: [{ k: 'seen', at: Date.now(), s: 5000 }], progress: {}, ratings: {}, list: ['listed'], hidden: [], impressions: {} };
   const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'n310-'));
   const r = await new Recs({ dir, catalog, userdata: { of: () => ({ data }) }, accounts: { profile: () => ({ id: 'p1' }), profiles: [{ id: 'p1' }] }, tmdb }).compute('p1');

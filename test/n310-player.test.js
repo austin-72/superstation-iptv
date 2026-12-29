@@ -234,8 +234,8 @@ test('an error on the screen never has the stream’s address in it, and offers 
   assert.match(x.sub, /^The provider refused this stream \(403\)/); assert.doesNotMatch(x.log, /secret/);
   assert.strictEqual((await run(mb, (a) => (a.via === 'direct' ? 'This browser can’t play this format.' : 'Failed to fetch'))).sub, 'Couldn’t load the stream.');
   const late = () => 'It didn’t start in time.';
-  assert.ok((await run([{ via: 'direct', kind: 'native' }], late)).acts.includes('Convert on the server'));
-  assert.ok(!(await run([{ via: 'direct', kind: 'native' }, { via: 'session', mode: 'remux' }, { via: 'session', mode: 'transcode' }], late)).acts.includes('Convert on the server'));
+  assert.ok((await run([{ via: 'direct', kind: 'native' }], late)).acts.includes('Try another way'));
+  assert.ok(!(await run([{ via: 'direct', kind: 'native' }, { via: 'session', mode: 'remux' }, { via: 'session', mode: 'transcode' }], late)).acts.includes('Try another way'));
 });
 test('a browser that wrongly says it’s offline plays, and reconnects, all the same', async () => {
   const r = rig({ api: answers, play: plays });
@@ -261,7 +261,7 @@ test('the side panels: episodes that couldn’t be loaded, and a search that fin
   const list = { innerHTML: '<div class="spinner"></div>' }, btn = {}, filter = { value: '', addEventListener: (n, f) => { filter.f = f; } };
   const side = { innerHTML: '', contains: () => false };
   let fails = 1; const shown = [];
-  const V = { player: { host: {} }, watch: { side: null, it: { k: 'e', t: 'episode' }, list: null }, t: (x) => x, tm: (x) => x, esc: (x) => x, icon: () => '', norm: (x) => x, normNames: (l) => l.map((c) => c.n), epg: { nowNext: () => ({}) }, art: () => '', epLabel: () => '', pctOf: () => 0, showOf: () => ({ n: 'S' }), fail: (e) => shown.push(e.message),
+  const V = { overBack: () => () => {}, player: { host: {} }, watch: { side: null, it: { k: 'e', t: 'episode' }, list: null }, zapList: () => [{ k: 'a', n: 'News', g: '' }], zapAll: () => true, t: (x) => x, tm: (x) => x, esc: (x) => x, icon: () => '', norm: (x) => x, normNames: (l) => l.map((c) => c.n), epg: { nowNext: () => ({}) }, art: () => '', epLabel: () => '', pctOf: () => 0, showOf: () => ({ n: 'S' }), fail: (e) => shown.push(e.message),
     $: (s) => (s === '.vp-side' ? side : s === '.side-list' ? list : s === 'button' ? btn : s === '.side-filter' ? filter : null), loadEpisodes: async () => { if (fails-- > 0) throw new Error('Can’t reach the server.'); return [{ k: 'e', n: 'One' }]; } };
   vm.runInNewContext(slice(w, 'V.openSide = function', '// ---------------------------------------------------------------- buttons, keys'), { V, S: { live: [{ k: 'a', n: 'News', g: '' }] } });
   V.openSide('episodes'); await turn();

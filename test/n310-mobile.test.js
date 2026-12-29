@@ -178,6 +178,24 @@ test('a download that fails is shown and kept as failed, not as still downloadin
   assert.ok(before >= 1 && said >= 2, 'and the page is told');
 });
 
+test('a download under way in another window of the app is left to it; one that was cut off goes on by itself', async () => {
+  const rec = () => ({ k: 'f1', t: 'movie', n: 'Film', pid: 'p', status: 'downloading', bytes: 5, at: 1 });
+  const open = async (ls) => {
+    const { V, S, w, calls } = page(['downloads.js'], (m, p) => (/^\/api\/download\//.test(p) ? new Promise(() => {}) : { body: {} }),
+      { ls, w: { isSecureContext: true, FileSystemFileHandle: Object.assign(function () {}, { prototype: { createWritable() {} } }) } });
+    w.navigator.storage = { getDirectory: async () => ({ removeEntry: async () => {} }) };
+    V.idb = { set: async () => {}, all: async () => [rec()], del: async () => {} };
+    V.showOf = V.progressOf = () => null; S.settings = { allowDownloads: true }; S.profile = { id: 'p' }; S.data = data();
+    await V.downloads.load(); await tick(20);
+    return { asked: calls.filter((c) => /^\/api\/download\//.test(c[1])).length, state: V.downloads.list()[0].status, ls };
+  };
+  const other = await open({ 'ip.dlBeat': JSON.stringify({ tab: 'x', k: 'f1', at: Date.now() - 2000 }) });
+  assert.deepStrictEqual([other.asked, other.state], [0, 'downloading'], 'not fetched a second time, into the same file');
+  const cut = await open({ 'ip.dlBeat': JSON.stringify({ tab: 'x', k: 'f1', at: Date.now() - 100000 }) });
+  assert.deepStrictEqual([cut.asked, cut.state], [1, 'downloading']);
+  assert.strictEqual(JSON.parse(cut.ls['ip.dlBeat']).k, 'f1', 'and says so to the other windows');
+});
+
 // ---------------------------------------------------------------- phones and tablets
 const css = JSON.parse(read('web/order.json')).css.map((f) => read('web/css/' + f)).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 /** The rules inside every @media whose query is exactly `q`. */
@@ -185,7 +203,7 @@ const media = (q) => { let out = ''; for (let at = css.indexOf('@media ' + q + '
 
 test('touch sizes, 16px boxes and the notch are seen to on a phone held sideways and a tablet too, never on a TV', () => {
   const wide = media('(pointer: coarse) and (min-width: 761px)'), any = media('(pointer: coarse)');
-  assert.match(wide, /html:not\(\.tv\) \.btn\.sm[^}]*min-height: 2\.5rem/);
+  assert.match(wide, /html:not\(\.tv\) \.btn\.sm[^}]*min-height: 44px/);
   assert.match(wide, /html:not\(\.tv\) #topbar \.mainnav a \{[^}]*min-height: 2\.75rem/);
   assert.match(any, /\.icon-btn\.sm::after \{ content: ''; position: absolute; top: -4px/);
   assert.match(any, /html:not\(\.tv\) select \{ font-size: max\(16px, 1em\)/);

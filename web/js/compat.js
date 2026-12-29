@@ -8,7 +8,16 @@
     fx.style.cssText = 'display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden';
     fx.appendChild(document.createElement('div')); fx.appendChild(document.createElement('div'));
     document.documentElement.appendChild(fx);
-    if (fx.scrollHeight !== 1) document.documentElement.className += ' no-flexgap';
+    if (fx.scrollHeight !== 1) {
+      document.documentElement.className += ' no-flexgap';
+      // (Taken for a newer one by the server, by its name, and sent the styles without them: lib/cssfallbacks.js withoutGaps.)
+      var ln = document.querySelector('link[href*="/app.css?v="]');
+      if (ln && window.getComputedStyle && getComputedStyle(document.documentElement).getPropertyValue('--gap-only')) {
+        var all = document.createElement('link');
+        all.rel = 'stylesheet'; all.href = ln.getAttribute('href') + '&full=1';
+        ln.parentNode.insertBefore(all, ln.nextSibling);
+      }
+    }
     document.documentElement.removeChild(fx);
   } catch (e) {}
   // The font: does this browser take the letters' widths right from the file that holds every weight? They grow with the

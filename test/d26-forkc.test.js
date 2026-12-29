@@ -155,7 +155,7 @@ test('an episode whose own picture is gone from the provider shows TMDB’s, not
   const out = meta(show, [{ s: 1, e: 1, i: 'http://p/1.jpg' }, { s: 1, e: 2, i: 'http://p/show.jpg' }, { s: 1, e: 3, i: 'http://p/3.jpg' }]);
   assert.deepStrictEqual(out.map((x) => [x.i, x.i2]), [['http://p/1.jpg', 'https://t/1.jpg'], ['https://t/2.jpg', undefined], ['http://p/3.jpg', undefined]]);
   // The page: the picture fails, the other one is tried; that fails too, it's hidden.
-  assert.match(read('web/js/title.js'), /e\.i2 && e\.i2 !== img \? ' data-alt="/);
+  assert.match(read('web/js/episodes.js'), /e\.i2 && e\.i2 !== img \? ' data-alt="/);
   const h = /document\.addEventListener\('error', (function \(e\) \{[\s\S]*?\n\}), true\);/.exec(read('web/js/core.js'))[1];
   const img = { tagName: 'IMG', dataset: { alt: 'https://t/1.jpg' }, style: {}, src: 'http://p/1.jpg', hasAttribute: () => false, setAttribute() {}, removeAttribute(a) { if (a === 'data-alt') delete this.dataset.alt; } };
   const onError = new Function('return ' + h)();

@@ -1,0 +1,193 @@
+/* The player as it's used (3.2.0): a remote across the room, a thumb on a phone. The controls themselves: player.css, p27.css
+   and p28.css; what goes where: playerlayout.js. */
+
+/* ---- touch: the tap that brings the controls back isn't a press on what comes up under the finger (player.js _bind) */
+.vp.fresh .vp-top, .vp.fresh .vp-ctrl, .vp.fresh .vp-center { pointer-events: none; }
+/* How far a double tap went: on the side that was tapped. */
+.vp-osd.skipfx { white-space: nowrap; }
+@media (hover: none) {
+  .vp-osd.skipfx { top: 50%; margin-top: -1.2rem; }
+  .vp-osd.skipfx.back { left: 18%; }
+  .vp-osd.skipfx.fwd { left: 82%; }
+}
+
+/* ---- paused: what it's about, under its name (not in a small window or a phone's strip) */
+.vp-titles { position: relative; }
+.vp-plot { display: none; position: absolute; top: 100%; left: 0; width: 40rem; max-width: 70vw; margin: .6rem 0 0; font-size: .95rem; line-height: 1.45; max-height: 4.35em; overflow: hidden; color: rgba(255,255,255,.9); pointer-events: none; }
+@media (min-width: 601px) and (min-height: 521px) {
+  .vp.paused:not(.idle) .vp-plot { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .vp.paused:not(.idle) .vp-plot[hidden] { display: none; }
+  .vp.paused:not(.idle) .vp-top::before { content: ''; position: absolute; z-index: -1; top: 0; left: 0; right: 0; height: 15rem; background: linear-gradient(to bottom, rgba(0,0,0,.8), rgba(0,0,0,0)); pointer-events: none; }
+}
+#player-layer.dock .vp .vp-plot, #player-layer.mini .vp .vp-plot { display: none; }
+
+/* ---- "Up next" and "Skip intro" where they cover no button: on one line on a phone — under the video when that's a
+   strip on top of its page, just over the bar when it's on its side */
+#player-layer.dock .vp-row .pbtn { width: 2.75rem; height: 2.6rem; }
+@media (max-width: 430px) { #player-layer.dock .vp-row .pbtn.pb-under { display: none; } } /* (Full screen was half off the side of a small phone after a change of channel. 3.2.0) */
+#player-layer.dock .vp-skip { left: 6px; right: auto; bottom: 4px; min-height: 2.4rem; padding: .3rem .75rem; border-width: 1px; font-size: .9rem; }
+#player-layer.dock .vp-upnext { background: #12141b; position: fixed; top: var(--dockh); bottom: auto; left: 0; right: 0; width: auto; border-radius: 0 0 14px 14px; border-width: 0 0 1px; padding: .5rem .7rem; animation: none; }
+@media (max-height: 520px) {
+  .vp-upnext { bottom: 6.1rem; width: auto; min-width: 22rem; max-width: 30rem; padding: .4rem .5rem .4rem .8rem; }
+  .vp-skip { bottom: 6.2rem; padding: .55rem 1.1rem; }
+}
+#player-layer.dock .un-art, #player-layer.dock .vp-upnext .ve-auto { display: none; }
+@media (max-height: 520px) { .un-art, .vp-upnext .ve-auto { display: none; } }
+#player-layer.dock .un-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .7rem; align-items: center; }
+#player-layer.dock .un-body > .dim { grid-column: 1; grid-row: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player-layer.dock .un-body .un-t { grid-column: 1; grid-row: 2; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player-layer.dock .un-body .un-acts { grid-column: 2; grid-row: 1 / span 2; flex-wrap: nowrap; }
+@media (max-height: 520px) {
+  .un-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .7rem; align-items: center; }
+  .un-body > .dim { grid-column: 1; grid-row: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .un-body .un-t { grid-column: 1; grid-row: 2; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .un-body .un-acts { grid-column: 2; grid-row: 1 / span 2; flex-wrap: nowrap; }
+}
+
+/* ---- when it's over, and when it can't be played, in a phone's strip: what's next and its button, all of it in sight (the
+   page below has the episodes and what's like the film) */
+.vp.asks .vp-skip, .vp.asks .vp-upnext { display: none; }
+.vp.asks .vp-seekrow { visibility: hidden; }
+.vp.asks .vp-msg { background: rgba(0,0,0,.72); } /* (over a picture that's stopped: "Are you still watching?" couldn't be read on a bright one) */
+.vp.over .vp-top, .vp.over .vp-ctrl, .vp.over .vp-center { visibility: hidden; }
+.vp.over .vp-menu:not([hidden]), .vp.over .vp-side { visibility: visible; }
+#player-layer.dock .vp.asks .vp-ctrl, #player-layer.dock .vp.asks .vp-center { visibility: hidden; }
+@media (max-height: 520px) { .vp.asks .vp-ctrl, .vp.asks .vp-center { visibility: hidden; } }
+#player-layer.dock .vp.asks .vp-msg { padding: 2.6rem .8rem .4rem; }
+#player-layer.dock .vp-msg .acts { gap: .4rem; }
+#player-layer.dock .vp-msg .acts .btn { min-height: 2.4rem; padding: .3rem .75rem; font-size: .88rem; }
+#player-layer.dock .vp-end { padding: .5rem .7rem; }
+#player-layer.dock .ve-box { gap: .5rem; margin: auto 0; }
+#player-layer.dock .ve-top { gap: .5rem; }
+#player-layer.dock .ve-top .pbtn { width: 2.4rem; height: 2.4rem; margin: -.3rem -.3rem -.3rem 0; }
+#player-layer.dock .ve-top > .dim { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player-layer.dock .ve-next { flex-direction: row; gap: .7rem; align-items: center; }
+#player-layer.dock .ve-next .ve-art { width: 7rem; border-radius: 8px; }
+#player-layer.dock .ve-next .ve-art.poster { width: 3.2rem; }
+#player-layer.dock .ve-info { gap: .1rem; }
+#player-layer.dock .ve-info .ve-t { font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player-layer.dock .ve-done .ve-t { font-size: 1.1rem; }
+#player-layer.dock .ve-plot, #player-layer.dock .ve-h, #player-layer.dock .ve-t ~ .dim, #player-layer.dock [data-ve=prev], #player-layer.dock [data-ve=random], #player-layer.dock [data-ve=episodes], #player-layer.dock [data-ve=page] { display: none; }
+#player-layer.dock .ve-acts { flex-wrap: nowrap; }
+#player-layer.dock .ve-acts .btn { flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+#player-layer.dock .ve-acts .btn.primary { flex: 1 1 auto; }
+#player-layer.dock .ve-row { gap: .5rem; padding: 0 0 .1rem; }
+#player-layer.dock .ve-card { width: 3.9rem; }
+#player-layer.dock .ve-card .ve-p { height: 5.85rem; border-radius: 6px; }
+#player-layer.dock .ve-card .ve-n, #player-layer.dock .ve-card > .dim { display: none; }
+#player-layer.dock .ve-next ~ .ve-row { display: none; }
+/* The picture over the seek bar, small enough for the strip. */
+#player-layer.dock .vp-seek .tip img { width: 112px; height: 63px; }
+
+/* ---- subtitles and audio: every choice on one page */
+@media (min-width: 701px) and (min-height: 521px) {
+  .vp-menu.big.ccp { width: min(54rem, calc(100% - 32px)); }
+  .vp-menu.big.ccp.n2 { width: min(38rem, calc(100% - 32px)); }
+  .vp-menu.big.ccp .mb.cols { display: grid; column-count: auto; overflow: hidden; }
+  .vp-menu.big.ccp .mcol { display: block; max-height: calc(100vh - 15rem); overflow: auto; overscroll-behavior: contain; padding: 3px; scrollbar-width: thin; }
+  .ccp .mcol.pick .mi.opt + .mi.opt { margin-top: .3em; }
+  /* (TVs without grid: side by side there too, not one narrow column with the rest under it.) */
+  @supports not (display: grid) {
+    .vp-menu.big.ccp .mb.cols { display: flex; flex-wrap: nowrap; }
+    .vp-menu.big.ccp .mb.cols > .mcol { flex: 1 1 0%; width: auto; min-width: 0; margin: 0 .6em; }
+  }
+}
+.ccp .mcol .mg { flex: none; }
+.ccp .mcol .mi { flex: none; }
+
+/* The timing of the subtitles and of the sound: how it is on top, then earlier on the left and later on the right. */
+.vp-menu.big.pairs .mb.opts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vp-menu.big.pairs .mi.opt[data-inert] { grid-column: 1 / -1; border-color: transparent; min-height: 0; }
+.vp-menu.big.pairs .mi.opt .dot { display: none; }
+
+/* ---- the lists over the picture */
+.side-sea { flex: none; padding: .9rem .6rem .3rem; font-size: .78rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); }
+.side-sea:first-child { padding-top: .2rem; }
+.side-hint { margin: 0 0 .5rem; text-align: center; font-size: .9rem; color: var(--dim); }
+html.tv .vp-side { width: 32rem; padding: 4vh 2rem 2vh 1.2rem; }
+html.tv .side-ch .truncate, html.tv .side-ep .truncate { font-size: 1.1rem; }
+html.tv .side-ch small, html.tv .side-ch .dim, html.tv .side-ch .num, html.tv .side-ep .num { font-size: .95rem; }
+html.tv .side-ch.on, html.tv .side-ep.on { background: rgba(255,255,255,.12); }
+html.tv .side-ch:focus, html.tv .side-ep:focus { background: #fff; color: #000; outline: none; } /* (its ring was cut off by the list on three sides) */
+html.tv .side-ch:focus .art.sm { background: rgba(0,0,0,.1); }
+html.tv .side-ch:focus .art.sm .ini { color: #222; }
+html.tv .side-ch:focus .num, html.tv .side-ep:focus .num, html.tv .side-ch:focus .dim, html.tv .side-ch:focus small { color: #333; }
+
+/* ---- a TV */
+html.tv .vp-title { font-size: 1.7rem; }
+html.tv .vp-sub { font-size: 1.1rem; }
+html.tv .vp-plot { font-size: 1.1rem; width: 44rem; }
+html.tv .vp-t1, html.tv .vp button.vp-t2 { font-size: 1.1rem; color: #fff; opacity: 1; }
+html.tv .vp button.vp-t2[disabled] { cursor: default; }
+html.tv .vp-seekrow { margin-bottom: .7rem; }
+html.tv .vp-seek .track { height: 6px; }
+html.tv .vp-seek .knob { width: 20px; height: 20px; margin: -10px 0 0 -10px; transform: scale(1); }
+html.tv .vp-seek:focus { outline: none; }
+html.tv .vp-seek:focus .track, html.tv .vp-seek.drag .track { height: 12px; border-radius: 6px; }
+html.tv .vp-seek:focus .knob, html.tv .vp-seek.drag .knob { background: #fff; transform: scale(1.6); }
+html.tv .vp-seek .tip { bottom: 3.2rem; padding: .4rem .8rem; font-size: 1.5rem; white-space: nowrap; }
+html.tv .vp-osd { font-size: 1.4rem; }
+html.tv .vp-row .vz { gap: 0; } /* (margins: the spacing made for older TVs doesn't reach rules that begin with html.tv) */
+html.tv .vp-row .vz > * { margin-right: .55rem; }
+html.tv .vp-row .vz > :last-child { margin-right: 0; }
+html.tv .vp .pbtn { width: 3.1rem; height: 3.1rem; background: rgba(255,255,255,.1); }
+html.tv .vp .pbtn .i { width: 1.6rem; height: 1.6rem; }
+html.tv .vp-top .pbtn { background: none; }
+html.tv .vp .pbtn:focus, html.tv .vp .live-badge:focus { background: #fff; color: #000; transform: scale(1.08); outline: none; box-shadow: none; }
+/* Its name on the buttons that are used most and that a picture alone doesn't explain (data-n: playerlayout.js); the others
+   say it when the remote is on them. (All of them in French is wider than the screen.) */
+html.tv .vp .vp-row [data-a=next], html.tv .vp .vp-row [data-a=episodes], html.tv .vp .vp-row [data-a=channels], html.tv .vp .vp-row [data-a=lastch],
+html.tv .vp .vp-row [data-a=cc], html.tv .vp .vp-row [data-a=gear] { width: auto; padding: 0 1.15rem 0 .95rem; border-radius: 999px; }
+html.tv .vp .vp-row .vz [data-a=next]::after, html.tv .vp .vp-row .vz [data-a=episodes]::after, html.tv .vp .vp-row .vz [data-a=channels]::after, html.tv .vp .vp-row .vz [data-a=lastch]::after,
+html.tv .vp .vp-row .vz [data-a=cc]::after, html.tv .vp .vp-row .vz [data-a=gear]::after { content: attr(data-n); position: static; transform: none; margin-left: .5rem; padding: 0; border-radius: 0; background: none; color: inherit; font-size: .95rem; font-weight: 650; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.tv .vp .vp-row .vz .pbtn:focus::after { font-size: .95rem; }
+/* (Under the button: over it, it lay on the time played.) */
+html.tv .vp-ctrl .vz [data-a=play]:focus::after, html.tv .vp-ctrl .vz [data-a=rw]:focus::after, html.tv .vp-ctrl .vz [data-a=ff]:focus::after, html.tv .vp-ctrl .vz [data-a=restart]:focus::after, html.tv .vp-ctrl .vz [data-a=bookmark]:focus::after, html.tv .vp-ctrl .vz [data-a=party]:focus::after { top: calc(100% + .25rem); bottom: auto; }
+html.tv .vp-ctrl .vz [data-a=bookmark]:focus::after, html.tv .vp-ctrl .vz [data-a=party]:focus::after { left: auto; right: 0; transform: none; }
+html.tv .vp-ctrl .vz [data-a=play]:focus::after { left: 0; transform: none; }
+html.tv .vp .live-badge { height: 3.1rem; font-size: 1rem; border-radius: 999px; }
+html.tv .vp .live-badge[disabled] { opacity: 1; }
+/* What's on the channel, over the buttons. */
+html.tv .vp.is-live .vp-titles { display: none; }
+html.tv .vp-ctrl .vp-live { position: static; width: auto; flex-wrap: nowrap; margin-bottom: 1.1rem; padding: 0; border: 0; background: none; animation: none; }
+html.tv .vp.is-live .vp-ctrl { padding-top: 7rem; background: linear-gradient(to top, rgba(0,0,0,.92), rgba(0,0,0,.75) 60%, rgba(0,0,0,0)); }
+html.tv .lc-logo .art { width: 7.5rem; height: 5.4rem; }
+html.tv .lc-body { max-width: 50rem; margin-left: 1.2rem; }
+html.tv .lc-ch { font-size: 1.1rem; color: rgba(255,255,255,.85); }
+html.tv .lc-now { font-size: 1.7rem; font-weight: 800; line-height: 1.2; margin: .1rem 0 .15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.tv .lc-time, html.tv .lc-next { font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.tv .vp-live .bar { margin: .45rem 0; }
+html.tv .vp.is-live.asks .vp-titles { display: block; }
+html.tv .vp-msg .t { font-size: 1.6rem; }
+html.tv .vp-msg .s { font-size: 1.1rem; }
+html.tv .ve-box { width: 58rem; max-width: 88vw; }
+html.tv .ve-box.wide { width: 74rem; }
+html.tv .ve-box .small { font-size: 1.05rem; }
+html.tv .ve-t { font-size: 1.8rem; }
+html.tv .ve-plot { font-size: 1.1rem; }
+html.tv .ve-acts .btn { font-size: 1.05rem; min-height: 3rem; }
+html.tv .ve-card { width: 9.4rem; }
+html.tv .ve-card .ve-p { height: 14.1rem; }
+html.tv .vp-skip { font-size: 1.25rem; padding: .9rem 1.6rem; }
+html.tv .vp-upnext { width: 36rem; }
+html.tv .un-t { font-size: 1.3rem; }
+html.tv .un-body .small { font-size: 1.05rem; }
+html.tv .vp-zap { top: 5.4vh; right: 5vw; font-size: 4rem; }
+html.tv .vp .vz .pbtn[aria-expanded=true]:not(:focus) { color: #fff; background: rgba(255,255,255,.28); }
+/* (A TV whose browser has a page half as wide — Fire TV, many Android TVs — hasn't the room: smaller, and without the two
+   buttons a remote has Left and Right for.) */
+@media (max-width: 1100px) {
+  html.tv .vp .pbtn, html.tv .vp .live-badge { height: 2.7rem; }
+  html.tv .vp .pbtn { width: 2.7rem; }
+  html.tv .vp .pbtn .i { width: 1.35rem; height: 1.35rem; }
+  html.tv .vp-row .vz > * { margin-right: .35rem; }
+  html.tv .vp .vp-row [data-a=next], html.tv .vp .vp-row [data-a=episodes], html.tv .vp .vp-row [data-a=channels], html.tv .vp .vp-row [data-a=lastch], html.tv .vp .vp-row [data-a=cc], html.tv .vp .vp-row [data-a=gear] { padding: 0 .75rem 0 .65rem; }
+  html.tv .vp .vp-row .vz [data-a=next]::after, html.tv .vp .vp-row .vz [data-a=episodes]::after, html.tv .vp .vp-row .vz [data-a=channels]::after, html.tv .vp .vp-row .vz [data-a=lastch]::after, html.tv .vp .vp-row .vz [data-a=cc]::after, html.tv .vp .vp-row .vz [data-a=gear]::after { font-size: .82rem; margin-left: .35rem; max-width: 9.5rem; }
+  html.tv .vp .vp-row .vz [data-a=lastch]::after { max-width: 6.5rem; }
+  html.tv .vp .live-badge { font-size: .85rem; padding: 0 .6rem; }
+  html.tv .vp-row [data-z=row-right] [data-a=rw], html.tv .vp-row [data-z=row-right] [data-a=ff] { display: none; }
+  html.tv .vp-title { font-size: 1.4rem; }
+  html.tv .vp-plot { width: 34rem; font-size: 1rem; }
+  html.tv .lc-now { font-size: 1.4rem; }
+  html.tv .vp-side { width: 24rem; padding: 3vh 1rem 1vh .9rem; }
+}

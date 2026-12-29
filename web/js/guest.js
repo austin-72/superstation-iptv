@@ -54,7 +54,7 @@
       V.palette ? { label: V.t('Quick launcher'), icon: 'search', hint: V.device.touch || V.tvMode ? '' : 'Ctrl+K', fn: function () { V.palette.open(); } } : null,
       { sep: true },
       { label: V.t('Leave guest'), icon: 'users', hint: V.t('Forgets this visit'), fn: function () { V.leaveProfile(); } },
-      { label: V.t('Sign out of this device'), icon: 'logout', fn: function () { V.confirm(V.t('Sign out of this device? You’ll need the site password to come back.'), { ok: V.t('Sign out') }).then(function (ok) { if (ok) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }).catch(V.fail); }); } },
+      { label: V.t('Sign out of this device'), icon: 'logout', fn: function () { V.signOut(); } },
     ].filter(Boolean));
   };
 
@@ -67,17 +67,16 @@
     return toggleReminder.apply(this, arguments);
   };
 
-  // Settings: the profile's own parts (name, picture, languages, privacy, removing it) aren't a guest's to change.
-  var GONE = V.guestGone = { 'Profile': 1, 'Languages': 1, 'Privacy': 1, 'Remove this profile': 1, 'Teams and competitions': 1 };
+  // Settings: the profile's own parts (name, picture, languages, privacy, removing it) aren't a guest's to change: they're
+  // not in its list (settings.js V.settingsList).
   V.on('route', function (r) {
     if (!r || !isGuest()) return;
     if (/^(wishlist|recordings|messages)$/.test(r.name)) { V.router.go('#/home'); return; }
     if (r.name !== 'settings') return;
     setTimeout(function () {
       var box = V.$('#view .settings');
-      if (!box || V.$('.guest-note', box)) return;
-      V.$$('.card-sec', box).forEach(function (s) { var h = V.$('h2', s); if (h && GONE[h.getAttribute('data-h') || h.textContent.trim()]) s.remove(); }); // (data-h: the heading's English, V.secHead)
-      box.insertAdjacentHTML('afterbegin', '<p class="guest-note dim">' + V.t('You’re a guest: these settings last until you leave.') + '</p>');
+      if (!box || V.$('#view .guest-note')) return;
+      box.parentNode.insertAdjacentHTML('beforebegin', '<p class="guest-note dim">' + V.t('You’re a guest: these settings last until you leave.') + '</p>');
     }, 0);
   });
 })();

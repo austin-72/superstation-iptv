@@ -12,7 +12,7 @@ const root = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 1500) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error('waited too long for ' + f); await tick(5); } };
-const el = () => ({ classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: {}, dataset: {}, appendChild() {}, addEventListener() {}, removeEventListener() {}, innerHTML: '', hidden: true });
+const el = () => ({ setAttribute() {}, removeAttribute() {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: {}, dataset: {}, appendChild() {}, addEventListener() {}, removeEventListener() {}, innerHTML: '', hidden: true });
 
 /** The server's side of parties, with the people in it as pages that hear what it says, after `lag` ms each way. */
 function house(names) {
@@ -36,7 +36,7 @@ function person(h, pid, o = {}) {
     onUserAction() { V.party.onUserAction(); },
   };
   const V = {
-    $: () => el(), $$: () => [], t: (s, x) => s.replace(/\{(\w+)\}/g, (m, k) => (x && k in x ? x[k] : m)), en: (s) => s, tm: (s) => s, esc: String, clamp: (x, a, b) => Math.max(a, Math.min(b, x)), throttle: (f) => f, debounce: (f) => f,
+    avatar: () => '', icon: () => '', art: () => '', $: () => el(), $$: () => [], t: (s, x) => s.replace(/\{(\w+)\}/g, (m, k) => (x && k in x ? x[k] : m)), en: (s) => s, tm: (s) => s, esc: String, clamp: (x, a, b) => Math.max(a, Math.min(b, x)), throttle: (f) => f, debounce: (f) => f,
     route() {}, on: (n, f) => { (on[n] = on[n] || []).push(f); }, emit: (n, d) => (on[n] || []).forEach((f) => f(d)), toast: (t) => toasts.push(t), fail: (e) => toasts.push(e.message), closeSide() {}, openSide() {}, REACTIONS: [], areaOff: () => false, updateUnread() {}, systemNote() {},
     profileById: (id) => h.profiles.find((x) => x.id === id), entry: (k) => (o.lacks && o.lacks.has(k) ? null : { k, t: 'movie', n: k }), watch: { it: null }, player: p,
     async entryOf(k, sk) { if (sk === 'show' && o.lacks) o.lacks.delete(k); return V.entry(k); }, // (an episode comes with its series)
@@ -53,7 +53,7 @@ function person(h, pid, o = {}) {
     }),
   };
   const S = { profile: { id: pid }, settings: {} };
-  const w = { V, S, Math, Date, JSON, Promise, setTimeout: (f, ms) => { const t = setTimeout(f, ms); if (ms > 1000) t.unref(); return t; }, clearTimeout, setInterval: (f, ms) => (ms === 12000 ? (page.beat = f, 1) : 0), clearInterval() {}, document: { body: el(), querySelector: () => null, createElement: el, addEventListener() {} }, location: { hash: '' } };
+  const w = { V, S, Math, Date, JSON, Promise, setTimeout: (f, ms) => { const t = setTimeout(f, ms); if (ms > 1000) t.unref(); return t; }, clearTimeout, setInterval: (f, ms) => (ms === 12000 ? (page.beat = f, 1) : 0), clearInterval() {}, document: { body: el(), querySelector: () => null, createElement: el, addEventListener() {} }, location: { hash: '' }, navigator: {} };
   w.window = w; vm.createContext(w);
   vm.runInContext(read('web/js/social.js'), w, { filename: 'social.js' });
   const page = { pid, V, S, p, v, toasts, lag: o.lag || 2, beat() {} };
@@ -99,7 +99,8 @@ test('a watch party: a converted film a few seconds behind catches up instead of
   b.p.togglePlay(); await tick(20); assert.strictEqual(a.v.playbackRate, 1, 'its catching up isn’t the party’s speed'); b.p.togglePlay(); await tick(20);
   b.p.pos -= 30; a.beat(); await until(() => b.p.starts > was && b.p.started); await tick(10);
   assert.ok(b.p.position - a.p.position > 0.5, 'far behind: started again, a little ahead for the time that takes');
-  assert.strictEqual(b.v.playbackRate, 1);
+  // (3.2.0: that little is made up for too, by no more than anybody hears.)
+  assert.ok(Math.abs(b.v.playbackRate - 1) < 0.06, String(b.v.playbackRate));
 });
 
 test('a watch party: a pause that comes while one of them is still loading holds for it too', async () => {
@@ -181,19 +182,22 @@ test('multiview: coming back to a layout with too few connections says so in the
 // ---- remotes, other screens, the lock screen
 test('the phone’s remote: a channel number of five digits reaches the TV whole', async () => {
   const on = {}, sent = [], nodes = {}, evs = {};
-  const $ = (s) => (nodes[s] = nodes[s] || Object.assign(el(), { textContent: '', value: '' }));
-  const V = { $, $$: () => [], t: (s) => s, tc: (c, s) => s, esc: String, icon: () => '', skipIcon: () => '', skipLen: () => 10, ls: { get: (k, d) => d, set() {}, session: () => null }, on: (n, f) => { evs[n] = f; return () => {}; }, emit() {}, fmtDur: String, art: () => '', fail(e) { throw e; }, throttle: (f) => f, debounce: (f) => f, route: (n, f) => { on[n] = f; }, router: { go() {} }, entry: () => null, recentChannels: () => [], channelsFor: () => [],
+  const node = () => Object.assign(el(), { textContent: '', value: '', on: {}, setAttribute() {}, getAttribute: () => '', querySelector: () => null });
+  const $ = (s) => { if (!nodes[s]) { const n = nodes[s] = node(); n.style.setProperty = () => {}; n.addEventListener = (e, f) => { n.on[e] = f; }; } return nodes[s]; };
+  let dlg = null;
+  const V = { dialog: (o) => { const d = node(); d.addEventListener = (n, f) => { d.on[n] = f; }; dlg = d; o.onOpen(d, () => {}); }, continueWatching: () => [], fmtDur: String, fmtClock: String, art: () => '', epLabel: () => '', $, $$: () => [], t: (s) => s, tc: (c, s) => s, esc: String, icon: () => '', skipIcon: () => '', skipLen: () => 10, ls: { get: (k, d) => d, set() {}, session: () => null }, on: (n, f) => { evs[n] = f; return () => {}; }, emit() {}, fmtDur: String, art: () => '', fail(e) { throw e; }, throttle: (f) => f, debounce: (f) => f, route: (n, f) => { on[n] = f; }, router: { go() {} }, entry: () => null, recentChannels: () => [], channelsFor: () => [],
     api: async (u, o) => { if (u === '/api/devices') return [{ conn: 'tv', name: 'TV', ok: true, deviceId: 'd' }]; sent.push(o.body); return {}; } };
-  const w = { V, S: { conn: 'me', data: { favs: [] }, profile: { name: 'A' } }, Math, Date, JSON, Promise, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, document: { body: el() }, navigator: {} };
+  const w = { V, S: { conn: 'me', data: { favs: [] }, profile: { name: 'A' } }, Math, Date, JSON, Promise, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, document: { body: el(), addEventListener() {}, removeEventListener() {} }, navigator: {} };
   w.window = w; vm.createContext(w); vm.runInContext(read('web/js/remote.js'), w, { filename: 'remote.js' });
   const view = Object.assign(el(), { isConnected: true, on: {} }); view.addEventListener = (n, f) => { view.on[n] = f; };
   on.remote(view, { args: ['tv'] }); await tick(10);
-  const press = (n) => view.on.click({ target: { closest: (s) => (s === '[data-num]' ? { dataset: { num: n } } : null) } });
+  view.on.click({ target: { closest: (s) => (s === '[data-num]' ? {} : null) } }); // (its keys are in a dialog of their own: 3.2.0)
+  const press = (n) => dlg.on.click({ target: { closest: () => ({ getAttribute: () => n }) } });
   '12345'.split('').forEach(press); press('go'); await tick(5);
   assert.deepStrictEqual({ ...sent.filter((b) => b.cmd === 'channel')[0] }, { cmd: 'channel', n: 12345 });
   // Stopped: nothing of what was on is left.
   evs.devstate({ from: 'tv', state: { k: 'c', n: 'News', vod: false, vol: 1, msg: 'Connecting to a provider' } }); assert.strictEqual(nodes['.rm-msg'].hidden, false);
-  evs.devstate({ from: 'tv', state: { idle: true } }); assert.deepStrictEqual(['.rm-msg', '.rm-live'].map((q) => nodes[q].hidden), [true, true]);
+  evs.devstate({ from: 'tv', state: { idle: true } }); assert.strictEqual(nodes['.rm-msg'].hidden, true);
 });
 
 test('two screens of the same name are told apart, the same way each time', () => {
@@ -239,7 +243,7 @@ test('messages: one that comes while a film covers its page, or in a tab nobody 
   const h = house(['me', 'you']), p = person(h, 'me'), { V, S } = p, posts = [], nodes = {}, doc = {};
   let page;
   const src = read('web/js/social.js');
-  const w = { V, S, Math, Date, JSON, Promise, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, innerWidth: 400, document: { hidden: false, body: Object.assign(el(), { dataset: { page: 'messages' } }), contains: () => true, documentElement: { contains: () => true }, addEventListener: (n, f) => { doc[n] = f; }, removeEventListener: (n) => { delete doc[n]; } }, location: { hash: '' } };
+  const w = { V, S, Math, Date, JSON, Promise, navigator: {}, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, innerWidth: 400, document: { hidden: false, createElement: el, body: Object.assign(el(), { dataset: { page: 'messages' } }), contains: () => true, documentElement: { contains: () => true }, addEventListener: (n, f) => { doc[n] = f; }, removeEventListener: (n) => { delete doc[n]; } }, location: { hash: '' } };
   w.window = w;
   Object.assign(V, { $: (s) => (nodes[s] = nodes[s] || Object.assign(el(), { value: '' })), route: (n, f) => { page = f; }, areaOff: () => false, loadSharedLists: async () => ({ conversations: [], profiles: [{ id: 'you', name: 'You' }], presence: [] }), avatar: () => '', icon: () => '', fmtDay: () => '', fmtClock: () => '', fmtAgo: () => '', art: () => '', updateUnread() {}, systemNote() {}, device: { touch: true }, empty: () => '', entry: () => null, entryOf: async () => null,
     api: async (u, o) => { if (o && o.method === 'POST') posts.push(u); return /messages\/you$/.test(u) ? [] : {}; } });
@@ -250,13 +254,14 @@ test('messages: one that comes while a film covers its page, or in a tab nobody 
   page(el(), { args: ['you'] }); await tick(20);
   let n = 0; const comes = (x) => { posts.length = p.toasts.length = 0; V.emit('message', { id: 'm' + ++n, from: 'you', to: 'me', text: 'hi', at: n, reacts: {}, ...x }); return [posts.length, p.toasts.length]; };
   assert.deepStrictEqual(comes(), [1, 0], 'looked at: read, nothing to say');
-  V.watch = { it: { k: 'f' } }; assert.deepStrictEqual(comes(), [0, 1]);
+  // (3.2.0: over the film only a word on the picture, not a note to be sent away.)
+  V.watch = { it: { k: 'f' } }; assert.deepStrictEqual([...comes(), p.p.osds.length], [0, 0, 1]);
   V.watch = { it: { k: 'f' }, mini: true }; assert.deepStrictEqual(comes(), [1, 0]);
   w.document.hidden = true; assert.deepStrictEqual(comes(), [0, 1]);
   w.document.hidden = false; doc.visibilitychange(); assert.strictEqual(posts.length, 1, 'back to it');
-  V.t = (s, x) => (s === 'Join my watch party: {n}' ? 'Rejoignez : ' + x.n : s);
   comes({ text: 'Join my watch party: Film', party: 'P', item: { k: 'f', n: 'Film', t: 'movie' } });
-  assert.match(nodes['.msgs'].innerHTML, /Rejoignez : Film/);
+  // (Its card says it, with Join: not the server's English under it as well.)
+  assert.match(nodes['.msgs'].innerHTML, /data-join="P"/); assert.doesNotMatch(nodes['.msgs'].innerHTML, /Join my watch party/);
   V.pageCleanup(); assert.strictEqual(doc.visibilitychange, undefined);
 });
 

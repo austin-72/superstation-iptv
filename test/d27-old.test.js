@@ -10,7 +10,7 @@ const all = cssFallbacks(order.css.map((f) => read('web/css/' + f)).join('\n'));
 
 test('space between: from rules apart, in lines that wrap, and gone where another rule changes the box', () => {
   // The gap in one rule, "flex" in another.
-  assert.match(cssFallbacks('.nav { display: flex; } .tv .nav { gap: 2rem; }'), /\.no-flexgap \.tv \.nav > \* \+ \*[^{]*\{ margin-left: 2rem; \}/);
+  assert.match(cssFallbacks('.nav { display: flex; } .tv .nav { gap: 2rem; }'), /\.no-flexgap\.tv \.nav > \* \+ \*[^{]*\{ margin-left: 2rem; \}/);
   assert.match(cssFallbacks('.w { display: flex; flex-wrap: wrap; gap: 1rem .5rem; }'), /\.no-flexgap \.w > \* \{ margin-right: \.5rem; margin-bottom: 1rem; \}/);
   // Lines that wrapped are a column there: nothing of the lines' own space stays.
   assert.match(cssFallbacks('.a { display: flex; flex-wrap: wrap; gap: 1rem; } .x .a { display: flex; flex-direction: column; gap: 3px; }'), /\.no-flexgap \.x \.a > \* \{ margin-right: 0; margin-bottom: 0; \} \.no-flexgap \.x \.a > \* \+ \* \{ margin-top: 3px; \}/);
@@ -18,7 +18,7 @@ test('space between: from rules apart, in lines that wrap, and gone where anothe
   assert.match(cssFallbacks('.h h1 { margin-right: auto; }'), /\.no-flexgap \.h h1 \{ margin-right: auto !important; \}/);
   const over = cssFallbacks(".hero { display: flex; gap: 1rem; }");
   assert.match(over, /\.no-flexgap \[hidden\]:first-child \+ \*, \.no-flexgap \.sr-only:not\(h1\):not\(h2\):first-child \+ \*, \.no-flexgap \.hero-bg:first-child \+ \*[^{]*\{ margin-left: 0; \}/);
-  assert.ok(!/margin-left: 0 !important/.test(all), 'only in the boxes it is for: a banner drawn to the screen’s edge stays there');
+  assert.ok(!/\+ \*[^{}]*\{ margin-left: 0 !important/.test(all), 'only in the boxes it is for: a banner drawn to the screen’s edge stays there');
 });
 
 test('a comment never becomes part of a selector', () => {
@@ -62,11 +62,18 @@ test('one font file for each weight where the variable one is drawn wrong', () =
   assert.strictEqual(rule.exec(read('web/login.js'))[0], rule.exec(read('web/early.js'))[0]);
 });
 
-test('hls.js is only fetched where it can play', () => {
-  assert.deepStrictEqual(early(PS4).put, []);
-  assert.deepStrictEqual(early(CH(120), { MediaSource: function () {} }).put, ['/vendor/hls.min.js']);
-  assert.deepStrictEqual(early('iPhone', { ManagedMediaSource: function () {} }).put, ['/vendor/hls.min.js']);
+test('hls.js is only fetched where it can play, and not before the app', async () => {
+  assert.deepStrictEqual(early(CH(120), { MediaSource: function () {} }).put, []);
   assert.ok(!read('web/index.html').includes('hls.min.js'));
+  const src = read('web/js/watch.js'), i = src.indexOf('V.hlsAhead = '), code = src.slice(i, src.indexOf('\n};', i) + 3);
+  const run = (w) => { const asked = [], V = { loadScript: (u) => { asked.push(u); return Promise.reject(new Error('x')); } }; w.V = V; w.window = w; w.Promise = Promise; vm.runInNewContext(code, w); return { asked, V }; };
+  const ps = run({}); assert.strictEqual(ps.V.hlsAhead(), null); assert.deepStrictEqual(ps.asked, []);
+  for (const w of [{ MediaSource: 1 }, { ManagedMediaSource: 1 }]) {
+    const r = run(w), p = r.V.hlsAhead();
+    assert.strictEqual(r.V.hlsAhead(), p, 'once'); assert.deepStrictEqual(r.asked, ['/vendor/hls.min.js']);
+    await p; // (a failure is told by the player when it needs it)
+  }
+  const got = run({ MediaSource: 1, Hls: {} }); assert.strictEqual(got.V.hlsAhead(), null);
 });
 
 // ---------------------------------------------------------------- less to do
@@ -92,22 +99,6 @@ test('Home isn’t drawn again for each thing that comes while a TV’s catalogu
   V.redraw();
   while (timer && t < 60000) { t = timer.at; const f = timer.f; timer = null; f(); }
   assert.ok(drawn.length === 1 && drawn[0] >= 5000 && drawn[0] < 6000, String(drawn));
-});
-
-test('Settings: the parts that aren’t shown are out of sight before the page is laid out', () => {
-  const heard = {}, kept = {}, later = [];
-  const sec = (h) => ({ h2: { getAttribute: () => h, textContent: h }, dataset: {}, hidden: false });
-  const secs = [sec('Profile'), sec('Look'), sec('Playback'), sec('Privacy')];
-  const V = { on: (n, f) => { heard[n] = f; }, $: (q, el) => (q === 'h2' ? el.h2 : null), $$: () => secs, ls: { session: (k, v) => (v === undefined ? kept[k] : (kept[k] = v)) }, guestGone: { Profile: 1 } };
-  const S = { profile: {} };
-  vm.runInNewContext(read('web/js/settingsnav.js'), { V, S, window: {}, document: {}, setTimeout: (f) => later.push(f), matchMedia: () => ({ matches: false }) });
-  const shown = (r) => { heard.route({ name: 'settings', q: { get: () => r || '' } }); return secs.filter((s) => !s.hidden).map((s) => s.h2.textContent); };
-  assert.deepStrictEqual(shown(), ['Profile']);
-  assert.deepStrictEqual(shown('look'), ['Look']);
-  assert.deepStrictEqual(shown('priv'), ['Privacy'], 'by a heading’s first word');
-  kept['st.cat'] = 'watching'; assert.deepStrictEqual(shown(), ['Playback'], 'the one last open');
-  delete kept['st.cat']; S.profile.guest = true; assert.deepStrictEqual(shown(), ['Look'], 'a guest has no profile part');
-  assert.ok(later.length, 'the list of parts is made after, as before');
 });
 
 test('no blur over a playing video on a slow device', () => {

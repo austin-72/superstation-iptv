@@ -1,7 +1,8 @@
 /* Messages between profiles (with shared titles and party invites) and watch parties with synced playback. */
 'use strict';
 V.REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '🍿', '👀'];
-V.profileById = function (id) { var s = S.socialCache; return s ? s.profiles.filter(function (p) { return p.id === id; })[0] || null : null; };
+// (Until who's here has been asked for, the names known since the app opened: an invitation came from "Someone".)
+V.profileById = function (id) { var s = S.socialCache || S.boot; return (s && s.profiles || []).filter(function (p) { return p.id === id; })[0] || null; };
 
 /** Is the page in front of someone: this tab the one shown, and no film over it? */
 V.pageSeen = function () { return !document.hidden && !(V.watch && V.watch.it && !V.watch.mini && !V.watch.dock); };
@@ -10,6 +11,9 @@ V.msgText = function (m) { return m.party && m.item && /^Join my watch party: /.
 
 /** Plays what someone else is watching, or sent. */
 function playNamed(k, sk, at) { V.entryOf(k, sk).then(function (it) { if (it) V.play(it, { startAt: at }); else V.toast(V.t('That isn’t available on your profile'), { error: true }); }); }
+
+// (An invitation pressed in the device's own notifications.)
+V.route('party', function (view, r) { var id = r.args[0]; V.router.go('#/home', true); if (id) setTimeout(function () { V.party.join(id); }, 60); });
 
 V.route('messages', function (view, r) {
   var conv = r.args[0] || '';
@@ -23,7 +27,9 @@ V.route('messages', function (view, r) {
     (!msgOff && V.alertsThread ? '<div class="tabs msg-tabs" role="tablist"><a role="tab" class="tab' + (upd ? '' : ' on') + '" aria-selected="' + !upd + '" href="#/messages">' + V.t('Chats') + '</a><a role="tab" class="tab' + (upd ? ' on' : '') + '" aria-selected="' + upd + '" href="#/messages/alerts">' + V.tc('messages', 'Updates') + ' <span class="msg-upd-n"></span></a></div>' : '') +
     '<div class="presence"></div><div class="conv-list"><div class="spinner"></div></div></aside><section class="thread" aria-live="polite"></section></div>';
   var listBox = V.$('.conv-list', view), thread = V.$('.thread', view);
+  var parties = {}; // (the ones still going, by id)
   V.loadSharedLists().then(function (soc) {
+    (soc.parties || []).forEach(function (p) { parties[p.id] = p; });
     if (!document.contains(view)) return; // (another page by now: nothing to draw, and its clean-up isn't ours)
     var drawList = function () {
       var convs = soc.conversations;
@@ -45,10 +51,11 @@ V.route('messages', function (view, r) {
           '<span class="conv-b"><span class="conv-top"><b class="truncate">' + V.esc(p.name) + '</b>' + (last ? '<small class="dim conv-at">' + V.fmtAgo(last.at) + '</small>' : '') + '</span><span class="truncate dim">' + V.esc(preview) + '</span></span>' + (c && c.unread ? '<span class="badge-n">' + c.unread + '</span>' : '') + '</a>';
       }).join('') + (fresh.length ? '<div class="conv-new"><h2 class="small dim">' + V.t('Start a chat') + '</h2><div class="conv-faces">' + fresh.map(function (p) { return '<a class="conv-face' + (p.id === conv ? ' on' : '') + '" href="#/messages/' + p.id + '" title="' + V.t('Message {name}', { name: V.esc(p.name) }) + '">' + V.avatar(p.avatar, 'sm') + (p.online ? '<i class="online" title="' + V.t('Online') + '"></i>' : '') + '<span class="truncate">' + V.esc(p.name) + '</span></a>'; }).join('') + '</div></div>' : '');
       var pres = msgOff ? [] : soc.presence || [];
-      V.$('.presence', view).innerHTML = pres.length ? '<h2 class="small dim">' + V.t('Watching now') + '</h2>' + pres.map(function (x) { var p = V.profileById(x.pid); return '<button class="pres" data-k="' + V.esc(x.k) + '" data-sk="' + V.esc(x.sk || '') + '">' + V.avatar(p ? p.avatar : 0, 'xs') + '<span class="truncate"><b>' + V.esc(p ? p.name : '') + '</b> ' + V.esc(x.n) + '</span></button>'; }).join('') : '';
+      V.$('.presence', view).innerHTML = pres.length ? '<h2 class="small dim">' + V.t('Watching now') + '</h2>' + pres.map(function (x) { var p = V.profileById(x.pid); return '<button class="pres" aria-haspopup="menu" data-pid="' + V.esc(x.pid) + '" data-k="' + V.esc(x.k) + '" data-sk="' + V.esc(x.sk || '') + '"' + (x.tv ? ' data-tv="1"' : '') + '>' + V.avatar(p ? p.avatar : 0, 'xs') + '<span class="truncate"><b>' + V.esc(p ? p.name : '') + '</b> ' + V.esc(x.n) + '</span></button>'; }).join('') : '';
     };
     drawList();
-    V.$('.presence', view).onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) playNamed(b.dataset.k, b.dataset.sk); };
+    var whoIs = function (e) { var b = e.target.closest('[data-pid]'); if (b) V.whoMenu(b, { pid: b.dataset.pid, k: b.dataset.k, sk: b.dataset.sk, tv: !!b.dataset.tv }); };
+    V.$('.presence', view).onclick = whoIs;
     if (conv === 'alerts' && V.alertsThread) V.alertsThread(thread, drawList);
     else if (msgOff) thread.innerHTML = V.empty(V.t('Nothing new'), '', '', 'bell');
     else if (conv) openThread(conv, soc, drawList);
@@ -57,9 +64,9 @@ V.route('messages', function (view, r) {
       // nothing is marked read before you've looked.)
       var pres2 = soc.presence || [], unread = soc.conversations.filter(function (c) { return c.unread > 0; });
       thread.innerHTML = '<div class="msg-idle"><h2>' + (unread.length ? V.plural(unread.reduce(function (a, c) { return a + c.unread; }, 0), 'new message') : V.t('Messages')) + '</h2>' +
-        (pres2.length ? '<h3 class="small dim">' + V.t('Watching now') + '</h3><div class="msg-watching">' + pres2.slice(0, 4).map(function (x) { var pp = V.profileById(x.pid); return '<button class="msg-w" data-k="' + V.esc(x.k) + '" data-sk="' + V.esc(x.sk || '') + '">' + V.avatar(pp ? pp.avatar : 0, 'sm') + '<span><b>' + V.esc(pp ? pp.name : '') + '</b><small class="dim truncate">' + V.esc(x.n) + '</small></span>' + V.icon('play') + '</button>'; }).join('') + '</div>' : '') +
+        (pres2.length ? '<h3 class="small dim">' + V.t('Watching now') + '</h3><div class="msg-watching">' + pres2.slice(0, 4).map(function (x) { var pp = V.profileById(x.pid); return '<button class="msg-w" aria-haspopup="menu" data-pid="' + V.esc(x.pid) + '" data-k="' + V.esc(x.k) + '" data-sk="' + V.esc(x.sk || '') + '"' + (x.tv ? ' data-tv="1"' : '') + '>' + V.avatar(pp ? pp.avatar : 0, 'sm') + '<span><b>' + V.esc(pp ? pp.name : '') + '</b><small class="dim truncate">' + V.esc(x.n) + '</small></span>' + V.icon('play') + '</button>'; }).join('') + '</div>' : '') +
         '<p class="dim">' + V.t('Send a message, share what you’re watching, or start a watch party.') + '</p><div class="btn-row"><button class="btn primary" data-newmsg>' + V.icon('plus') + ' ' + V.t('New message') + '</button>' + (S.settings.allowParties ? '<a class="btn" href="#/together">' + V.icon('party') + ' ' + V.t('Pick something together') + '</a>' : '') + '</div></div>';
-      thread.onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) playNamed(b.dataset.k, b.dataset.sk); };
+      thread.onclick = whoIs;
     }
     // New message: who to.
     V.$$('[data-newmsg]', view).forEach(function (b) {
@@ -76,6 +83,20 @@ V.route('messages', function (view, r) {
     V.pageCleanup = function () { offs.forEach(function (f) { f(); }); if (prev) prev(); };
   }).catch(function (e) { listBox.innerHTML = V.failed(e); });
 
+  /** A title in a message: its picture, name and what it is, with Play — or Join, while that party lasts. */
+  function itemCard(m) {
+    var it = V.entry(m.item.k) || (m.item.sk && V.entry(m.item.sk)); // (an episode of a series not opened here yet: its series)
+    var show = it && it.t === 'episode' ? V.showOf(it) : null, href = it ? V.hrefOf(it) : '', live = it && (it.t === 'live' || it.t === 'radio');
+    var party = m.party && parties[m.party], p = it && V.progressOf(it.k), half = !m.item.pos && p && !p.w && p.p > 20, seen = it && p && p.w;
+    var sub = !it ? V.t('Not available on your profile') : it.t === 'episode' ? V.epLabel(it) + (it.et ? ' · ' + it.et : '') : [it.y, it.t === 'show' ? V.t('Series') : live ? V.t('Channel') : it.d ? V.fmtLen(it.d) : V.t('Movie'), it.r ? '★ ' + it.r : ''].filter(Boolean).join(' · ');
+    if (seen) sub += ' · ' + V.t('Watched');
+    var tag = href ? 'a' : 'span';
+    return '<div class="mcard"><' + tag + (href ? ' href="' + href + '"' : '') + ' class="mc-a">' + V.art((it && it.i) || m.item.i, m.item.n, 'art') + '<span class="mc-t"><b>' + V.esc(show ? show.n : m.item.n) + '</b><small>' + V.esc(sub) + (m.item.pos ? ' ' + V.t('· from {pos}', { pos: V.fmtDur(m.item.pos) }) : '') + '</small></span></' + tag + '>' +
+      (party || it ? '<div class="mc-x">' + (party ? '<button class="btn sm primary" data-join="' + V.esc(m.party) + '">' + V.icon('party') + ' ' + V.t('Join') + '</button>' :
+        '<button class="btn sm primary" data-play="' + V.esc(m.item.k) + '" data-sk="' + V.esc(m.item.sk || '') + '" data-pos="' + (m.item.pos || 0) + '">' + V.icon('play') + ' ' + (m.item.pos ? V.t('Play from {pos}', { pos: V.fmtDur(m.item.pos) }) : half ? V.t('Resume') : V.t('Play')) + '</button>' +
+        (live ? '' : '<button class="btn sm" data-list="' + V.esc(V.unit(it).k) + '" aria-pressed="' + V.inList('list', V.unit(it).k) + '">' + V.icon(V.inList('list', V.unit(it).k) ? 'check' : 'plus') + ' ' + V.t('My List') + '</button>')) + '</div>' : '') +
+      (m.party && !party ? '<small class="mc-o dim">' + V.t('That watch party is over') + '</small>' : '') + '</div>';
+  }
   function openThread(id, soc, drawList) {
     var other = id === 'all' ? { name: V.t('Everyone'), all: true } : V.profileById(id);
     if (!other) { thread.innerHTML = V.empty(V.t('Not found'), '', '<div class="btn-row empty-acts"><a class="btn" href="#/messages">' + V.t('Messages') + '</a></div>', 'chat'); return; }
@@ -83,8 +104,8 @@ V.route('messages', function (view, r) {
       '<div class="msgs" role="log"></div><form class="composer"><button type="button" class="icon-btn" data-attach aria-label="' + V.t('Share a title') + '">' + V.icon('plus') + '</button><textarea class="input" rows="1" placeholder="' + V.t('Message') + '" aria-label="' + V.t('Message') + '" maxlength="2000"></textarea><button class="icon-btn primary" aria-label="' + V.t('Send') + '">' + V.icon('send') + '</button></form>';
     var box = V.$('.msgs', thread), ta = V.$('textarea', thread);
     var msgs = [];
-    var draw = function () {
-      var lastDay = '';
+    var draw = function (stay) {
+      var lastDay = '', y = box.scrollTop;
       box.innerHTML = msgs.map(function (m) {
         var mine = m.from === S.profile.id;
         var p = V.profileById(m.from);
@@ -93,15 +114,13 @@ V.route('messages', function (view, r) {
         lastDay = day;
         var item = '';
         if (m.item) {
-          var it = V.entry(m.item.k) || (m.item.sk && V.entry(m.item.sk)); // (an episode of a series not opened here yet: its series)
-          item = '<div class="msg-item">' + V.art(m.item.i, m.item.n, 'art') + '<div><b>' + V.esc(m.item.n) + '</b>' + (m.item.pos ? '<span class="dim"> ' + V.t('· from {pos}', { pos: V.fmtDur(m.item.pos) }) + '</span>' : '') +
-            '<div class="mi-acts">' + (m.party ? '<button class="btn sm primary" data-join="' + V.esc(m.party) + '">' + V.icon('party') + ' ' + V.t('Join the party') + '</button>' : it ? '<button class="btn sm primary" data-play="' + V.esc(m.item.k) + '" data-sk="' + V.esc(m.item.sk || '') + '" data-pos="' + (m.item.pos || 0) + '">' + V.icon('play') + ' ' + V.t('Play') + '</button><a class="btn sm" href="' + V.hrefOf(it) + '">' + V.t('Details') + '</a>' : '<span class="dim">' + V.t('Not available on your profile') + '</span>') + '</div></div></div>';
+          item = itemCard(m);
         }
         var reacts = Object.keys(m.reacts || {}).map(function (e) { var who = m.reacts[e]; return '<button class="react' + (who.indexOf(S.profile.id) >= 0 ? ' on' : '') + '" data-react="' + e + '" data-id="' + m.id + '">' + e + ' ' + who.length + '</button>'; }).join('');
-        return sep + '<div class="msg' + (mine ? ' mine' : '') + '" data-id="' + m.id + '">' + (!mine && other.all ? V.avatar(p ? p.avatar : 0, 'xs') : '') + '<div class="bubble">' + (!mine && other.all ? '<div class="who">' + V.esc(p ? p.name : '') + '</div>' : '') + item + (m.text ? '<div class="txt">' + V.esc(V.msgText(m)).replace(/\n/g, '<br>') + '</div>' : '') +
+        return sep + '<div class="msg' + (mine ? ' mine' : '') + '" data-id="' + m.id + '">' + (!mine && other.all ? V.avatar(p ? p.avatar : 0, 'xs') : '') + '<div class="bubble">' + (!mine && other.all ? '<div class="who">' + V.esc(p ? p.name : '') + '</div>' : '') + item + (m.text && !(m.party && m.item && /^Join my watch party: /.test(m.text)) ? '<div class="txt">' + V.esc(V.msgText(m)).replace(/\n/g, '<br>') + '</div>' : '') +
           '<div class="msg-meta"><time>' + V.fmtClock(m.at) + '</time><button class="icon-btn xs" data-more="' + m.id + '" aria-label="' + V.t('React or delete') + '">' + V.icon('smile') + '</button></div>' + (reacts ? '<div class="reacts">' + reacts + '</div>' : '') + '</div></div>';
       }).join('') || '<p class="dim center">' + V.t('No messages yet.') + '</p>';
-      box.scrollTop = box.scrollHeight;
+      box.scrollTop = stay === true ? y : box.scrollHeight;
     };
     var here = function () { return document.documentElement.contains(box); };
     // (again: back after a break in the connection — what was sent, taken back or reacted to meanwhile never came.)
@@ -131,12 +150,13 @@ V.route('messages', function (view, r) {
     V.$('[data-attach]', thread).onclick = function () { V.pickItem(V.t('Share a title or channel')).then(function (it) { if (it) send({ item: { k: it.k, sk: it.sk || undefined, n: it.n, t: it.t, i: it.i || (V.showOf(it) || {}).i || '' } }); }); };
     box.addEventListener('click', function (e) {
       var b;
-      if ((b = e.target.closest('[data-play]'))) playNamed(b.dataset.play, b.dataset.sk, +b.dataset.pos || undefined);
+      if ((b = e.target.closest('[data-list]'))) V.toggle('list', b.dataset.list).then(function () { draw(true); });
+      else if ((b = e.target.closest('[data-play]'))) playNamed(b.dataset.play, b.dataset.sk, +b.dataset.pos || undefined);
       else if ((b = e.target.closest('[data-join]'))) V.party.join(b.dataset.join);
       else if ((b = e.target.closest('[data-react]'))) V.api('/api/messages-react', { body: { id: b.dataset.id, emoji: b.dataset.react } }).catch(V.fail);
       else if ((b = e.target.closest('[data-more]'))) {
         var m = msgs.filter(function (x) { return x.id === b.dataset.more; })[0];
-        V.menu(b, V.REACTIONS.map(function (em) { return { label: em, fn: function () { V.api('/api/messages-react', { body: { id: m.id, emoji: em } }).catch(V.fail); } }; }).concat(m.from === S.profile.id || S.profile.admin ? [{ sep: true }, { label: V.t('Delete message'), icon: 'trash', danger: true, fn: function () { V.del('/api/messages/' + m.id).catch(V.fail); } }] : []));
+        V.menu(b, V.REACTIONS.map(function (em) { return { label: em, fn: function () { V.api('/api/messages-react', { body: { id: m.id, emoji: em } }).catch(V.fail); } }; }).concat(m.from === S.profile.id || S.profile.admin ? [{ sep: true }, { label: V.t('Delete message'), icon: 'trash', danger: true, fn: function () { V.del('/api/messages/' + m.id).catch(V.fail); } }] : []), { cls: 'pm-react' });
       }
     });
     // (Read once it's seen: behind a film, or in a tab nobody is looking at, it was marked read as it came — on every
@@ -147,8 +167,9 @@ V.route('messages', function (view, r) {
     document.addEventListener('visibilitychange', back);
     var offs = [
       function () { document.removeEventListener('visibilitychange', back); },
-      V.on('message', function (m) { var c = m.to === 'all' ? 'all' : m.from === S.profile.id ? m.to : m.from; if (c !== id) return; if (msgs.some(function (x) { return x.id === m.id; })) return; msgs.push(m); draw(); if (m.from !== S.profile.id) read(); }),
-      V.on('react', function (d) { var m = msgs.filter(function (x) { return x.id === d.id; })[0]; if (m) { m.reacts = d.reacts; draw(); } }),
+      V.on('message', function (m) { var c = m.to === 'all' ? 'all' : m.from === S.profile.id ? m.to : m.from; if (c !== id) return; if (msgs.some(function (x) { return x.id === m.id; })) return; if (m.party) parties[m.party] = { id: m.party }; msgs.push(m); draw(); if (m.from !== S.profile.id) read(); }),
+      V.on('react', function (d) { var m = msgs.filter(function (x) { return x.id === d.id; })[0]; if (m) { m.reacts = d.reacts; draw(true); } }),
+      V.on('party', function (d) { if (d.kind === 'over' && parties[d.party]) { delete parties[d.party]; draw(true); } }),
       V.on('unsend', function (d) { msgs = msgs.filter(function (x) { return x.id !== d.id; }); draw(); }),
       V.on('caught-up', function () { load(true); }),
     ];
@@ -157,6 +178,75 @@ V.route('messages', function (view, r) {
     if (!V.device.touch && !V.tvMode) ta.focus(); // (on a TV this opened the on-screen keyboard on entering a conversation)
   }
 });
+
+// ---------------------------------------------------------------- somebody to send it to, or to watch it with
+/** Everyone else here, for a title: who's here now first, then who talks most; .can false: not on their profile; .seen. */
+V.peopleFor = function (it) {
+  return V.api('/api/social?for=' + encodeURIComponent(it.k) + (it.sk ? '&sk=' + encodeURIComponent(it.sk) : '')).then(function (soc) {
+    S.socialCache = Object.assign({}, S.socialCache, soc);
+    var last = {};
+    (soc.conversations || []).forEach(function (c) { last[c.id] = c.last ? c.last.at : 0; });
+    return (soc.profiles || []).filter(function (p) { return p.id !== S.profile.id && !p.guest; }).sort(function (a, b) { return (b.can === false ? 0 : 1) - (a.can === false ? 0 : 1) || (b.online ? 1 : 0) - (a.online ? 1 : 0) || (last[b.id] || 0) - (last[a.id] || 0); });
+  });
+};
+/** One of them: a picture to press. */
+V.face = function (p, on) {
+  var no = p.can === false;
+  return '<button type="button" class="face" data-p="' + p.id + '" aria-pressed="' + !!on + '"' + (no ? ' disabled' : '') + '><span class="face-a">' + (p.all ? '<span class="avatar lg all">' + V.icon('users') + '</span>' : V.avatar(p.avatar, 'lg')) + (p.online ? '<i class="online" title="' + V.t('Online') + '"></i>' : '') + '<span class="face-ok">' + V.icon('check') + '</span></span><b class="truncate">' + V.esc(p.name) + '</b><small class="truncate">' + (no ? V.t('Can’t watch it') : p.seen ? V.t('Has seen it') : p.online ? V.t('Here now') : '') + '</small></button>';
+};
+/** On a title's page, what the household has to say of it: who sent it and with what words, who has seen it, who liked it. */
+V.titleSocial = function (el, d) {
+  if (!el) return;
+  var who = function (id, liked) { var p = V.profileById(id); return p ? '<span class="ts-p">' + V.avatar(p.avatar, 'xs') + V.esc(p.name) + (liked ? V.icon('thumbupf', 'ts-l') : '') + '</span>' : ''; };
+  var liked = d.likedBy || [], seen = d.watchedBy || [], from = d.sent && V.profileById(d.sent.by);
+  var likedOnly = liked.filter(function (id) { return seen.indexOf(id) < 0; });
+  var a = seen.map(function (id) { return who(id, liked.indexOf(id) >= 0); }).join(''), b = likedOnly.map(function (id) { return who(id, true); }).join('');
+  el.innerHTML = (from ? '<a class="ts-from" href="#/messages/' + V.esc(d.sent.by) + '">' + V.avatar(from.avatar, 'xs') + '<span>' + (d.sent.text ? '<b>' + V.esc(from.name) + '</b> “' + V.esc(d.sent.text) + '”' : V.t('{name} sent you this', { name: '<b>' + V.esc(from.name) + '</b>' })) + '</span></a>' : '') +
+    (a ? '<span class="dim">' + V.t('Also watched by') + '</span> ' + a : '') + (b ? '<span class="dim">' + V.t('Liked by') + '</span> ' + b : '');
+};
+/**
+ * Send a title to somebody (3.2.0): one press on their picture and it's sent — pressed again, it's taken back. (It was a
+ * tick and then Send.) What's written goes along; written afterwards, with the next one.
+ */
+V.shareDialog = function (it, opts) {
+  opts = opts || {};
+  if (V.areaOff('messages')) { V.toast(V.t('Messages are switched off on this server.')); return Promise.resolve(); }
+  var pos = opts.pos || 0, sent = {};
+  return V.dialog({
+    title: V.t('Send “{n}”', { n: it.n }), cls: 'people-dlg',
+    body: '<div class="faces" tabindex="-1" autofocus><div class="spinner" role="progressbar" aria-label="' + V.t('Loading') + '"></div></div>' +
+      '<input class="input" data-msg maxlength="2000" aria-label="' + V.t('Message (optional)') + '" placeholder="' + V.t('A few words to go with it (optional)') + '">' +
+      (pos ? '<label class="check"><input type="checkbox" data-pos checked><span>' + V.t('Start at {pos}', { pos: V.fmtDur(pos) }) + '</span></label>' : ''),
+    actions: [{ label: V.t('Done'), primary: true }],
+    // (3.0.10: opened at once, the people in it once they're known: with a busy server nothing at all happened for seconds,
+    // and a second press opened a second one.)
+    onOpen: function (d, finish) {
+      var box = V.$('.faces', d), msg = V.$('[data-msg]', d);
+      V.peopleFor(it).then(function (ppl) {
+        if (!ppl.length) { finish(); V.toast(V.t('There’s nobody else to send it to yet. Add more profiles first.')); return; }
+        if (ppl.length > 1) ppl = ppl.concat([{ id: 'all', name: V.t('Everyone'), all: true }]);
+        box.innerHTML = ppl.map(function (p) { return V.face(p, false); }).join('');
+        // (A remote goes on from the first name; a message begun meanwhile isn't interrupted.)
+        var f0 = V.$('.face:not([disabled])', box);
+        if (!msg.value && f0) f0.focus({ preventScroll: true });
+      }).catch(function (e) { finish(); V.fail(e); });
+      box.addEventListener('click', function (e) {
+        var f = e.target.closest('.face');
+        if (!f || f.disabled || f._busy) return;
+        var id = f.dataset.p, note = V.$('small', f), was = f._note === undefined ? (f._note = note.textContent) : f._note;
+        f._busy = true;
+        if (sent[id]) {
+          f.setAttribute('aria-pressed', 'false'); note.textContent = was;
+          V.del('/api/messages/' + sent[id]).catch(V.fail).then(function () { delete sent[id]; f._busy = false; });
+          return;
+        }
+        f.setAttribute('aria-pressed', 'true'); note.textContent = V.t('Sent');
+        var usePos = V.$('[data-pos]', d) && V.$('[data-pos]', d).checked;
+        V.api('/api/messages', { body: { to: id, text: msg.value, item: { k: it.k, sk: it.sk || undefined, n: it.n, t: it.t, i: it.i || (V.showOf(it) || {}).i || '', pos: usePos ? pos : 0 } } }).then(function (m) { sent[id] = m.id; f._busy = false; V.announce(V.t('Sent')); }, function (x) { f._busy = false; f.setAttribute('aria-pressed', 'false'); note.textContent = was; V.fail(x); });
+      });
+    },
+  });
+};
 
 /** A search dialog to pick a title or channel. */
 V.pickItem = function (title) {
@@ -176,21 +266,49 @@ V.pickItem = function (title) {
   });
 };
 
+// Titles others have sent: Home's row of them. (Kept on the device from one visit to the next, so that the row is there as
+// Home is first drawn.)
+V.sentList = function () { return S.profile ? V.ls.get('sent.' + S.profile.id, []) || [] : []; };
+V.noteSent = function (list, quiet) {
+  if (!list || !S.profile || !V.ls) return;
+  var had = {}, k = 'sent.' + S.profile.id;
+  list = list.filter(function (x) { var key = x.item.sk || x.item.k; return !had[key] && (had[key] = 1); }).slice(0, 20);
+  var sig = function (l) { return l.map(function (x) { return x.from + x.item.k; }).join(); };
+  if (sig(list) === sig(V.sentList())) return;
+  V.ls.set(k, list);
+  if (!quiet && document.body.dataset.page === 'home' && V.redraw) V.redraw();
+};
+/** Those still to be seen, as cards: { it, opts }. */
+V.sentToMe = function () {
+  return V.sentList().map(function (x) {
+    var it = V.entry(x.item.sk || x.item.k) || V.entry(x.item.k), p = it && V.progressOf(it.k), who = V.profileById(x.from);
+    return !it || (p && p.w) || it.t === 'live' || it.t === 'radio' ? null : { it: it, opts: who ? { sub: V.t('From {name}', { name: who.name }) } : {} };
+  }).filter(Boolean);
+};
+
 // Incoming messages while elsewhere in the app.
+var notes = {}; // (conversation → what closes its note)
+V.on('route', function (r) { if (r && r.name === 'messages') { Object.keys(notes).forEach(function (c) { if (notes[c]) notes[c](); }); notes = {}; } }); // (they lay over the box to write in)
 V.on('message', function (m) {
   if (m.from === S.profile.id) return;
   if (V.areaOff('messages') && !m.party) return; // (switched off: only a watch-party invite still gets through)
-  if (m.item) { S.recentShares = [m].concat(S.recentShares || []).slice(0, 30); }
+  if (m.item && !m.party) V.noteSent([{ from: m.from, at: m.at, item: m.item }].concat(V.sentList()), true);
   // (On the messages page it appears by itself — unless a film started from there is over it, or the phone shows
   // something else: a party's invite, or a message, went by unsaid.)
-  if (document.body.dataset.page === 'messages' && V.pageSeen()) return;
+  if (document.body.dataset.page === 'messages' && V.pageSeen() && !m.party) return;
   S.unread = (S.unread || 0) + 1;
   V.updateUnread();
   var p = V.profileById(m.from);
   var conv = m.to === 'all' ? 'all' : m.from;
-  var text = (p ? p.name : V.t('Someone')) + ': ' + (m.party ? V.t('invited you to a watch party') : m.item ? V.t('sent you “{n}”', { n: m.item.n }) : m.text);
-  V.toast(text, { action: m.party ? { label: V.t('Join'), fn: function () { V.party.join(m.party); } } : { label: V.t('Open'), fn: function () { V.router.go('#/messages/' + conv); } }, ms: 9000 });
-  V.systemNote(text, { tag: 'message:' + conv }, '#/messages/' + conv);
+  var text = (p ? p.name : V.t('Someone')) + ': ' + (m.party ? V.t('invited you to a watch party') : m.item ? V.t('sent you “{n}”', { n: m.item.n }) + (m.text ? ' — ' + m.text : '') : m.text);
+  V.systemNote(text, { tag: 'message:' + conv }, m.party ? '#/party/' + m.party : '#/messages/' + conv);
+  if (m.party) return; // (a card of its own, that waits for an answer: V.party.asked)
+  // (3.2.0: over a film that fills the screen, only who it's from, small and gone in a moment — on a children's profile
+  // nothing at all: it's in Messages, and the number at the top says so, once the film is over.)
+  if (V.watch && V.watch.it && !V.watch.mini && !V.watch.dock) { if (!S.profile.kids && V.player && V.player.osd) V.player.osd((p ? p.name : V.t('Someone')) + ': ' + (m.item ? V.t('sent you “{n}”', { n: m.item.n }) : V.t('New message')), 2500); return; }
+  // (One note for a conversation, the latest: three messages from somebody were three notes, one above the other.)
+  if (notes[conv]) notes[conv]();
+  notes[conv] = V.toast(text, { action: { label: m.item && !m.text ? V.t('Look') : V.t('Open'), fn: function () { V.router.go('#/messages/' + conv); } }, ms: 9000 });
 });
 V.on('read', function () { V.api('/api/social').then(function (s) { S.socialCache = s; S.unread = s.unread; V.updateUnread(); }).catch(function () {}); });
 
@@ -207,33 +325,83 @@ V.party = (function () {
   var skew = 0;
   var target = function (st) { return st.pos + (st.playing ? Math.max(0, Date.now() + skew - st.at) / 1000 * (st.rate || 1) : 0); };
 
+  /**
+   * Watch it with somebody: who, and it starts. Nobody is asked by themselves, except the only grown-up who's here just now.
+   * (The two choices — only I can pause, one connection for everyone — were in between; they're folded away.)
+   */
   function startDialog(it) {
     if (!it) return;
+    // (A series: the episode Play would start. The party was for the series itself, and went on to the episode a moment later.)
+    var ep = it.t === 'show' && V.loadEpisodes ? V.loadEpisodes(it).then(function (eps) { var r = V.resumePoint(it, eps); if (!r.ep) throw new Error(V.t('No episodes found')); return r; }) : null;
+    if (ep) ep.catch(function () {});
+    var live = it.t === 'live' || it.t === 'radio';
     // (Whether the provider limits connections decides if the party shares one by default.)
     var lim = V.api('/api/play/sources', { body: { k: it.k, origin: location.origin } }).then(function (r) { return ((r.sources || [])[0] || {}).limit || 0; }, function () { return 0; });
-    Promise.all([V.api('/api/social'), lim]).then(function (rs) {
-      var soc = rs[0], limit = rs[1];
-      S.socialCache = soc;
-      var others = soc.profiles.filter(function (p) { return p.id !== me(); });
-      V.dialog({
-        title: V.t('Watch “{n}” together', { n: it.n }),
-        body: '<p class="dim">' + V.t('Everyone in the party sees the same thing at the same moment — play, pause and skipping stay in sync, with chat and reactions.') + '</p>' +
-          (others.length ? '<div class="pick-people">' + others.map(function (p) { return '<label class="person"><input type="checkbox" value="' + p.id + '"' + (p.online ? ' checked' : '') + '>' + V.avatar(p.avatar, 'sm') + '<span>' + V.esc(p.name) + (p.online ? ' <small class="ok">' + V.t('online') + '</small>' : '') + '</span></label>'; }).join('') + '</div>' : '<p>' + V.t('There’s nobody else to invite yet.') + '</p>') +
-          '<label class="check"><input type="checkbox" data-host-only><span>' + V.t('Only I can pause and skip') + '</span></label>' +
-          '<label class="check"><input type="checkbox" data-share' + (limit > 0 ? ' checked' : '') + '><span>' + V.t('Share one connection') + ' <small class="dim">' + V.t('— the server fetches it once for everyone') + (limit > 0 ? ' ' + V.t('(your provider allows {x} at a time)', { x: (limit === 1 ? V.t('one stream') : V.t('{limit} streams', { limit: limit })) }) : '') + '</small></span></label>',
-        actions: [{ label: V.t('Cancel') }, { label: V.t('Start the party'), primary: true, fn: function (d) {
-          var invite = V.$$('.person input:checked', d).map(function (x) { return x.value; });
-          var hostOnly = V.$('[data-host-only]', d).checked;
-          var share = V.$('[data-share]', d).checked;
-          var pos = V.watch.it && V.watch.it.k === it.k && V.player.vod ? V.player.position : 0;
-          return V.api('/api/party', { body: { k: it.k, sk: it.sk || undefined, n: it.n, t: it.t, i: it.i || (V.showOf(it) || {}).i || '', pos: pos, invite: invite, share: share } }).then(function (p) {
-            if (hostOnly) V.api('/api/party/' + p.id + '/settings', { body: { hostOnly: true } }).catch(function () {});
-            enter(p, true);
-            V.toast(invite.length ? V.t('Invites sent') : V.t('Party started'));
-          });
-        } }],
-      });
-    }).catch(V.fail);
+    var sh = V.showOf ? V.showOf(it) : null, online = {};
+    var dlg = null;
+    if (ep) ep.then(function (r) { var h = dlg && V.$('.faces-w', dlg); if (h) h.textContent = V.epLabel(r.ep) + (r.ep.et ? ' · ' + r.ep.et : ''); }).catch(function () {});
+    V.dialog({
+      title: V.t('Watch “{n}” together', { n: it.t === 'episode' && sh ? sh.n + ' · ' + V.epLabel(it) : it.n }), cls: 'people-dlg',
+      body: '<div class="faces" tabindex="-1" autofocus><div class="spinner" role="progressbar" aria-label="' + V.t('Loading') + '"></div></div>' +
+        '<p class="faces-w"></p><p class="dim small faces-h">' + V.t('Everyone sees the same moment. Pause and skip go for all of you.') + '</p>' +
+        '<details class="party-more"><summary>' + V.t('More choices') + '</summary>' +
+        '<label class="check"><input type="checkbox" data-host-only><span>' + V.t('Only I can pause and skip') + '</span></label>' +
+        '<label class="check"><input type="checkbox" data-share><span>' + V.t('Share one connection') + ' <small class="dim">' + V.t('— the server fetches it once for everyone') + '<span data-lim></span></small></span></label></details>',
+      actions: [{ label: V.t('Cancel') }, { label: V.t('Start'), primary: true, fn: function (d) {
+        var invite = V.$$('.face[aria-pressed=true]', d).map(function (x) { return x.dataset.p; });
+        if (!invite.length) { V.toast(V.t('Pick who to watch with')); return false; }
+        var hostOnly = V.$('[data-host-only]', d).checked, share = V.$('[data-share]', d);
+        return Promise.all([lim, ep]).then(function (rs) {
+          var limit = rs[0];
+          if (rs[1]) it = rs[1].ep;
+          var pos = V.watch.it && V.watch.it.k === it.k && V.player.vod ? V.player._seekFrom() : undefined, pr = V.progressOf ? V.progressOf(it.k) : null;
+          // (Half watched: from there, as Play would. It started everybody at the beginning.)
+          if (pos === undefined && rs[1]) pos = rs[1].pos || 0;
+          if (pos === undefined) pos = !live && pr && !pr.w && pr.p > 20 ? Math.max(0, pr.p - 5) : 0;
+          return V.api('/api/party', { body: { k: it.k, sk: it.sk || undefined, n: it.n, t: it.t, i: it.i || (sh || {}).i || '', pos: pos, invite: invite, share: share._set ? share.checked : limit > 0 } });
+        }).then(function (p) {
+          if (hostOnly) V.api('/api/party/' + p.id + '/settings', { body: { hostOnly: true } }).catch(function () {});
+          // (Those who are here now are waited for; somebody who isn't may be hours.)
+          enter(p, true, live ? [] : invite.filter(function (x) { return online[x]; }));
+          if (live || !hold) V.toast(V.t('Invites sent'));
+        });
+      } }],
+      onOpen: function (d, finish) {
+        dlg = d;
+        var go = V.$('.dlg-f .primary', d), share = V.$('[data-share]', d);
+        if (go) go.disabled = true;
+        share.onchange = function () { share._set = true; };
+        lim.then(function (limit) { if (!(limit > 0)) return; if (!share._set) share.checked = true; V.$('[data-lim]', d).textContent = ' ' + V.t('(your provider allows {x} at a time)', { x: (limit === 1 ? V.t('one stream') : V.t('{limit} streams', { limit: limit })) }); });
+        V.peopleFor(it).then(function (ppl) {
+          if (!ppl.length) { finish(); V.toast(V.t('There’s nobody else to invite yet.')); return; }
+          var here = ppl.filter(function (p) { return p.online && p.can !== false && !p.kids; });
+          ppl.forEach(function (p) { online[p.id] = p.online; });
+          V.$('.faces', d).innerHTML = ppl.map(function (p) { return V.face(p, here.length === 1 && here[0] === p); }).join('');
+          var set = function () { if (go) go.disabled = !V.$('.face[aria-pressed=true]', d); };
+          set();
+          V.$('.faces', d).onclick = function (e) { var f = e.target.closest('.face'); if (!f || f.disabled) return; f.setAttribute('aria-pressed', String(f.getAttribute('aria-pressed') !== 'true')); set(); };
+          var f0 = here.length === 1 && go ? go : V.$('.face:not([disabled])', d); if (f0) f0.focus({ preventScroll: true });
+        }).catch(function (e) { finish(); V.fail(e); });
+      },
+    });
+  }
+
+  // ---------------------------------------------------------------- with somebody who's watching already
+  var hoped = {}; // (who was asked → until when their yes is waited for)
+  /** Asks them; their yes makes the party, and this page joins it by itself. */
+  function withThem(pid) {
+    var p = V.profileById(pid), name = p ? p.name : V.t('Someone');
+    return V.api('/api/party/ask', { body: { to: pid } }).then(function () { hoped[pid] = Date.now() + 120000; V.toast(V.t('Asked {name}. It starts here when they say yes.', { name: name }), { ms: 7000 }); }).catch(V.fail);
+  }
+  /** Here, somebody wants to watch along: what's on goes on, with them. */
+  function letIn(pid) {
+    var it = V.watch.it;
+    if (cur) { V.api('/api/messages', { body: { to: pid, text: 'Join my watch party: ' + cur.n, party: cur.id, item: { k: cur.k, sk: cur.sk, n: cur.n, t: cur.t, i: cur.i } } }).catch(V.fail); return; }
+    if (!it) return;
+    var live = it.t === 'live' || it.t === 'radio';
+    V.api('/api/play/sources', { body: { k: it.k, origin: location.origin } }).then(function (r) { return ((r.sources || [])[0] || {}).limit || 0; }, function () { return 0; }).then(function (limit) {
+      return V.api('/api/party', { body: { k: it.k, sk: it.sk || undefined, n: it.n, t: it.t, i: it.i || (V.showOf(it) || {}).i || '', pos: V.player.vod ? V.player._seekFrom() : 0, invite: [pid], share: limit > 0 } });
+    }).then(function (p) { enter(p, true, live ? [] : [pid]); }).catch(V.fail);
   }
 
   function join(id) {
@@ -243,24 +411,141 @@ V.party = (function () {
     }).catch(V.fail);
   }
 
-  function enter(p, host) {
+  function enter(p, host, waitFor) {
     // Already in another party: leave it first (the server would go on counting you in it).
     if (cur && cur.id !== p.id) leave();
     cur = p;
+    drop(p.id);
     if (typeof p.now === 'number') skew = p.now - Date.now();
     var it = V.entry(p.k);
     if (!it) { V.toast(V.t('That isn’t available on your profile'), { error: true }); return leave(); }
     var st = p.state;
     sent = waiting = 0; setPace(1); lead = 4;
     joined = host ? null : p.state;
-    V.play(it, { startAt: it.t === 'live' || it.t === 'radio' ? 0 : target(st), party: true, fromParty: true });
-    openedAt = Date.now();
+    if (host) holdFor(waitFor || []);
+    // (It's on here already, and goes on as it is: it was started again, from the provider, to watch the same thing.)
+    var on = host && !p.share && V.watch.it && V.watch.it.k === it.k && V.player.started;
+    if (!on) { V.play(it, { startAt: it.t === 'live' || it.t === 'radio' ? 0 : target(st), party: true, fromParty: true }); openedAt = Date.now(); }
+    else { if (V.watch.mini && V.setMini) V.setMini(false); setTimeout(function () { if (hold) held(); else send(); }, 0); }
     document.body.classList.add('in-party');
     V.$('[data-a=party]', V.player.host).classList.add('on');
     clearInterval(hb);
     hb = setInterval(function () { if (cur && cur.host === me() && V.player.started && !V.player.video.paused) send(true); }, 12000);
-    setTimeout(function () { V.openSide('party'); }, 400);
+    count();
+    // (The chat beside the picture where there's room for both. On a phone or a TV it lay over the film: it's a button there.)
+    if (!V.tvMode && window.innerWidth >= 1100 && !(V.device && V.device.touch)) setTimeout(function () { if (cur && V.watch.side !== 'party') V.openSide('party'); }, 400);
   }
+
+  // ---------------------------------------------------------------- waiting for who's been asked
+  // (3.2.0: it started at once, and whoever was asked had missed the first minute by the time they'd said yes. Now it
+  // stands still at its first picture until they're here — or can't, or whoever asked starts it.)
+  var hold = null; // { ids, here: { pid: 1 }, T }
+  function holdFor(ids) { endHold(); goOn = false; if (ids.length) { hold = { ids: ids, here: {} }; drawHold(); } }
+  function held() {
+    var p = V.player;
+    if (!p.video.paused) p.video.pause();
+    send();
+    drawHold();
+  }
+  function endHold() { if (hold) clearTimeout(hold.T); hold = null; var b = V.player && V.$('.party-wait', V.player.host); if (b && b.parentNode) b.parentNode.removeChild(b); }
+  function release() {
+    if (!hold) return;
+    endHold();
+    var v = V.player.video;
+    if (V.player.started && v.paused) { var pl = v.play(); if (pl && pl.catch) pl.catch(function () {}); }
+    // (Just then on its way to another copy of the film, which starts as this one stood: paused. It plays once it's there.)
+    else if (!V.player.started) goOn = true;
+    // (Nobody who was asked can come: a film like any other.)
+    if (cur.members.length < 2 && !(cur.invited || []).some(function (x) { return x.s === 'asked'; })) { leave(); if (V.watch.side === 'party') V.closeSide(); return; }
+    setTimeout(send, 0);
+  }
+  var goOn = false;
+  function lookHold() {
+    if (!hold || !cur) return;
+    var st = function (id) { return cur.members.indexOf(id) >= 0 ? 'here' : (cur.invited || []).some(function (x) { return x.id === id && x.s === 'no'; }) ? 'no' : ''; };
+    var here = hold.ids.filter(function (id) { return st(id) === 'here'; }), out = hold.ids.filter(function (id) { return !st(id); });
+    drawHold();
+    clearTimeout(hold.T);
+    // (A moment for it to be ready on their screen too.)
+    if (!out.length && here.length) hold.T = setTimeout(release, 2500);
+  }
+  function drawHold() {
+    var host = V.player && V.player.host;
+    if (!hold || !cur || !host || !V.player.started) return; // (still loading: that has the middle of the screen)
+    var b = V.$('.party-wait', host);
+    if (!b || !b.parentNode) {
+      b = document.createElement('div');
+      b.className = 'party-wait';
+      b.setAttribute('role', 'status');
+      (V.$('.vp', host) || host).appendChild(b);
+      b.onclick = function (e) { e.stopPropagation(); if (e.target.closest('[data-now]')) release(); };
+    }
+    var name = function (id) { return (V.profileById(id) || {}).name || ''; }, no = (cur.invited || []).filter(function (x) { return x.s === 'no'; }).map(function (x) { return x.id; });
+    var out = hold.ids.filter(function (id) { return cur.members.indexOf(id) < 0 && no.indexOf(id) < 0; }), here = hold.ids.filter(function (id) { return cur.members.indexOf(id) >= 0; });
+    var said = out.length ? V.t('Waiting for {names}…', { names: out.map(name).join(', ') }) : here.length ? V.t('Everyone’s here') : V.t('{names} can’t just now', { names: hold.ids.map(name).join(', ') });
+    b.innerHTML = '<div class="pw-f">' + hold.ids.map(function (id) { return '<span class="pw-a' + (here.indexOf(id) >= 0 ? ' here' : '') + '">' + V.avatar((V.profileById(id) || {}).avatar || 0, 'sm') + (here.indexOf(id) >= 0 ? '<i>' + V.icon('check') + '</i>' : '') + '</span>'; }).join('') + '</div><b>' + V.esc(said) + '</b>' + (here.length && !out.length ? '' : '<button type="button" class="btn sm primary" data-now>' + (out.length || here.length ? V.t('Start now') : V.t('Watch anyway')) + '</button>');
+    if (V.tvMode) { var n = V.$('[data-now]', b); if (n) n.focus(); }
+  }
+
+  // ---------------------------------------------------------------- being asked
+  // An invitation waits for an answer: a card at the top of a phone or a computer, on a TV a question that has the remote.
+  // Over a film that fills the screen it's small and goes again; it's back when that's paused, made small or over. It goes
+  // by itself when it's answered on another of this person's screens, or the party is over.
+  var asks = {}, box = null, boxOf = '';
+  var full = function () { return !!(V.watch && V.watch.it && !V.watch.mini && !V.watch.dock); };
+  function askedTo(a) {
+    if (!a || !a.id || (cur && cur.id === a.id) || (S.settings && S.settings.allowParties === false) || (S.profile && S.profile.guest)) return;
+    // (Asked for from here: that's the yes.)
+    if (hoped[a.by] > Date.now()) { delete hoped[a.by]; join(a.id); return; }
+    asks[a.id] = a;
+    showAsk(a);
+  }
+  function drop(id) { delete asks[id]; if (boxOf === id) shut(); }
+  function shut() { var b = box; box = null; boxOf = ''; if (!b) return; clearTimeout(b._T); if (b._finish) b._finish(null); else if (b.parentNode) b.parentNode.removeChild(b); }
+  function answer(id, yes) {
+    var a = asks[id];
+    drop(id);
+    if (a && a.wants) { if (yes) letIn(a.by); return; }
+    if (yes) join(id); else V.api('/api/party/' + id + '/decline', { method: 'POST' }).catch(function () {});
+  }
+  function showAsk(a, again) {
+    if (box && boxOf === a.id && !again) return;
+    shut();
+    var who = V.profileById(a.by), name = who ? who.name : V.t('Someone'), quiet = full() && !(V.player.started && V.player.video.paused), it = V.entry(a.k), sh = it && V.showOf ? V.showOf(it) : a.sk && V.entry(a.sk);
+    var what = V.esc(sh && a.t === 'episode' ? sh.n + (it ? ' · ' + V.epLabel(it) : '') : a.n || '');
+    // (wants: this one is watching, and somebody would like to watch along.)
+    var title = a.wants ? V.t('{name} would like to watch along', { name: name }) : V.t('{name} wants to watch with you', { name: name }), yes = a.wants ? V.t('Together') : V.t('Join'), said = V.esc(title);
+    boxOf = a.id;
+    if (V.tvMode && !quiet) {
+      var at = Date.now();
+      V.dialog({ title: title, cls: 'ask-dlg', body: '<div class="ask-b">' + V.art(a.i, a.n, 'art') + '<div>' + V.avatar(who ? who.avatar : 0, 'sm') + '<b>' + what + '</b></div></div>',
+        actions: [{ label: V.t('Not now'), value: 'no' }, { label: yes, primary: true, fn: function () { return Date.now() - at < 700 ? false : 'yes'; } }], // (an OK meant for what was on the screen a moment ago isn't an answer)
+        onOpen: function (d) { box = d; },
+        onClose: function (v) { if (box && boxOf === a.id) { box = null; boxOf = ''; answer(a.id, v === 'yes'); } } });
+      return;
+    }
+    var b = box = document.createElement('div');
+    b.className = 'ask' + (quiet ? ' quiet' : '');
+    b.setAttribute('role', 'alertdialog'); b.setAttribute('aria-label', title);
+    b.innerHTML = '<span class="ask-a">' + V.avatar(who ? who.avatar : 0, 'sm') + '</span><span class="ask-t"><b class="truncate">' + said + '</b><small class="truncate">' + what + '</small></span>' +
+      (quiet && V.tvMode ? '<small class="ask-h">' + V.t('Pause to answer') + '</small>' : '<span class="ask-x"><button type="button" class="btn sm" data-no>' + V.t('Not now') + '</button><button type="button" class="btn sm primary" data-yes>' + yes + '</button></span>');
+    b.onclick = function (e) { e.stopPropagation(); if (e.target.closest('[data-yes]')) answer(a.id, true); else if (e.target.closest('[data-no]')) answer(a.id, false); };
+    // (In the player when that fills the screen: with the browser's own full screen nothing else is seen.)
+    (full() ? V.$('.vp', V.player.host) || document.body : document.body).appendChild(b);
+    if (quiet) b._T = setTimeout(function () { if (box === b) { box = null; boxOf = ''; if (b.parentNode) b.parentNode.removeChild(b); } }, 15000);
+    else if (navigator.vibrate) try { navigator.vibrate([60, 60, 60]); } catch (e) {}
+  }
+  /** What's still to be answered, once there's no film in the way (any more). */
+  function askAgain() { var id = Object.keys(asks).pop(); if (id && (!box || (box.classList && box.classList.contains('quiet')))) showAsk(asks[id], true); }
+  // (Asked while this device was off, or the app closed: found when it connects.)
+  var look = V.debounce(function () {
+    if (!S.profile || S.profile.guest || (S.settings && S.settings.allowParties === false)) return;
+    V.api('/api/parties').then(function (list) {
+      if (!Array.isArray(list)) return;
+      Object.keys(asks).forEach(function (id) { if (!asks[id].wants && !list.some(function (p) { return p.id === id; })) drop(id); });
+      list.forEach(function (p) { if (p.members.indexOf(me()) < 0 && (p.invited || []).some(function (x) { return x.id === me() && x.s === 'asked'; }) && !asks[p.id]) askedTo({ id: p.id, by: p.host, k: p.k, sk: p.sk, n: p.n, t: p.t, i: p.i }); });
+    }).catch(function () {});
+  }, 2500);
   /**
    * Started here (joined, another title, or a jump a conversion had to be started again for): the host says where it is;
    * everyone else goes by what the party is doing now. (A pause that came while this one was still loading was lost, and
@@ -273,11 +558,13 @@ V.party = (function () {
     var first = joined;
     if (!cur || !V.player.started || !V.watch.it || V.watch.it.k !== cur.k || waiting) return;
     joined = null;
+    if (hold) { held(); return; }
+    if (goOn) { goOn = false; if (V.player.video.paused) { var pg = V.player.video.play(); if (pg && pg.catch) pg.catch(function () {}); } send(); return; }
     if (cur.host === me()) { if (!V.player.video.paused) send(true); return; }
     // (As it was made, before the host has said anything: nobody has paused it.)
-    if (first && cur.state === first && !first.playing && !first.pos) return;
+    if (first && cur.state === first && !first.playing && !first.pos && !first.from) return;
     // (Someone has just jumped, and the host may be starting too: how far on the others really are, it says itself.)
-    follow(cur.state, true, !first && !cur.state.quiet);
+    follow(cur.state, true, !first && !cur.state.quiet, true);
   }
 
   // quiet: only where this one is — the host's word every 12 seconds — not something its viewer did.
@@ -320,12 +607,18 @@ V.party = (function () {
    * it's back: it did that every 12 seconds, for as long as the film lasted. A few seconds off is made up by playing a
    * little faster or slower for about 20 seconds; further off, it starts again as far ahead as starting takes. (3.0.10)
    */
-  function follow(st, soft, near) {
+  function follow(st, soft, near, fresh) {
     var p = V.player;
     if (!p.started) { if (p.vod && !soft) p.seek(target(st), true); return; } // (the rest once it has started: see started)
     var rate = st.rate || 1, x = 0, ms = 0;
     if (p.vod) {
       var t = target(st), off = t - p._seekFrom(), again = !!(p.sessionId || p.mb);
+      // (3.2.0: a second apart was let be, and two phones in one room were an echo of each other. Paused: on the same picture.
+      // Playing: made up for in the next seconds, too little faster or slower to be heard.)
+      if (Math.abs(off) <= 1.5 && Math.abs(off) > (st.playing ? 0.25 : 0.12)) {
+        if (!st.playing || (fresh && loaded(p, t))) { if (loaded(p, t)) p.seek(t, true); } // (fresh: only just started here, nobody minds a small jump)
+        else { x = off > 0 ? 1.05 : 0.95; ms = Math.abs(off / rate / 0.05) * 1000; }
+      }
       if (Math.abs(off) > 1.5) {
         if (loaded(p, t)) p.seek(t, true);
         else if (near && st.playing && Math.abs(off) > 8) off = 0;
@@ -358,8 +651,8 @@ V.party = (function () {
     }).then(function (p) {
       if (!cur || cur.id !== id) return;
       if (typeof p.now === 'number') skew = p.now - Date.now();
-      cur.members = p.members; cur.host = p.host; cur.hostOnly = p.hostOnly; cur.chat = p.chat;
-      drawMembers(); drawChat();
+      cur.members = p.members; cur.host = p.host; cur.hostOnly = p.hostOnly; cur.chat = p.chat; cur.invited = p.invited; cur.away = p.away;
+      drawMembers(); drawChat(); lookHold();
       waiting = 0;
       if (typeof p.share === 'boolean' && p.share !== !!cur.share) apply({ party: id, kind: 'settings', hostOnly: p.hostOnly, share: p.share });
       if (V.player.started) apply({ party: id, kind: 'state', state: p.state, k: p.k, sk: p.sk, n: p.n, t: p.t, i: p.i });
@@ -368,7 +661,28 @@ V.party = (function () {
 
   function changeItem(it) { if (cur && it) setTimeout(send, 800); }
 
+  var leaving = {}; // (who → the timer after which they count as gone)
+  function hasLeft(id, led) {
+    cur.members = cur.members.filter(function (x) { return x !== id; }); cur.away = (cur.away || []).filter(function (x) { return x !== id; });
+    var l = V.profileById(id), gone = V.t('{name} left.', { name: l ? l.name : V.t('Someone') });
+    if (alone(gone)) return;
+    V.toast(gone + (led && cur.hostOnly ? ' ' + V.t('You’re in charge now.') : ''));
+    drawMembers(); drawShare();
+    if (hold) lookHold();
+  }
+  /** Nobody else is in it any more, nor still to come: this one is a film like any other again. */
+  function alone(why) {
+    if (!cur || cur.members.length > 1 || (cur.invited || []).some(function (x) { return x.s === 'asked'; })) return false;
+    endHold();
+    leave();
+    if (V.watch.side === 'party') V.closeSide();
+    V.toast(why + ' ' + V.t('You’re watching on your own now.'), { ms: 6000 });
+    return true;
+  }
+
   function apply(d) {
+    if (d.kind === 'ask') { if (V.watch.it) askedTo({ id: 'w:' + d.who, by: d.who, wants: true, k: V.watch.it.k, sk: V.watch.it.sk, n: V.watch.it.n, t: V.watch.it.t, i: V.watch.it.i }); return; }
+    if ((d.kind === 'over' || ((d.kind === 'join' || d.kind === 'no') && d.who === me())) && (!cur || cur.id !== d.party)) drop(d.party);
     if (!cur || d.party !== cur.id) return;
     var p = V.player;
     if (d.kind === 'state') {
@@ -385,8 +699,14 @@ V.party = (function () {
       // at the same moment each did what the other had, and stayed apart; someone's Skip was undone by the host's place
       // from a moment before.)
       if (waiting && Date.now() - waiting < 8000) return;
+      // (Somebody who's here already has pressed play: no more waiting for the rest.)
+      if (hold && d.state.playing) endHold();
       if (d.k !== (V.watch.it && V.watch.it.k)) { var nit = V.entry(d.k); if (nit) { V.play(nit, { startAt: nit.t === 'live' || nit.t === 'radio' ? 0 : target(d.state), fromParty: true }); openedAt = Date.now(); }
-        else if (d.sk) V.entryOf(d.k, d.sk).then(function (e) { if (e && cur && cur.id === d.party && cur.k === d.k) apply({ party: d.party, kind: 'state', state: cur.state, k: cur.k, sk: cur.sk, n: cur.n, t: cur.t, i: cur.i }); });
+        else V.entryOf(d.k, d.sk).catch(function () { return null; }).then(function (e) {
+          // (Not one this profile has: on with what's playing here, out of the party, and said — it was in a party that
+          // watched something else.)
+          if (!e && cur && cur.id === d.party && cur.k === d.k) { leave(); V.toast(V.t('They went on to something that isn’t on your profile. You’ve left the watch party.'), { ms: 8000 }); return; }
+          if (e && cur && cur.id === d.party && cur.k === d.k) apply({ party: d.party, kind: 'state', state: cur.state, k: cur.k, sk: cur.sk, n: cur.n, t: cur.t, i: cur.i }); });
         return; } // (live: from the edge, as on joining)
       // (What to say on the screen: only a play or a pause — the host's place comes again every 12 seconds, and each
       // time everyone else read "Alex pressed play". Nor one that's still loading: its video says "paused".)
@@ -394,12 +714,41 @@ V.party = (function () {
       follow(d.state, !!d.state.quiet);
       var who = V.profileById(d.state.by);
       if (who && pressed) p.osd(who.name + (d.state.playing ? ' ' + V.t('pressed play') : ' ' + V.t('paused')), 1500);
-    } else if (d.kind === 'chat') { if (d.id && cur.chat.some(function (x) { return x.id === d.id; })) return; cur.chat.push(d); drawChat(); if (V.watch.side !== 'party') { var w = V.profileById(d.who); p.osd((w ? w.name + ': ' : '') + d.text, 4000); } }
+    } else if (d.kind === 'chat') { if (d.id && cur.chat.some(function (x) { return x.id === d.id; })) return; cur.chat.push(d); drawChat(); if (V.watch.side !== 'party' && d.who !== me()) { unheard++; count(); said(d); } }
     else if (d.kind === 'emoji') floatEmoji(d.emoji);
-    else if (d.kind === 'join') { if (cur.members.indexOf(d.who) < 0) cur.members.push(d.who); var j = V.profileById(d.who); if (j && d.who !== me()) V.toast(V.t('{name} joined the party', { name: j.name })); drawMembers(); if (cur.host === me()) setTimeout(send, 500); }
+    else if (d.kind === 'join') {
+      clearTimeout(leaving[d.who]); delete leaving[d.who];
+      var again = cur.members.indexOf(d.who) >= 0;
+      if (!again) cur.members.push(d.who);
+      cur.invited = (cur.invited || []).filter(function (x) { return x.id !== d.who; }); cur.away = (cur.away || []).filter(function (x) { return x !== d.who; });
+      var j = V.profileById(d.who); if (j && d.who !== me() && !again) V.toast(V.t('{name} is here', { name: j.name }));
+      drawMembers();
+      if (hold) lookHold(); else if (cur.host === me()) setTimeout(send, 500);
+    }
+    else if (d.kind === 'asked') { cur.invited = (cur.invited || []).filter(function (x) { return x.id !== d.who; }).concat([{ id: d.who, s: 'asked' }]); drawMembers(); }
+    else if (d.kind === 'no') {
+      cur.invited = (cur.invited || []).filter(function (x) { return x.id !== d.who; }).concat([{ id: d.who, s: 'no' }]);
+      var nn = V.profileById(d.who), can = V.t('{names} can’t just now', { names: nn ? nn.name : V.t('Someone') });
+      drawMembers();
+      if (hold) lookHold(); else if (!alone(can + '.')) V.toast(can);
+    }
+    // (Their devices are gone — a battery, the app closed: the others go on, and see it. They're back in as they come back.)
+    else if (d.kind === 'away' || d.kind === 'back') {
+      cur.away = (cur.away || []).filter(function (x) { return x !== d.who; }).concat(d.kind === 'away' ? [d.who] : []);
+      var aw = V.profileById(d.who);
+      if (aw && d.who !== me()) p.osd(d.kind === 'away' ? V.t('{name}’s screen has gone — carry on, or wait', { name: aw.name }) : V.t('{name} is back', { name: aw.name }), 3000);
+      drawMembers();
+    }
+    else if (d.kind === 'over') { leave(true); if (V.watch.side === 'party') V.closeSide(); V.toast(V.t('That watch party has ended.')); }
     // (Left on another of this person's screens; this one stays.)
     else if (d.kind === 'leave' && d.who === me()) resync();
-    else if (d.kind === 'leave') { cur.members = cur.members.filter(function (x) { return x !== d.who; }); cur.host = d.host; var l = V.profileById(d.who); if (l) V.toast(V.t('{name} left the party', { name: l.name })); drawMembers(); drawShare(); }
+    else if (d.kind === 'leave') {
+      var led = cur.host !== me() && d.host === me();
+      cur.host = d.host;
+      // (A moment first: someone in it on two screens, who leaves it on one, is back in it at once from the other.)
+      clearTimeout(leaving[d.who]);
+      leaving[d.who] = setTimeout(function () { delete leaving[d.who]; if (cur && cur.id === d.party) hasLeft(d.who, led); }, 1000);
+    }
     else if (d.kind === 'settings') {
       cur.hostOnly = d.hostOnly;
       if (typeof d.share === 'boolean' && d.share !== !!cur.share) {
@@ -425,11 +774,12 @@ V.party = (function () {
 
   function renderSide(side, head) {
     if (!cur) { side.innerHTML = head(V.t('Watch party')) + '<p class="dim">' + V.t('Not in a party.') + '</p>'; return; }
+    unheard = 0; count();
     side.innerHTML = head(V.t('Watch party')) + '<div class="party-members"></div><div class="party-chat" role="log"></div>' +
       '<div class="party-react">' + V.REACTIONS.map(function (e) { return '<button class="react-btn" data-emoji="' + e + '" aria-label="' + V.t('React {e}', { e: e }) + '">' + e + '</button>'; }).join('') + '</div>' +
-      '<form class="party-form"><input class="input" placeholder="' + V.t('Say something') + '" maxlength="500" aria-label="' + V.t('Chat message') + '"><button class="icon-btn" aria-label="' + V.t('Send') + '">' + V.icon('send') + '</button></form>' +
-      '<div class="party-share"></div>' +
-      '<button class="btn block ghost" data-invite>' + V.icon('plus') + ' ' + V.t('Invite more') + '</button><button class="btn block danger" data-leave>' + V.t('Leave the party') + '</button>';
+      '<form class="party-form"><input class="input" placeholder="' + V.t('Say something') + '" maxlength="500" aria-label="' + V.t('Chat message') + '" enterkeyhint="send"><button class="icon-btn" aria-label="' + V.t('Send') + '">' + V.icon('send') + '</button></form>' +
+      '<div class="party-acts"><button class="btn sm" data-invite>' + V.icon('plus') + ' ' + V.t('Ask someone') + '</button><button class="btn sm danger" data-leave>' + V.t('Leave') + '</button></div>' +
+      '<details class="party-more"><summary>' + V.t('More choices') + '</summary><div class="party-share"></div></details>';
     drawMembers(); drawChat(); drawShare();
     V.$('.party-form', side).onsubmit = function (e) { e.preventDefault(); var inp = V.$('input', side); var t = inp.value.trim(); if (!t) return; inp.value = ''; V.api('/api/party/' + cur.id + '/chat', { body: { text: t } }).catch(function (x) { if (over(x)) return; V.fail(x); if (!inp.value) inp.value = t; }); };
     // The side panel element is reused, so replace (not add) our listener each time it's drawn.
@@ -437,15 +787,37 @@ V.party = (function () {
     side._partyClick = function (e) {
       var b;
       if ((b = e.target.closest('[data-emoji]'))) { e.stopPropagation(); V.api('/api/party/' + cur.id + '/chat', { body: { emoji: b.dataset.emoji } }).catch(V.fail); }
-      else if (e.target.closest('[data-leave]')) { e.stopPropagation(); leave(); V.closeSide(); }
+      else if (e.target.closest('[data-leave]')) { e.stopPropagation(); leave(); V.closeSide(); V.toast(V.t('You’ve left. The film goes on here.')); }
       else if (e.target.closest('[data-invite]')) { e.stopPropagation(); invite(); }
     };
     side.addEventListener('click', side._partyClick);
   }
+  /** Who's in it: here, gone for a moment, still to come. */
   function drawMembers() {
+    count();
     var box = V.$('.party-members', V.player.host);
     if (!box || !cur) return;
-    box.innerHTML = cur.members.map(function (id) { var p = V.profileById(id); return p ? '<span class="pm" title="' + V.esc(p.name) + '">' + V.avatar(p.avatar, 'xs') + V.esc(p.name) + (id === cur.host ? ' <small class="dim">' + V.t('host') + '</small>' : '') + '</span>' : ''; }).join('');
+    var one = function (id, cls, note) { var p = V.profileById(id); return p ? '<span class="pm' + cls + '" title="' + V.esc(p.name) + (note ? ' — ' + note : '') + '">' + V.avatar(p.avatar, 'xs') + V.esc(p.name) + (note ? ' <small class="dim">' + note + '</small>' : '') + '</span>' : ''; };
+    box.innerHTML = cur.members.map(function (id) { var gone = (cur.away || []).indexOf(id) >= 0; return one(id, gone ? ' away' : '', gone ? V.t('gone just now') : id === cur.host ? V.t('host') : ''); }).join('') +
+      (cur.invited || []).map(function (x) { return one(x.id, ' away', x.s === 'no' ? V.t('can’t now') : V.t('asked')); }).join('');
+  }
+  // On the player's button: how many are watching, and a dot for words not read yet.
+  var unheard = 0;
+  function count() {
+    var b = V.player && V.$('[data-a=party]', V.player.host);
+    if (!b || !b.setAttribute) return;
+    if (cur) b.setAttribute('data-pn', cur.members.length); else b.removeAttribute('data-pn');
+    b.classList.toggle('unheard', !!(cur && unheard));
+  }
+  /** What somebody says, over a corner of the picture for a few seconds, when the chat isn't open. */
+  function said(d) {
+    var host = V.player.host, w = V.profileById(d.who), b = V.$('.party-say', host);
+    if (!b || !b.parentNode) { b = document.createElement('div'); b.className = 'party-say'; b.setAttribute('role', 'status'); (V.$('.vp', host) || host).appendChild(b); b.onclick = function (e) { e.stopPropagation(); V.openSide('party'); }; }
+    var x = document.createElement('div');
+    x.innerHTML = V.avatar(w ? w.avatar : 0, 'xs') + '<span><b>' + V.esc(w ? w.name : '') + '</b> ' + V.esc(d.text) + '</span>';
+    b.appendChild(x);
+    if (b.children && b.children.length > 3) b.removeChild(b.children[0]);
+    setTimeout(function () { if (x.parentNode) x.parentNode.removeChild(x); }, 7000);
   }
   /** "Share one connection": the host can switch it; everyone sees whether it's on. */
   function drawShare() {
@@ -460,32 +832,72 @@ V.party = (function () {
   function drawChat() {
     var box = V.$('.party-chat', V.player.host);
     if (!box || !cur) return;
-    box.innerHTML = cur.chat.map(function (m) { var p = V.profileById(m.who); return '<div class="pc' + (m.who === me() ? ' mine' : '') + '"><b>' + V.esc(p ? p.name : '') + '</b> ' + V.esc(m.text) + '</div>'; }).join('') || '<p class="dim small">' + V.t('Chat with everyone in the party here.') + '</p>';
+    box.innerHTML = cur.chat.map(function (m) { var p = V.profileById(m.who); return '<div class="pc' + (m.who === me() ? ' mine' : '') + '">' + (m.who === me() ? '' : '<b>' + V.esc(p ? p.name : '') + '</b> ') + V.esc(m.text) + '</div>'; }).join('') || '<p class="dim small">' + V.t('Chat with everyone in the party here.') + '</p>';
     box.scrollTop = box.scrollHeight;
   }
   function invite() {
-    var soc = S.socialCache;
-    var others = soc ? soc.profiles.filter(function (p) { return cur.members.indexOf(p.id) < 0; }) : [];
-    V.dialog({ title: V.t('Invite to the party'), body: others.length ? '<div class="pick-people">' + others.map(function (p) { return '<label class="person"><input type="checkbox" value="' + p.id + '">' + V.avatar(p.avatar, 'sm') + '<span>' + V.esc(p.name) + '</span></label>'; }).join('') + '</div>' : '<p>' + V.t('Everyone’s already here.') + '</p>',
-      actions: [{ label: V.t('Cancel') }, { label: V.t('Invite'), primary: true, fn: function (d) { return Promise.all(V.$$('input:checked', d).map(function (x) { return V.api('/api/messages', { body: { to: x.value, text: V.t('Join my watch party: {n}', { n: cur.n }), party: cur.id, item: { k: cur.k, sk: cur.sk, n: cur.n, t: cur.t, i: cur.i } } }); })).then(function () { V.toast(V.t('Invited')); }); } }] });
+    var it = { k: cur.k, sk: cur.sk, n: cur.n, t: cur.t, i: cur.i };
+    V.dialog({ title: V.t('Ask someone'), cls: 'people-dlg', body: '<div class="faces" tabindex="-1" autofocus><div class="spinner"></div></div>', actions: [{ label: V.t('Done'), primary: true }],
+      onOpen: function (d, finish) {
+        V.peopleFor(it).then(function (ppl) {
+          if (!cur) return finish();
+          var left = ppl.filter(function (p) { return cur.members.indexOf(p.id) < 0; }), box = V.$('.faces', d);
+          if (!left.length) { finish(); V.toast(V.t('Everyone’s already here.')); return; }
+          box.innerHTML = left.map(function (p) { return V.face(p, false); }).join('');
+          var f0 = V.$('.face:not([disabled])', box); if (f0) f0.focus({ preventScroll: true });
+          box.onclick = function (e) {
+            var f = e.target.closest('.face');
+            if (!f || f.disabled || f.getAttribute('aria-pressed') === 'true' || !cur) return;
+            f.setAttribute('aria-pressed', 'true'); V.$('small', f).textContent = V.t('Asked');
+            V.api('/api/messages', { body: { to: f.dataset.p, text: 'Join my watch party: ' + cur.n, party: cur.id, item: it } }).catch(function (x) { f.setAttribute('aria-pressed', 'false'); V.fail(x); });
+          };
+        }).catch(function (e) { finish(); V.fail(e); });
+      } });
   }
   function leave(gone) {
     if (!cur) return;
-    var id = cur.id;
-    cur = null;
+    var id = cur.id, bye = V.player && V.$('.party-say', V.player.host);
+    cur = null; unheard = 0; goOn = false;
+    endHold();
+    if (bye && bye.parentNode) bye.parentNode.removeChild(bye);
     clearInterval(hb); setPace(pace ? pace.rate : (V.player && V.player.video ? V.player.video.playbackRate : 1));
     document.body.classList.remove('in-party');
-    var b = V.$('[data-a=party]', V.player.host); if (b) b.classList.remove('on');
+    var b = V.$('[data-a=party]', V.player.host); if (b) { b.classList.remove('on'); if (b.removeAttribute) b.removeAttribute('data-pn'); }
     if (gone !== true) V.api('/api/party/' + id + '/leave', { method: 'POST' }).catch(function () {});
   }
   function leaveConfirm() { V.confirm(V.t('Leave the watch party?'), { ok: V.t('Leave') }).then(function (ok) { if (ok) { leave(); V.closePlayer(); } }); }
 
+  // (The chat open on a wide screen: beside the picture, which makes room for it, not over it.)
+  ['openSide', 'closeSide'].forEach(function (n) {
+    var f = V[n];
+    if (!f) return;
+    V[n] = function () { var r = f.apply(this, arguments), h = V.player && V.player.host; if (h && h.classList) h.classList.toggle('beside', V.watch.side === 'party' && !V.tvMode); return r; };
+  });
   V.on('party', apply);
-  V.on('caught-up', resync);
+  V.on('caught-up', function () { resync(); look(); });
+  V.on('rt:connected', look);
+  V.on('message', function (m) { if (m.party && m.item && m.from !== me()) askedTo({ id: m.party, by: m.from, k: m.item.k, sk: m.item.sk, n: m.item.n, t: m.item.t, i: m.item.i }); });
+  // (The film paused, made small or over: what was asked meanwhile.)
+  V.on('stopped', function () { Object.keys(asks).forEach(function (id) { if (asks[id].wants) drop(id); }); });
+  ['stopped', 'dock', 'route'].forEach(function (n) { V.on(n, function () { setTimeout(askAgain, 300); }); });
+  V.on('player-started', function () {
+    var v = V.player.video;
+    if (!v || v._askHooked || !v.addEventListener) return;
+    v._askHooked = true;
+    v.addEventListener('play', function () { if (box && box._finish && full()) shut(); }); // (played on without an answer: out of the way again)
+    v.addEventListener('pause', function () { if (V.player.started && !v.ended && !cur) setTimeout(function () { if (v.paused) askAgain(); }, 600); });
+  });
+  // (The app closed, the page loaded again: out of it now, and the others know, not after five minutes.)
+  if (window.addEventListener) window.addEventListener('pagehide', function (e) { if (cur && !e.persisted) V.api('/api/party/' + cur.id + '/leave', { method: 'POST', keepalive: true }).catch(function () {}); });
   V.on('player-started', function () { setTimeout(started, 0); }); // (after the player has set its viewer's own speed)
   return {
     startDialog: startDialog, join: join, leave: leave, leaveConfirm: leaveConfirm, renderSide: renderSide, changeItem: changeItem, send: send,
     get current() { return cur; },
-    onUserAction: function () { if (cur) send(); },
+    onUserAction: function () { if (hold && V.player.started && !V.player.video.paused) endHold(); if (cur) send(); },
+    asked: askedTo, withThem: withThem,
+    /** Said from the phone that is this screen's remote (watch.js). */
+    say: function (d) { if (cur) V.api('/api/party/' + cur.id + '/chat', { body: d.emoji ? { emoji: d.emoji } : { text: d.text } }).catch(function (e) { if (!over(e)) V.fail(e); }); },
+    others: function () { return cur ? cur.members.filter(function (x) { return x !== me(); }).map(function (x) { return (V.profileById(x) || {}).name || ''; }).filter(Boolean) : null; }, waiting: function () { return !!hold; },
   };
 })();
+

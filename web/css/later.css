@@ -1,0 +1,127 @@
+/* 3.2.0: what's kept for later: Recordings (web/js/dvr.js), Downloads, the queue and multiview's list of channels. */
+
+/* ---- Record buttons: beside a programme, in the player, on the guide's tiles */
+.dvr-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: var(--danger); animation: nbPulse 1.4s ease-in-out infinite; }
+.dvr-pb { color: var(--dim); }
+.dvr-pb.on, .dvr-pb.on .i { color: var(--danger); }
+.vp .vz [data-a=rec].on .i { color: #ff4b4b; }
+html.tv .vp .vz [data-a=rec].on:focus .i { color: #d11; }
+.gp.rec b::before { content: ''; display: inline-block; width: .6rem; height: .6rem; margin-right: .35rem; border-radius: 50%; background: var(--danger); }
+.g-rec.on { color: var(--text); font-weight: 700; }
+.g-rec i { display: inline-block; width: .62rem; height: .62rem; border-radius: 50%; background: var(--danger); margin-right: .35rem; }
+@media (max-width: 760px) { .ol-i .dvr-pb { display: none; } }
+
+/* ---- Recordings */
+.sv-h { align-items: flex-end; margin-bottom: .9rem; }
+.sv-h > div:first-child { margin-right: auto; min-width: 0; }
+.sv-h h1 { margin: 0; }
+.sv-h .page-tools .btn { max-width: 24rem; }
+.sv-back { display: inline-flex; align-items: center; margin: 0 0 .35rem -.2rem; padding: .3rem .5rem .3rem 0; color: var(--dim); text-decoration: none; font-weight: 600; font-size: .95rem; }
+.sv-back .i { width: 1.1rem; height: 1.1rem; margin-right: .25rem; }
+.sv-back:hover { color: var(--text); }
+.sv-room { margin: .25rem 0 0; font-size: .95rem; }
+.sv-room:empty { display: none; }
+.sv-s { margin: 0 0 1.4rem; }
+.sv-s h2 { font-size: 1.15rem; margin: 0 0 .55rem; }
+.sv-sh { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: .45rem; min-height: 2.1rem; }
+.sv-sh h2 { margin: 0; white-space: nowrap; }
+.sv-sh .btn { margin-left: .8rem; white-space: nowrap; }
+.sv-sh .sv-err { margin-left: .6rem; }
+.sv-s h2 .dim { font-size: .9rem; font-weight: 600; margin-left: .25rem; }
+.sv-g, .sv-grid, .sv-list { list-style: none; margin: 0; padding: 0; }
+.sv-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; }
+.sv-t { display: flex; align-items: center; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding-right: .5rem; }
+.sv-t.s-recording { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); }
+.sv-tb { display: flex; align-items: center; flex: 1; min-width: 0; padding: .55rem .3rem .55rem .6rem; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+span.sv-tb { cursor: default; }
+button.sv-tb:hover { background: var(--card2); }
+.sv-tb > .i { flex: none; width: 1.2rem; height: 1.2rem; color: var(--dim); margin-left: .4rem; }
+.sv-ti { position: relative; flex: none; width: 4.4rem; height: 2.9rem; margin-right: .75rem; border-radius: 8px; overflow: hidden; background: var(--card2); }
+.sv-ti .art, .sv-pic .art { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: none; border-radius: 0; }
+.sv-ti .art img, .sv-pic .art img { width: 100%; height: 100%; object-fit: cover; }
+.sv-ti .sv-logo img { object-fit: contain; padding: .3rem; }
+.sv-ti .ini { font-size: .8rem; font-weight: 700; color: var(--dim); }
+.sv-ti .sv-up img { object-position: center 25%; }
+.sv-ti > .i { position: absolute; left: 50%; top: 50%; width: 1.7rem; height: 1.7rem; margin: -.85rem 0 0 -.85rem; padding: .35rem; border-radius: 50%; background: rgba(0, 0, 0, .6); color: #fff; }
+.sv-m { display: block; flex: 1; min-width: 0; line-height: 1.35; }
+.sv-m > b, .sv-m > span { display: block; }
+.sv-m > .dim { font-size: .88rem; }
+.sv-m .bar { position: static; height: 4px; margin-top: .4rem; border-radius: 2px; background: var(--card2); overflow: hidden; }
+.sv-m .bar i { display: block; height: 100%; background: var(--danger); }
+.sv-w { color: var(--text); }
+.sv-err { font-size: .85rem; color: var(--danger); line-height: 1.3; }
+.sv-again { margin-top: .45rem; }
+.sv-t.sv-two { flex-wrap: wrap; padding-bottom: .6rem; }
+.sv-t.sv-two .sv-tb { flex: 1 1 70%; }
+.sv-t.sv-two .sv-again { margin: 0 0 0 5.75rem; }
+.sv-t > .btn, .sv-t > .icon-btn { flex: none; margin-left: .25rem; }
+@media (pointer: coarse) { html:not(.tv) .sv-t > .icon-btn { width: 44px; height: 44px; } }
+
+.sv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(12.5rem, 17vw, 17rem), 1fr)); gap: 1.4rem 1rem; padding-top: .3rem; }
+.sv-c { min-width: 0; }
+.sv-cb { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-touch-callout: none; }
+.sv-cb > b { display: block; margin-top: .5rem; font-size: 1rem; }
+.sv-cb > small { display: block; font-size: .85rem; margin-top: .1rem; }
+.sv-pic { position: relative; display: block; aspect-ratio: 16/9; border-radius: 12px; overflow: hidden; background: var(--card2); }
+.sv-pic .sv-logo img { object-fit: contain; padding: 18%; }
+.sv-pic .sv-up img { object-position: center 22%; }
+.sv-pic .ini { font-size: 1.5rem; font-weight: 800; color: var(--dim); }
+.sv-pic .bar { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .35); overflow: hidden; }
+.sv-pic .bar i { display: block; height: 100%; background: var(--accent); }
+/* (A programme with several: a pile.) */
+.sv-c.many .sv-pic { box-shadow: 0 -5px 0 -2px var(--card2), 0 -6px 0 -2px var(--line), 0 -10px 0 -5px var(--card), 0 -11px 0 -5px var(--line); }
+.sv-n, .sv-len, .sv-k { position: absolute; top: 8px; right: 8px; padding: .1rem .5rem; border-radius: 6px; background: rgba(0, 0, 0, .68); color: #fff; font-size: .8rem; font-weight: 700; }
+.sv-n { background: var(--accent); color: var(--on-accent, #fff); min-width: 1.6rem; text-align: center; }
+.sv-k { right: auto; left: 8px; padding: .15rem .3rem; }
+.sv-k .i { width: .9rem; height: .9rem; display: block; }
+.sv-go { position: absolute; left: 50%; top: 50%; width: 2.9rem; height: 2.9rem; margin: -1.45rem 0 0 -1.45rem; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .15s; }
+.sv-cb:hover .sv-go, .sv-cb:focus-visible .sv-go, .sv-eb:hover .sv-go, .sv-eb:focus-visible .sv-go { opacity: 1; }
+@media (hover: none) { .sv-go { opacity: .9; } }
+.sv-c.seen .sv-pic .art, .sv-e.seen .sv-pic .art { opacity: .5; }
+.sv-rm { position: absolute; left: 50%; top: 50%; width: 3.2rem; height: 3.2rem; margin: -1.6rem 0 0 -1.6rem; border-radius: 50%; background: var(--danger); color: #fff; display: flex; align-items: center; justify-content: center; }
+.sv-grid.edit .sv-pic .art { opacity: .45; }
+
+.sv-list { max-width: 76rem; }
+.sv-e { display: flex; align-items: center; border-bottom: 1px solid var(--line); padding: .5rem 0; min-width: 0; }
+.sv-eb { display: flex; align-items: center; flex: 1; min-width: 0; padding: .35rem; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sv-eb:hover { background: var(--card); }
+.sv-e .sv-pic { flex: none; width: 11rem; margin-right: 1rem; }
+.sv-st { color: var(--text); }
+.sv-m > .sv-d { display: -webkit-box; margin-top: .2rem; }
+.sv-ea { display: flex; flex: none; margin-left: .5rem; }
+.sv-ea .icon-btn + .icon-btn { margin-left: .3rem; }
+.sv-ea .icon-btn.on { color: var(--accent); }
+
+.tv .sv-cb:focus, .tv .sv-eb:focus, .tv .sv-tb:focus { outline: none; }
+.tv .sv-cb:focus .sv-pic, .tv .sv-eb:focus, .tv .sv-tb:focus { box-shadow: 0 0 0 4px #fff; }
+.tv.theme-light .sv-cb:focus .sv-pic, .tv.theme-light .sv-eb:focus, .tv.theme-light .sv-tb:focus { box-shadow: 0 0 0 4px var(--text); }
+.tv .sv-cb > b { font-size: 1.1rem; }
+.tv .sv-cb > small, .tv .sv-m > .dim { font-size: .95rem; }
+
+@media (max-width: 1180px) { .sv-g { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .sv-g { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+  .sv-h { flex-wrap: wrap; }
+  .sv-sh .sv-err { width: 100%; margin: -.2rem 0 .35rem; }
+  .sv-h .page-tools { width: 100%; }
+  .sv-big { display: none; }
+  .sv-h .page-tools .btn { padding: .5rem .8rem; font-size: .92rem; }
+  .sv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem .7rem; }
+  .sv-cb > b { font-size: .95rem; }
+  .sv-cb > small { font-size: .8rem; }
+  .sv-pic .ini { font-size: 1.2rem; }
+  .sv-go { width: 2.3rem; height: 2.3rem; margin: -1.15rem 0 0 -1.15rem; }
+  .sv-e .sv-pic { width: 7rem; margin-right: .7rem; }
+  .sv-ea { flex-direction: column; margin-left: .2rem; }
+  .sv-ea .icon-btn + .icon-btn { margin: 0; }
+}
+
+/* (My List's tabs, with Recordings and Downloads after them: more than a phone is wide.) */
+@media (max-width: 760px) { .view-mine > .tabs { -webkit-mask-image: linear-gradient(to right, #000 92%, transparent); mask-image: linear-gradient(to right, #000 92%, transparent); } }
+
+/* ---- Downloads */
+.dl-room { display: block; position: static; width: 16rem; max-width: 60vw; height: 6px; margin-top: .5rem; border-radius: 3px; background: var(--card2); overflow: hidden; }
+.dl-room i { display: block; height: 100%; background: var(--accent); }
+.dl-auto { margin-top: 1.2rem; }
+.dl-server h2 { font-size: 1.15rem; margin: 0 0 .55rem; }
+.dl-off { margin-bottom: 1.1rem; }

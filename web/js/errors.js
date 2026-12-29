@@ -9,7 +9,7 @@
   var crumbs = [];
   var queue = [];
   var seen = {}; // fingerprint → { at, n, sent }
-  var sentTotal = 0;
+  var sentTotal = 0, others = 0;
   var timer = null;
   var MAX_PAGE = 40; // reports per page load
   var userSent = []; // when this device sent a viewer's own report (kind "user")
@@ -192,8 +192,12 @@
       if (!mine && /AbortError|ResizeObserver loop|The play\(\) request was interrupted|NotAllowedError: play\(\) failed/i.test((err.name || '') + ': ' + message)) return false;
       var stack = clip(scrub(err.stack || ''), 12000);
       if (askedV && askedV !== appV) stack = stack.split('app.js?v=' + askedV).join('app.js?v=' + appV);
-      var top = (/(app\.js[^\s)]*:\d+:\d+)/.exec(stack) || [])[1] || (err.source ? err.source.line : '');
+      var top = (/((?:app|admin)\.js[^\s)]*:\d+:\d+)/.exec(stack) || [])[1] || (err.source ? err.source.line : '');
       var fp = kind + '|' + message.replace(/\d+/g, '#').slice(0, 160) + '|' + String(top).replace(/\?v=[\w-]+/, '');
+      // (3.2.0: another title that doesn't play for the same reason is news of its own: it wasn't in any report.)
+      // (Ten a page at most: going through the channels of a provider that's down isn't forty reports.)
+      var ik = kind === 'playback' && extra && extra.item && extra.item.k, s0 = ik && seen[fp];
+      if (s0 && s0.k !== ik && Date.now() - s0.at < 5 * 60e3 && (seen[fp + '|' + ik] || others < 10)) { fp += '|' + ik; if (!seen[fp]) others++; }
       var s = seen[fp];
       var now = Date.now();
       if (mine) s = { n: 1 }; // (a viewer's own report: always sent, never counted as a repeat)
@@ -203,6 +207,7 @@
       } else s = seen[fp] = { n: 1 };
       if (sentTotal >= MAX_PAGE && !mine) return;
       s.at = now;
+      if (ik) s.k = ik;
       var count = s.n; s.n = 0;
       if (!mine) sentTotal++;
       queue.push({

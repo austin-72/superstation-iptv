@@ -3,6 +3,158 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.2.0
+
+What search got in 3.1.3, for the rest of the app: every page tried on a phone, a computer and a TV with a real catalogue of
+107,000 titles and channels, the presses counted, and reworked. How many it takes now, and before:
+
+| On a TV, with the remote | Before | Now |
+|---|---|---|
+| Carry on with what you're watching, from Home | 3 | 2 |
+| Down to Top picks on Home | 16 | 4 |
+| From a series' page to the episode you're at | 8–13 | 2 |
+| A recent comedy with good ratings that you haven't seen | 32 | 16 |
+| A game that's on now | 97 | 9 |
+| CNN | 29 | 10 |
+| Pause | 2 | 1 |
+| Turn subtitles on | 9–11 | 5–7 |
+| Record what's on | 11 | 3 |
+| Change a setting, 17 of them from Home | 18 | 11 |
+
+**Home**
+
+- **It starts with what you're in the middle of.** The banner is lower, and more of Continue watching is on the first screen, each
+  with the time that's left. On a phone or a computer the play button on a card starts it; on a TV the remote's play key does.
+- **Taking something out of Continue watching** keeps what you've seen of it (it used to forget which episodes), can be undone,
+  and lasts until you watch it again.
+- **Rows in a better order**, no title twice at the front of two rows, and new episodes of what you watch are in Continue
+  watching. A row can be hidden from its name, and moods are buttons of their own, for films or series. An order you made in
+  Customise stays; one that an old version had saved by itself doesn't.
+- **Right now** has a tile for each person who's watching.
+
+**Movies, Series and My List**
+
+- **One line of buttons, then posters**: six on a phone's first screen where there were two. Every category opens at once, and
+  sorting, sources and filters are behind one button, which says how many titles are left as you press; "Not watched yet"
+  goes with any of them.
+- **Better titles first.** Suggested, Best rated and the rows at the front go by what people know and like: the best rated were
+  mostly titles with a handful of votes. Copies of one title are there once.
+- **A to Z**: a letter with many titles offers the second one, and a finger can run along it.
+- **My List**: Edit takes things out with one press and an Undo; History is by day; the Wishlist has posters, and finds
+  as you type.
+
+**A film's, a series' and a person's page**
+
+- **A series opens where you are**: the seasons on one line, ticked when you've seen them, and the earlier episodes folded away.
+- **A season, or everything up to an episode, can be marked as watched** at once, with an Undo.
+- **Missing episodes are named** in a season that has gaps, and seasons of more than 60 are in fifties.
+- **Play doesn't wait for a slow provider**: it can be pressed after 0.4 seconds where it took 3.
+- **Choosing a source**: lines no longer lie over each other, and copies that read the same are numbered.
+- **A person's page** is best known first, or newest first.
+- **The light theme on a phone** had white text on white there.
+
+**Recommendations**
+
+- **What's worth watching first**: titles that people know and like, one of each film series, and a little different every day.
+  In a trial with 21 made-up viewers the right titles filled 59% of the places, where it was 18%, and *More like this* went from 17% to 48%.
+- **A series you're watching** counts after a restart of the server too, and isn't recommended to you. Christmas films wait for
+  their season.
+
+**Live TV and the guide**
+
+- **Live TV opens on "For you"**: your channels, the games and films on now, channels people know, and tonight. A start you chose
+  yourself stays.
+- **Channels people know come first**, each station once, with its copies last; numbers the admin gave still lead. Your city's
+  stations are chosen once.
+- **What a programme is** is worked out when the guide doesn't say: colours in the guide, films with their poster and rating, live
+  games apart from repeats.
+- **The guide** starts with your favourites, and on a TV tells the whole of the programme you're on; Up and Down keep to the time.
+- **On later**: the best of the next 24 hours, then hour by hour, with your reminders.
+
+**The player**
+
+- **With a remote**: buttons with names, in the order they're wanted. OK pauses; on a channel it goes to Channels. Hold Left or Right
+  to move faster, and the jump comes when you let go. Last channel and Start over have buttons, and Left and Right change the
+  group or the season in the lists. TVs have a layout of their own in Admin → Player layout, without what you left out on the computer.
+- **Subtitles and audio** are on one page, your languages first.
+- **On a phone** a tap no longer presses what only just appeared under it, and Skip intro, Up next, the end of a film and errors fit.
+- **Paused** on a TV or a computer, it says what it's about.
+
+**Children**
+
+- **A child's profile has its own pages**: what they were watching as big pictures that play at one press, and walls of pictures
+  for Movies, Series and Live TV. Settings → Look → *Simple pages for children* turns it off.
+- **What's for children is worked out better.** A rating for older ones beats the provider's category; then what TMDB says, names that
+  are well known, and the category last. What a parent chose by hand always counts, and the admin is told once when something a child
+  was watching has gone.
+- **Children's channels at night**: a cartoon channel that shows comedies for grown-ups isn't shown or played on a child's profile meanwhile.
+- **Children, a page for parents**: the time today, 15 or 30 minutes more, "No more today", and what was watched, with Block and Allow.
+  *On children's profiles…* is in the menu of every title and channel.
+- **Time's up** is a picture, for who can't read yet; a child's search knows characters ("elsa") and forgives spelling ("pepa pig"); on a
+  child's TV Back stops the video; and "Who's watching?" asks before it signs the device out.
+
+**With a TV remote, everywhere**
+
+- **Hold OK on a poster, an episode, a channel or a programme** for its options, the most wanted first; a short press opens or plays it.
+- **Back is where you were**, on what you had opened. It was so 23 times out of 41, now 45 out of 47.
+- **Something is always chosen**, also when a page draws itself again, and Play as soon as it can be pressed. *Undo* is one press down.
+- **The small player** no longer covers what's chosen; Right at the end of a line reaches it.
+
+**On a phone**
+
+- **Back** closes the menu, the sheet or the full-screen video that's open, and the page stays. It used to leave the page.
+- **Easier to press and to read**: buttons are at least 44 pixels, big text has a layout of its own and follows the browser's text size, and
+  channel names can be read in light looks.
+
+**Settings and the profile menu**
+
+- **Short, and searchable by everyday words**: eight parts of one line a setting, each with what it's set to. Subtitles show how they'll look.
+- **The profile menu starts with the people**: one press switches. My List, the Wishlist, Your viewing, the Quick launcher and Sign out are
+  where they belong: in My List, in Settings and on a held Search.
+- **The app can open** on Live TV, the guide, Movies, Series or My List. A PIN is changed on the number pad. A problem can be reported without typing.
+
+**Recordings, downloads and the queue**
+
+- **Recordings are pictures**, a programme's together, with what's next and how much room is left. Edit removes, with an Undo.
+- **Record in one press** from the guide, On later, the player or the remote's record button. One that can't be whole, because of the
+  connections, says so beforehand, with another time when there is one.
+- **Watch what's still being recorded**, without another connection.
+- **Downloads**: the next 3, 5 or 10 episodes at once, their size against what's free, and with no network their pictures and the next
+  episode are there too. On a phone without a network a download led to "Not found".
+- **The queue** is put in order by dragging; **Multiview** offers the games on now and your channels first, several at once; the **sleep timer**
+  can wait for the end of the programme.
+
+**Together**
+
+- **The phone as a remote** is a page for one hand: what's playing, arrows, and finding something. What's typed on it shows on the TV.
+- **Sending a title** is one press on a face. **Watching together** waits for those invited, says who has left, and can be joined later; an
+  invitation stays until it's answered. *Play on the TV* is in a title's menu.
+- Children aren't sent, or invited to, what they can't have.
+
+**When something doesn't play**
+
+- **Settings → Help** says what didn't play lately on your profile, why in plain words, and what to do: try again, another copy, or tell the admin.
+  The admin gets from a title's menu to the reports about it.
+- A second title that failed for the same reason within five minutes was never reported. A recording that broke off no longer shows the
+  provider's address in its message, and one still being watched as it ended is saved on Windows too.
+
+**Admin**
+
+- **The Overview says what needs you**, with the button that puts it right, and how the rest is doing.
+- **Any setting is found by everyday words** ("expired", "too many streams"), in Admin and in the Quick launcher.
+- **Error reports by cause**, the new ones marked, with what the app already did about it. **Lists as cards**: state, end date, connections, last fetch.
+- **A missing channel**: where it may have gone, and who can't see it and why. Finding a channel in a big catalogue takes 45 ms instead of 300.
+
+**Faster**
+
+- **The server answers while it works.** Its long jobs — a list that came in, the guide, recommendations — take turns, one short piece at a time, and
+  whoever is waiting goes first. It lets go of the catalogue it started with once there's a new one (536 → 415 MB in a trial).
+- **On slow devices** Movies and Series open at once (their rows are worked out ahead), Admin's script is fetched only when Admin is opened, the player's after the first page, Home is drawn less often, long lists let go
+  of what's far above, and the guide asks for listings eight channels ahead instead of one by one.
+- **Older TVs** have the spaces between buttons back, and the picture behind a series.
+
+What moved: the channels by number are under *Order* in Live TV; following a game is in its details; Shuffle is under *More* on phones; IMDb links aren't on TVs.
+
 ## 3.1.3
 
 Search, all of it: tried on a real catalogue of 107,000 titles and channels with 172 searches. What's meant was at or near

@@ -297,11 +297,14 @@
   }
   function draw() {
     if (!view) return;
-    var n = tiles.length, lay = layoutOf(n);
+    var n = tiles.length, lay = layoutOf(n), had = V.tvMode ? document.activeElement : null, on0 = had && view.contains(had) ? had.getAttribute('data-mv') || had.getAttribute('data-lay') : null;
     var canLayout = !phone() && (n === 3 || n === 4);
+    // (3.2.0: a remote stays where it was — on its channel, or the button pressed — and is on a channel to begin with. All of
+    // it is drawn anew, and the focus was gone after every channel added or taken away.)
+    var ae = document.activeElement, was = ae && ae.closest && view.contains && view.contains(ae) ? { tile: ae.closest('.mv-tile'), mv: ae.dataset.mv, lay: ae.dataset.lay } : null;
     view.innerHTML = '<div class="mv">' +
       '<header class="mv-bar"><button class="icon-btn" data-mv="back" aria-label="' + V.t('Back') + '">' + V.icon('back') + '</button><h1>' + V.t('Multiview') + '</h1>' +
-      '<span class="mv-hint dim small">' + (n ? (V.tvMode ? V.t('OK: sound · Menu: options') : V.t('Click a channel for its sound')) : '') + '</span><span class="sp"></span>' +
+      '<span class="mv-hint dim small">' + (n ? (V.tvMode ? V.t('OK: sound · Hold OK: options') : V.t('Click a channel for its sound')) : '') + '</span><span class="sp"></span>' +
       (canLayout ? '<div class="chips mv-lay" role="group" aria-label="' + V.t('Layout') + '"><button class="chip' + (lay === 'grid' ? ' on' : '') + '" data-lay="equal" aria-pressed="' + (lay === 'grid') + '">' + V.icon('grid') + ' ' + V.t('Equal') + '</button><button class="chip' + (lay === 'big' ? ' on' : '') + '" data-lay="big" aria-pressed="' + (lay === 'big') + '">' + V.icon('mini') + ' ' + V.t('One big') + '</button></div>' : '') +
       (n < max() ? '<button class="btn" data-mv="add">' + V.icon('plus') + ' ' + V.t('Add a channel') + '</button>' : '<span class="dim small">' + (phone() ? V.t('Two channels at once on a phone') : V.t('Up to {MAX_TV} channels', { MAX_TV: MAX_TV })) + '</span>') +
       '</header>' +
@@ -331,7 +334,15 @@
       V.$('.mv-info', el).innerHTML = label(t);
       grid.appendChild(el);
     });
+    var f = was ? (was.tile && tiles.some(function (t) { return t.el === was.tile; }) ? was.tile : was.mv || was.lay ? V.$(was.mv ? '[data-mv="' + was.mv + '"]' : '[data-lay="' + was.lay + '"]', view) : null) : null;
+    if ((!f || was.mv === 'back') && V.tvMode && n && (was || !ae || ae === document.body) && !document.querySelector('dialog[open]')) f = (tiles[state.focus] || tiles[0]).el; // (Back is where a dialog that closes leaves it)
+    if (f && f.focus) f.focus({ preventScroll: true });
     sound();
+    // (A remote keeps its place; a channel just added has it. 3.2.0: nothing had, with a channel added or taken out.)
+    if (V.tvMode && n && !V.$('dialog[open]') && !(document.activeElement && document.activeElement !== document.body && document.activeElement !== view)) {
+      var to = had && tiles.some(function (t) { return t.el === had; }) ? had : on0 ? V.$('[data-mv="' + on0 + '"], [data-lay="' + on0 + '"]', view) : null;
+      (to || tiles[n - 1].el).focus({ preventScroll: true });
+    }
   }
   function sound() {
     tiles.forEach(function (t, i) {
@@ -399,29 +410,68 @@
     return claim(it).then(function (c) { if (c && active && tiles.length < max() && !tiles.some(function (t) { return t.it.k === it.k; })) addTile(it, c.alt); });
   }
 
-  /** A list of channels to pick from (favourites first). */
-  function pick(title) {
-    var used = tiles.map(function (t) { return t.it.k; });
+  /**
+   * Choosing channels (3.2.0): the games on now, your channels and the ones people know, each with what's on it; or any
+   * of them by name. many: how many more there's room for — several are ticked, then watched together. → [channel, …], or null.
+   * (It was one long list by number, which closed after each: two games side by side took both their channels' names typed in.)
+   */
+  function pick(title, many) {
+    var used = tiles.map(function (t) { return t.it.k; }), chosen = [], seen = {};
+    many = many || 1;
     var list = S.live.filter(function (c) { return used.indexOf(c.k) < 0; });
-    var favs = list.filter(function (c) { return V.inList('favs', c.k); });
-    list = favs.concat(list.filter(function (c) { return favs.indexOf(c) < 0; }));
-    var row = function (c) { var nn = V.epg.nowNext(c); return '<button class="mv-pick-i" data-k="' + V.esc(c.k) + '">' + (c.no ? '<span class="num">' + c.no + '</span>' : '') + V.art(c.i, c.n, 'art sm') + '<span class="b"><b>' + V.esc(c.n) + '</b>' + (nn.now ? '<small class="dim">' + V.esc(nn.now.t) + '</small>' : '') + '</span></button>'; };
+    var tile = function (c, p, game) {
+      var p0 = p || V.epg.nowNext(c).now, on = chosen.indexOf(c) >= 0;
+      var name = game && V.gameName ? V.gameName(p0.t) : c.n, sub = game ? c.n : p0 && !p0.ph ? p0.t : '';
+      return '<button class="mv-c' + (on ? ' on' : '') + '" data-k="' + V.esc(c.k) + '"' + (many > 1 ? ' aria-pressed="' + on + '"' : '') + '>' + V.art(c.i, c.n, 'art') + '<span class="b"><b class="truncate">' + V.esc(name) + '</b><small class="dim truncate">' + V.esc(sub) + '</small></span><span class="mv-tick">' + V.icon('check') + '</span></button>';
+    };
+    var part = function (name, items) { // (each channel once, in the first of them that has it)
+      items = items.filter(function (x) { if (!x.c || used.indexOf(x.c.k) >= 0 || seen[x.c.k] || (x.c.lk && V.parental && !V.parental.open(x.c))) return false; seen[x.c.k] = 1; return true; });
+      return items.length ? '<h3>' + name + '</h3><div class="mv-cs">' + items.map(function (x) { return tile(x.c, x.p, x.game); }).join('') + '</div>' : '';
+    };
+    var plain = function (c) { return { c: c }; };
+    var home = function () {
+      seen = {};
+      var now = V.liveNow ? V.liveNow() : { games: [], films: [], known: [] }, mine = V.yourChannels ? V.yourChannels('live') : list.filter(function (c) { return V.inList('favs', c.k); });
+      var html = part(V.t('Games on now'), now.games.filter(function (x) { return x.w >= 34; }).slice(0, 9).map(function (x) { return { c: x.c, p: x.p, game: true }; })) + part(V.t('Your channels'), mine.slice(0, 24).map(plain));
+      var known = now.known.slice(0, 30).map(function (x) { return { c: x.c, p: x.p }; });
+      return html + part(V.t('On other channels'), known.length ? known : (V.chanOrder ? V.chanOrder(list) : list).slice(0, 60).map(plain));
+    };
     return V.dialog({
-      title: title || V.t('Add a channel'), cls: 'mv-pick-dlg',
-      body: '<input class="input" type="search" data-f placeholder="' + V.t('Find a channel or number') + '" aria-label="' + V.t('Find a channel') + '"><div class="mv-pick"></div>',
+      title: title || V.t('Add a channel'), cls: 'mv-pick-dlg', wide: true,
+      body: '<div class="mv-find"><input class="input" type="search" data-f placeholder="' + V.t('Find a channel or number') + '" aria-label="' + V.t('Find a channel') + '">' + (many > 1 ? '<button class="btn primary" data-go disabled>' + V.t('Choose channels') + '</button>' : '') + '</div><div class="mv-pick"></div>',
       onOpen: function (d, finish) {
-        var box = V.$('.mv-pick', d);
+        var box = V.$('.mv-pick', d), go = V.$('[data-go]', d);
         var drawList = function (q) {
-          var nq = V.norm(q || ''), nn = nq ? V.normNames(list) : null, tq = String(q || '').replace(/^\s+|\s+$/g, ''); // (a number typed with a space after it — TV keyboards — still finds the channel)
-          var rows = list.filter(function (c, i) { return !nq || nn[i].indexOf(nq) >= 0 || (c.no && String(c.no) === tq); }).slice(0, 300);
-          box.innerHTML = rows.map(row).join('') || '<p class="dim">' + V.t('No channels match.') + '</p>';
+          var nq = V.norm(q || ''), tq = String(q || '').replace(/^\s+|\s+$/g, ''); // (a number typed with a space after it — TV keyboards — still finds the channel)
+          if (!nq) { box.innerHTML = home() || '<p class="dim">' + V.t('No channels match.') + '</p>'; return; }
+          var nn = V.normNames(list), hits = list.filter(function (c, i) { return nn[i].indexOf(nq) >= 0 || (c.no && String(c.no) === tq); });
+          if (V.chanRank) hits = hits.map(function (c, i) { return { c: c, i: i, r: (V.norm(c.n).indexOf(nq) === 0 ? 1000 : 0) + V.chanRank(c) }; }).sort(function (a, b) { return b.r - a.r || a.i - b.i; }).map(function (x) { return x.c; });
+          box.innerHTML = hits.length ? '<div class="mv-cs">' + hits.slice(0, 120).map(function (c) { return tile(c); }).join('') + '</div>' : '<p class="dim">' + V.t('No channels match.') + '</p>';
         };
         drawList('');
         V.$('[data-f]', d).addEventListener('input', function (e) { drawList(e.target.value); });
-        box.addEventListener('click', function (e) { var b = e.target.closest('[data-k]'); if (b) finish(V.entry(b.dataset.k)); });
+        if (go) go.addEventListener('click', function () { if (chosen.length) finish(chosen.slice()); });
+        box.addEventListener('click', function (e) {
+          var b = e.target.closest('[data-k]'), c = b && V.entry(b.dataset.k), i = chosen.indexOf(c);
+          if (!c) return;
+          if (many < 2) return finish([c]);
+          if (i >= 0) chosen.splice(i, 1);
+          else if (chosen.length >= many) return V.toast(phone() ? V.t('A phone shows two channels at once') : V.t('Multiview shows up to {MAX_TV} channels', { MAX_TV: MAX_TV }));
+          else chosen.push(c);
+          V.$$('.mv-c', box).forEach(function (x) { var on = chosen.some(function (y) { return y.k === x.dataset.k; }); x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+          go.disabled = !chosen.length;
+          go.textContent = !chosen.length ? V.t('Choose channels') : chosen.length + tiles.length > 1 ? V.t('Watch {n} together', { n: chosen.length + tiles.length }) : V.t('Watch 1, or choose another');
+          // (The last there's room for: a remote is a press from watching them.)
+          if (chosen.length === many && V.tvMode) go.focus();
+        });
+        // (On a TV the remote starts on the first channel, not in the box to type in; and a phone's keyboard would cover them.)
+        if (V.tvMode || V.device.touch) setTimeout(function () { var f = V.$('.mv-c', box); if (f && document.documentElement.contains(f)) f.focus(); }, 60);
       },
     });
   }
+  /** Those chosen, one after another: each asks for its own connection. */
+  function addAll(list) { return (list || []).reduce(function (pr, it) { return pr.then(function () { if (active) return add(it); }); }, Promise.resolve()); }
+  var room = function () { return max() - tiles.length; };
 
   function stopAll() { tiles.forEach(teardown); }
   function full(i) {
@@ -440,7 +490,7 @@
       { header: t.it.n },
       // (The tile itself, not its place when the menu opened: a take-over meanwhile moves the ones after it up.)
       { label: V.t('Sound from this channel'), icon: 'vol', fn: function () { setFocus(tiles.indexOf(t)); } },
-      { label: V.t('Change channel'), icon: 'tv', fn: function () { pick(V.t('Change “{n}”', { n: t.it.n })).then(function (it) { if (it) swapTile(tiles.indexOf(t), it); }); } },
+      { label: V.t('Change channel'), icon: 'tv', fn: function () { pick(V.t('Change “{n}”', { n: t.it.n })).then(function (l) { if (l) swapTile(tiles.indexOf(t), l[0]); }); } },
       { label: V.t('Full screen'), icon: 'fs', fn: function () { full(tiles.indexOf(t)); } },
       { sep: true },
       { label: V.t('Remove'), icon: 'x', fn: function () { removeTile(tiles.indexOf(t)); } },
@@ -475,7 +525,7 @@
       if (active && adding && !tiles.some(function (t) { return t.it.k === adding.k; })) return add(adding);
     }).then(function () {
       // Fewer than two: ask for another straight away.
-      if (active && view === v && tiles.length < 2) setTimeout(function () { if (active && view === v) pick(tiles.length ? V.t('Add another channel') : V.t('Add a channel')).then(function (it) { if (it) add(it); }); }, 300);
+      if (active && view === v && tiles.length < 2) setTimeout(function () { if (active && view === v) pick(tiles.length ? V.t('Add another channel') : V.t('Watch several channels at once'), room()).then(addAll); }, 300);
     });
 
     v.addEventListener('click', function (e) {
@@ -483,13 +533,13 @@
       var tile = e.target.closest('.mv-tile');
       var i = tile ? +tile.dataset.i : -1;
       if (b && b.dataset.mv === 'back') return V.router.back('#/live');
-      if (b && b.dataset.mv === 'add') return pick().then(function (it) { if (it) add(it); });
+      if (b && b.dataset.mv === 'add') return pick('', room()).then(addAll);
       if (b && b.dataset.lay) { state.layout = b.dataset.lay === 'big' ? 'big' : 'equal'; save(); return draw(); }
       if (b && b.dataset.act && i >= 0) {
         e.stopPropagation();
         var a = b.dataset.act;
         if (a === 'sound') setFocus(i);
-        else if (a === 'swap') { var sw = tiles[i]; pick(V.t('Change “{n}”', { n: sw.it.n })).then(function (it) { if (it) swapTile(tiles.indexOf(sw), it); }); } // (the same tile, even if one before it went meanwhile)
+        else if (a === 'swap') { var sw = tiles[i]; pick(V.t('Change “{n}”', { n: sw.it.n })).then(function (l) { if (l) swapTile(tiles.indexOf(sw), l[0]); }); } // (the same tile, even if one before it went meanwhile)
         else if (a === 'full') full(i);
         else if (a === 'remove') removeTile(i);
         else if (a === 'retry') {
@@ -507,11 +557,13 @@
       var tile = e.target.closest && e.target.closest('.mv-tile');
       if (!tile || e.target !== tile) return;
       var i = +tile.dataset.i;
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setFocus(i); }
+      if (e.key === 'Enter' && e.defaultPrevented) return; // (a TV: when it's let go — held, its options: tv.js)
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (i === state.focus && tiles[i].live) tileMenu(i, tile); else setFocus(i); } // (a remote with OK only — a console's — gets at the rest that way)
       else if (e.key === 'ContextMenu' || e.key === 'Info' || e.keyCode === 93 || e.keyCode === 457 || e.key === 'm') { e.preventDefault(); tileMenu(i, tile); }
       else if (e.key === 'f') { e.preventDefault(); full(i); }
       else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeTile(i); }
     });
+    v.addEventListener('contextmenu', function (e) { var tile = e.target.closest('.mv-tile'); if (tile && !V.$('.popmenu')) { e.preventDefault(); tileMenu(+tile.dataset.i, tile); } });
     // Phones: a long press on a tile opens its options.
     var lp = null;
     v.addEventListener('touchstart', function (e) { var tile = e.target.closest('.mv-tile'); if (!tile || e.target.closest('[data-act]')) return; lp = setTimeout(function () { tileMenu(+tile.dataset.i, tile); }, 600); }, { passive: true });

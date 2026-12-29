@@ -1,7 +1,6 @@
 /* Admin → Channels: rename, re-logo, renumber, move, hide, reorder and lock channels; pick their guide and time offset.
    Admin → TV guides also gets a time offset per guide and the placeholder-listings switch. */
 'use strict';
-(V.adminExtraTabs = V.adminExtraTabs || []).push(['channels', V.t('Channels'), 'lists']);
 
 (function () {
   var OFFS = []; for (var h = -12; h <= 12; h += 0.5) OFFS.push(h);
@@ -14,6 +13,13 @@
   var mem = { st: { q: '', list: '', g: '', show: '', type: '', from: 0 }, sel: new Set(), focus: null, at: 0 };
   V.adminTabs.channels = function (body) {
     if (Date.now() - mem.at > 10 * 60e3) { mem.st = { q: '', list: '', g: '', show: '', type: '', from: 0 }; mem.sel = new Set(); }
+    // (Led here by the search over Admin, or from a list's card: that word, or that list, and nothing else.)
+    var ask = /^#\/admin\/channels\?(.*)$/.exec(location.hash);
+    if (ask) {
+      mem.st = { q: '', list: '', g: '', show: '', type: '', from: 0 }; mem.sel = new Set();
+      ask[1].split('&').forEach(function (x) { var i = x.indexOf('='), k = x.slice(0, i); if (/^(q|list|show)$/.test(k)) mem.st[k] = decodeURIComponent(x.slice(i + 1)); });
+      try { history.replaceState(null, '', '#/admin/channels'); } catch (e) {}
+    }
     mem.at = Date.now();
     var st = mem.st;
     st.from = 0;
@@ -23,7 +29,7 @@
       // (last: the row a shift-click selects from. Its index means nothing in the new list, and past its end the
       // shift-click threw on items[x].k after a filter that leaves fewer channels.)
       if (!more) { st.from = 0; items = []; last = -1; }
-      var qs = ['q', 'list', 'g', 'show', 'type'].map(function (k) { return k + '=' + encodeURIComponent(st[k]); }).join('&') + '&from=' + st.from + '&n=200';
+      var qs = ['q', 'list', 'g', 'show', 'type'].map(function (k) { return k + '=' + encodeURIComponent(st[k]); }).join('&') + '&from=' + st.from + '&n=' + (more ? 200 : 100); // (3.2.0: 200 at first was 3,000 elements before a letter was typed)
       return V.api('/api/admin/channels?' + qs).then(function (r) {
         if (!body.isConnected) return; // (the page was drawn again meanwhile)
         data = r; groups = r.groups;
@@ -39,9 +45,25 @@
         '<label class="ce-chk"><input type="checkbox" data-pick' + (sel.has(c.k) ? ' checked' : '') + ' aria-label="' + V.t('Select {n}', { n: V.esc(c.n) }) + '"></label>' +
         '<span class="num ce-num">' + (c.num || '') + '</span>' + V.art(c.logo, c.n, 'art sm') +
         '<span class="ce-main"><b class="truncate">' + V.esc(c.n) + '</b>' + (c.n0 && c.n0 !== c.n ? '<small class="dim truncate">' + V.t('was “{n0}”', { n0: V.esc(c.n0) }) + '</small>' : '') +
-        '<small class="dim truncate">' + V.esc(c.g) + (c.srcName ? ' · ' + V.esc(c.srcName) : '') + (guide ? ' · ' + guide : '') + '</small>' + (badges ? '<span class="ce-badges">' + badges + '</span>' : '') + '</span>' +
+        '<small class="dim truncate">' + (c.num ? '<span class="ce-n2">' + c.num + ' · </span>' : '') + V.esc(c.g) + (c.srcName ? ' · ' + V.esc(c.srcName) : '') + (guide ? ' · ' + guide : '') + '</small>' + (badges ? '<span class="ce-badges">' + badges + '</span>' : '') + '</span>' +
         '<span class="ce-acts">' + (st.g && !c.hidden ? '<button class="icon-btn" data-mv="-1" aria-label="' + V.t('Move {n} up', { n: V.esc(c.n) }) + '">' + V.icon('back', 'chev-up') + '</button><button class="icon-btn" data-mv="1" aria-label="' + V.t('Move {n} down', { n: V.esc(c.n) }) + '">' + V.icon('back', 'chev-down') + '</button>' : '') +
-        '<button class="btn sm" data-edit>' + V.icon('edit') + ' ' + V.t('Edit') + '</button></span></li>';
+        '<button class="btn sm" data-edit aria-label="' + V.t('Edit {n}', { n: V.esc(c.n) }) + '">' + V.icon('edit') + '<span class="ce-ew"> ' + V.t('Edit') + '</span></button></span></li>';
+    };
+    /** Nothing of that name (3.2.0): where it may have gone, with the way there — "a channel is missing" ended here, at an empty page. */
+    var missing = function () {
+      var A = S.admin || {}, q = V.norm(st.q), li = [], narrow = st.g || st.list || st.show || st.type;
+      var it = function (ic, t, d, btn) { li.push('<li class="nd"><span class="nd-i">' + V.icon(ic) + '</span><div class="nd-b"><div class="nd-t">' + t + '</div>' + (d ? '<div class="nd-d">' + d + '</div>' : '') + '</div>' + (btn ? '<div class="nd-a">' + btn + '</div>' : '') + '</li>'); };
+      if (narrow) it('search', V.t('Only part of the channels is looked through'), V.t('A category, a list or a kind is chosen above.'), '<button class="btn sm primary" data-wide>' + V.t('Look in all of them') + '</button>');
+      var hid = ((A.settings || {}).hiddenGroups || []).filter(function (g) { return V.norm(g).indexOf(q) >= 0 || (q.length > 3 && q.indexOf(V.norm(g)) >= 0); });
+      if (hid.length || ((A.settings || {}).hiddenGroups || []).length) it('eyeoff', hid.length ? V.t('The category “{g}” is hidden for everyone', { g: V.esc(hid[0]) }) : V.t('It may be in a category that’s hidden for everyone'), '', '<button class="btn sm" data-tohidden>' + V.t('Hidden categories') + '</button>');
+      (A.lists || []).forEach(function (l) {
+        var x = V.adminListState(l);
+        if (x.cls === 'off') it('list', V.t('The list {name} is switched off', { name: '<b>' + V.esc(l.name) + '</b>' }), V.t('Nothing that’s only in it is here.'), S.profile.admin ? '<button class="btn sm" data-lon="' + V.esc(l.id) + '">' + V.t('Switch it on') + '</button>' : '');
+        else if (x.over) it('list', '<b>' + V.esc(l.name) + '</b>: ' + V.esc(x.label), V.t('What’s only in this list doesn’t play.'), S.profile.admin ? '<a class="btn sm" href="#/admin/lists">' + V.t('Lists') + '</a>' : '');
+        else if (x.cls === 'bad') it('list', '<b>' + V.esc(l.name) + '</b>: ' + V.esc(x.label), (l.status || {}).at ? V.t('Last fetched {at}: what came since isn’t here.', { at: V.fmtAgo(l.status.at) }) : '', '<button class="btn sm" data-lfetch="' + V.esc(l.id) + '">' + V.t('Fetch again') + '</button>');
+      });
+      it('refresh', V.t('It may be new at the provider'), V.t('Lists are fetched again by themselves, but not all the time.'), '<button class="btn sm" data-lfetch="">' + V.t('Fetch the lists now') + '</button>');
+      return '<section class="card-sec ce-miss"><h2>' + V.t('No channel is called “{q}”', { q: V.esc(st.q) }) + '</h2><p class="dim">' + V.t('Try one word of its name. Or:') + '</p><ul class="nds">' + li.join('') + '</ul></section>';
     };
     var draw = function () {
       var ae = document.activeElement;
@@ -65,7 +87,7 @@
         (gl ? '<div class="ce-gbar"><b>' + V.esc(gl.name) + '</b><span class="dim">' + V.plural(gl.n, 'channel') + ' ' + V.t('· drag them, or use the arrows, to change their order') + '</span><span class="sp"></span><label class="switch sm adm-only"><input type="checkbox" data-glock' + (gl.locked ? ' checked' : '') + '><span class="sw"></span><span>' + V.t('Lock this category') + '</span></label></div>' : '') +
         '<div class="ce-bulk"' + (sel.size ? '' : ' hidden') + '><b>' + V.tn(sel.size, '{count} selected', '{count} selected', { count: V.plural(sel.size, 'channel') }) + '</b><button class="btn sm" data-bulk="hide">' + V.t('Hide') + '</button><button class="btn sm" data-bulk="unhide">' + V.t('Show again') + '</button><button class="btn sm" data-bulk="move">' + V.t('Move to…') + '</button><button class="btn sm" data-bulk="renumber">' + V.t('Number from…') + '</button><button class="btn sm adm-only" data-bulk="lock">' + V.icon('lock', 'tiny') + ' ' + V.t('Lock') + '</button><button class="btn sm" data-bulk="unlock">' + V.t('Unlock') + '</button><button class="btn sm danger" data-bulk="reset">' + V.t('Undo changes') + '</button><button class="btn sm ghost" data-bulk="none">' + V.t('Clear selection') + '</button></div>' +
         (data ? '<p class="dim small">' + (st.q || st.g || st.list || st.show || st.type ? V.tn(data.total, '{n} channel match', '{n} channels match') : V.plural(data.total, 'channel')) + V.t('. Changes show on every device straight away.') + '</p>' : '') +
-        (items.length ? '<ul class="ce-list">' + items.map(row).join('') + '</ul>' : data ? V.empty(V.t('No channels here'), st.show === 'hidden' ? V.t('Nothing is hidden.') : V.t('Try a different search or category.')) : '<div class="spinner"></div>') +
+        (items.length ? '<ul class="ce-list">' + items.map(row).join('') + '</ul>' : data ? (st.q ? missing() : V.empty(V.t('No channels here'), st.show === 'hidden' ? V.t('Nothing is hidden.') : V.t('Try a different search or category.'))) : '<div class="spinner"></div>') +
         (data && items.length < data.total ? '<div class="btn-row"><button class="btn" data-more>' + V.t('Show more') + '</button></div>' : '');
       var t = tool && (V.$(tool.sel, body) || (tool.sel === '[data-nopin]' && V.$('[data-pin]', body)));
       if (t && !t.closest('[hidden]')) {
@@ -110,11 +132,24 @@
         if (a === 'reset') return V.confirm(V.t('Undo your changes to {count}?', { count: V.plural(sel.size, 'channel') }), { ok: V.t('Undo changes'), danger: true }).then(function (ok) { if (ok) bulk('reset'); });
         return bulk(a);
       }
+      if (t.closest('[data-wide]')) { st.g = st.list = st.show = st.type = ''; load(); return; }
+      if (t.closest('[data-tohidden]')) { V.adminGo('content', 'Hidden categories'); return; }
+      var lon = t.closest('[data-lon]'), lf = t.closest('[data-lfetch]');
+      if (lon || lf) {
+        var lb = lon || lf, lid = lb.getAttribute(lon ? 'data-lon' : 'data-lfetch'), all = ((S.admin || {}).lists || []).filter(function (l) { return lid ? l.id === lid : l.enabled !== false; });
+        lb.disabled = true;
+        lb.innerHTML = '<span class="spinner sm"></span> ' + lb.textContent;
+        all.reduce(function (p, l) { return p.then(function () { return lon ? V.put('/api/admin/lists/' + l.id, { enabled: true }) : V.api('/api/admin/lists/' + l.id + '/refresh', { method: 'POST' }).then(function (r) { V.listFetched(r, l); }); }); }, Promise.resolve())
+          .then(function () { return V.api('/api/admin').then(function (a) { S.admin = a; }); }).then(function () { return V.sleep(2500); }).then(function () { load(); }).catch(function (x) { lb.disabled = false; V.fail(x); });
+        return;
+      }
       if (!li) return;
       var c = byK(li.dataset.k);
+      if (!c) return;
       var mv = t.closest('[data-mv]');
       if (mv) return order(c.k, +mv.dataset.mv);
-      if (t.closest('[data-edit]')) return V.channelEditDialog(c, groups).then(function (r) {
+      // (Anywhere on its row, not only the button: on a phone the button is a third of it.)
+      if (!t.closest('label, input, [data-mv]')) return V.channelEditDialog(c, groups).then(function (r) {
         if (!r) return;
         // (The page may have been drawn again while the dialog was open: that copy loads the change itself.)
         if (!body.isConnected) { V.router.refresh(); return; }
@@ -172,7 +207,8 @@
       '<div class="btn-row"><button class="btn sm" data-gpick>' + V.icon('search') + ' ' + V.t('Pick a guide channel') + '</button><button class="btn sm ghost" data-gauto' + (st.eo ? '' : ' hidden') + '>' + V.t('Back to automatic') + '</button></div>' +
       '<label class="field"><span>' + V.t('Time offset for this channel') + '</span><select class="input" data-v="off">' + offOpts(st.off) + '</select></label><div class="ce-peek small" data-peek></div></div>' +
       '<h3>' + V.t('More') + '</h3><label class="check adm-only"><input type="checkbox" data-v="lock"' + (c.locked ? ' checked' : '') + '><span>' + V.t('Locked (asks for the parental PIN)') + '</span></label>' +
-      '<label class="check"><input type="checkbox" data-v="hide"' + (c.hidden ? ' checked' : '') + '><span>' + V.t('Hidden from everyone') + '</span></label></div>';
+      '<label class="check"><input type="checkbox" data-v="hide"' + (c.hidden ? ' checked' : '') + '><span>' + V.t('Hidden from everyone') + '</span></label>' +
+      (c.hidden || !S.profile.admin ? '' : '<h3>' + V.t('Who sees it') + '</h3><ul class="ce-who" data-who><li class="dim">' + V.t('Loading…') + '</li></ul>') + '</div>';
     var peekSeq = 0;
     var peek = function (d) {
       var id = st.eo || c.epg, my = ++peekSeq;
@@ -202,6 +238,14 @@
       ].filter(Boolean),
       onOpen: function (d) {
         peek(d);
+        // (3.2.0: "it isn't in her Live TV" — which of her limits keeps it out.)
+        var who = V.$('[data-who]', d);
+        if (who) V.api('/api/admin/channels/' + encodeURIComponent(c.k) + '/who').then(function (r) {
+          var lg = r.lg.map(function (l) { return V.langName(l) || l; }).join(', ');
+          var WHY = { lang: lg ? V.t('it’s in {lang}, not one of their languages', { lang: V.esc(lg) }) : V.t('its language isn’t known'), type: V.t('Live TV is off for them'), blocked: V.t('its category is blocked for them'), adult: V.t('adult channels are off for them'), age: V.t('it’s above their age limit, or not for children') };
+          who.innerHTML = r.who.map(function (p) { return '<li>' + V.avatar(p.avatar, 'sm') + '<b>' + V.esc(p.name) + '</b> <span class="' + (p.sees ? 'dim' : 'warn-t') + '">' + (p.sees ? V.icon('check', 'tiny ok') + ' ' + V.t('sees it') : V.t('doesn’t:') + ' ' + (p.why.map(function (w) { return WHY[w] || w; }).join('; ') || V.t('one of their limits'))) + '</span></li>'; }).join('') +
+            '<li class="dim small">' + (r.copies > 1 ? V.tn(r.copies, '{n} copy', '{n} copies') + ' · ' : '') + V.esc(r.lists.join(', ')) + '</li>';
+        }).catch(function () { who.innerHTML = ''; });
         V.$('[data-v="off"]', d).onchange = function (e) { st.off = +e.target.value; peek(d); };
         var up = V.$('[data-upload]', d);
         up.onchange = function () {
@@ -262,14 +306,15 @@
     V.api('/api/admin/guide-offsets').then(function (r) {
       var sec = document.createElement('section');
       sec.className = 'card-sec ce-gset';
-      sec.innerHTML = '<label class="switch"><input type="checkbox" data-ph' + (r.placeholders ? ' checked' : '') + '><span class="sw"></span><span>' + V.t('Placeholder listings for channels with no guide') + ' <small class="dim">' + V.t('(hour-long blocks named after the channel, so the guide isn’t blank)') + '</small></span></label>';
-      body.insertBefore(sec, body.firstChild.nextSibling);
+      sec.innerHTML = '<h2>' + V.t('Channels with no guide') + '</h2><label class="switch"><input type="checkbox" data-ph' + (r.placeholders ? ' checked' : '') + '><span class="sw"></span><span>' + V.t('Placeholder listings for channels with no guide') + ' <small class="dim">' + V.t('(hour-long blocks named after the channel, so the guide isn’t blank)') + '</small></span></label>';
+      body.appendChild(sec); // (below the guides themselves: how one is set matters less than whether it works)
       V.$$('.adm-list [data-id]', body).forEach(function (li) {
         var id = li.dataset.id;
         var box = document.createElement('label');
         box.className = 'field ce-goff';
         box.innerHTML = '<span>' + V.t('Time offset') + '</span><select class="input" data-goff>' + offOpts(r.offsets[id] || 0) + '</select>';
-        li.appendChild(box);
+        var acts = V.$('.btn-row', li);
+        if (acts) li.insertBefore(box, acts); else li.appendChild(box);
       });
       sec.querySelector('[data-ph]').onchange = function (e) { V.put('/api/admin/epg-placeholders', { on: e.target.checked }).then(function () { S.settings.epgPlaceholders = e.target.checked; V.toast(V.t('Saved')); }).catch(V.fail); };
       body.addEventListener('change', function (e) {

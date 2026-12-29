@@ -2,56 +2,28 @@
    what a reminder does, shuffle play for a series, and the extra entries in the player's and titles' menus. */
 'use strict';
 (function () {
-  // ---------------------------------------------------------------- settings
-  var opt = function (list, cur) { return list.map(function (o) { return '<option value="' + o[0] + '"' + (String(cur) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join(''); };
-  V.playerPrefsHtml = function () {
-    var secs = V.SKIP_CHOICES.map(function (n) { return [n, V.t('{n} seconds', { n: n })]; });
-    var onOpen = V.ls.get('onOpen', 'home');
-    var chosen = V.ls.get('onOpenChannel', '');
-    // (Not every channel in the list: 33,000 options were 2 MB of the Settings page, drawn each time it opened —
-    // seconds on a TV. The chosen one, favourites and the ones watched lately; any other through "Another channel…".)
-    var chans = [], seenK = {};
-    var put = function (c) { if (c && (c.t === 'live' || c.t === 'radio') && !seenK[c.k] && chans.length < 60) { seenK[c.k] = 1; chans.push(c); } };
-    put(V.entry(chosen));
-    ((S.data && S.data.favs) || []).map(V.entry).forEach(put);
-    (V.recentChannels ? V.recentChannels() : []).forEach(put);
-    return '<section class="card-sec player-prefs">' + V.secHead('Player') +
-      '<div class="grid2"><label class="field"><span>' + V.t('Skip back') + '</span><select class="input" data-pref-num="skipBack">' + opt(secs, V.skipLen('back')) + '</select></label>' +
-      '<label class="field"><span>' + V.t('Skip forward') + '</span><select class="input" data-pref-num="skipFwd">' + opt(secs, V.skipLen('fwd')) + '</select></label>' +
-      '<label class="field wide"><span>' + V.t('When a reminder starts') + '</span><select class="input" data-pref-sel="reminderAction">' + opt([['note', V.t('Show a note')], ['switch', V.t('Switch to the channel (10 s countdown)')]], V.pref('reminderAction') || 'note') + '</select></label></div>' +
-      '<h3>' + V.t('On this device') + '</h3>' +
-      '<div class="grid2"><label class="field"><span>' + V.t('Buffer') + '</span><select class="input" data-ls-sel="bufferSize">' + opt([['normal', V.tc('buffer', 'Normal')], ['large', V.t('Large (for a patchy connection)')], ['xlarge', V.t('Extra large (for unreliable providers)')]], V.tune.bufKind()) + '</select><small class="dim">' + V.t('More buffer: fewer pauses, a few seconds more behind live.') + '</small></label>' +
-      '<label class="field"><span>' + V.t('Rewind live TV') + '</span><select class="input" data-ls-sel="rewindMin">' + opt([[0, V.t('Off')], [5, V.t('Up to 5 minutes')], [15, V.t('Up to 15 minutes')], [30, V.t('Up to 30 minutes')]], V.ls.get('rewindMin', 15)) + '</select><small class="dim">' + V.t('Keeps what this device has already played, so you can go back and pause. Uses this device’s memory, nothing on the server.') + '</small></label>' +
-      '<label class="field"><span>' + V.t('When the app opens') + '</span><select class="input" data-ls-sel="onOpen">' + opt([['home', V.t('Home')], ['last', V.t('The last channel I watched')], ['channel', V.t('A channel I choose')]], onOpen) + '</select></label>' +
-      '<label class="field" data-open-ch' + (onOpen === 'channel' ? '' : ' hidden') + '><span>' + V.t('Channel') + '</span><select class="input" data-ls-sel="onOpenChannel"><option value="">' + V.t('Choose a channel…') + '</option>' + chans.map(function (c) { return '<option value="' + V.esc(c.k) + '"' + (c.k === chosen ? ' selected' : '') + '>' + V.esc((c.no ? c.no + ' · ' : '') + c.n) + '</option>'; }).join('') + '<option value="__find">' + V.t('Another channel…') + '</option></select></label></div>' +
-      '</section>';
+  // ---------------------------------------------------------------- settings (Settings → Playing, This device)
+  // What this device can open on: Home, another page of the app, or a channel (the last one, or one that's chosen).
+  var PAGES = [['live', V.t('Live TV')], ['guide', V.t('TV guide')], ['movies', V.t('Movies')], ['series', V.t('Series')], ['mine', V.t('My List')]];
+  V.openChoices = function () {
+    var c = V.entry(V.ls.get('onOpenChannel', ''));
+    return [['home', V.t('Home')]].concat(PAGES.filter(function (p) { return !V.pageOff(p[0]) && !(p[0] === 'live' || p[0] === 'guide') || (S.live || []).length; }), [['last', V.t('The last channel I watched')]], c ? [['channel', c.n]] : [], [['__find', c ? V.t('Another channel…') : V.t('A channel I choose…')]]);
   };
-  V.bindPlayerPrefs = function (view) {
+  V.openChosen = function () { var m = V.ls.get('onOpen', 'home'); return m === 'channel' && !V.entry(V.ls.get('onOpenChannel', '')) ? 'home' : m; };
+  V.bindPlayerPrefs = function (view, page) {
     view.addEventListener('change', function (e) {
-      var t = e.target;
-      if (t.dataset.prefNum) { V.setPref(t.dataset.prefNum, +t.value); V.toast(V.t('Saved')); }
-      else if (t.dataset.lsSel === 'onOpenChannel' && t.value === '__find') {
-        var was = V.ls.get('onOpenChannel', '');
-        t.value = was;
-        // (A saved channel that's no longer in the list has no option: the box was left blank, not "Choose a channel…".)
-        if (t.selectedIndex < 0) t.selectedIndex = 0;
+      var t = e.target, k = t.getAttribute && t.getAttribute('data-ls-sel');
+      if (!k) return;
+      if (k === 'onOpen' && t.value === '__find') {
+        // (Not every channel in the list — 33,000 would be 2 MB of page —: they're found by name or number.)
         V.channelPick(V.t('The channel to open on')).then(function (c) {
-          if (!c) return;
-          // (Compared as values, not through a selector: a key with a quote in it never matched, and was added twice.)
-          var has = false;
-          for (var oi = 0; oi < t.options.length; oi++) if (t.options[oi].value === c.k) has = true;
-          if (!has) t.options[0].insertAdjacentHTML('afterend', '<option value="' + V.esc(c.k) + '">' + V.esc((c.no ? c.no + ' · ' : '') + c.n) + '</option>');
-          t.value = c.k;
-          V.ls.set('onOpenChannel', c.k);
-          V.toast(V.t('Saved'));
+          if (c) { V.ls.set('onOpenChannel', c.k); V.ls.set('onOpen', 'channel'); }
+          page.redraw('onOpen');
         });
+        return;
       }
-      else if (t.dataset.lsSel) {
-        var k = t.dataset.lsSel, v = k === 'rewindMin' ? +t.value : t.value;
-        V.ls.set(k, v);
-        if (k === 'onOpen') { var box = V.$('[data-open-ch]', view); if (box) box.hidden = v !== 'channel'; }
-        V.toast(k === 'bufferSize' || k === 'rewindMin' ? V.t('Saved — applies from the next channel or video') : V.t('Saved'));
-      }
+      V.ls.set(k, k === 'rewindMin' ? +t.value : t.value);
+      if (k === 'bufferSize' || k === 'rewindMin') V.toast(V.t('Saved — applies from the next channel or video'));
     });
   };
 
@@ -81,10 +53,20 @@
 
   // ---------------------------------------------------------------- when the app opens
   V.on('playing', function (it) { if (it && (it.t === 'live' || it.t === 'radio')) V.ls.set('lastChannelK', it.k); });
+  /**
+   * The app is about to open on Home (once per tab): on another page instead, if this device wants that, before anything is
+   * drawn. (Not over a page asked for in the address, nor for a child's own simple pages, whose Home is theirs.)
+   */
+  V.startPage = function () {
+    var mode = V.ls.get('onOpen', 'home');
+    if (V.ls.session('openedOnce') || location.hash !== '#/home' || !PAGES.some(function (p) { return p[0] === mode; }) || V.pageOff(mode) || (V.kidMode && V.kidMode())) return;
+    V.ls.session('openedOnce', 1);
+    try { history.replaceState(null, '', '#/' + mode); } catch (e) {}
+  };
   /** Right after the app opens on Home (once per tab): play the last or a chosen channel, if this device wants that. */
   V.startupPlay = function () {
     var mode = V.ls.get('onOpen', 'home');
-    if (mode === 'home' || V.ls.session('openedOnce')) return;
+    if ((mode !== 'last' && mode !== 'channel') || V.ls.session('openedOnce')) return; // (a page: V.startPage, before)
     V.ls.session('openedOnce', 1);
     if (!/^#\/home\b/.test(location.hash || '#/home')) return; // opened on a link to somewhere else
     var it = V.entry(mode === 'last' ? V.ls.get('lastChannelK', '') : V.ls.get('onOpenChannel', ''));

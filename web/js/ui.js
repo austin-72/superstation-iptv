@@ -10,7 +10,7 @@ V.router = {
   place: {}, // (address -> what had the focus there, and how far its rows were scrolled sideways: see placeOf)
   current: '',
   fwd: 0, // (when a link was followed or a page asked for: a change of address without one is Back or Forward)
-  go: function (hash, replace) { V.router.fwd = Date.now(); if (replace) location.replace(hash); else if (location.hash === hash) V.router.render(); else location.hash = hash; },
+  go: function (hash, replace) { V.router.fwd = Date.now(); if (replace || (V.overBack.marked() && location.hash !== hash)) location.replace(hash); else if (location.hash === hash) V.router.render(); else location.hash = hash; },
   back: function (fallback) { V.router.fwd = 0; if (V.router.stack.length > 1) history.back(); else V.router.go(fallback || '#/home'); },
   parse: function () {
     var h = location.hash.replace(/^#\/?/, '') || 'home';
@@ -26,7 +26,9 @@ V.router = {
     var r = V.router.parse();
     var view = V.$('#view');
     // (Read before anything is drawn: a refreshed page starts short, and the browser pulls the scroll up with it.)
-    var y0 = window.scrollY, place = placeOf(view);
+    var y0 = window.scrollY, place = placeOf(view), t0 = Date.now();
+    V.router.again = !!keepScroll;
+    V.router.isBack = !!back && !keepScroll || !!(keepScroll && place.mark); // (or drawn again where one was. For a page that keeps its own place, the guide, or chooses something by itself, a title's)
     if (V.router.current && !keepScroll) { V.router.scroll[V.router.current] = y0; V.router.place[V.router.current] = place; }
     // (A page of an area the admin switched off: Home instead.)
     if (V.pageOff(r.name)) { V.router.go('#/home', true); return; }
@@ -43,6 +45,7 @@ V.router = {
     V.$$('[data-nav]').forEach(function (a) { var on = a.dataset.nav === r.name || (a.dataset.nav === 'home' && !own) || (!!a.dataset.also && a.dataset.also.split(',').indexOf(r.name) >= 0); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     document.body.dataset.page = r.name;
     if (V.pageCleanup) { try { V.pageCleanup(); } catch (e) {} V.pageCleanup = null; }
+    V.panelBack(null);
     // A fresh container for every page: listeners a page attached (and late async renders) can't leak into the next.
     var mark = keepScroll && V.tvMode ? V.focusMark(view) : null;
     var fresh = view.cloneNode(false);
@@ -54,14 +57,27 @@ V.router = {
     if (!(V.watch && V.watch.it) && S.settings) document.title = (S.settings.brand && S.settings.brand.name) || document.title.split(' · ').pop();
     try { fn(view, r); } catch (e) { console.error(e); view.innerHTML = '<div class="empty"><h2>' + V.t('Something went wrong') + '</h2><p>' + V.esc(V.tm(e.message)) + '</p></div>'; }
     V.emit('route', r); // (easy.js: the section links on Settings)
-    var y = keepScroll ? y0 : V.router.scroll[r.hash] || 0;
+    // (A TV, opened rather than gone back to: from its top, where the remote is. 3.2.0: a title opened a second time was as
+    // far down as it had been left, with Play chosen a screen or two above.)
+    var y = keepScroll ? y0 : V.tvMode && !back ? 0 : V.router.scroll[r.hash] || 0;
     // Back to a page, or the same page drawn again: as it was left. A long list (All movies, Live TV) starts with its
     // first few rows only, so Back from a film far down it — or a new catalogue arriving while someone was looking
     // through it — used to land near the top, and each row of Home was back at its first card.
     if (!keepScroll) place = back ? V.router.place[r.hash] : null;
     if (keepScroll || back) { y = drawTo(view, y, place); placeRows(view, place); }
-    window.scrollTo(0, y);
-    if (keepScroll && (!document.activeElement || document.activeElement === document.body) && !placeFocus(view, place) && mark) { V.focusBack(view, mark); V.focusNear(); } // (not out of a dialog or a box being typed in)
+    if (V.tvMode && !keepScroll) V.scrollNow(y); else window.scrollTo(0, y);
+    if (!keepScroll) V.router.at = back ? 0 : t0;
+    // (A child's Home drawn again before anything was pressed: at its first picture still. More of what's being watched had
+    // come in before the one that had been first, and what was chosen was six pictures along, off the screen. 3.2.0)
+    if (keepScroll && mark && V.router.at && (V.pressedAt || 0) < V.router.at && V.kidFocus && V.kidFocus()) place = null;
+    // (With a remote also when the page has just chosen something itself: the first key of the search page's keyboard.)
+    if (keepScroll && (!document.activeElement || document.activeElement === document.body || (mark && view.contains(document.activeElement))) && placeFocus(view, place)) { if (V.tvMode) V.focusSeen(); }
+    else if (keepScroll && (!document.activeElement || document.activeElement === document.body) && mark) { // (not out of a dialog or a box being typed in)
+      V.focusBack(view, mark);
+      // (A page that asks for what it shows, drawn again, is empty for a moment: a person's page when the rest of their work
+      // had come was back at its top with nothing chosen. 3.2.0)
+      if (!document.activeElement || document.activeElement === document.body) V.focusLater(function () { return placeEl(view, place); }, t0, function () { if (y && Math.abs(window.pageYOffset - y) > 2) V.scrollNow(y); V.focusSeen(); }, V.focusNear, 2);
+    }
     // A row of tabs wider than the screen (Admin on a phone): bring the current one into view.
     var tab = V.$('.tabs .tab.on', view);
     if (tab && tab.parentNode.scrollWidth > tab.parentNode.clientWidth) tab.parentNode.scrollLeft = Math.max(0, tab.offsetLeft - tab.parentNode.offsetLeft - (tab.parentNode.clientWidth - tab.offsetWidth) / 2);
@@ -71,33 +87,87 @@ V.router = {
       var had = document.activeElement;
       if (!V.tvMode) view.focus({ preventScroll: true });
       // (Back on a TV: the remote carries on from the card it left, not from the first one on the page.)
-      else if (back && placeFocus(view, place)) { /* it has it */ }
+      else if (back && placeFocus(view, place)) V.focusSeen();
+      // (Not there yet — what's like a title, an actor's films, results still being asked for: as soon as it is, unless
+      // the remote has been used meanwhile. 3.2.0: Back from a film found on another's page went to that page's Play.)
+      else if (back && place && (place.k || place.mark)) V.focusLater(function () { return placeEl(view, place); }, t0, function () { if (y && Math.abs(window.pageYOffset - y) > 2) V.scrollNow(y); V.focusSeen(); }, function () { if (!nearPlace(view, place)) startFocus(); });
       // (Unless the page has already put focus somewhere itself, like the guide on what's on now.)
       // (Nor from Home in the top bar when V.focusHomeTab has just put it there, nor from what the remote has moved to in
       // the bar since. 3.0.10: this went by the clock, a second; a slow TV takes longer than that to draw Home, and the
       // focus went from the bar to whichever card was drawn first.)
-      else setTimeout(function () { var a = document.activeElement, vw = V.$('#view'); if (a && a !== document.body && vw && vw.contains(a)) return; if (a && a.closest && a.closest('#topbar') && (V._homeTabAt && r.name === 'home' || a !== had)) return; var pick = ['#view .hero-acts .btn', '#view .tp-acts .btn', '#view .grp.on', '#view .card', '#view button', '#view a']; var f = null; for (var i = 0; i < pick.length && !f; i++) f = V.$$(pick[i]).filter(function (x) { return x.offsetParent !== null; })[0]; /* (one that shows: Movies and Series have the chosen category in a list that's hidden, and after a sort, a filter or a category nothing had the focus. 3.0.10) */ if (f) f.focus({ preventScroll: true }); }, 60); // (in that order: Play on a title page, not the first genre chip)
+      else setTimeout(function () { if (!(back && y > 0 && nearPlace(view, { xy: [80, 160] }))) startFocus(); }, 60);
     }
+    if (!keepScroll) V.startFocus = startFocus;
+    // Where a remote starts on a page nobody has been to: what it's opened for most.
+    function startFocus() { var a = document.activeElement, vw = V.$('#view'); if (a && a !== document.body && vw && vw.contains(a)) return; if (a && a.closest && a.closest('#topbar') && (V._homeTabAt && r.name === 'home' || a !== had)) return; var pick = ['#view .hero-acts .btn', '#view .tp-acts .btn', '#view .grp.on', '#view .card', '#view .chr', '#view button', '#view a', '#view input']; var f = null; for (var i = 0; i < pick.length && !f; i++) f = V.$$(pick[i]).filter(function (x) { return x.offsetParent !== null; })[0]; /* (one that shows: Movies and Series have the chosen category in a list that's hidden, and after a sort, a filter or a category nothing had the focus. 3.0.10) */ var tabs = f && f.closest('.tabs'); if (tabs) f = V.$('.tab.on', tabs) || f; /* (nothing on it but its tabs — an empty Queue: the one that's open, not the first of them. 3.2.0) */ if (f) f.focus({ preventScroll: true }); } // (in that order: Play on a title page, not the first genre chip)
   },
+};
+/**
+ * A TV: something that isn't on the page yet given the focus once it is — looked for a few times a second, for three
+ * seconds at most, and left alone as soon as a button of the remote has been pressed. then: once it has it; otherwise:
+ * meanwhile, after a moment (so that something is chosen; soon: after how many looks).
+ */
+V.focusLater = function (find, since, then, otherwise, soon) {
+  var view = V.$('#view'), n = 0;
+  var look = function () {
+    if (V.$('#view') !== view || (V.pressedAt || 0) > since || V.$('dialog[open]') || V.$('.popmenu')) return;
+    var el = find();
+    if (el) { el.focus({ preventScroll: true }); if (document.activeElement === el) { if (then) then(); return; } }
+    if (++n >= (soon || 4) && otherwise && (!document.activeElement || document.activeElement === document.body)) otherwise();
+    if (n < 25) setTimeout(look, n < 8 ? 60 : 170);
+  };
+  setTimeout(look, 40);
+};
+/**
+ * There at once, whatever scrolling is still going on: an arrow and OK in quick succession opened a title while the page it was
+ * on was still gliding, and the new page glided on, with Play under the bar at the top. (3.2.0. A pixel further first: told to go
+ * where it is, a browser takes it for nothing to do.)
+ */
+V.scrollNow = function (y) {
+  var n = 0, view = V.$('#view'), go = function () {
+    if (Math.abs(window.pageYOffset - y) < 1) window.scrollTo(0, y + 1);
+    window.scrollTo(0, y);
+  };
+  go();
+  var again = function () { if (V.$('#view') === view && y === 0 && window.pageYOffset > 0 && !((V.pressedAt || 0) > at)) go(); if (++n < 4) setTimeout(again, 150); }, at = Date.now();
+  if (V.tvMode && y === 0) setTimeout(again, 60);
+};
+/** What has the focus scrolled into view if it's off the screen (a page put back whose upper part has a different height now). */
+V.focusSeen = function () {
+  var a = document.activeElement;
+  if (!a || a === document.body) return;
+  var r = a.getBoundingClientRect(), vh = window.innerHeight;
+  var sc = a.closest('.row-scroll, .rn-secs'), s = sc && sc.getBoundingClientRect();
+  if (sc && (r.left < s.left || r.right > s.right)) sc.scrollLeft += r.left - s.left - 64; // (its row was drawn again, with others before it)
+  // (Under what plays small in the corner: above it.)
+  var m = V.$('#player-layer.mini'), mr = m && !m.hidden ? m.getBoundingClientRect() : null;
+  if (mr && mr.height > 2 && r.right > mr.left && r.left < mr.right && r.bottom > mr.top && r.top > 70 && r.height < mr.top - 100) V.scrollNow(window.pageYOffset + r.bottom - mr.top + 16);
+  else if (r.top < 70 || r.bottom > vh) V.scrollNow(Math.max(0, window.pageYOffset + r.top - Math.round((vh - Math.min(r.height, vh / 2)) / 2)));
 };
 /**
  * A TV: what has the focus on a page about to be drawn again, and the same thing in the new drawing — for what isn't a
  * title or a channel (Play in Home's banner, a tab; those: placeFocus below). Without it nothing on screen was marked — a second or two after opening the app, too —
  * until an arrow was pressed, and that press only brought the mark back.
  */
-V.focusMark = function (view) {
-  var el = document.activeElement;
+V.focusMark = function (view, of) {
+  var el = of || document.activeElement;
   if (!el || el === view || !view.contains(el)) return null;
   var row = el.closest('[data-row]');
-  return { sig: V.focusSig(el), row: row && row.getAttribute('data-row') };
+  var sig = V.focusSig(el), n = 0;
+  // (Two of the same name — "New message" at the top and in the middle of an empty page: which of them.)
+  if (el.tagName === 'BUTTON' && !el.getAttribute('data-k')) n = Math.max(0, V.$$('button', view).filter(function (x) { return x.offsetParent !== null && V.focusSig(x) === sig; }).indexOf(el));
+  return { sig: sig, row: row && row.getAttribute('data-row'), n: n };
 };
-V.focusSig = function (el) { return [el.tagName, el.getAttribute('data-k'), el.getAttribute('href'), el.getAttribute('data-a'), el.getAttribute('aria-label') || (el.textContent || '').slice(0, 60)].join('|'); };
+V.focusSig = function (el) { return (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ? [el.type, el.name, el.id, el.placeholder, el.getAttribute('data-pref')].join('|') : '') + [el.tagName, el.getAttribute('data-k'), el.getAttribute('href'), el.getAttribute('data-a'), el.getAttribute('aria-label') || (el.textContent || '').replace(/[\d\s.,]+$/, '').slice(0, 60)].join('|'); }; // (without the number at its end: "Favourites 9" is the same button as "Favourites 10")
+function markEl(view, mark) {
+  var all = V.$$('a[href], button, [tabindex="0"], input, select', view).filter(function (x) { return x.offsetParent !== null && V.focusSig(x) === mark.sig; });
+  var same = mark.row && all.filter(function (x) { var r = x.closest('[data-row]'); return r && r.getAttribute('data-row') === mark.row; });
+  return (same && same[0]) || all[mark.n || 0] || all[0] || null;
+}
 V.focusBack = function (view, mark) {
   var a = document.activeElement;
   if (a && a !== document.body) return; // (the page has seen to it, or it's elsewhere)
-  var all = V.$$('a[href], button, [tabindex="0"], input, select', view).filter(function (x) { return V.focusSig(x) === mark.sig; });
-  var same = mark.row && all.filter(function (x) { var r = x.closest('[data-row]'); return r && r.getAttribute('data-row') === mark.row; });
-  var el = (same && same[0]) || all[0];
+  var el = markEl(view, mark);
   if (el) el.focus({ preventScroll: true });
 };
 /** Would drawing the page again get in the way? Someone's typing or has a choice, a menu or a dialog open, has typed or
@@ -130,7 +200,9 @@ V.redraw = function (now) {
     // (3.1.1: the light catalogue — a TV, a console — comes in pieces, and Home is drawn again once all of it is there.
     // The guide and the picks, which come meanwhile, go with that one, half a second of work each on a PlayStation —
     // unless it takes longer than five seconds. `now`: names Home is waiting for.)
-    if (!now && S.catLite && S.catalogLoading && document.body.dataset.page === 'home' && Date.now() - redrawAsked < 5000) { redrawT = setTimeout(go, 500); return; }
+    // (3.2.0: nor when it has taken that long but most of it is here: all of Home was drawn, and again a second or two later.)
+    var cl = S.catalogLoading;
+    if (!now && S.catLite && cl && document.body.dataset.page === 'home' && Date.now() - redrawAsked < (cl.got > cl.total / 2 ? 15000 : 5000)) { redrawT = setTimeout(go, 500); return; }
     V.router.refresh();
   };
   clearTimeout(redrawT);
@@ -144,8 +216,11 @@ function rowKeys(view, fn) {
 }
 function placeOf(view) {
   var p = { k: '', row: '', rows: {} }, ae = document.activeElement;
+  // (Left from a note — "Open" on a message — it's where the remote was before it.)
+  if (V.tvMode && ae && ae.closest && ae.closest('#toasts') && V.noteOrigin) ae = V.noteOrigin() || ae;
+  if (V.tvMode) p.mark = V.focusMark(view, ae);
   var card = ae && ae !== view && view.contains(ae) ? ae.closest('[data-k]') : null, sec = card && card.closest('section.row');
-  if (card) { p.k = card.getAttribute('data-k'); p.cls = String(card.className).split(' ')[0]; }
+  if (card) { p.k = card.getAttribute('data-k'); p.s = card.getAttribute('data-s'); p.cls = String(card.className).split(' ')[0]; var cr = card.getBoundingClientRect(); p.xy = [cr.left, cr.top]; }
   rowKeys(view, function (key, el) { var sc = V.$('.row-scroll', el); if (el === sec) p.row = key; if (sc && sc.scrollLeft > 0) p.rows[key] = sc.scrollLeft; });
   // (Far down a long list: what's at the top of the screen, and where exactly.)
   if (window.scrollY > 0) V.$$('[data-list]', view).some(function (g, l) {
@@ -164,14 +239,37 @@ function placeRows(view, p) {
     sc.scrollLeft = x;
   });
 }
-function placeFocus(view, p) {
-  if (!p || !p.k) return false;
+/** That on the page as it is now: the same card, in the same row (or part of Live TV's page: a channel can be in two) — or the same button or link. */
+function placeEl(view, p) {
+  if (!p) return null;
+  if (!p.k) return p.mark ? markEl(view, p.mark) : null;
   var box = view, el = null;
+  var there = function (x) { return x.getAttribute('data-k') === p.k && (!p.cls || x.classList.contains(p.cls)); }, then = function (x) { return there(x) && (!p.s || x.getAttribute('data-s') === p.s); }; // (data-s: when it's on — a channel's programme in the guide, among all of that channel's)
   if (p.row) rowKeys(view, function (key, sec) { if (key === p.row) box = sec; });
-  V.$$('[data-k]', box).some(function (x) { if (x.getAttribute('data-k') === p.k && (!p.cls || x.classList.contains(p.cls))) el = x; return !!el; });
-  if (!el || !el.focus) return false;
+  else if (p.mark && p.mark.row) V.$$('[data-row]', view).some(function (sec) { if (sec.getAttribute('data-row') !== p.mark.row || !V.$$('[data-k]', sec).some(there)) return false; box = sec; return true; });
+  V.$$('[data-k]', box).some(function (x) { if (then(x)) el = x; return !!el; });
+  if (!el && p.cls !== 'gp') V.$$('[data-k]', box).some(function (x) { if (there(x)) el = x; return !!el; });
+  // (An episode, a line of the history: what's pressed is a button in it — the same one, or its first.)
+  if (el && !/^(A|BUTTON)$/.test(el.tagName) && el.getAttribute('tabindex') !== '0') el = (p.mark && markEl(el, p.mark)) || V.$('a[href], button', el);
+  return el && el.focus ? el : null;
+}
+function placeFocus(view, p) {
+  var el = placeEl(view, p);
+  if (!el) return false;
   el.focus({ preventScroll: true });
   return document.activeElement === el;
+}
+/** What was opened isn't there any more (taken off My List on its own page): the card nearest to where it was. */
+function nearPlace(view, p) {
+  var a = document.activeElement, best = null, bd = Infinity;
+  if (!p.xy || (a && a !== document.body && view.contains(a))) return !!p.xy;
+  V.$$('[data-k]', view).forEach(function (x) {
+    if (p.cls && !x.classList.contains(p.cls)) return;
+    var r = x.getBoundingClientRect(), dx = r.left - p.xy[0], dy = r.top - p.xy[1], d = dx * dx + dy * dy;
+    if (r.width > 2 && r.bottom > 0 && r.top < window.innerHeight && d < bd) { bd = d; best = x; }
+  });
+  if (best) best.focus({ preventScroll: true });
+  return !!best && document.activeElement === best;
 }
 /** Draws the page's long lists (V.grid, the channel list) down as far as y, plus a screen: about as much as it takes, at once. */
 function drawTo(view, y, place) {
@@ -200,6 +298,8 @@ function drawTo(view, y, place) {
 // and it moved the page being left first, whose place was then remembered as that.)
 try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) {}
 document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href^="#"]'); if (a) V.router.fwd = Date.now(); }, true);
+// (A link in a menu or a sheet on a phone: the page takes the place of the entry that stands for it — V.overBack.)
+document.addEventListener('click', function (e) { var a = !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.shiftKey && V.overBack.marked() && e.target.closest && e.target.closest('a[href^="#/"]'); if (a) { e.preventDefault(); V.router.go(a.getAttribute('href')); } });
 window.addEventListener('hashchange', function () {
   Array.prototype.forEach.call(document.querySelectorAll('dialog.dlg'), function (d) { if (d._routeClose) d._routeClose(); });
   // (Not while the app is still loading or on the profile picker: the catalogue isn't there yet — Live TV threw on
@@ -208,8 +308,26 @@ window.addEventListener('hashchange', function () {
   if (shell && shell.hidden) return;
   var back = Date.now() - V.router.fwd > 1500;
   V.router.fwd = 0;
+  // (Back with a panel open in the page: it closes, and we're on this page again. V.panelBack.)
+  var pn = V.router.panel;
+  if (V.router.kept && location.hash === V.router.current) { V.router.kept = false; return; }
+  V.router.kept = false;
+  if (pn && back && !pn.off && V.device.touch && !V.tvMode && V.router.stack[V.router.stack.length - 2] === location.hash) { V.router.kept = true; V.router.panel = null; pn.close(); history.forward(); return; }
   V.router.render(false, back);
 });
+/**
+ * A panel open in the page itself (Filter on Movies, Series, My List and the search page, Edit on My List): a phone's Back
+ * closes it first, and not the page. close: what Back does (called again each time the page is drawn with the panel open); null: it's closed.
+ * It has no entry of its own in the history, as a menu or a sheet has (V.overBack): what's chosen in it changes the page's
+ * address, and the entry under it would still have the old one. The page left is gone forward to again. (3.2.0)
+ */
+V.panelBack = function (close) {
+  var p = V.router.panel;
+  if (!close) { V.router.panel = null; if (p && p.off) p.off(); return; }
+  if (p) { p.close = close; return; }
+  p = V.router.panel = { close: close, off: null };
+  if (window.CloseWatcher && V.device.touch && !V.tvMode) p.off = V.overBack(function () { if (V.router.panel === p) V.router.panel = null; p.close(); });
+};
 
 // ---------------------------------------------------------------- shell
 V.renderShell = function () {
@@ -288,37 +406,40 @@ V.updateUnread = function () {
   V.$$('.unread-badge').forEach(function (x) { x.textContent = n > 99 ? '99+' : n || ''; x.hidden = !n; });
 };
 
+/**
+ * What opens from the picture at the top right: the others here, one press each, then Settings and the pages that aren't in
+ * the bar. (3.2.0: twelve lines, "Switch profile" the tenth. My List and its history are in the bar, the wishlist is in
+ * My List, Your viewing in Settings → You, signing out on "Who's watching?" and in Settings → This device.)
+ */
 V.profileMenu = function (btn) {
-  var items = [
-    { header: S.profile.name },
+  var me = S.profile, all = (S.boot && S.boot.profiles) || [], others = all.filter(function (p) { return p.id !== me.id; });
+  var row = others.slice(0, others.length > 5 ? 4 : 5).map(function (p) {
+    return { label: p.name, says: V.t('Switch to {name}', { name: p.name }) + (p.hasPin ? ', ' + V.t('PIN protected') : ''), art: V.avatar(p.avatar, 'md') + (p.hasPin ? V.icon('lock', 'pm-lock') : ''), fn: function () { V.switchProfile(p.id); } };
+  }).concat([{ label: others.length ? V.t('Everyone') : V.t('Add'), says: V.t('Switch profile'), art: '<span class="avatar md pm-all">' + V.icon(others.length ? 'users' : 'plus') + '</span>', fn: function () { V.leaveProfile(); } }]);
+  V.menu(btn, [
+    { header: me.name },
+    { label: V.t('Switch profile'), row: row },
+    { sep: true },
     { label: V.t('Settings'), icon: 'gear', fn: function () { V.router.go('#/settings'); } },
-    { label: V.t('My List & history'), icon: 'bookmark', fn: function () { V.router.go('#/mine'); } },
-    V.palette ? { label: V.t('Quick launcher'), icon: 'search', hint: V.device.touch || V.tvMode ? '' : 'Ctrl+K', fn: function () { V.palette.open(); } } : null,
-    { label: V.t('Wishlist'), icon: 'star', area: 'wishlist', fn: function () { V.router.go('#/wishlist'); } },
-    { label: V.t('Your viewing'), icon: 'chart', area: 'viewing', fn: function () { V.router.go('#/viewing'); } },
     { label: V.t('Downloads'), icon: 'download', fn: function () { V.router.go('#/downloads'); } },
     V.dvr && V.dvr.visible() ? { label: V.t('Recordings'), icon: 'rec', fn: function () { V.router.go('#/recordings'); } } : null,
-    V.canManage() ? { label: S.profile.admin ? V.t('Admin') : V.t('Manage'), icon: 'shield', fn: function () { V.router.go('#/admin'); } } : null,
-    { sep: true },
-    { label: V.t('Switch profile'), icon: 'users', fn: function () { V.leaveProfile(); } },
-    S.profile.hasPin ? { label: V.t('Lock profile'), icon: 'lock', hint: V.t('Ask for the PIN next time'), fn: function () { V.leaveProfile(true); } } : null,
-    { label: V.t('Sign out of this device'), icon: 'logout', fn: function () { V.confirm(V.t('Sign out of this device? You’ll need the site password to come back.'), { ok: V.t('Sign out') }).then(function (ok) { if (ok) V.api('/api/logout', { method: 'POST' }).then(function () { location.replace('/'); }).catch(V.fail); }); } },
-  ];
-  V.menu(btn, items);
+    V.canManage() ? { label: me.admin ? V.t('Admin') : V.t('Manage'), icon: 'shield', fn: function () { V.router.go('#/admin'); } } : null,
+    me.hasPin ? { label: V.t('Lock profile'), icon: 'lock', hint: V.t('Ask for the PIN next time'), fn: function () { V.leaveProfile(true); } } : null,
+  ], { cls: 'pm-me' });
 };
 
 // ---------------------------------------------------------------- cards
-/** Card for any item. o: { size: 'poster'|'wide'|'channel', sub, progress, rank } */
+/** Card for any item. o: { size: 'poster'|'wide'|'channel', sub, progress, rank, label (what a screen reader says) } */
 V.card = function (it, o) {
   o = o || {};
   var t = it.t;
   var shape = o.shape || (t === 'live' || t === 'radio' ? 'channel' : t === 'episode' ? 'wide' : 'poster');
   var pct = o.progress !== undefined ? o.progress : (t === 'movie' || t === 'episode' ? V.pctOf(it.k) : 0);
-  var img = it.i || (t === 'episode' ? (V.showOf(it) || {}).i : '');
-  var alt = it.i2 || (t === 'episode' && it.i ? (V.showOf(it) || {}).i : '') || '';
+  var img = o.img || it.i || (t === 'episode' ? (V.showOf(it) || {}).i : '');
+  var alt = (o.img && it.i !== o.img ? it.i : '') || it.i2 || (t === 'episode' && it.i ? (V.showOf(it) || {}).i : '') || ''; // (img: a wide picture, for a wide card — home.js)
   var badges = '';
   var ne = t === 'show' && V.newEpsOf ? V.newEpsOf(it.k) : null;
-  if (o.next) badges += '<span class="badge">' + V.t('Next') + '</span>';
+  if (o.next) badges += o.fresh ? '<span class="badge new">' + V.t('New episode') + '</span>' : '<span class="badge">' + V.t('Next') + '</span>';
   else if (ne) badges += '<span class="badge new">' + (ne.n > 1 ? V.t('{n} new', { n: ne.n }) : V.t('New episode')) + '</span>';
   else if (V.isNew(it) && t !== 'live' && t !== 'radio') badges += '<span class="badge new">' + V.t('New') + '</span>';
   if (it.es === 'live' && (!V.liveEvent || V.liveEvent(it))) badges += '<span class="badge live">' + V.t('Live') + '</span>';
@@ -338,7 +459,7 @@ V.card = function (it, o) {
   if (pct > 0 && pct < 1) bar = '<div class="bar"><i style="width:' + pct * 100 + '%"></i></div>';
   if (t === 'live' && !o.noLive) { var n2 = V.epg.nowNext(it); if (n2.now) bar = '<div class="bar live"><i style="width:' + V.clamp((Date.now() - n2.now.s) / (n2.now.e - n2.now.s), 0, 1) * 100 + '%"></i></div>'; }
   var watched = pct >= 1 ? '<span class="watched" title="' + V.t('Watched') + '">' + V.icon('check') + '</span>' : '';
-  var label = title + (sub ? ', ' + sub : '') + (pct > 0 && pct < 1 ? ', ' + V.t('{n}% watched', { n: Math.round(pct * 100) }) : '');
+  var label = o.label || title + (sub ? ', ' + sub : '') + (pct > 0 && pct < 1 ? ', ' + V.t('{n}% watched', { n: Math.round(pct * 100) }) : '');
   return '<a class="card ' + shape + '" href="' + V.hrefOf(it) + '" data-k="' + V.esc(it.k) + '"' + onNow + ' aria-label="' + V.esc(label) + '" draggable="false">' +
     '<div class="card-art" style="--tint:' + V.tint(it.n) + '">' + (o.rank ? '<span class="rank">' + o.rank + '</span>' : '') +
     (img ? '<img src="' + V.esc(img) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fallback="' + V.esc(V.initials(title)) + '"' + (alt && alt !== img ? ' data-alt="' + V.esc(alt) + '"' : '') + (shape === 'poster' ? ' data-title="' + V.esc(title) + '"' : '') + '>' : shape === 'poster' ? '<span class="card-tt big">' + V.esc(title) + '</span>' : '<span class="ini">' + V.esc(V.initials(title)) + '</span>') + // (3.0.10: one with no poster looks like one whose poster didn't load — core.js: two sorts of empty tile stood side by side)
@@ -393,8 +514,10 @@ V.cardClick = function (e) {
   }
 };
 document.addEventListener('click', function (e) { if (e.target.closest('#view, .dlg')) V.cardClick(e); });
+// (3.2.0: a channel on Live TV — a tile or a row — as well as a card.)
+var HOLDS = 'a.card, a.lh-c, a.chr';
 document.addEventListener('contextmenu', function (e) {
-  var a = e.target.closest('a.card');
+  var a = e.target.closest(HOLDS);
   if (!a) return;
   var it = V.entry(a.dataset.k);
   if (!it) return;
@@ -405,7 +528,7 @@ document.addEventListener('contextmenu', function (e) {
 (function () {
   var t = null, start = null;
   document.addEventListener('touchstart', function (e) {
-    var a = e.target.closest('a.card');
+    var a = e.target.closest(HOLDS);
     if (!a) return;
     a._long = false; // (a new touch: a long press before it may have had no click after it to clear this — the next tap was swallowed)
     start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
@@ -413,7 +536,7 @@ document.addEventListener('contextmenu', function (e) {
   }, { passive: true });
   document.addEventListener('touchmove', function (e) { if (t && start && (Math.abs(e.touches[0].clientX - start.x) > 10 || Math.abs(e.touches[0].clientY - start.y) > 10)) { clearTimeout(t); t = null; } }, { passive: true });
   document.addEventListener('touchend', function () { clearTimeout(t); t = null; }, { passive: true });
-  document.addEventListener('click', function (e) { var a = e.target.closest('a.card'); if (a && a._long) { a._long = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  document.addEventListener('click', function (e) { var a = e.target.closest(HOLDS); if (a && a._long) { a._long = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 })();
 
 /** A title's or channel's options. opts.onPage: the title's own page, whose buttons already do Play, My List,
@@ -423,38 +546,54 @@ V.itemMenu = function (anchor, it, opts) {
   var u = V.unit(it);
   var isCh = it.t === 'live' || it.t === 'radio';
   var items = [
-    { header: it.n },
+    { header: opts.title || (it.t === 'episode' ? ((V.showOf(it) || {}).n || it.n) + ' · ' + V.epLabel(it) : it.n) },
     { label: isCh ? V.t('Watch') : V.progressOf(it.k) && !V.progressOf(it.k).w ? V.t('Resume') : V.t('Play'), icon: 'play', fn: function () { V.play(it); } },
+  ].concat(V.playOnItems ? V.playOnItems(it) : [], [ // (another screen that's on: easy.js)
     !isCh ? { label: V.t('Details'), icon: 'info', fn: function () { V.router.go(V.hrefOf(it)); } } : { label: V.t('Programme guide'), icon: 'clock', fn: function () { V.router.go('#/channel/' + encodeURIComponent(it.k)); } },
     isCh ? { label: V.inList('favs', it.k) ? V.t('Remove from favourites') : V.t('Add to favourites'), icon: V.inList('favs', it.k) ? 'heartf' : 'heart', fn: function () { var was = V.inList('favs', it.k); V.toggle('favs', it.k).then(function (on) { if (on === was) return; V.toast(on ? V.t('Added to favourites') : V.t('Removed from favourites')); }); } }
       : { label: V.inList('list', u.k) ? V.t('Remove from My List') : V.t('Add to My List'), icon: V.inList('list', u.k) ? 'check' : 'plus', fn: function () { var was = V.inList('list', u.k); V.toggle('list', u.k).then(function (on) { if (on === was) return; V.toast(on ? V.t('Added to My List') : V.t('Removed from My List')); }); } },
     { label: V.t('Send to someone…'), icon: 'send', area: 'messages', fn: function () { V.shareDialog(it); } },
     S.settings.allowParties ? { label: V.t('Watch together…'), icon: 'party', fn: function () { V.party.startDialog(it); } } : null,
     it.t === 'live' && V.multiview && S.live.length > 1 ? { label: V.t('Add to multiview'), icon: 'grid', area: 'multiview', fn: function () { V.multiview.open(it); } } : null,
-    !isCh && S.settings.allowDownloads && it.t !== 'show' ? { label: V.t('Download'), icon: 'download', fn: function () { V.downloads.start(it); } } : null,
+    !isCh && S.settings.allowDownloads && it.t !== 'show' && !V.device.tv ? V.downloads.menuItem(it) : null,
     V.sharedLists && V.sharedLists().length ? { label: V.t('Add to a shared list…'), icon: 'stack', fn: function () { V.addToSharedList(u); } } : null,
     { sep: true },
-    (V.progressOf(it.k) || (it.sk && Object.keys(S.data.progress).some(function (x) { return S.data.progress[x].sk === it.sk; }))) ? { label: V.t('Remove from Continue Watching'), icon: 'x', fn: function () {
-      // For a series: every episode's place, so an earlier episode doesn't take its spot. History is kept.
-      var key = it.sk || it.k;
-      V.del('/api/history?progress=1&k=' + encodeURIComponent(key)).then(function () {
-        Object.keys(S.data.progress).forEach(function (x) { if (x === it.k || x === key || S.data.progress[x].sk === key) delete S.data.progress[x]; });
-        V.router.refresh();
-      }).catch(V.fail);
+    // (3.2.0: it stays out until it's watched again. It took away every episode's place before, and with them which ones had
+    // been seen. The menu of a series has it too now, not only an episode's.)
+    V.inContinue(it) ? { label: V.t('Remove from Continue Watching'), icon: 'x', fn: function () {
+      V.leaveContinue(it);
+      V.router.refresh();
+      V.toast(V.t('Removed. It comes back when you watch it again.'), { action: { label: V.t('Undo'), fn: function () { V.leaveContinue(it, true); V.router.refresh(); } } });
     } } : null,
     { label: V.inList('hidden', u.k) ? V.t('Show it again') : V.t('Not interested'), icon: 'eyeoff', fn: function () { var was = V.inList('hidden', u.k); V.toggle('hidden', u.k).then(function (on) { if (on === was) return; V.toast(on ? V.t('Hidden. You won’t be recommended this.') : V.t('It’ll show up again.')); V.router.refresh(); }); } },
-  ];
+  ]);
   if (V.itemMenuExtras) V.itemMenuExtras(items, it, isCh);
+  // (A TV, where OK held down opens this: first what it's held down for. A short press plays a channel and opens a title's
+  // page, so those lines come after. 3.2.0)
+  if (V.tvMode && !opts.onPage) {
+    var lead = (isCh ? ['heart', 'clock', 'play', 'heartf'] : ['play', 'plus', 'check', 'info']).map(function (ic) { return items.filter(function (x) { return x && x.icon === ic; })[0]; }).filter(Boolean);
+    items = [items[0]].concat(lead, items.slice(1).filter(function (x) { return lead.indexOf(x) < 0; }));
+  }
+  // (In Home's Continue watching: taking it out of there is what its options are opened for most, not the eleventh of them.)
+  if (opts.cw || (anchor.closest && anchor.closest('.cw-row'))) for (var ci = 3, to = V.tvMode ? 2 : 3; ci < items.length; ci++) if (items[ci] && items[ci].icon === 'x') { items.splice(to, 0, items.splice(ci, 1)[0]); break; }
   if (opts.onPage) {
-    var onPage = { play: 1, info: 1, plus: 1, check: 1, download: 1, shuffle: 1 };
+    var onPage = { play: 1, info: 1, plus: 1, check: 1, download: 1, shuffle: 1, send: V.kidMode && V.kidMode() ? 0 : 1 };
     items = items.filter(function (x) { return !x || x.sep || x.header || !onPage[x.icon]; });
     // (No separator first or last, nor two in a row.)
     items = items.filter(function (x) { return x && !(x.area && V.areaOff(x.area)); }).filter(function (x, i, a) { return !(x.sep && (i === 1 || i === a.length - 1 || (a[i - 1] && a[i - 1].sep))); });
     if (items.length <= 1 && !(opts.first && opts.first.filter(Boolean).length)) { V.toast(V.t('Everything for this is on the page')); return; }
   }
   // (A page's own choices that live in its More menu — a title's "Not for me", Download — come first.)
+  if (opts.noPlay) items = items.filter(function (x) { return !(x && x.icon === 'play'); }); // (a programme on now: Watch is among its own)
+  // (A programme's own Record is among its own too: the channel's, "Record “what's on now”", came as a third one.)
+  if (opts.noPlay && (opts.first || []).some(function (x) { return x && x.icon === 'rec'; })) items = items.filter(function (x) { return !(x && (x.icon === 'rec' || x.icon === 'recoff')); });
   if (opts.first && opts.first.filter(Boolean).length) Array.prototype.splice.apply(items, [1, 0].concat(opts.first.filter(Boolean), items.length > 1 ? [{ sep: true }] : []));
-  V.menu(anchor, items, { align: 'left' });
+  // (On a title's page: on another screen, and with somebody, come first.)
+  if (opts.onPage) {
+    var top = items.filter(function (x) { return x && (x.icon === 'cast' || x.icon === 'party'); });
+    items = items.slice(0, 1).concat(top, top.length ? [{ sep: true }] : [], items.slice(1).filter(function (x) { return top.indexOf(x) < 0; })).filter(function (x, i, a) { return !(x && x.sep && (i === a.length - 1 || (a[i - 1] && a[i - 1].sep))); });
+  }
+  V.menu(anchor, items, { align: 'left', beside: !!V.tvMode && !opts.onPage });
 };
 
 // ---------------------------------------------------------------- rows (horizontal) & grids
@@ -490,17 +629,23 @@ V.rowDrag = function (sc) {
 /** A row works out its pages once it's on the page and in view (and again when the window changes size). */
 V.rowSeen = (function () {
   var io = null;
-  try { if (window.IntersectionObserver) io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting && e.target._where) e.target._where(); }); }, { rootMargin: '200px 0px' }); } catch (e) { io = null; }
-  window.addEventListener('resize', V.throttle(function () { V.$$('.row').forEach(function (r) { if (r._where) r._where(); }); }, 200));
+  // (Several at once, as a page opens: all of them measured, then all of them written. By turns, the page was laid out anew for each. 3.2.0)
+  var all = function (rows) { rows.map(function (r) { return r._where && r._where(true); }).forEach(function (put) { if (put) put(); }); };
+  try { if (window.IntersectionObserver) io = new IntersectionObserver(function (es) { all(es.filter(function (e) { return e.isIntersecting; }).map(function (e) { return e.target; })); }, { rootMargin: '200px 0px' }); } catch (e) { io = null; }
+  window.addEventListener('resize', V.throttle(function () { all(V.$$('.row')); }, 200));
   return function (sec) {
     if (io) io.observe(sec);
     else { setTimeout(function () { sec._where(); }, 0); sec.addEventListener('mouseenter', function () { sec._where(); }); }
   };
 })();
 
-/** A titled horizontal row. o: { id, title, items, more (href), cardOpts, play, numbered } */
+V.rowTail = function (href, shape, label) { return '<a class="card ' + (shape || 'poster') + ' tail" href="' + V.esc(href) + '"><div class="card-art"><span class="tail-in">' + V.icon('next') + '<b>' + V.esc(label || V.t('See all')) + '</b></span></div></a>'; };
+/** A titled horizontal row. o: { id, title, items, more (href), cardOpts, play, numbered, wrap (what a card's HTML is put
+ *  into), tail (HTML after the last card) } */
 V.row = function (o) {
   if (!o.items || !o.items.length) return null;
+  // (On a TV a row's name isn't one more stop between two rows: "See all" is the last thing in the row. 3.2.0: as Home has it, everywhere.)
+  if (V.tvMode && o.more) { o = Object.assign({}, o, { more: '', tail: o.tail || V.rowTail(o.more, /^(live|radio)$/.test((o.items[0].it || o.items[0]).t) ? 'channel' : 'poster') }); }
   var sec = document.createElement('section');
   sec.className = 'row' + (o.cls ? ' ' + o.cls : '');
   sec.dataset.row = o.id || '';
@@ -511,7 +656,7 @@ V.row = function (o) {
     '<div class="row-wrap"><button class="row-btn prev" aria-label="' + V.t('Scroll left') + '" tabindex="-1">' + V.icon('back') + '</button><div class="row-scroll" data-list></div><button class="row-btn next" aria-label="' + V.t('Scroll right') + '" tabindex="-1">' + V.icon('next') + '</button></div>';
   var sc = V.$('.row-scroll', sec);
   sc._items = o.items;
-  var n = 0;
+  var n = 0, tailed = false;
   var batch = function (first) {
     var html = '';
     var end = Math.min(o.items.length, n + (first > 0 ? first : 24));
@@ -521,8 +666,10 @@ V.row = function (o) {
       var co = Object.assign({}, o.cardOpts || {}, x.opts || {});
       if (o.numbered) co.rank = n + 1;
       if (x.next) co.next = true;
-      html += V.card(it, co).replace('<a ', '<a ' + (o.play || x.play ? 'data-play="1" ' : ''));
+      var one = V.card(it, co).replace('<a ', '<a ' + (o.play || x.play ? 'data-play="1" ' : ''));
+      html += o.wrap ? o.wrap(one, it) : one;
     }
+    if (o.tail && n >= o.items.length && !tailed) { tailed = true; html += o.tail; }
     sc.insertAdjacentHTML('beforeend', html);
   };
   // (Only what a row shows, and two more: Home drew 24 in each of its rows, three in four of them out of sight. The rest
@@ -531,7 +678,8 @@ V.row = function (o) {
   batch(Math.ceil(ww / Math.min(Math.max(8.2 * rem, 0.13 * ww), 11.5 * rem)) + 2);
   // Where the row is: the first and last page switch their button off, and the header says "2 / 5".
   var pgN = V.$('.row-pg-n', sec), pgPrev = V.$('.row-pg-b.prev', sec), pgNext = V.$('.row-pg-b.next', sec);
-  var where = function () {
+  /** later: only measured now, and what's to be written given back, for V.rowSeen. */
+  var where = function (later) {
     var w = sc.clientWidth;
     if (!w) return; // (not on the page yet)
     while (n < o.items.length && sc.scrollWidth < w * 1.2) batch(); // (narrower cards than thought)
@@ -543,11 +691,15 @@ V.row = function (o) {
     var cur = atStart ? 1 : atEnd ? pages : Math.min(pages, Math.max(1, Math.round(sc.scrollLeft / (per * step)) + 1));
     if (!atEnd && cur === pages && pages > 1) cur = pages - 1;
     if (!atStart && cur === 1 && pages > 1) cur = 2;
-    sec.classList.toggle('at-start', atStart);
-    sec.classList.toggle('at-end', atEnd);
-    sec.classList.toggle('can-page', pages > 1);
-    pgN.textContent = cur + ' / ' + pages;
-    pgPrev.disabled = atStart; pgNext.disabled = atEnd;
+    var put = function () {
+      sec.classList.toggle('at-start', atStart);
+      sec.classList.toggle('at-end', atEnd);
+      sec.classList.toggle('can-page', pages > 1);
+      if (pgN.textContent !== cur + ' / ' + pages) pgN.textContent = cur + ' / ' + pages;
+      pgPrev.disabled = atStart; pgNext.disabled = atEnd;
+    };
+    if (later === true) return put;
+    put();
   };
   sec._where = where;
   sec._fill = function (x) { while (n < o.items.length && sc.scrollWidth < x + sc.clientWidth) batch(); }; // (V.router: a row put back where it was)
@@ -598,7 +750,8 @@ V.grid = function (host, items, o) {
   var st = { from: 0, n: 0 };
   var html = function (a, b) { var h = ''; for (; a < b; a++) h += V.card(items[a], typeof o.cardOpts === 'function' ? o.cardOpts(items[a]) : o.cardOpts); return h; };
   var more = function () {
-    var end = Math.min(items.length, st.n + (o.batch || 60));
+    // (3.2.0: half as many at a time where drawing is slow. More come as soon as these are there; sixty held a TV up for a tenth of a second.)
+    var end = Math.min(items.length, st.n + (o.batch || (V.lite && V.lite() ? 32 : 60)));
     g.insertAdjacentHTML('beforeend', html(st.n, end));
     st.n = end;
     // (Watched afresh: still near after this, it's told again.)
@@ -650,6 +803,34 @@ V.farList = function (box, st, o) {
     }, { rootMargin: '1200px' });
     io.observe(gap);
   };
+  var block = function () {
+    var b = document.createElement('div');
+    b.className = 'list-gap';
+    b.setAttribute('aria-hidden', 'true');
+    b.style.gridColumn = '1 / -1'; b.style.flex = 'none'; b.style.width = '100%'; // (a grid; a column; and where there's no grid, lines of cards)
+    box.style.overflowAnchor = 'none'; // (kept in place above, not by the browser as well)
+    return b;
+  };
+  /**
+   * What's been left far above is let go, where drawing is slow; the block stands in for it. (3.2.0: an arrow held down in
+   * Movies had two thousand posters on the page after half a minute, and every press and every new line went over all of them.)
+   */
+  box._trim = function () {
+    if (st.n - st.from < 300) return;
+    var c = cols(), h = rowH(c), first = at(st.from), k = h ? Math.floor((-first.getBoundingClientRect().top - window.innerHeight * 3) / h) * c : 0;
+    if (k < 60) return;
+    var next = at(st.from + k), y = next && next.getBoundingClientRect().top, i;
+    if (!next) return;
+    if (!gap) { gap = block(); box.insertBefore(gap, first); }
+    for (i = 0; i < k; i++) box.removeChild(at(st.from));
+    st.from += k; rh = h;
+    size(c, h);
+    var d = next.getBoundingClientRect().top - y;
+    if (Math.abs(d) >= 1) window.scrollBy(0, d);
+    watch();
+  };
+  var trimT = 0, trimSoon = function () { if (!trimT) trimT = setTimeout(function () { trimT = 0; if (document.documentElement.contains(box)) box._trim(); }, 400); };
+  if (V.lite && V.lite() && !box._trims) { box._trims = true; box.addEventListener('focusin', trimSoon); } // (the same box is given another list as one types in it)
   /** Draws what's around entry i. */
   box._around = function (i) {
     var c = cols(), h = rowH(c);
@@ -661,12 +842,8 @@ V.farList = function (box, st, o) {
     box.innerHTML = ''; gap = null;
     st.from = st.n = start;
     if (start) {
-      gap = document.createElement('div');
-      gap.className = 'list-gap';
-      gap.setAttribute('aria-hidden', 'true');
-      gap.style.gridColumn = '1 / -1'; gap.style.flex = 'none'; gap.style.width = '100%'; // (a grid; a column; and where there's no grid, lines of cards)
+      gap = block();
       gap.style.height = Math.max(0, start / c * h - (h - tall)) + 'px';
-      box.style.overflowAnchor = 'none'; // (kept in place above, not by the browser as well)
       box.appendChild(gap);
     }
     o.more();
@@ -712,44 +889,9 @@ V.empty = function (title, text, action, icon) {
   return '<div class="empty">' + V.icon(icon || 'tv', 'empty-i') + '<h2>' + V.esc(title) + '</h2>' + (text ? '<p>' + text + '</p>' : '') + (action || '') + '</div>';
 };
 
-// ---------------------------------------------------------------- sharing
-V.shareDialog = function (it, opts) {
-  opts = opts || {};
-  if (V.areaOff('messages')) { V.toast(V.t('Messages are switched off on this server.')); return Promise.resolve(); }
-  // (3.0.10: opened at once, the people in it once they're known: with a busy server nothing at all happened for seconds,
-  // and a second press opened a second one.)
-  var pos = opts.pos || 0;
-  return V.dialog({
-    title: V.t('Send “{n}”', { n: it.n }),
-    body: '<div class="pick-people" tabindex="-1" autofocus><div class="spinner" role="progressbar" aria-label="' + V.t('Loading') + '"></div></div>' +
-      '<label class="field"><span>' + V.t('Message (optional)') + '</span><textarea class="input" rows="2" data-msg maxlength="2000" placeholder="' + V.t('You have to watch this!') + '"></textarea></label>' +
-      (pos ? '<label class="check"><input type="checkbox" data-pos checked><span>' + V.t('Start at {pos}', { pos: V.fmtDur(pos) }) + '</span></label>' : ''),
-    actions: [{ label: V.t('Cancel') }, { label: V.t('Send'), primary: true, fn: function (d) {
-      var to = V.$$('.person input:checked', d).map(function (x) { return x.value; });
-      if (!to.length) { V.toast(V.t('Pick who to send it to'), { error: true }); return false; }
-      if (to.indexOf('all') >= 0) to = ['all'];
-      var text = V.$('[data-msg]', d).value;
-      var usePos = V.$('[data-pos]', d) && V.$('[data-pos]', d).checked;
-      return Promise.all(to.map(function (id) { return V.api('/api/messages', { body: { to: id, text: text, item: { k: it.k, sk: it.sk || undefined, n: it.n, t: it.t, i: it.i || (V.showOf(it) || {}).i || '', pos: usePos ? pos : 0 } } }); })).then(function () { V.toast(V.t('Sent')); });
-    } }],
-    onOpen: function (d, finish) {
-      var send = V.$('.dlg-f .primary', d);
-      if (send) send.disabled = true;
-      V.api('/api/social').then(function (soc) {
-        var others = soc.profiles.filter(function (p) { return p.id !== S.profile.id; });
-        if (!others.length) { finish(); V.toast(V.t('There’s nobody else to send it to yet. Add more profiles first.')); return; }
-        V.$('.pick-people', d).innerHTML = [{ id: 'all', name: V.t('Everyone'), all: true }].concat(others).map(function (p) { return '<label class="person"><input type="checkbox" value="' + p.id + '">' + (p.all ? '<span class="avatar sm all">' + V.icon('users') + '</span>' : V.avatar(p.avatar, 'sm')) + '<span>' + V.esc(p.name) + '</span></label>'; }).join('');
-        if (send) send.disabled = false;
-        // (A remote goes on from the first name; a message begun meanwhile isn't interrupted.)
-        if (!V.$('[data-msg]', d).value) V.$('.person input', d).focus({ preventScroll: true });
-      }).catch(function (e) { finish(); V.fail(e); });
-    },
-  });
-};
-
 // ---------------------------------------------------------------- shared watchlists
 V.sharedLists = function () { return S.sharedLists || []; };
-V.loadSharedLists = function () { return V.api('/api/social').then(function (s) { S.sharedLists = s.lists; S.socialCache = s; S.unread = s.unread; V.updateUnread(); return s; }); };
+V.loadSharedLists = function () { return V.api('/api/social').then(function (s) { S.sharedLists = s.lists; S.socialCache = s; S.unread = s.unread; V.updateUnread(); if (V.noteSent) V.noteSent(s.sent); return s; }); };
 V.addToSharedList = function (it) {
   var lists = V.sharedLists();
   V.dialog({

@@ -92,16 +92,14 @@
     var day = d === n.toDateString() ? '' : (n.setDate(n.getDate() + 1), d === n.toDateString() ? V.t('Tomorrow') + ' ' : V.fmtDay(x.s) + ' ');
     return day + V.fmtClock(x.s);
   };
-  // (In lists: the day on its own line, so "Tomorrow" doesn't push everything over on a phone.)
-  var whenHtml = function (x) {
-    var w = when(x), t = V.fmtClock(x.s);
-    return w === t ? V.esc(t) : '<small class="ev-day">' + V.esc(w.slice(0, w.length - t.length).trim()) + '</small>' + V.esc(t);
-  };
   /** The match itself first: "Premier League: Arsenal v Chelsea" → "Arsenal v Chelsea" (the competition is shown beside it). */
   var short = function (x) {
     var t = String(x.t).replace(/^\s*live\s*[:\-–]\s*/i, '');
     var m = /^([^:|]{2,40}?)\s*[:|]\s*(.+\s(?:vs?\.?|@|at|x)\s.+)$/i.exec(t);
-    return m ? m[2] : t;
+    if (m) t = m[2];
+    // (3.2.0: and without what comes after it: "Harbour City v Millbrook - NBA Season - 2026", "… Premier League Matchweek 18".)
+    m = /^(.{2,40}?\s(?:vs?\.?|@|at|x)\s.+?)\s+(?:[-\u2013|:\u00b7]\s|premier league\b|match ?(?:week|day)\b).*$/i.exec(t);
+    return m ? m[1] : t;
   };
   var card = function (x, i) {
     var c = chanOf(x);
@@ -167,22 +165,24 @@
 
   /** On later: the Events section at the top (a list, with Watch and reminder buttons). */
   V.eventsSection = function (box) {
-    if (!box) return;
-    loadEvents().then(function (v) {
+    if (!box) return null;
+    return loadEvents().then(function (v) {
       var items = v.items.filter(chanOf);
       if (!v.following) {
-        box.innerHTML = '<div class="ev-empty"><p>' + V.icon('star') + ' ' + V.t('Follow your teams and competitions to see their games here first, with reminders.') + '</p><a class="btn" href="#/follow">' + V.t('Choose teams') + '</a></div>';
+        box.innerHTML = ''; // (3.2.0: "Teams you follow" is one of the buttons above; it took a box of its own over everything)
         return;
       }
       var live = items.filter(function (x) { return x.live; }), next = items.filter(function (x) { return !x.live; }).slice(0, 40);
       var row = function (x) {
         var i = items.indexOf(x), c = chanOf(x);
         var rem = V.hasReminder(c, x);
-        return '<li class="ol-i' + (x.live ? ' ev-on' : '') + '"><button class="ol-b" data-ev="' + i + '"><span class="ol-time num">' + (x.live ? '<b class="ev-live">' + V.t('Live') + '</b>' : whenHtml(x)) + '</span>' + V.art(c.i, c.n, 'art sm') +
-          '<span class="ol-main"><b class="clamp2">' + V.esc(short(x)) + '</b><small class="dim truncate">' + V.esc(c.n) + (x.lg ? ' · ' + V.esc(V.tm(x.lg)) : '') + (x.also ? ' ' + V.t('· also on {count}', { count: V.plural(x.also, 'channel') }) : '') + (x.why && nk(x.why) !== nk(x.lg) ? ' · ' + V.icon('starf', 'tiny') + ' ' + V.esc(x.why) : '') + '</small></span></button>' +
-          (x.live ? '<button class="btn sm primary" data-watch="' + i + '">' + V.icon('play') + ' ' + V.t('Watch') + '</button>' : '<button class="icon-btn" data-evrem="' + i + '" aria-pressed="' + rem + '" aria-label="' + V.t('Remind me about {t}', { t: V.esc(x.t) }) + '">' + V.icon(rem ? 'bellf' : 'bell') + '</button>') + '</li>';
+        var name = short(x), about = x.lg && nk(x.lg) !== nk(name) ? V.tm(x.lg) : '';
+        return '<li class="ol-i' + (x.live ? ' ev-on' : '') + '"><button class="ol-b" data-ev="' + i + '">' + V.art(c.i, c.n, 'art sm') +
+          '<span class="ol-main"><b class="truncate">' + V.esc(name) + '</b><small class="dim truncate">' + (x.live ? '<b class="ev-live">' + V.t('Live') + '</b> ' : '<span class="ol-t num">' + V.esc(when(x)) + '</span> ') + V.esc(c.n) + (x.also ? ' <span class="ol-also">' + V.t('+{n}', { n: x.also }) + '</span>' : '') + '</small>' +
+          (about || (x.why && nk(x.why) !== nk(x.lg)) ? '<small class="dim truncate">' + V.esc(about) + (x.why && nk(x.why) !== nk(x.lg) ? (about ? ' · ' : '') + V.icon('starf', 'tiny') + ' ' + V.esc(x.why) : '') + '</small>' : '') + '</span></button>' +
+          (V.tvMode ? '' : x.live ? '<button class="btn sm primary" data-watch="' + i + '">' + V.icon('play') + ' ' + V.t('Watch') + '</button>' : '<button class="icon-btn" data-evrem="' + i + '" aria-pressed="' + rem + '" aria-label="' + V.t('Remind me about {t}', { t: V.esc(x.t) }) + '">' + V.icon(rem ? 'bellf' : 'bell') + '</button>') + '</li>';
       };
-      box.innerHTML = '<h2 class="ev-h">' + V.t('Events') + ' <a class="btn ghost sm" href="#/follow">' + V.icon('star') + ' ' + V.t('Teams you follow') + '</a></h2>' +
+      box.innerHTML = '<h2 class="ev-h">' + V.t('Events') + '</h2>' +
         (live.length ? '<h3>' + V.t('On now') + '</h3><ul class="ol-list">' + live.map(row).join('') + '</ul>' : '') +
         (next.length ? '<h3>' + V.t('Coming up') + '</h3><ul class="ol-list">' + next.map(row).join('') + '</ul>' : '') +
         (!items.length ? '<p class="dim">' + V.t('Nothing coming up in the next three days for the teams and competitions you follow.') + '</p>' : '');
@@ -266,15 +266,6 @@
     });
   });
 
-  /** Settings → Teams and competitions. */
-  V.followSettingsHtml = function () {
-    return '<section class="card-sec">' + V.secHead('Teams and competitions') + '<p class="dim" data-folsum>' + V.t('Follow teams and competitions to get their games on Home (Events) and in On later, with reminders.') + '</p><a class="btn" href="#/follow">' + V.icon('star') + ' ' + V.t('Teams you follow…') + '</a></section>';
-  };
-  V.bindFollowSettings = function (view) {
-    var el = V.$('[data-folsum]', view);
-    if (el) getConf().then(function (c) { var n = c.teams.length + c.comps.length; if (n) el.textContent = V.t('You follow {concat}{x}.', { concat: c.teams.concat(c.comps).slice(0, 6).join(', '), x: (n > 6 ? ' ' + V.t('and {n} more', { n: (n - 6) }) : '') }) + (c.auto && c.teams.length ? ' ' + V.t('Reminders for your teams’ games are on') + (c.sw ? V.t(', and switch channel automatically.') : '.') : ''); }).catch(function () {});
-  };
-
   // ---------------------------------------------------------------- admin: event channels
   var ZONES = [['', V.t('Automatic (what the names show, else the provider’s or the server’s)')], ['America/New_York', V.t('US Eastern')], ['America/Chicago', V.t('US Central')], ['America/Denver', V.t('US Mountain')], ['America/Los_Angeles', V.t('US Pacific')], ['Europe/London', 'UK'], ['Europe/Paris', V.t('Central Europe')], ['UTC', 'UTC'], ['Australia/Sydney', 'Sydney']];
   V.evTzField = function (l) {
@@ -283,8 +274,8 @@
     if (cur && !opts.some(function (z) { return z[0] === cur; })) opts.push([cur, cur]);
     return '<label class="field"><span>' + V.t('Time zone of event channels’ times') + '</span><select class="input" name="evTz">' + opts.map(function (z) { return '<option value="' + V.esc(z[0]) + '"' + (z[0] === cur ? ' selected' : '') + '>' + V.esc(z[1]) + '</option>'; }).join('') + '</select><small class="dim">' + V.t('Used when a channel name like “EVENT 12 - 19:45 Arsenal v Chelsea” doesn’t say.') + '</small></label>';
   };
-  var guidesTab = V.adminTabs && V.adminTabs.guides;
-  if (guidesTab) {
+  if (V.onAdmin) V.onAdmin(function () {
+    var guidesTab = V.adminTabs.guides;
     V.adminTabs.guides = function (body, A) {
       guidesTab(body, A);
       V.api('/api/admin/events').then(function (r) {
@@ -298,6 +289,6 @@
         sec.querySelector('[data-hide-ev]').onchange = function (e) { V.put('/api/admin/events', { hideEmpty: e.target.checked }).then(function (x) { S.settings.hideEmptyEvents = x.hideEmpty; V.toast(V.t('Saved')); }).catch(V.fail); };
       }).catch(function () {});
     };
-  }
+  });
 
 })();

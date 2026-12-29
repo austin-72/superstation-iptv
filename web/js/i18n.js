@@ -107,7 +107,15 @@
   };
 
   /** A number the way the language writes it (1,234 · 1 234). */
-  V.num = function (n, o) { try { return Number(n).toLocaleString(V.locale, o); } catch (e) { return String(n); } };
+  // (One formatter kept for plain ones: each "12 episodes" looked the language up again, some 40 ms a time on a slow TV.)
+  var numF = null, numL = '';
+  V.num = function (n, o) {
+    try {
+      if (o) return Number(n).toLocaleString(V.locale, o);
+      if (!numF || numL !== V.locale) { numF = new Intl.NumberFormat(V.locale); numL = V.locale; }
+      return numF.format(Number(n));
+    } catch (e) { return String(n); }
+  };
 
   /** The language chosen on this device, or '' when it follows the browser's. */
   V.langChosen = function () { var m = /(?:^|;\s*)iptv_lang=([A-Za-z0-9-]+)/.exec(document.cookie || ''); return m ? m[1].toLowerCase() : ''; };

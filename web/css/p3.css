@@ -74,11 +74,19 @@ html[data-theme=contrast] .gp[class*=" k-"] { background-image: none; border-lef
 .mych-ch li.dragging { opacity: .4; }
 .mych-ch .num { min-width: 2.4rem; color: var(--dim); font-size: .85rem; }
 .mych-start { margin-top: .6rem; }
-@media (max-width: 760px) { .mych { grid-template-columns: 1fr; } .mych-lists { flex-direction: row; } }
+@media (max-width: 760px) {
+  .mych { grid-template-columns: minmax(0, 1fr); }
+  .mych-lists { flex-direction: row; }
+  .mych-lists .btn.block { width: auto; margin: 0; border-radius: 999px; padding: .35rem .9rem; font-size: .9rem; }
+  /* (The channel's name, on two lines if it needs them: beside its number and three buttons only its first letter was left.) */
+  .mych-ch li { gap: .5rem; }
+  .mych-ch .num, .mych-ch .sp { display: none; }
+  .mych-ch li > .truncate { flex: 1 1 0; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2; font-size: .92rem; }
+  .mych-ch li > .icon-btn { margin: 0 -.15rem; }
+}
 
 /* ---- In-player channel group and phone remote groups */
 .side-grp { margin-bottom: .5rem; }
-.rm-grps { margin: .6rem 0 .3rem; }
 
 /* ---- On later */
 .ol-day h2 { margin: 1.4rem 0 .4rem; }

@@ -61,23 +61,3 @@
 .ve-auto.sm { font-size: .8rem; margin-left: auto; }
 .vp-upnext .un-acts { align-items: center; }
 
-/* ---- the phone remote: moving around on the TV, the number pad */
-.rm-nav { background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: .4rem .9rem .9rem; }
-.rm-nav > summary { cursor: pointer; font-weight: 700; padding: .5rem 0; }
-.rm-nav .rm-row { margin: .8rem 0; }
-.rm-nav .rm-row .btn { padding: .5rem .8rem; }
-.rm-dpad { display: grid; grid-template-columns: repeat(3, 4.2rem); grid-template-rows: repeat(3, 4.2rem); gap: .4rem; justify-content: center; margin: .4rem auto 0; }
-.rm-k { border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 800; font-size: 1.05rem; display: inline-flex; align-items: center; justify-content: center; touch-action: manipulation; }
-.rm-k:active { background: var(--card2); transform: scale(.96); }
-.rm-k .i { width: 1.6rem; height: 1.6rem; }
-.rm-dpad .up { grid-column: 2; grid-row: 1; }
-.rm-dpad .left { grid-column: 1; grid-row: 2; }
-.rm-dpad .ok { grid-column: 2; grid-row: 2; background: var(--accent); color: var(--on); border: 0; }
-.rm-dpad .right { grid-column: 3; grid-row: 2; }
-.rm-dpad .down { grid-column: 2; grid-row: 3; }
-.rm-numpad { display: grid; grid-template-columns: repeat(3, 4.2rem); grid-auto-rows: 3.4rem; gap: .4rem; justify-content: center; position: relative; }
-.rm-numpad[hidden] { display: none; }
-.rm-numpad .rm-k { border-radius: 12px; }
-.rm-numval { grid-column: 1 / -1; text-align: center; font-size: 1.4rem; font-weight: 800; min-height: 1.6rem; order: -1; }
-.rm-dpad .up .i { transform: rotate(-90deg); }
-.rm-dpad .down .i { transform: rotate(90deg); }

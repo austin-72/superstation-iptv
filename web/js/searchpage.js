@@ -20,9 +20,11 @@ V.route('search', function (view, r) {
   var hiddenK = function (it) { return V.inList('hidden', it.k); };
   /** Nothing typed yet: what was searched for before, categories to look in, and a few suggestions. */
   var idle = function () {
+    V.panelBack(null);
     var recent = S.data.searches.slice(0, 10);
     var trending = (S.recs && S.recs.top || []).slice(0, 12).map(V.entry).filter(Boolean);
     var cats = V.smart && V.smart.on() ? V.browseWords(14) : [];
+    if (V.kidMode && V.kidMode()) { V.kidStart(out); return; } // (a child's: kidshome.js)
     out.innerHTML = (recent.length ? '<div class="sr-recent-h"><h2>' + V.t('Recent searches') + '</h2><button class="btn sm ghost" data-clear-s>' + V.t('Clear all') + '</button></div><div class="chips">' + recent.map(function (x) { return '<span class="chip"><button class="chip-b" data-s="' + V.esc(x) + '">' + V.icon('clock', 'tiny') + ' ' + V.esc(x) + '</button><button class="x" data-del-s="' + V.esc(x) + '" aria-label="' + V.t('Remove “{esc}” from recent searches', { esc: V.esc(x) }) + '">' + V.icon('x') + '</button></span>'; }).join('') + '</div>' : '') +
       (cats.length ? '<h2 class="sr-h">' + V.t('Look in') + '</h2><div class="chips sr-look">' + cats.map(function (c) { return '<button type="button" class="chip" data-s="' + V.esc(c) + '">' + V.esc(c) + '</button>'; }).join('') + '</div>' : '') + '<div class="sr-rows"></div>';
     var row = V.row({ id: 'sugg', title: V.t('Suggestions for you'), items: trending });
@@ -33,7 +35,7 @@ V.route('search', function (view, r) {
     if (!document.contains(view)) return; // (another page by now)
     q = q.trim();
     history.replaceState(null, '', '#/search' + (q ? '?q=' + encodeURIComponent(q) : ''));
-    V.router.current = location.hash;
+    V.router.current = location.hash; V.router.stack[Math.max(0, V.router.stack.length - 1)] = V.router.current;
     var launch = V.$('.pal-launch', view);
     if (launch) launch.hidden = !!q; // (what it finds is among the results: goTo)
     if (!q) { cur = null; peopleReq++; epgReq++; idle(); return; }
@@ -294,6 +296,7 @@ V.route('search', function (view, r) {
     return sec;
   };
   var COLS = {};
+  var kept = {}, keptOf = null; // (the blocks as last drawn, and for which search)
   var opened = {}; // (lists opened with "Show all", for this search: what comes later doesn't close them)
   var missOf = function (D) {
     var sec = document.createElement('section');
@@ -355,23 +358,34 @@ V.route('search', function (view, r) {
       '</div>' : '');
     var plainAll = sel.type === 'all' && !picked;
     out.innerHTML = chips + (plainAll && D.go.length ? '<div class="chips sr-go"><span class="sr-cats-h">' + V.t('Go to') + '</span>' + D.go.map(function (g, i) { return '<button type="button" class="chip" data-go="' + i + '">' + V.icon(g.icon || 'next', 'tiny') + ' ' + V.esc(g.label) + '</button>'; }).join('') + '</div>' : '') + '<div class="sr-rows"></div>';
+    // (A phone's Back: the Filter lines close first. With something chosen in them they stay, and Back is for the page.)
+    V.panelBack(sel.open && !picked ? function () { sel.open = false; draw(); } : null);
     var rows = V.$('.sr-rows', out), any = false;
     var want = function (t) { return sel.type === 'all' || sel.type === t; };
     // (Typed with the remote on the on-screen keyboard: the first two blocks at once, the others one at a time, so the next
     // press isn't kept waiting for all of them. 3.0.10: each letter held a slow TV up for half a second to a second.)
     var typing = V.tvMode && osk && osk.contains(document.activeElement), later = [], nRows = 0, my = ++drawNo;
-    var put = function (o) { return o.lines ? gridOf(o) : V.row(o); };
+    // (3.2.0: more has come for the same words — people, what's on TV — and a block that says the same as before is the one that
+    // was there, pictures and all: each letter had every block made and laid out two or three times over.)
+    var was = late && keptOf === D ? kept : {};
+    kept = {}; keptOf = D;
+    var put = function (o, at) {
+      var sig = [o.title, o.more, o.lines, o.open, o.items.map(function (x) { return x.k; }).join()].join('|'), w = was[o.id], el = w && w.sig === sig ? w.el : null, had = !!el;
+      delete was[o.id];
+      if (!el) el = o.lines ? gridOf(o) : V.row(o);
+      kept[o.id] = { sig: sig, el: el };
+      rows.insertBefore(el, at || null);
+      if (el._draw && !had) el._draw();
+    };
     var add = function (o) {
       o.items = uniq(o.items).filter(inCat).filter(inDec);
       if (!o.items.length) return;
       any = true;
-      if (typing && ++nRows > 2) later.push(o); else { var el = put(o); rows.appendChild(el); if (el._draw) el._draw(); }
+      if (typing && ++nRows > 2) later.push(o); else put(o);
     };
     var addLater = function () {
       if (my !== drawNo || !document.contains(rows)) return;
-      var el = put(later.shift());
-      rows.insertBefore(el, V.$('.sr-tv, .sr-miss', rows)); // (what's on TV, and what isn't here, stay last)
-      if (el._draw) el._draw();
+      put(later.shift(), V.$('.sr-tv, .sr-miss', rows)); // (what's on TV, and what isn't here, stay last)
       if (later.length) setTimeout(addLater, 40);
     };
     var LINES = typing ? 2 : window.innerWidth < 600 ? 4 : 3;
@@ -462,7 +476,8 @@ V.route('search', function (view, r) {
     }
     if (!any) rows.innerHTML = D.wait && !D.pq ? '<div class="empty"><h2>' + V.t('Looking for “{name}”…', { name: V.esc(D.q) }) + '</h2></div>'
       : D.pq ? '<div class="empty"><h2>' + (!D.wait ? V.t('Nobody called “{name}”', { name: V.esc(D.pq.name) }) : V.t('Looking for “{name}”…', { name: V.esc(D.pq.name) })) + '</h2>' + (!D.wait ? '<p>' + V.t('Check the spelling, or try just their surname.') + '</p>' : '') + '</div>'
-      : '<div class="empty' + (D.miss.length ? ' sm' : '') + '"><h2>' + V.t('No matches for “{q}”', { q: V.esc(D.q) }) + (sel.cat ? ' ' + V.t('in this category') : '') + '</h2>' + (D.miss.length ? '' : '<p>' + (sel.cat ? V.t('Try another category, or all of them.') : V.t('Try fewer words, check the spelling, or search for an actor or director.')) + '</p>') + '</div>';
+      : '<div class="empty' + (D.miss.length ? ' sm' : '') + '"><h2>' + V.t('No matches for “{q}”', { q: V.esc(D.q) }) + (sel.cat ? ' ' + V.t('in this category') : '') + '</h2>' + (D.miss.length ? '' : '<p>' + (sel.cat ? V.t('Try another category, or all of them.') : V.t('Try fewer words, check the spelling, or search for an actor or director.')) + '</p>' +
+        (sel.cat ? '' : '<div class="btn-row empty-acts">' + (S.movies && S.movies.length ? '<a class="btn" href="#/movies">' + V.t('Browse movies') + '</a>' : '') + (S.shows && S.shows.length ? '<a class="btn" href="#/series">' + V.t('Browse series') + '</a>' : '') + '</div>')) + '</div>';
     if (D.miss.length && plainAll) rows.appendChild(missOf(D));
     if (later.length) setTimeout(addLater, 40);
     // (Quoted for the selector: a row named after a person — 'p:Dwayne "The Rock" Johnson' — or a key with a quote or
@@ -596,7 +611,9 @@ V.route('search', function (view, r) {
     var me = rec;
     rec.onresult = function (ev) { if (me !== rec || !document.contains(view)) return; var t = Array.prototype.map.call(ev.results, function (x) { return x[0].transcript; }).join(''); input.value = t; run(t); };
     rec.onend = function () { if (me !== rec) return; rec = null; vb.classList.remove('listening'); if (input.value && document.contains(view)) V.addSearch(input.value); };
-    rec.onerror = function (ev) { if (me !== rec) return; vb.classList.remove('listening'); if (ev.error !== 'no-speech') V.toast(V.t('Voice search: {error}', { error: ev.error }), { error: true }); };
+    rec.onerror = function (ev) { if (me !== rec) return; vb.classList.remove('listening'); if (ev.error === 'no-speech' || ev.error === 'aborted') return;
+      // (The browser's own word for it, "not-allowed", said nothing about what to do.)
+      V.toast(/not-allowed/.test(ev.error) ? V.t('The microphone is blocked for this site. Allow it in the browser’s settings for this site, then try again.') : ev.error === 'audio-capture' ? V.t('No microphone was found.') : V.t('Voice search: {error}', { error: ev.error }), { error: true, ms: 8000 }); };
     rec.start();
   };
   lastRun = q0;

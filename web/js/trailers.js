@@ -97,6 +97,7 @@
       // (Its picture behind, until the video has loaded.)
       vid.style.backgroundImage = it.bd || it.i ? 'url("' + String(it.bd || it.i).replace(/["\\]/g, '') + '")' : '';
       vid.innerHTML = frame(f.v, muted, it.n);
+      var ae = document.activeElement, on = V.tvMode && (!ae || ae === document.body || info.contains(ae) || !V.$('.trl-acts', info)) ? (ae && info.contains(ae) && ae.getAttribute('data-a')) || 'play' : '';
       info.innerHTML = '<div class="trl-t"><h2>' + V.esc(it.n) + '</h2><div class="trl-meta dim">' + [it.y || '', it.t === 'show' ? V.t('Series') : V.t('Movie'), it.r ? '★ ' + it.r : '', (it.gn || []).slice(0, 3).map(function (g) { return V.t(g); }).join(', ')].filter(Boolean).map(V.esc).join(' · ') + '</div>' +
         (f.p ? '<p class="trl-plot clamp3">' + V.esc(f.p) + '</p>' : '') + '</div>' +
         '<div class="trl-acts"><button class="btn primary" data-a="play">' + V.icon('play') + ' ' + (it.t === 'show' ? V.t('Episodes') : V.t('Play')) + '</button>' +
@@ -104,6 +105,9 @@
         '<a class="btn" href="#/title/' + encodeURIComponent(it.k) + '">' + V.icon('info') + ' ' + V.t('Details') + '</a>' +
         '<button class="btn" data-a="sound">' + V.icon(muted ? 'mute' : 'vol') + ' ' + (muted ? V.t('Sound on') : V.t('Sound off')) + '</button></div>' +
         '<div class="trl-count dim">' + (cur + 1) + (ended && found.length ? ' ' + V.t('of {count}', { count: found.length }) : '') + '</div>';
+      // (A remote: on Play, or on the button it was on. Up and Down went through the trailers with nothing chosen: OK did nothing. 3.2.0)
+      var onB = on && V.$('[data-a="' + on + '"]', info);
+      if (onB) onB.focus({ preventScroll: true });
       V.$('[data-prev]', view).disabled = cur === 0;
       if (found.length - cur < 4) { var mp = more(); if (mp) mp.catch(function () {}); } // (fetching ahead: a failure just means no more)
     };
@@ -136,6 +140,9 @@
     // Up and down (keys, a remote, the wheel, a swipe) move between trailers.
     var onKey = function (e) {
       if (V.$('dialog[open]') || /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '')) return;
+      // (A remote in the bar or on the kinds above: down to the trailer. And up from the first one, to them.)
+      var ae = document.activeElement;
+      if (V.tvMode && ae && ae !== document.body && (!stage.contains(ae) || (e.key === 'ArrowUp' && cur === 0))) return;
       if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.keyCode === 34) { e.preventDefault(); e.stopPropagation(); go(1); }
       else if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.keyCode === 33) { e.preventDefault(); e.stopPropagation(); go(-1); }
     };

@@ -155,12 +155,8 @@
         }
         showTab('cast', true);
       }
-      // A series whose episodes may be in another order than TMDB's usual: said by the episode list.
-      var ob = V.$('.tp-order', view);
-      if (ob && isShow && m.order !== undefined && !S.profile.kids && !V.$('[data-order]', ob)) {
-        ob.innerHTML = '<button class="linkish" data-order>' + (m.order ? V.t('Episodes shown in another order · change') : V.t('Episodes in the wrong order?')) + '</button>';
-        V.$('[data-order]', ob).onclick = function () { V.episodeOrder(it); };
-      }
+      // A series whose episodes may be in another order than TMDB's usual: offered by the season's menu (episodes.js).
+      if (isShow && m.order !== undefined) view._tpOrder = m.order;
 
       // The cast, with faces (in place of the provider's names).
       var castHost = V.$('.tp-cast-host', view);
@@ -174,6 +170,7 @@
         if (star) star.outerHTML = sh; else if (cr1) cr1.insertAdjacentHTML('beforeend', (cr1.children.length ? '<span class="dot-sep"></span>' : '') + sh);
         showTab('cast', true, m.cast.length);
       }
+      if (view._tpCredits) view._tpCredits();
       // Facts, on the Details tab after the basics (title.js draws them together).
       var f = m.facts || {}, rows = [];
       var row = function (k, v) { if (v) rows.push([k, v]); };
@@ -193,7 +190,8 @@
       var links = [];
       if (f.site) links.push('<a href="' + V.esc(f.site) + '" target="_blank" rel="noopener noreferrer">' + V.t('Official site') + '</a>');
       if (m.imdb) links.push('<a href="https://www.imdb.com/title/' + V.esc(m.imdb) + '/" target="_blank" rel="noopener noreferrer">IMDb</a>');
-      if (!S.profile.kids) row(V.t('Links'), links.join(' · '));
+      // (Not on a TV: there's no coming back from another site there.)
+      if (!S.profile.kids && !V.tvMode) row(V.t('Links'), links.join(' · '));
       view._tpFacts = rows;
       if (view._tpDrawFacts) view._tpDrawFacts();
       // What viewers wrote: the first few, sorted as chosen, and more from TMDB a page at a time.
@@ -226,7 +224,7 @@
       var shown = rvSorted(list, sort);
       host.innerHTML = '<section class="tp-reviews"><h2 class="sr-only">' + V.t('What viewers wrote') + '</h2>' +
         '<div class="rv-bar"><p class="dim small">' + V.t('From people on TMDB. They may give the story away.') + '</p><span class="sp"></span>' +
-        '<label class="rv-sort"><span>' + V.t('Sort') + '</span><select class="input" data-rv-sort>' + RV_SORTS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === sort ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>' +
+        (list.length < 2 && !moreLeft() ? '' : '<label class="rv-sort"><span>' + V.t('Sort') + '</span><select class="input" data-rv-sort>' + RV_SORTS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === sort ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>') + '</div>' +
         shown.map(function (r, i) {
           var long = r.text.length > 420;
           return '<article class="rv"><div class="rv-h"><b>' + V.esc(r.by) + '</b>' + (r.stars ? '<span class="rv-s">★ ' + r.stars + '<span class="dim">/10</span></span>' : '') + (r.at ? '<span class="dim">' + V.esc(date(r.at)) + '</span>' : '') + '</div>' +
@@ -334,7 +332,7 @@
       document.title = p.name + ' · ' + ((S.settings.brand && S.settings.brand.name) || document.title.split(' · ').pop());
       var a = age(p.born, p.died);
       var facts = [p.dept, p.born ? V.t('Born') + ' ' + date(p.born) + (a && !p.died ? ' (' + a + ')' : '') : '', p.died ? V.t('Died') + ' ' + date(p.died) + (a ? ' ' + V.t('(aged {a})', { a: a }) : '') : '', p.place].filter(Boolean);
-      var here = (p.here || []).map(function (h) { var it = V.entry(h.k); return it ? { it: it, as: h.as, n: h.n } : null; }).filter(Boolean);
+      var here = (p.here || []).map(function (h) { var it = V.entry(h.k); return it ? { it: it, as: h.as, n: h.n, y: h.y || it.y || 0 } : null; }).filter(Boolean);
       var wishFor = function (x) { return wishes.filter(function (w) { return String(w.tmdb || '') === String(x.tmdb) && (w.t === 'show') === (x.type === 'tv'); })[0]; };
       var missCard = function (x, i) {
         var w = wishFor(x), can = !V.areaOff('wishlist');
@@ -348,20 +346,28 @@
       view.innerHTML = '<article class="person-page"><header class="pp-h"><div class="pp-face" style="--tint:' + V.tint(p.name) + '">' + (p.img ? '<img src="' + V.esc(p.img) + '" alt="" referrerpolicy="no-referrer" data-rm>' : '<span class="pc-in" aria-hidden="true">' + V.esc(V.initials(p.name)) + '</span>') + '</div>' +
         '<div class="pp-info"><h1>' + V.esc(p.name) + '</h1><div class="pp-facts dim">' + facts.map(function (x) { return '<span class="hm-i">' + V.esc(x) + '</span>'; }).join('') + '</div>' +
         (p.bio ? '<p class="pp-bio' + (long ? ' clamped' : '') + '" id="pp-bio">' + V.esc(p.bio).replace(/\n+/g, '<br><br>') + '</p>' + (long ? '<button class="linkish" data-bio aria-expanded="false" aria-controls="pp-bio">' + V.t('Read more') + '</button>' : '') : '') +
-        (p.imdb && !S.profile.kids ? '<p class="small"><a href="https://www.imdb.com/name/' + V.esc(p.imdb) + '/" target="_blank" rel="noopener noreferrer">' + V.t('On IMDb') + '</a></p>' : '') + '</div></header>' +
-        '<section class="pp-here"><h2>' + V.t('Here') + ' <span class="dim">' + here.length + (p.total ? ' ' + V.t('of {total}', { total: p.total }) : '') + '</span></h2><div class="pp-grid"></div></section>' +
+        (p.imdb && !S.profile.kids && !V.tvMode ? '<p class="small"><a href="https://www.imdb.com/name/' + V.esc(p.imdb) + '/" target="_blank" rel="noopener noreferrer">' + V.t('On IMDb') + '</a></p>' : '') + '</div></header>' +
+        '<section class="pp-here"><div class="pp-hh"><h2>' + V.t('Here') + ' <span class="dim">' + here.length + (p.total ? ' ' + V.t('of {total}', { total: p.total }) : '') + '</span></h2>' + (here.length > 12 && !p.partial ? '<div class="chips pp-sort" role="group" aria-label="' + V.t('Sort') + '"><button type="button" class="chip sm" data-pp-sort="" aria-pressed="true">' + V.t('Best known') + '</button><button type="button" class="chip sm" data-pp-sort="new" aria-pressed="false">' + V.t('Newest first') + '</button></div>' : '') + '</div><div class="pp-grid"></div></section>' +
         ((p.more || []).length ? '<section class="pp-more"><h2>' + V.t('Also known for') + ' <span class="dim">' + V.t('not in your lists') + '</span></h2><div class="grid poster pp-miss">' + p.more.map(missCard).join('') + '</div></section>' : '') + '</article>';
       var bb = V.$('[data-bio]', view);
       if (bb) bb.onclick = function () { var open = V.$('#pp-bio', view).classList.toggle('clamped') === false; bb.textContent = open ? V.t('Show less') : V.t('Read more'); bb.setAttribute('aria-expanded', open ? 'true' : 'false'); };
       var grid = V.$('.pp-grid', view);
       if (!here.length) grid.innerHTML = '<p class="dim">' + V.t('Nothing of theirs is in your lists right now.') + '</p>';
       else {
-        // (Who they play, under each title — in place of its year and genre.)
+        // (Its year and who they play, under each title.)
         var roles = {};
-        here.forEach(function (h) { roles[h.it.k] = h.as + (h.n ? (h.as ? ' · ' : '') + V.plural(h.n, 'episode') : ''); });
+        here.forEach(function (h) { roles[h.it.k] = [h.y || '', h.as, h.n ? V.plural(h.n, 'episode') : ''].filter(Boolean).join(' · '); });
         // (3.0.10: said as each card is drawn. The grid draws sixty at a time: of an actor in more than that, the rest
         // had their year and length there.)
-        V.grid(grid, here.map(function (h) { return h.it; }), { cardOpts: function (it) { return { showName: true, sub: roles[it.k] || undefined }; } });
+        var drawHere = function (l) { grid.innerHTML = ''; V.grid(grid, l.map(function (h) { return h.it; }), { cardOpts: function (it) { return { showName: true, sub: roles[it.k] || undefined }; } }); };
+        drawHere(here);
+        var sortEl = V.$('.pp-sort', view);
+        if (sortEl) sortEl.onclick = function (e) {
+          var b = e.target.closest('[data-pp-sort]');
+          if (!b || b.getAttribute('aria-pressed') === 'true') return;
+          V.$$('[data-pp-sort]', sortEl).forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+          drawHere(b.getAttribute('data-pp-sort') ? here.slice().sort(function (x, y) { return y.y - x.y; }) : here);
+        };
       }
       var miss = V.$('.pp-miss', view);
       if (miss) miss.onclick = function (e) {
@@ -377,7 +383,7 @@
           wishes.push(r2.item); V.toast(V.t('On your wishlist — you’ll get an alert when it arrives')); redraw();
         }).catch(undo);
       };
-      var h1 = V.$('h1', view); if (h1 && V.device && V.device.tv) { var f1 = V.$('.card, .linkish, a', view); if (f1) f1.focus(); }
+      var h1 = V.$('h1', view); if (h1 && V.device && V.device.tv) { var f1 = V.$('.card', view) || V.$('.linkish, a', view); if (f1 && !(V.router.isBack && view.contains(document.activeElement))) f1.focus({ preventScroll: true }); } // (the page stays at its top: their name went under the bar. 3.2.0)
       // (What's here of theirs came at once from the index; their photo, story and other work are being fetched: asked
       // for again in a moment, and the page drawn again when it's all here — a few tries.)
       if (p.partial) {
@@ -393,7 +399,7 @@
       }
     }).catch(function (e) {
       if (!inDoc(view)) return;
-      view.innerHTML = V.empty(V.t('Couldn’t find them'), V.esc(V.tm(e.message)), '<div class="btn-row empty-acts">' + (e && e.status === 404 ? '' : '<button class="btn primary" data-again>' + V.t('Try again') + '</button>') + (name ? '<a class="btn" href="#/search?q=' + encodeURIComponent(name) + '">' + V.t('Search for') + ' ' + V.esc(name) + '</a>' : '') + '<a class="btn" href="#/home">' + V.t('Home') + '</a></div>');
+      view.innerHTML = V.empty(e && e.status === 404 ? V.t('Couldn’t find them') : V.t('Can’t show it just now'), V.esc(V.tm(e.message)), '<div class="btn-row empty-acts">' + (e && e.status === 404 ? '' : '<button class="btn primary" data-again>' + V.t('Try again') + '</button>') + (name ? '<a class="btn" href="#/search?q=' + encodeURIComponent(name) + '">' + V.t('Search for') + ' ' + V.esc(name) + '</a>' : '') + '<a class="btn" href="#/home">' + V.t('Home') + '</a></div>');
       // (3.0.10: the server away for a moment, or TMDB: again by itself once it's back, main.js loadFailed.)
       var ag = V.$('[data-again]', view); if (ag) ag.onclick = V.router.refresh;
     });

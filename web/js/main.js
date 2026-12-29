@@ -67,16 +67,19 @@ V._enterApp = function () {
     V.downloads.load();
     // (Without a hashchange: that one came just after, and drew all of Home a second time at every start.)
     if (!location.hash || location.hash === '#' || location.hash === '#/') { try { history.replaceState(null, '', '#/home'); } catch (e) { location.replace('#/home'); } }
+    if (V.startPage) V.startPage(); // (Settings → When the app opens: another page than Home)
     V.router.stack = [];
     V.router.render();
     // Every device opens with Home picked in the top bar — and a remote or keyboard starts from there.
-    if (location.hash === '#/home' && (V.tvMode || !V.device.touch) && V.focusHomeTab) V.focusHomeTab();
+    if (location.hash === '#/home' && (V.tvMode || !V.device.touch) && V.focusHomeTab && !(V.kidFocus && V.kidFocus())) V.focusHomeTab();
     if (V.startupPlay) V.startupPlay();
+    setTimeout(function () { V.idle(function () { V.hlsAhead(); }, { timeout: 3000 }); }, 1200);
     // Episodes in your progress/history that aren't loaded yet (Xtream series): fetch, then re-draw the rows they belong in.
     // A new profile with nothing watched yet: ask what it likes (once).
     if (!S.data.prefs.onboarded && !S.data.history.length && !Object.keys(S.data.ratings).length && !S.profile.kids) { var onbFor = S.profile.id; setTimeout(function () { if (S.profile && S.profile.id === onbFor) V.onboard(); }, 1200); }
     // The admin hears about provider accounts running out (once a day per device).
-    if (S.alerts && S.alerts.length && V.ls.get('alertDay', '') !== new Date().toDateString()) {
+    // (Not over Admin itself: its Overview says it, with the buttons that put it right.)
+    if (S.alerts && S.alerts.length && V.ls.get('alertDay', '') !== new Date().toDateString() && !/^#\/admin(\/overview)?$/.test(location.hash)) {
       V.ls.set('alertDay', new Date().toDateString());
       var a = S.alerts[0];
       V.toast(a.kind === 'expiry' ? (a.days < 0 ? V.t('{list} has expired', { list: a.list }) : a.days === 0 ? a.list + ' ' + V.t('expires today.') : V.t('{list} expires in {count}', { list: a.list, count: V.plural(a.days, 'day') })) : V.t('{list}: account {status}', { list: a.list, status: a.status }), { error: true, ms: 12000, action: { label: V.t('Details'), fn: function () { V.router.go('#/admin'); } } });
@@ -180,7 +183,7 @@ V.boot = function () {
     // (The admin has just switched off the area this page belongs to.)
     if (V.pageOff(document.body.dataset.page)) V.router.go('#/home', true);
   });
-  V.on('data', function (f) { if (f === 'list' || f === 'favs' || f === '*') { if (document.body.dataset.page === 'mine') V.router.refresh(); } });
+  V.on('data', function (f) { if (f === 'list' || f === 'favs' || f === '*') { if (document.body.dataset.page === 'mine' && !(f === 'list' && V.savedDraw)) V.router.refresh(); } }); // (savedDraw: mine.js draws Saved itself)
   setInterval(function () { V.checkReminders(); }, 20000);
   setInterval(function () { V.cardsMoveOn(); }, 60000);
   window.addEventListener('scroll', V.throttle(function () { document.body.classList.toggle('scrolled', window.scrollY > 30); }, 100), { passive: true });
@@ -248,8 +251,7 @@ V.offlineMode = function () {
   V.$('#profiles').hidden = true;
   document.body.classList.add('offline');
   V.downloads.load().then(function () { location.hash = '#/downloads'; V.router.render(); });
-  var offline = navigator.onLine === false;
-  V.toast(offline ? V.t('You’re offline — showing your downloads.') : V.t('Can’t reach the server — showing your downloads. Trying again…'), { ms: 6000 });
+  // (Said on the page itself: downloads.js.)
   // Keep checking for the server, and go back in as soon as it answers — unless a download is playing: then just offer.
   var tries = 0, timer = 0, offered = false;
   var back = function () {

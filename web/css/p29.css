@@ -81,7 +81,7 @@ a.rt-chip:hover, a.rt-chip:focus-visible { border-color: rgba(255,255,255,.6); }
    page colour so it shows round dark buttons too. The player keeps its own white: it sets --text to white.) */
 html.tv.theme-light :focus { outline-color: var(--text); }
 html.tv.theme-light .btn:focus, html.tv.theme-light .icon-btn:focus, html.tv.theme-light .chip:focus, html.tv.theme-light .grp:focus,
-html.tv.theme-light .chr:focus, html.tv.theme-light .tab:focus, html.tv.theme-light .adm-l:focus, html.tv.theme-light .seg-b:focus,
+html.tv.theme-light .chr:focus, html.tv.theme-light .tab:focus, html.tv.theme-light .adm-l:focus,
 html.tv.theme-light .conv:focus, html.tv.theme-light .conv-face:focus, html.tv.theme-light .rn.rn-strip .rn-ch:focus,
 html.tv.theme-light .rn.rn-strip .rn-guide:focus, html.tv.theme-light .route-card:focus-within { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--text); }
 html.tv.theme-light .chip-check input:focus + span, html.tv.theme-light .switch input:focus + .sw { outline-color: var(--text); }
@@ -96,8 +96,9 @@ html.tv.theme-light .pf:focus .pf-n { color: var(--text); }
 .hero-meta > .hm-i, .tp-meta > .hm-i, .pp-facts > .hm-i { white-space: normal; max-width: 100%; }
 /* (A TV with a light look, the focus rings the list above missed: a white ring on a near-white page round a card's
    picture, a source in Admin → Sources and the "On later" and "Follow" cards.) */
+html.tv.theme-light .src-row:focus { box-shadow: inset 0 0 0 4px var(--text); }
 html.tv.theme-light .card:focus .card-art { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--text), 0 12px 40px rgba(0,0,0,.3); }
-html.tv.theme-light .src-row:focus, html.tv.theme-light .ev-card:focus, html.tv.theme-light .ol-card:focus,
+html.tv.theme-light .ev-card:focus, html.tv.theme-light .ol-card:focus,
 html.tv.theme-light .ol-b:focus, html.tv.theme-light .fol-mine .x:focus { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--text); }
 
 /* (3.0.10. A TV's Live TV: the list of groups cuts off what sticks out of it, so the ring round a group had no left side,
@@ -147,9 +148,6 @@ html.lite .btn, html.lite .icon-btn, html.lite .tp-pill, html.lite .chip, html.l
 .devs li > .dim { flex: 1; min-width: 0; }
 /* (A message's button was in capitals; no other button here is.) */
 .toast-act { text-transform: none; font-size: .92rem; }
-/* (Settings: a row of choices next to another setting had half the width, and broke into two or three lines; on its own row
-   it fits. Browsers without :has() keep it as it was.) */
-.settings .grid2 > .field:has(.seg) { grid-column: 1 / -1; }
 .admin-body > .page-tools { margin-bottom: 1rem; }
 /* (A film's page is its parts one under another, but each kept the height a tab has: one bookmark stood over a hand's
    breadth of nothing.) */
@@ -181,7 +179,6 @@ html:not([lang^=en]) .convs-h { flex-wrap: wrap; }
 .btn.primary[disabled]:hover { filter: none; }
 .toast-x:hover { opacity: 1; }
 .toast-act:hover { text-decoration-thickness: 2px; }
-@media (min-width: 761px) { html:not(.tv) .settings .seg-b { padding: .45rem .7rem; } }
 /* ("Add a list": the last of its six ways was cut off at the edge.) */
 @media (min-width: 761px) { html:not(.tv) dialog.dlg .tabs .tab { padding-left: .65rem; padding-right: .65rem; } }
 /* (Light looks: white on white. The hours nobody watched in "When it's busiest", Channel health's days, and the plate behind
@@ -190,7 +187,6 @@ html.theme-light .cc-c:not([style*="--a"]), html.theme-light .hl-bar { backgroun
 html.theme-light .ce-row .art.sm, html.theme-light .ce-gi .art.sm, html.theme-light .mych .art.sm, html.theme-light .ol-i .art.sm, html.theme-light .ol-card .art.sm,
 html.theme-light .ce-logo, html.theme-light .hl-row .art.sm, html.theme-light .gf-row .art.sm { background: var(--card2); }
 /* (Who to send something to: a longer name broke into three lines beside its picture.) */
-@media (min-width: 761px) { .pick-people { grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); } }
 /* ("How about this?", with no picture: its two letters were in the corner. And a list's name stood against "New shared list".) */
 .surprise .sp-art .art { display: flex; align-items: center; justify-content: center; }
 .surprise .sp-art .ini { font-size: 1.6rem; }
@@ -205,3 +201,66 @@ html.theme-light .ce-logo, html.theme-light .hl-row .art.sm, html.theme-light .g
 /* (3.0.10: the player's settings: a name that doesn't fit takes a second line, as on a phone. Five of them were cut in
    French ("Amplification du…", "Ouvrir dans une aut…"), and "Brightness & co…" in English.) */
 .vp-menu.big .mi .mtx .ml { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
+
+/* ---- 3.2.0: big text (the browser's own size, or Settings → Text size): what stands side by side has room for a few letters
+   each on a phone, so there it goes under each other. (html.big: settings.js.) */
+@media (max-width: 760px) {
+  html.big .lh-g, html.big .ol-day .ol-list { grid-template-columns: minmax(0, 1fr); }
+  html.big .lib .grid, html.big .view-mine .grid, html.big .tp-alike-grid.grid.poster, html.big .person-page .grid.poster, html.big .sr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.big .lib-bar { flex-wrap: wrap; }
+  html.big .lib-bar > .lib-chips { order: 5; flex: 1 1 100% !important; }
+  html.big .hist li { flex-wrap: wrap; }
+  html.big .hist .hist-b { order: 5; flex: 1 1 100%; }
+  html.big .hist .hist-art { margin-right: auto; width: 4rem; }
+  html.big .hist li { gap: .4rem; }
+  html.big .ol-list .ol-poster, html.big .ol-list .ol-b > .art { display: none; } /* (its name was a letter or two wide beside it) */
+  html.big .vw-li, html.big .fol-chip { flex-wrap: wrap; }
+  html.big .vw-cols, html.big .vw-tiles, html.big .vw-kinds { grid-template-columns: minmax(0, 1fr); }
+  html.big .vw-bar small { font-size: 12px; }
+  html.big .vw-top .chip { flex-wrap: wrap; white-space: normal; }
+  html.big .mych-ch li { flex-wrap: wrap; }
+  html.big .tp-pills { flex-wrap: wrap; row-gap: .6rem; }
+  html.big .tp-pill { flex: 1 1 30%; }
+  html.big .switch > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+  /* (The video's strip is as high as it was: its buttons and times keep their size there, or they lie on each other.) */
+  html.big #player-layer.dock .pbtn { width: 44px; height: 42px; }
+  html.big #player-layer.dock .pbtn .i { width: 24px; height: 24px; }
+  html.big #player-layer.dock .vp-center { gap: 34px; }
+  html.big #player-layer.dock .vp-center .pbtn[data-a=play] { width: 54px; height: 54px; }
+  html.big #player-layer.dock .vp-center .pbtn[data-a=play] .i { width: 30px; height: 30px; }
+  html.big #player-layer.dock .vp-title { font-size: 17px; }
+  html.big #player-layer.dock .vp-sub, html.big #player-layer.dock .vp-t1, html.big #player-layer.dock .vp-t2 { font-size: 14px; min-width: 44px; }
+  html.big .mych-ch li > .truncate { flex: 1 1 60%; }
+  html.big .hist .hist-one { padding-left: .4rem; }
+  html.big .ol-main b, html.big .ol-main small, html.big .lh-t, html.big .lh-s { white-space: normal; overflow-wrap: break-word; }
+  html.big .view-guide .page-tools { flex-wrap: wrap; }
+  html.big .view-guide .page-tools select.input { flex: 1 1 100%; }
+  html.big .view-guide .page-tools [data-day] { flex: 1 1 8rem; }
+  html.big .view-guide .gp b { -webkit-line-clamp: 1; }
+  html.big #topbar .me-btn .avatar { width: 40px; height: 40px; }
+  html.big .wl-search { flex-wrap: wrap; }
+  html.big .wl-search .input { flex: 1 1 100%; }
+  html.big .convs-h, html.big .th-h, html.big .mych-lists { flex-wrap: wrap; }
+}
+/* (3.2.0: a TV: what holding OK does, said the first times the remote rests on a card.) */
+.tv-tip.tv-hold { top: auto; bottom: 1.6rem; right: auto; left: 50%; transform: translateX(-50%); padding: .55rem 1.1rem; border-radius: 99px; animation: none; }
+/* (3.2.0: a TV: the same things look the same on every page: where its name stands and how large, what a part of it is called, a button
+   beside the name, a row's posters.) */
+html.tv .lib { padding-top: 0; }
+html.tv .lib-h { min-height: 2.6rem; margin-bottom: .8rem; }
+html.tv .lib-h h1 { font-size: clamp(1.5rem, 3vw, 2.2rem); }
+html.tv .lib-h .lib-hb { min-height: 2.5rem; padding: .5rem 1rem; font-size: 1rem; }
+html.tv .lh-r h2, html.tv .ol-day h2, html.tv .view-wishlist h2, html.tv .view-recordings h2 { font-size: clamp(1.05rem, 1.6vw, 1.35rem); }
+html.tv .view-foryou .row-scroll .card { width: 11.5rem; }
+html.tv .lh-all { justify-content: center; }
+html.tv .lh-all .lh-m { flex: 0 1 auto; }
+html.tv .lh-all .i { width: 1.1rem; height: 1.1rem; }
+/* (The ring round what has the focus was cut off by the box it's in.) */
+html.tv .mv-pick-i:focus { outline-offset: -4px; border-radius: 8px; }
+html.tv .tabs .tab:focus { outline: none; border-radius: 8px 8px 0 0; background: #fff; color: #0b0b0d; } /* (as in the bar at the top) */
+html.tv.theme-light .tabs .tab:focus { background: var(--text); color: var(--bg); }
+html.tv .toast-act:focus, html.tv .toast-x:focus { background: var(--bg); color: var(--text); opacity: 1; border-radius: 7px; outline: none; } /* (3.2.0: a white ring on a white note: nothing showed that Undo was chosen) */
+html.tv .toast.error .toast-act:focus, html.tv .toast.error .toast-x:focus { background: #fff; color: #0b0b0d; }
+html.tv .toast-dn { font-size: .7em; opacity: .75; }
+html.tv .popmenu { z-index: 410; } /* (over a note, which hid the last of its choices) */
+body.watching:not(.note-below) .toast-dn { display: none; } /* (over the picture Down is something else: tv.js) */

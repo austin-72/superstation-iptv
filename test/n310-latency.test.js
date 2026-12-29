@@ -127,19 +127,19 @@ test('TMDB’s details: made into objects a piece at a time, and nothing goes th
   for (const f of JsonFile.all) clearTimeout(f._timer);
 });
 
-test('what recommendations are made from is let go of when nobody has asked for ten minutes', () => {
-  const { Recs } = require('../lib/recs');
-  const r = new Recs({ dir: tmp(), catalog: { version: 'a.1' } });
+test('what recommendations are made from is let go of when nobody has asked for ten minutes', async () => {
+  const { Taste } = require('../lib/taste');
   const it = { k: 'a', t: 'movie', n: 'Heat', gn: ['Crime'], y: 1995 };
-  const f = r.features(it);
-  assert.strictEqual(r.features(it), f);
-  r.dropFeatures(Date.now() + 5 * 60e3);
-  assert.strictEqual(r.featCache.size, 1);
-  r.running.set('p', 1); r.dropFeatures(Date.now() + 11 * 60e3); r.running.clear();
-  assert.strictEqual(r.featCache.size, 1, 'not while they are being used');
-  r.dropFeatures(Date.now() + 11 * 60e3);
-  assert.strictEqual(r.featCache.size, 0);
-  assert.deepStrictEqual([...r.features(it)], [...f]);
+  const t = new Taste({ catalog: { version: 'a.1', items: [it], get: () => it } });
+  const made = await t.ready();
+  assert.strictEqual(await t.ready(), made);
+  t.drop(Date.now() + 5 * 60e3);
+  assert.strictEqual(t.table, made);
+  t.making = Promise.resolve(); t.drop(Date.now() + 11 * 60e3); t.making = null;
+  assert.strictEqual(t.table, made, 'not while it is being made');
+  t.drop(Date.now() + 11 * 60e3);
+  assert.strictEqual(t.table, null);
+  assert.deepStrictEqual((await t.ready()).keys, made.keys);
 });
 
 test('the details wait for the saved catalogue to be in place; one asked for before that is there all the same', async () => {

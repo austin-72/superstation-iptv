@@ -58,8 +58,11 @@
   }
 
   // ------------------------------------------------------------ notes on Home and in the player
+  var kid = function () { return !!(V.kidMode && V.kidMode()); };
   function draw() {
     placeNote();
+    // (A child who can't read yet sees it: the pictures go grey while time is up — kids.css.)
+    document.body.classList.toggle('st-up', !!(limited() && st.blocked));
     var hn = V.$('#st-home');
     if (hn) {
       // (3.0.10: on a day with nothing to say — no limit, no bedtime — a bar across the page said just that.)
@@ -70,6 +73,10 @@
         var ab = V.$('[data-st-ask]', hn);
         ab.hidden = !(st.blocked || st.left !== null && st.left < 15) || st.asked;
         V.$('.st-asked', hn).hidden = !st.asked;
+        // (And how much of the day's time is left, as a bar.)
+        var lb = V.$('.st-left', hn), has = kid() && !st.blocked && st.left !== null && st.allowance > 0;
+        lb.hidden = !has;
+        if (has) lb.firstChild.style.width = Math.max(2, Math.min(100, Math.round(st.left / st.allowance * 100))) + '%';
       }
     }
     var layer = V.$('#player-layer');
@@ -85,7 +92,7 @@
     var d = document.createElement('div');
     d.id = 'st-home';
     d.setAttribute('role', 'status');
-    d.innerHTML = V.icon('clock') + '<span class="st-t"></span><span class="st-asked dim small" hidden>' + V.t('· asked for more time') + '</span><button class="btn sm" data-st-ask hidden>' + V.t('Ask for more time') + '</button>';
+    d.innerHTML = V.icon('clock') + '<span class="st-t"></span><span class="st-left" aria-hidden="true" hidden><i></i></span><span class="st-asked dim small" hidden>' + V.t('· asked for more time') + '</span><button class="btn sm" data-st-ask hidden>' + V.t('Ask for more time') + '</button>';
     V.$('[data-st-ask]', d).onclick = function () { V.screenTime.ask(); };
     return d;
   };
@@ -111,12 +118,12 @@
     if (endShown || !limited()) return;
     var s = st;
     var title = s.reason === 'limit' ? V.t('That’s all for today') : s.reason === 'early' ? V.t('It’s a bit early for TV') : V.t('Time for bed');
-    var sub = s.reason === 'limit' ? (s.allowance ? V.t('You’ve watched your {fmtMin} for today.', { fmtMin: fmtMin(s.allowance) }) : V.t('There’s no TV time today.')) + ' ' + V.t('See you tomorrow!') : s.reason === 'early' ? V.t('TV starts at {x}.', { x: (s.nextAtText || s.from) }) : V.t('Sleep well! TV is back at {x}.', { x: (s.nextAtText || s.from) });
+    var sub = s.stopped ? V.t('See you tomorrow!') : s.reason === 'limit' ? (s.allowance ? V.t('You’ve watched your {fmtMin} for today.', { fmtMin: fmtMin(s.allowance) }) : V.t('There’s no TV time today.')) + ' ' + V.t('See you tomorrow!') : s.reason === 'early' ? V.t('TV starts at {x}.', { x: (s.nextAtText || s.from) }) : V.t('Sleep well! TV is back at {x}.', { x: (s.nextAtText || s.from) });
     endShown = V.dialog({
-      cls: 'st-end',
-      body: '<div class="st-end-b"><div class="st-moon">' + V.icon(s.reason === 'limit' ? 'smile' : 'moon') + '</div><h2>' + V.esc(title) + '</h2><p>' + V.esc(sub) + '</p>' +
+      cls: 'st-end' + (kid() ? ' kid-end' : ''),
+      body: '<div class="st-end-b">' + (kid() ? '<div class="kid-sleep">' + V.avatar(S.profile.avatar, 'xl') + '<span>' + V.icon('moon') + '</span></div>' : '<div class="st-moon">' + V.icon(s.reason === 'limit' ? 'smile' : 'moon') + '</div>') + '<h2>' + V.esc(title) + '</h2><p>' + V.esc(sub) + '</p>' +
         '<p class="dim small st-end-asked"' + (s.asked ? '' : ' hidden') + '>' + V.t('You’ve asked for more time. If it’s a yes, you’ll see it here.') + '</p>' +
-        '<div class="btn-row center">' + '<button class="btn primary" data-end="ok">OK</button>' + (s.asked ? '' : '<button class="btn" data-end="ask">' + V.t('Ask for more time') + '</button>') + '<button class="btn" data-end="switch">' + V.t('Switch profile') + '</button></div></div>',
+        '<div class="btn-row center">' + '<button class="btn primary" data-end="ok">OK</button>' + (s.asked ? '' : '<button class="btn" data-end="ask">' + V.t('Ask for more time') + '</button>') + (kid() ? '' : '<button class="btn" data-end="switch">' + V.t('Switch profile') + '</button>') + '</div></div>', // (not offered to a child: it's in the menu)
       onOpen: function (d, finish) {
         d.setAttribute('aria-label', title);
         d.addEventListener('click', function (e) {
@@ -144,7 +151,7 @@
       title: V.t('Ask for more time'),
       body: '<p class="dim">' + V.t('The admin sees it straight away and can say yes from any device.') + '</p>' +
         '<div class="chips st-ask-m" role="group" aria-label="' + V.t('How much more') + '">' + [15, 30, 60].map(function (m, i) { return '<label class="chip-check"><input type="radio" name="stm" value="' + m + '"' + (i === 1 ? ' checked' : '') + '><span>' + fmtMin(m) + '</span></label>'; }).join('') + '</div>' +
-        '<label class="field"><span>' + V.t('Why? (optional)') + '</span><input class="input" data-note maxlength="200" placeholder="' + V.t('Just the end of this episode') + '"></label>',
+        '<label class="field"' + (kid() ? ' hidden' : '') + '><span>' + V.t('Why? (optional)') + '</span><input class="input" data-note maxlength="200" placeholder="' + V.t('Just the end of this episode') + '"></label>',
       actions: [{ label: V.t('Cancel'), value: false }, { label: V.t('Ask'), primary: true, fn: function (d) {
         var m = V.$('[name=stm]:checked', d);
         return V.api('/api/screentime/ask', { body: { minutes: m ? +m.value : 30, note: V.$('[data-note]', d).value } }).then(function (s) { apply(s); V.toast(V.t('Asked. You’ll see the answer here.')); return true; });
@@ -172,7 +179,7 @@
     if (S.profile && (S.profile.id !== pid || Date.now() - gotAt > 60e3)) { if (S.profile.id !== pid) { st = null; warned = {}; } load(); }
   });
   V.on('rt:connected', function () {
-    load();
+    if (!(st && S.profile && pid === S.profile.id && Date.now() - gotAt < 10e3)) load(); // (just loaded, as the app started: not again)
     // The admin: requests that came in while this device was closed.
     if (V.canManage()) V.api('/api/admin/screentime/pending').then(function (list) { list.forEach(askedAdmin); }).catch(function () {});
   });
@@ -298,8 +305,9 @@
     var d = V.$('details.ap', li);
     if (asked && d && !d.open) d.open = true;
   };
-  var origProfiles = V.adminTabs.profiles;
-  V.adminTabs.profiles = function (body, A) {
+  var origProfiles = null;
+  V.onAdmin(function () { origProfiles = V.adminTabs.profiles; V.adminTabs.profiles = profilesTab; });
+  function profilesTab(body, A) {
     origProfiles(body, A);
     V.api('/api/admin/screentime').then(function (X) {
       V.$$('.adm-profiles > li[data-id]', body).forEach(function (li) {
@@ -362,7 +370,7 @@
         }
       });
     }).catch(function () {});
-  };
+  }
 
   V.screenTime = { state: function () { return st; }, load: load, ask: ask, limited: limited, showEnd: showEnd, fmt: fmtMin };
 })();

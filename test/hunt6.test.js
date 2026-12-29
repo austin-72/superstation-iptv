@@ -395,7 +395,7 @@ test('what’s on now, for thousands of channels, is put together without holdin
   const chans = Array.from({ length: 6000 }, (_, i) => ({ k: 'c' + i, epg: 'g' + i, sh: i % 5 ? 0 : 1 }));
   const zlib = require('zlib');
   let got = [], turns = 0, during = 0, on = true;
-  const deps = { requireProfile: () => ({}), catalog: { version: '1', filterFor: () => ({ sig: '' }) }, Catalog, nowCache: new Map(), nowMaking: new Map(), epgVisible: () => chans, chanShift: (it) => it.sh * 36e5, zlib,
+  const deps = { requireProfile: () => ({}), tvFilms: () => null, catalog: { version: '1', filterFor: () => ({ sig: '' }) }, Catalog, nowCache: new Map(), nowMaking: new Map(), epgVisible: () => chans, chanShift: (it) => it.sh * 36e5, zlib,
     epg: { range: (id) => { const e = process.hrtime.bigint() + 10000n; while (process.hrtime.bigint() < e); during = turns; return id === 'g7' ? [] : list(id); } }, progOut: (x) => ({ ...x }), sendGz: (req, res, raw, gz) => { got = [typeof raw === 'function' ? raw() : raw || got[0], gz || got[1]]; } };
   const h = new Function(...Object.keys(deps), `return ${src}`)(...Object.values(deps));
   const tick = () => { if (on) { turns++; setImmediate(tick); } };
@@ -446,23 +446,25 @@ test('something for several of you: only what everyone picked may watch', async 
   const profs = { dad: { id: 'dad' }, kid: { id: 'kid', kids: true, langs: ['fr'] } };
   const deps = { requireProfile: () => profs.dad, accounts: { profile: (id) => profs[id] }, HttpError: Error,
     catalog: { get: (k) => items.find((x) => x.k === k), filterFor: (p) => ({ test: (it) => (!p.kids || it.lvl < 2) && !((p.langs || []).length && it.lg !== 'fr') }) },
-    userdata: { of: () => ({ data: { history: [], ratings: {}, hidden: [] } }) }, recs: { fresh: async (id) => (id === 'dad' ? { top: ['r', 'g'], rows: [] } : { top: ['fr'], rows: [] }) } };
+    // (3.2.0: lib/recs.js group() weighs every title for each of them; which of them may be offered is the route's to say.)
+    recs: { group: async (ids, may) => (assert.deepStrictEqual(ids, ['dad', 'kid']), { keys: items.filter(may).map((x) => x.k), common: 0 }) } };
   const h = new Function(...Object.keys(deps), `return ${handler('GET', '/api/recs/group')}`)(...Object.values(deps));
   assert.deepStrictEqual((await h({}, {}, {}, new URLSearchParams('ids=kid'), {})).keys.sort(), ['fr', 'g']);
 });
 
 test('“More like this” lets other requests through while it compares every film', async () => {
   const { Alike } = require('../lib/alike');
-  const items = Array.from({ length: 4000 }, (_, i) => ({ k: 'm' + i, t: 'movie', n: 'Film ' + i, y: 2000 }));
-  const f = Object.assign(new Map([['g', 1]]), { norm: 1 });
-  const spin = () => { const e = process.hrtime.bigint() + 20000n; while (process.hrtime.bigint() < e); };
-  const a = new Alike({ catalog: () => ({ items, get: (k) => items.find((x) => x.k === k) }), recs: { features: () => { spin(); return f; }, sim: (x, y) => (x === y ? 1 : 0.9) }, tmdb: null });
+  const { Recs } = require('../lib/recs');
+  const items = Array.from({ length: 20000 }, (_, i) => ({ k: 'm' + i, t: 'movie', n: 'Film ' + i, y: 2000, gn: ['Drama'], plot: `A story of number ${i % 97} and number ${i % 89}, told by somebody who was there.` }));
+  const by = new Map(items.map((x) => [x.k, x])), cat = { version: '1', items, get: (k) => by.get(k) || null };
+  const a = new Alike({ catalog: () => cat, recs: new Recs({ dir: tmp(), catalog: cat }), tmdb: null });
   let turns = 0, on = true;
   const tick = () => { if (on) { turns++; setImmediate(tick); } };
   setImmediate(tick);
   let out;
   try { out = await a.of(['m0'], { n: 3 }); } finally { on = false; }
-  assert.deepStrictEqual(out, ['m1', 'm2', 'm3']);
+  assert.strictEqual(out.length, 3);
+  assert.ok(!out.includes('m0'));
   assert.ok(turns >= 2, `${turns} turns`);
 });
 
@@ -520,7 +522,7 @@ test('searching the guide finds what’s on nearest to now on every channel, not
   const src = /route\('GET', '\/api\/epg\/search', ((?:async )?\(req, res, p, q, ctx\) => \{[\s\S]*?\n\})\);\n/.exec(SERVER)[1];
   const now = Date.now();
   const chans = Array.from({ length: 200 }, (_, i) => ({ k: 'c' + i, epg: 'g' + i, sh: i === 5 ? 36e5 : 0 }));
-  const deps = { requireProfile: () => ({}), epgVisible: () => chans, chanShift: (it) => it.sh, translit: (s) => s, progOut: (x) => ({ ...x }), titleFinder: require('../lib/epg').titleFinder, userdata: { of: () => ({ data: {} }) },
+  const deps = { turns: require('../lib/turns'), requireProfile: () => ({}), chanKnown: () => 0, epgVisible: () => chans, chanShift: (it) => it.sh, translit: (s) => s, progOut: (x) => ({ ...x }), titleFinder: require('../lib/epg').titleFinder, userdata: { of: () => ({ data: {} }) },
     epg: { range: (id) => Array.from({ length: 100 }, (_, n) => ({ s: now + (n - 50) * 6 * 36e5, e: now + (n - 49) * 6 * 36e5, t: 'Evening news' })) } };
   const h = new Function(...Object.keys(deps), `return ${src}`)(...Object.values(deps));
   const r = await h({}, {}, {}, new URLSearchParams('q=news'), {});

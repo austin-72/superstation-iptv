@@ -19,8 +19,9 @@ V.epg = (function () {
    * megabytes read at once held the page up for a quarter of a second on a TV, at the start and every 20 minutes — with
    * a channel playing. Without workers, or for any answer but a plain 200, asked the usual way.
    */
-  var SRC = 'onmessage=function(e){fetch(e.data,{credentials:"same-origin",headers:{"X-App":"1"}}).then(function(r){if(r.status!==200)throw 0;return r.json();}).then(function(j){var p=j.p||{},ks=Object.keys(p);' +
-    'for(var i=0;i<ks.length;i+=250){var o={};for(var q=i;q<i+250&&q<ks.length;q++)o[ks[q]]=p[ks[q]];postMessage({p:o});}postMessage({done:1,same:j.same});}).catch(function(){postMessage({no:1});});};';
+  var SRC = 'onmessage=function(e){fetch(e.data,{credentials:"same-origin",headers:{"X-App":"1"}}).then(function(r){if(r.status!==200)throw 0;return r.text();}).then(function(t){var a=t.indexOf("\\"p\\":{"),b=t.lastIndexOf("},\\"same\\":"),l=a<0||b<a?[]:t.slice(a+5,b).split(",\\n"),i;' +
+    'if(l.length<2){var j=JSON.parse(t),p=j.p||{},ks=Object.keys(p);for(i=0;i<ks.length;i+=250){var o={};for(var q=i;q<i+250&&q<ks.length;q++)o[ks[q]]=p[ks[q]];postMessage({p:o});}postMessage({done:1,same:j.same});return;}' +
+    'for(i=0;i<l.length;i+=120)postMessage({t:"{"+l.slice(i,i+120).join(",")+"}"});postMessage({done:1,same:JSON.parse(t.slice(b+9,t.length-1))});}).catch(function(){postMessage({no:1});});};';
   // Channels with another's guide (same: {key: the one its listings came with}) have that one's list itself, not a copy of it.
   // (3.0.10: a station's five copies had five: 29 MB of a TV's memory for the guide alone, now a quarter of it.)
   function whole(p, same) { for (var k in same) if (p[same[k]]) p[k] = p[same[k]]; return p; }
@@ -35,6 +36,7 @@ V.epg = (function () {
         w.onmessage = function (e) {
           var m = e.data;
           if (!w) return;
+          if (m.t) try { m.p = JSON.parse(m.t); } catch (er) { end(usual()); return; } // (3.2.0: the text as it came, a line for each channel: store.js fetchCatalogPage)
           if (m.p) { for (var k in m.p) p[k] = m.p[k]; } else end(m.done ? { p: whole(p, m.same) } : usual());
         };
         w.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); if (w) end(usual()); };
@@ -87,7 +89,8 @@ V.epg = (function () {
     any: function () { return anyNow; },
     has: function (it) { return !!(it && (it.E || now[it.k])); },
     /** Its listings as they came, moved by its time shift, or null (nothing made up); the same list until version() goes up. */
-    listed: function (it) { return it && now[it.k] ? listFor(it) : null; },
+    // (Asked of every channel by some pages: only one with a time shift, or a past programme's, needs its entry looked up. 3.2.0)
+    listed: function (it) { var l = it && now[it.k]; return !l ? null : it.sh || it.t !== 'live' ? listFor(it) : l; },
     version: function () { return ver; },
     placeholders: function (it, from, to) { return phOn(it) ? placeholders(it, from, to) : []; },
     /** Listings sent separately (a locked channel's, once the parental PIN is entered). */

@@ -280,6 +280,16 @@ test('the server: record now, stop, play the recording, and Admin → DVR decide
     assert.strictEqual((await api('a', 'POST', '/api/dvr/record', { k: 'nope', s: t0, e: t0 + 60e3, t: 'x' })).status, 404);
     await api('a', 'DELETE', `/api/dvr/${sch.id}`);
     assert.ok(!(await api('a', 'GET', '/api/dvr')).body.recs.some((x) => x.id === sch.id));
+    // 3.2.0: taken away with one press, and back with another; its picture; how much room there is; two set for the same time.
+    assert.deepStrictEqual((await api('a', 'POST', '/api/dvr/trash', { ids: [rec.id] })).body, { back: [rec.id] });
+    assert.ok(!(await api('a', 'GET', '/api/dvr')).body.recs.some((x) => x.id === rec.id), 'out of the list');
+    assert.strictEqual((await api('b', 'POST', '/api/dvr/restore', { ids: [rec.id] })).status, 404, 'not by somebody else');
+    assert.strictEqual((await api('a', 'POST', '/api/dvr/restore', { ids: [rec.id] })).body.n, 1);
+    assert.ok(await until(async () => (st = (await api('a', 'GET', '/api/dvr')).body).recs.some((x) => x.id === rec.id && x.pic), 20000), 'back, with a picture of its own');
+    const pic = await fetch(`${base}/api/dvr/${rec.id}/pic`, { headers: { Cookie: jar.a } });
+    assert.deepStrictEqual([pic.status, pic.headers.get('content-type')], [200, 'image/jpeg']);
+    assert.strictEqual((await fetch(`${base}/api/dvr/${rec.id}/pic`, { headers: { Cookie: jar.b } })).status, 404);
+    assert.ok(st.space.hours > 0 && st.space.used > 0, JSON.stringify(st.space));
     // Deleting the recording removes its file.
     await api('a', 'DELETE', `/api/dvr/${rec.id}`);
     assert.strictEqual((await fetch(`${base}/api/local/dvr/${rec.id}`, { headers: { Cookie: jar.a } })).status, 404);
