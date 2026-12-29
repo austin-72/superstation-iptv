@@ -194,14 +194,28 @@ test('"no more today": with limits or without, until the day ends, more time is 
   st.stop('kid');
   assert.deepStrictEqual(st.resetToday('kid'), { limited: false });
   st.stop('kid');
-  assert.deepStrictEqual(st.grant('kid', 15), { limited: false });
+  // (3.2.1: fifteen minutes more are fifteen minutes, not the rest of the day.)
+  s = st.grant('kid', 15);
+  assert.ok(s.limited && !s.blocked && !s.stopped); assert.strictEqual(s.left, 15); assert.strictEqual(s.stopAt, now + 15 * 60e3);
+  assert.deepStrictEqual(st.limitedIds(), ['kid'], 'its devices are still told');
+  now += 10 * 60e3; assert.strictEqual(st.state('kid').left, 5); assert.strictEqual(st.grant('kid', 30).left, 35, 'more on top of what’s left');
+  now += 35 * 60e3; s = st.state('kid'); assert.ok(s.blocked && s.stopped); assert.strictEqual(s.reason, 'limit');
+  assert.strictEqual(st.grant('kid', 15).left, 15, 'from now, once it’s over'); assert.ok(st.stop('kid').blocked, 'and cut short');
+  st.grant('kid', 15); assert.deepStrictEqual(st.resetToday('kid'), { limited: false }); now -= 45 * 60e3;
   st.setRule('kid', { mode: 'same', same: { limit: 60, from: '07:00', to: '19:00' } });
   now = Date.parse('2026-11-07T10:00:00Z');
   assert.strictEqual(st.state('kid').left, 60);
   s = st.stop('kid');
   assert.strictEqual(s.reason, 'limit'); assert.strictEqual(s.nextAt, Date.parse('2026-11-08T07:00:00Z'));
   s = st.grant('kid', 15);
-  assert.ok(!s.blocked && !s.stopped); assert.strictEqual(s.left, 75);
+  assert.ok(!s.blocked && !s.stopped); assert.strictEqual(s.left, 15); assert.strictEqual(s.extra, 0, 'the day had an hour left: nothing added to it');
+  now += 15 * 60e3; assert.ok(st.state('kid').blocked); assert.strictEqual(st.resetToday('kid').left, 60);
+  // The day's limit nearly used up as it was stopped: what's missing is added. Near bedtime: past it. At noon: bedtime stays.
+  for (let i = 0; i < 50; i++) { now += 60e3; st.tick(new Set(['kid'])); }
+  st.stop('kid'); s = st.grant('kid', 30); assert.strictEqual(s.left, 30); assert.strictEqual(s.extra, 20); assert.ok(!(st.d.usage.kid.until > now), 'bedtime stays');
+  now = Date.parse('2026-11-07T18:50:00Z'); st.stop('kid'); assert.strictEqual(st.grant('kid', 30).left, 30);
+  now = Date.parse('2026-11-07T19:21:00Z'); assert.ok(st.state('kid').blocked);
+  st.forget('kid'); assert.deepStrictEqual([st.d.stops, st.d.stopAt], [{}, {}]);
 });
 
 test('a children’s channel at night: the programmes for grown-ups are marked, by the rating of their series', () => {
@@ -220,4 +234,34 @@ test('a children’s channel at night: the programmes for grown-ups are marked, 
   assert.strictEqual(c.grownOn(kid, x, l), null, 'a channel a parent chose has everything');
   const known = /const NOT = names\(`\s*([^,*]+)/.exec(read('lib/forkids.js'))[1];
   assert.deepStrictEqual(names(c.grownOn(kid, ch('Cartoon Network 2'), [{ s: 0, e: 1, t: known }])), [known], 'by name, where the lists don’t have it');
+});
+
+test('sent to everyone, with a title a child may not have: not in the child’s messages, also when it was sent before that was asked', () => {
+  const { Social } = require('../lib/social');
+  const people = [{ id: 'mum', name: 'Mum' }, { id: 'kid', name: 'Kid', kids: true }, { id: 'dad', name: 'Dad' }];
+  const so = new Social(dir(), { hub: { conns: [], toAll() {}, toProfile() {}, toProfiles() {}, online: () => [] }, accounts: { profiles: people, profile: (id) => people.find((p) => p.id === id) } });
+  const ok = new Set(['cartoon']); so.canSee = (pid, x) => pid !== 'kid' || ok.has(x.k);
+  const old = (k, to, text) => so.msgs.push({ id: k + to, from: 'mum', to, text, at: Date.now(), read: ['mum'], reacts: {}, item: { k, n: 'The ' + k, t: 'movie' } });
+  old('slasher', 'all', 'good one'); old('cartoon', 'all', ''); old('gift', 'kid', 'for you');
+  assert.deepStrictEqual(so.thread('kid', 'all').map((m) => m.item.k), ['cartoon']);
+  assert.deepStrictEqual(so.thread('dad', 'all').map((m) => m.item.k), ['slasher', 'cartoon']);
+  assert.strictEqual(so.conversations('kid').find((c) => c.id === 'all').unread, 1);
+  assert.deepStrictEqual(so.sentTo('kid').map((x) => x.item.k), ['cartoon'], 'nor on Home, once a parent has taken it off');
+  assert.strictEqual(so.thread('kid', 'mum').length, 1, 'what was written to the child alone stays');
+  ok.delete('cartoon'); assert.strictEqual(so.thread('kid', 'all').length, 0, 'taken off since');
+});
+
+test('a children’s channel at night: the server doesn’t send it to a child either, by any way in', () => {
+  const src = read('server.js'), m = /const childNow = [\s\S]*?\n\};/.exec(src)[0];
+  const H = 3600e3, now = Date.now(), on = [{ s: now - 2 * H, e: now - H, t: 'Fine' }, { s: now - H, e: now + H, t: 'Late one' }];
+  let late = new Set([on[1]]), asked = null;
+  const f = new Function('chanShift', 'epg', 'catalog', 'HttpError', m + ' return childNow;')((it) => (it.eoff || 0) * H, { range: (id, a, b) => { asked = [id, a, b]; return on; } }, { grownOn: (p) => (p.kids ? late : null) }, class extends Error { constructor(c, t) { super(t); this.code = c; } });
+  const kid = { kids: true }, ch = { t: 'live', epg: 'x', u: 'http://a.test/1', alts: [{ u: 'http://b.test/1' }] };
+  assert.throws(() => f(kid, ch), (e) => e.code === 403 && /for grown-ups now/.test(e.message)); assert.strictEqual(asked[0], 'x');
+  assert.throws(() => f(kid, ch, 'http://b.test/1'));
+  f(kid, ch, 'http://a.test/archive/1'); f({ kids: false }, ch); f(null, ch); f(kid, { t: 'movie' }); f(kid, { t: 'live' });
+  f(kid, { ...ch, eoff: 1.5 }); // (its guide an hour and a half on: the one before is what's on)
+  late = null; f(kid, ch);
+  for (const [r, call] of [['relay', /childNow\(ctx\.profile, it, b\.url\)/], ['reach', /childNow\(ctx\.profile, it, b\.url\)/], ['sources', /childNow\(prof, it\)/], ['session', /childNow\(prof, it, b\.url\)/]]) { const i = src.indexOf(`route('POST', '/api/play/${r}'`); assert.match(src.slice(i, i + 3000), call, r); }
+  for (const x of ['lib/routes-p1.js', 'lib/routes-p2.js']) assert.match(read(x), /childNow\(/, x);
 });

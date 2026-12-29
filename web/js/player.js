@@ -92,6 +92,30 @@ V.cantShow = (function () {
     },
   };
 })();
+/**
+ * Formats this device's own player was handed in a file of the provider's and couldn't play, and which the browser doesn't say
+ * it plays either: a PlayStation and a film with Dolby sound. It takes the file, loads half a minute of it, and shows nothing.
+ * Said to the server, which has the next one converted straight away instead of letting it try for 12 seconds. (Asked again
+ * after a month.) note: what the server's conversion found inside the one that failed. (3.2.1)
+ */
+V.cantOwn = (function () {
+  var list = function () { var l = V.ls.get('cantOwn', []); return (Array.isArray(l) ? l : []).filter(function (x) { return x && x.c && Date.now() - x.at < 30 * 86400e3; }); };
+  return {
+    note: function (vc, ac) {
+      var caps = V._caps || (V._caps = V.playCaps()), l = list(), had = l.length;
+      var no = function (c) { return c === 'ac3' || c === 'eac3' || c === 'hevc' || c === 'vp9' || c === 'av1' ? !caps[c] : ['dts', 'truehd', 'mp2', 'mpeg4', 'mpeg2video'].indexOf(c) >= 0; };
+      [{ h265: 'hevc' }[vc] || vc, ac].forEach(function (c) {
+        if (!c || !no(c)) return;
+        l = l.filter(function (x) { return x.c !== c; });
+        l.push({ c: c, at: Date.now() });
+        if (V.crumb) V.crumb('player', 'this device’s own player can’t play ' + c + ': converted from now on');
+      });
+      if (l.length !== had) V._caps = null;
+      V.ls.set('cantOwn', l);
+    },
+    list: function () { return list().map(function (x) { return x.c; }); },
+  };
+})();
 /** Did this device's decoder turn the picture down? (Chrome's and Edge's words; another browser doesn't say.) */
 var turnedDown = function (e) { return /video decoder initiali[sz]ation failed/i.test((e && e.detail && e.detail.msg) || ''); };
 
@@ -465,15 +489,17 @@ PP.load = function (it, opts) {
     var t0 = Date.now();
     if (!self._everStarted || !opts.quiet) self._stepFor(a, i, plan.length);
     var later = a.via !== 'session' ? plan.slice(i + 1).filter(function (x) { return x.via === 'session'; })[0] : null;
-    var warmT = later ? setTimeout(function () {
-      if (token !== self.token || self.started) return;
+    var warmUp = function () {
+      clearTimeout(warmT);
+      if (token !== self.token || self.started || self._trying !== a) return;
       self._warmSession(later, opts.startAt || 0);
       // (This browser's own conversion, with nothing to show yet when the server's is ready: the server's, now, not
       // after sitting out the 8 seconds. A stream that comes straight from the provider keeps its time. 3.0.10)
       var w = self._warmS;
       if (a.via === 'browser' && w) w.p.then(function () { if (token === self.token && self._warmS === w && self._trying === a && self._failNow && self.video.readyState < 2) self._failNow(new Error(V.en('It didn’t start in time.'))); }, function () {});
-    }, 4000) : null;
+    }, warmT = later ? setTimeout(warmUp, 4000) : null;
     self._trying = a;
+    self._warmNow = later ? warmUp : null; // (sooner, once it looks as if this way won't do: _attempt)
     return self._attempt(a, token, opts.startAt || 0).then(function () {
       clearTimeout(warmT);
       if (token !== self.token) return;
@@ -484,6 +510,11 @@ PP.load = function (it, opts) {
       // (What it was that couldn't be shown: said by the conversion.)
       var td = self._turnedDown, si = self.sessionInfo;
       if (td && td.k === it.k && td.alt === self.alt && a.via === 'session' && si && si.mode === 'transcode') { self._turnedDown = null; V.cantShow.note(si.vcodec, si.width, si.height, si.pix, it.k); }
+      // (Its own player had it, or turned it down, and the conversion plays: what was in it, for the next one. V.cantOwn)
+      var ob = self._ownBad, os = self._ownStuck;
+      if (a.via === 'session' && si && ob && ob.k === it.k && ob.alt === self.alt) V.cantOwn.note(si.vcodec, ((si.audio || [])[0] || {}).codec);
+      if (a.via === 'session' && os && os.k === it.k && os.alt === self.alt) V.noDirect(it, self.alt, true);
+      self._ownBad = self._ownStuck = null;
       self._afterStart();
       self._lengthCheck(token);
       self._lengthReport(token);
@@ -522,6 +553,7 @@ PP.load = function (it, opts) {
       if (V.crumb) V.crumb('player', 'attempt failed: ' + a.via + (a.kind || a.mode ? ' (' + (a.kind || a.mode) + ')' : '') + ' — ' + e.message);
       if (a.via === 'direct' || a.via === 'split') self._triedDirect = true;
       if (a.via === 'browser' && /didn’t start in time/.test(e.message)) mbSlow(true);
+      if (a.via === 'direct' && (a.kind === 'native' || a.native) && (self._ownStuck && self._ownStuck.k === it.k && self._ownStuck.alt === self.alt || (e.detail && e.detail.mediaError === 4))) self._ownBad = { k: it.k, alt: self.alt };
       if ((a.via === 'direct' || a.via === 'relay') && /can’t decode this stream’s (audio|video)/.test(e.message)) V.noDirect(it, self.alt, true);
       console.warn('[player] attempt failed', a.via, a.kind || a.mode, e.message);
       self._teardownMedia();
@@ -965,7 +997,7 @@ Object.defineProperty(PP, 'headers', { configurable: true, get: function () {
 PP._directCopy = function (it, force, plan) {
   var self = this;
   var direct = function (p) { return p.some(function (a) { return a.via === 'direct' || a.via === 'split' || a.via === 'browser' || a.via === 'local'; }); };
-  if (force || direct(plan) || !this._altsLeft || !this._altsLeft.length || it.t === 'catchup') return Promise.resolve(plan);
+  if (force || direct(plan) || (this.reachInfo && this.reachInfo.noPlay) || !this._altsLeft || !this._altsLeft.length || it.t === 'catchup') return Promise.resolve(plan);
   var orig = { alt: this.alt, info: this.reachInfo, mok: this._mixedOk, vod: this.vod };
   var busy = this._busyAlts || [];
   // (Not one someone here is already using, nor one the server already found this device can only play through it:
@@ -1077,9 +1109,12 @@ PP._planNow = function (it, force) {
       if (info.finite) self.vod = it.t !== 'live';
       // (A kind of picture this device has shown it can't: converted right away. V.cantShow)
       if (info.noShow && routing !== 'direct-only' && reencoded(sessions)) return reencoded(sessions);
+      // (A sound or picture its own player has shown it can't play: not handed it again. V.cantOwn)
+      var asIs = !(info.noPlay && sessions.length && routing !== 'direct-only');
+      if (!asIs && V.crumb) V.crumb('player', 'this device’s own player can’t play what’s in this file: converting it straight away');
       // A plain-http stream relay can't be used from an https page (the browser blocks it): through the server instead.
       if (info.relay && location.protocol === 'https:' && /^http:/i.test(info.url || '')) info.blocked = 'mixed';
-      if (!info.blocked && info.kind !== 'ffmpeg') plan = self._directRoutes(info, it);
+      if (!info.blocked && info.kind !== 'ffmpeg' && asIs) plan = self._directRoutes(info, it);
       // MKV films whose codecs this browser decodes (Chrome, Edge): try the browser's own player first.
       if (info.kind === 'ffmpeg' && !info.blocked && V.mkvPlays(info.codecs)) plan = [{ via: 'direct', kind: 'native', url: info.url || url, mkv: true }];
       // Files the provider lets this page read: this browser can convert them itself (MKV, AC-3 sound…) before the
@@ -1098,7 +1133,7 @@ PP._planNow = function (it, force) {
       // Through the stream relay: this server doesn't pass the stream along as well (when the relay can't get it,
       // neither could the server — its own reading goes through the relay too). What the browser can't play as it is
       // is converted: in this browser first (above), else on the server.
-      if (!info.relay || info.blocked) plan.push({ via: 'relay', kind: info.kind === 'dash' ? 'dash' : '?', url: url });
+      if ((!info.relay || info.blocked) && asIs) plan.push({ via: 'relay', kind: info.kind === 'dash' ? 'dash' : '?', url: url });
       return info.kind === 'dash' && it.dr ? plan : inOrder(plan, info.kind);
     }
   });
@@ -1295,14 +1330,14 @@ PP._attempt = function (a, token, startAt) {
     // attempt gets its time again from then rather than failing over to the next way.)
     var limit = a.via === 'session' ? 30000 : a.via === 'browser' ? 8000 : a.via === 'direct' || a.via === 'split' ? (V.signMedia() ? 12000 : 8000) : 12000; // (a TV's player is slower to get going)
     var hid0 = V.hiddenMs();
-    var outOfTime = function () {
+    var outOfTime = function (now) {
       if (done) return;
       // (Looked at every 2 s while off screen, not on the browser's word: an iPhone's home-screen app doesn't always
       // say it's back. Back on screen: the time it was away is given again.)
-      if (document.hidden) { timer = setTimeout(outOfTime, 2000); return; }
+      if (now !== true && document.hidden) { timer = setTimeout(outOfTime, 2000); return; }
       var away = V.hiddenMs() - hid0;
       hid0 = V.hiddenMs();
-      if (away > 1000) { timer = setTimeout(outOfTime, Math.min(limit, away)); return; }
+      if (now !== true && away > 1000) { timer = setTimeout(outOfTime, Math.min(limit, away)); return; }
       // (What the video element had by then, for the report: nothing at all is the provider or the network, some of it
       // and still not playing is this device's player.)
       var bufd = 0; try { for (var bi = 0; bi < v.buffered.length; bi++) bufd += v.buffered.end(bi) - v.buffered.start(bi); } catch (e) {}
@@ -1317,6 +1352,22 @@ PP._attempt = function (a, token, startAt) {
       fail(V.techErr(V.en('It didn’t start in time.'), said));
     };
     var timer = setTimeout(outOfTime, limit), began = Date.now(), answered = 0;
+    // (3.2.1: a device's own player that has the file and can't do anything with it. A PlayStation given a film with Dolby
+    // sound loads half a minute of it, says it knows nothing about it yet, and leaves it at that: the 12 seconds it's given,
+    // because it can be slow to get going — 6 at most where it works —, were sat out every time, with the server's
+    // conversion ready since the sixth. Three seconds of that and it's over. And 8 seconds are enough, as elsewhere, once
+    // the conversion is there and this has shown nothing.)
+    var own = (a.via === 'direct' || a.via === 'local') && (a.kind === 'native' || a.native) && self.it.t !== 'live' && self.it.t !== 'radio';
+    var stuckAt = 0, watch = own ? setInterval(function () {
+      if (done) return clearInterval(watch);
+      if (document.hidden || v.paused && self._blocked) { stuckAt = 0; return; }
+      var n = 0, i, now = Date.now(), w = self._warmS;
+      try { for (i = 0; i < v.buffered.length; i++) n += v.buffered.end(i) - v.buffered.start(i); } catch (e) {}
+      if (v.readyState > 0 || n < 5) stuckAt = 0; else if (!stuckAt) { stuckAt = now; if (self._warmNow) self._warmNow(); }
+      var had = stuckAt && now - stuckAt >= 3000;
+      if (had) self._ownStuck = { k: self.it.k, alt: self.alt };
+      if (had || (limit > 8000 && w && w.ready && now - began - (V.hiddenMs() - hid1) >= 8000 && v.readyState < 2)) outOfTime(true);
+    }, 500) : 0, hid1 = V.hiddenMs();
     // A server conversion that's still showing nothing after 25 s: the conversion is usually fine and it's this
     // browser's player that's stuck (some TV and console browsers claim hls.js support that doesn't work). Swap to
     // the other HLS player once; whichever starts is remembered for this device.
@@ -1348,7 +1399,7 @@ PP._attempt = function (a, token, startAt) {
       clearTimeout(swapT); swapT = setTimeout(swap, 15000);
     } : null;
     var cleanup0 = cleanup;
-    cleanup = function () { clearTimeout(swapT); cleanup0(); };
+    cleanup = function () { clearTimeout(swapT); clearInterval(watch); cleanup0(); };
     var ok0 = ok;
     ok = function () { if (!done && a.via === 'session' && !a.native && self._hlsWay) V.ls.set('hlsWay', self._hlsWay); ok0(); };
     v.addEventListener('playing', ok);
@@ -1551,7 +1602,7 @@ PP._warmSession = function (a, startAt) {
   var stop = this._askId(), w = { key: JSON.stringify(body), at: Date.now(), stop: stop, p: V.api('/api/play/session', { body: Object.assign({ start: stop }, body) }) };
   this._warmS = w;
   var answered = function () { w.stop = ''; };
-  w.p.then(answered, answered);
+  w.p.then(function () { w.ready = true; answered(); }, answered);
   this._warmS.p.catch(function () {});
 };
 /** A name for one question for a conversion, to take it back by. */
@@ -4387,9 +4438,9 @@ V.playCaps = function () {
   var MS = window.ManagedMediaSource || window.MediaSource;
   var v = document.createElement('video');
   var ok = function (t) { try { return (MS && MS.isTypeSupported(t)) || v.canPlayType(t) === 'probably'; } catch (e) { return false; } };
-  var no = V.cantShow.rules();
+  var no = V.cantShow.rules(), own = V.cantOwn.list();
   return {
-    no: no.length ? no : undefined, mkv: V.mkvBrowser(), hevc: c.indexOf('hevc') >= 0, vp9: c.indexOf('vp9') >= 0, av1: c.indexOf('av1') >= 0,
+    no: no.length ? no : undefined, own: own.length ? own : undefined, mkv: V.mkvBrowser(), hevc: c.indexOf('hevc') >= 0, vp9: c.indexOf('vp9') >= 0, av1: c.indexOf('av1') >= 0,
     ac3: ok('audio/mp4; codecs="ac-3"'), eac3: ok('audio/mp4; codecs="ec-3"'), mb: V.mbSupported(),
   };
 };

@@ -70,7 +70,7 @@
     // (Watched with the only connection there is: the recording can't have it as well. But the recording can be watched
     // while it's made, so one is enough for both. 3.2.0)
     if (on && r.state === 'waiting' && !r.started && !r.full && w && w.k === r.k) {
-      V.dialog({ title: V.t('Record “{t}”', { t: r.t }), body: '<p>' + V.t('You’re watching it with the last free connection to this provider, so it can’t be recorded at the same time.') + '</p><p>' + V.t('Record it and watch the recording: it goes on in about 15 seconds.') + '</p>',
+      V.dialog({ title: V.t('Record “{t}”', { t: r.t }), body: '<p>' + V.t('You’re watching it with the last free connection to this provider, so it can’t be recorded at the same time.') + '</p><p>' + V.t('Record it and watch the recording: it goes on in about half a minute.') + '</p>',
         actions: [{ label: V.t('Don’t record'), value: 'no' }, { label: V.t('Record and watch that'), primary: true, value: 'yes' }] }).then(function (v) {
         if (v === 'yes') D.swap(r); else V.del('/api/dvr/' + r.id).then(D.load).catch(V.fail);
       });

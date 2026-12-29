@@ -115,6 +115,33 @@ test('a TV: what had the focus drawn again by itself has it again within a secon
   // Not under a menu, nor behind the player.
   b.remove(); p.view.add('button.btn', [100, 500, 200, 60]); p.body.add('div#player-layer', [0, 0, 1920, 1080]); p.V.focusNet(); now += 800; p.V.focusNet(); assert.strictEqual(p.doc.activeElement, p.body);
 });
+test('a page scrolled by hand (a PS4’s right stick, a wheel) stays where it is, whatever is chosen far above', () => {
+  const p = tv(), a = p.view.add('button.btn', [100, 300, 200, 60]), far = [0, 1, 2, 3, 4, 5].map((i) => p.card('a.card', [100 + (i % 3) * 300, 2100 + (i > 2 ? 420 : 0), 200, 280], { 'data-k': 'f' + i }));
+  let now = Date.now(); p.ctx.Date = class extends Date { static now() { return now; } };
+  a.focus(); now += 5000; p.V.focusNet();
+  p.w.y = 1900; for (let i = 0; i < 6; i++) { now += 400; p.V.focusNet(); } assert.strictEqual(p.w.y, 1900, 'it was at the top again within a second'); assert.strictEqual(p.doc.activeElement, a);
+  // What comes in above what's chosen meanwhile doesn't bring it back either; nor does a page drawn again with nothing chosen for a moment.
+  a.rect[1] = 700; for (let i = 0; i < 4; i++) { now += 400; p.V.focusNet(); } assert.strictEqual(p.w.y, 1900);
+  a.remove(); const again = p.view.add('button.btn', [100, 700, 200, 60]); for (let i = 0; i < 6; i++) { now += 400; p.V.focusNet(); } assert.strictEqual(p.w.y, 1900); assert.strictEqual(p.V.scrolledAway(), true);
+  // An arrow goes on from what's on the screen: the nearest of its first line; Up from its last.
+  p.key('ArrowDown'); assert.strictEqual(p.doc.activeElement, far[0]); assert.ok(p.w.y > 1500); assert.strictEqual(p.V.scrolledAway(), false);
+  again.focus(); now += 5000; p.w.y = 0; p.V.focusNet(); p.w.y = 1900; p.V.focusNet(); p.key('ArrowUp'); assert.strictEqual(p.doc.activeElement, far[3]);
+  // Pushed off by something new, with the page where it was: still brought back (3.2.0).
+  p.w.y = 0; again.focus(); again.rect[1] = 300; now += 5000; p.V.focusNet(); again.rect[1] = 2600; p.V.focusNet(); p.V.focusNet(); assert.ok(p.w.y > 1000, 'brought back to it');
+});
+test('a page drawn again by itself is as tall as it was until what it shows is there again, and leaves a page scrolled by hand alone', () => {
+  const ui = read('web/js/ui.js');
+  assert.match(ui, /if \(keepScroll && y0 > 0 && tall > window\.innerHeight\) holdTall\(view, tall, y0\);/);
+  assert.match(ui, /if \(behind\) V\.scrolledAway\(true\); else if \(V\.tvMode\) V\.focusSeen\(\);/);
+  assert.match(ui, /keepScroll && mark && y0 < 40 && V\.router\.at/, 'a child’s Home too');
+  const src = /function holdTall\(view, h, y\) \{[\s\S]*?\n\}/.exec(ui)[0]; let q = [], end = 500;
+  const view = { style: {}, get lastElementChild() { return { getBoundingClientRect: () => ({ bottom: end - 2000 }) }; } };
+  const hold = new Function('window', 'document', 'setTimeout', src + '; return holdTall;')({ pageYOffset: 2000, innerHeight: 1000 }, { documentElement: { contains: () => true } }, (f) => q.push(f));
+  const step = () => q.splice(0).forEach((f) => f());
+  hold(view, 4000, 2000); assert.strictEqual(view.style.minHeight, '4000px'); step(); step(); assert.strictEqual(view.style.minHeight, '4000px');
+  end = 3100; step(); assert.strictEqual(view.style.minHeight, ''); assert.strictEqual(q.length, 0);
+  end = 500; hold(view, 4000, 2000); for (let i = 0; i < 40; i++) step(); assert.strictEqual(view.style.minHeight, '', 'never for good');
+});
 test('Right now on Home: drawn again each minute, it stays as far along as it was', () => {
   assert.match(read('web/js/rightnow.js'), /if \(along\) V\.\$\('\.rn-secs', el\)\.scrollLeft = along;/);
 });
@@ -159,9 +186,12 @@ test('Back on a TV: what was opened has the focus — also when it comes a momen
 });
 test('a page opened on a TV while the one before was still gliding stays at its top', () => {
   const p = tv(); vm.runInContext(/V\.scrollNow = function[\s\S]*?\n\};/.exec(p.ui)[0], p.ctx);
-  p.w.y = 0; p.w.moves.length = 0; p.V.scrollNow(0); assert.deepStrictEqual(p.w.moves, [1, 0], 'told to go there although it is there');
+  p.w.y = 0; p.w.moves.length = 0; p.V.glidedAt = Date.now(); p.V.scrollNow(0); assert.deepStrictEqual(p.w.moves, [1, 0], 'told to go there although it is there');
   p.w.y = 149; p.tick(); assert.strictEqual(p.w.y, 0, 'glided on: back');
   p.w.y = 300; p.V.pressedAt = Date.now() + 1000; p.tick(); assert.strictEqual(p.w.y, 300, 'moved with the remote: left');
+  // (3.2.1: nothing was gliding, so it's somebody's own scrolling: the stick of a PS4's pad presses no key.)
+  const q = tv(); vm.runInContext(/V\.scrollNow = function[\s\S]*?\n\};/.exec(q.ui)[0], q.ctx);
+  q.w.y = 0; q.V.glidedAt = Date.now() - 5000; q.V.scrollNow(0); q.w.y = 300; q.tick(); assert.strictEqual(q.w.y, 300, 'moved by hand: left');
   assert.match(p.ui, /if \(V\.tvMode && !keepScroll\) V\.scrollNow\(y\)/);
 });
 

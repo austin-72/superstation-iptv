@@ -3,6 +3,29 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.2.1
+
+- **Scrolling on a PS4 no longer jumps back to the top.** New in 3.2.0, and only with the right stick of the pad, a wheel or a
+  pointer on a TV: they move the page without a key being pressed, and the app took what was chosen, still at the top, for pushed off
+  the screen and went back to it, within a second, on every page but Home. The page now stays where it was moved to, and
+  the next arrow goes on from what's on the screen. On a computer an arrow after the wheel does the same.
+- **A page that draws itself again stays where it is.** Live TV and a title's page were shorter for a moment while their rows
+  came back, and whoever was far down was moved up.
+- **Films and episodes start sooner on devices that can't play a format.** What's inside a file is remembered once it has been
+  looked into, and what's true of a series' last two episodes is taken for the next. A device that has failed with a format (Dolby
+  Digital Plus on a console, say) goes straight to the conversion with the next one, instead of trying by itself first and giving up after
+  as long as 12 seconds. What a device can play by itself still plays by itself, and a device is asked again after 30 days.
+- **When a device has the file and does nothing with it**, that's noticed after 3 seconds, and the conversion is being made ready meanwhile.
+- **Fewer pauses of the server.** After a quiet spell Node went through all of the server's memory, twice, to give some of it back. On a
+  computer short of memory, which has put part of it on its disk, everything had to be fetched for that, and nobody got an answer for 2 to 5
+  seconds, a minute or two after most builds of the catalogue. Not done any more on computers with 7 GB or more.
+
+- **Children**: 15 or 30 minutes more after "No more today" are just that. It was the rest of the day for a child without a daily limit.
+  A children's channel at night isn't sent by the server either, not only not shown by the app. And a title sent to everyone before
+  3.2.0, or taken off a child's profile since, is no longer in the child's messages or in Sent to you.
+- **Videos saved on the device** are offered as soon as the server hasn't answered once, or after 4 seconds; it took 10 to 15.
+- **My channels** in Admin opens sooner with a big catalogue, and *Record and watch that* says how long it really takes.
+
 ## 3.2.0
 
 What search got in 3.1.3, for the rest of the app: every page tried on a phone, a computer and a TV with a real catalogue of

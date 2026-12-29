@@ -47,7 +47,8 @@ V.router = {
     if (V.pageCleanup) { try { V.pageCleanup(); } catch (e) {} V.pageCleanup = null; }
     V.panelBack(null);
     // A fresh container for every page: listeners a page attached (and late async renders) can't leak into the next.
-    var mark = keepScroll && V.tvMode ? V.focusMark(view) : null;
+    var mark = keepScroll && V.tvMode ? V.focusMark(view) : null, behind = !!keepScroll && V.tvMode && !!V.scrolledAway && V.scrolledAway(); // (behind: the page moved on by hand, off what's chosen: tv.js)
+    var tall = keepScroll ? view.offsetHeight : 0;
     var fresh = view.cloneNode(false);
     view.parentNode.replaceChild(fresh, view);
     view = fresh;
@@ -64,19 +65,23 @@ V.router = {
     // first few rows only, so Back from a film far down it — or a new catalogue arriving while someone was looking
     // through it — used to land near the top, and each row of Home was back at its first card.
     if (!keepScroll) place = back ? V.router.place[r.hash] : null;
+    // (3.2.1: as tall as it was until what it asks for is there again. A title's page or Live TV drawn again by itself was
+    // shorter for a moment — its episodes, its rows still to come — and whoever was far down it was moved up, for good.)
+    if (keepScroll && y0 > 0 && tall > window.innerHeight) holdTall(view, tall, y0);
     if (keepScroll || back) { y = drawTo(view, y, place); placeRows(view, place); }
     if (V.tvMode && !keepScroll) V.scrollNow(y); else window.scrollTo(0, y);
     if (!keepScroll) V.router.at = back ? 0 : t0;
     // (A child's Home drawn again before anything was pressed: at its first picture still. More of what's being watched had
     // come in before the one that had been first, and what was chosen was six pictures along, off the screen. 3.2.0)
-    if (keepScroll && mark && V.router.at && (V.pressedAt || 0) < V.router.at && V.kidFocus && V.kidFocus()) place = null;
+    if (keepScroll && mark && y0 < 40 && V.router.at && (V.pressedAt || 0) < V.router.at && V.kidFocus && V.kidFocus()) place = null;
     // (With a remote also when the page has just chosen something itself: the first key of the search page's keyboard.)
-    if (keepScroll && (!document.activeElement || document.activeElement === document.body || (mark && view.contains(document.activeElement))) && placeFocus(view, place)) { if (V.tvMode) V.focusSeen(); }
+    if (keepScroll && (!document.activeElement || document.activeElement === document.body || (mark && view.contains(document.activeElement))) && placeFocus(view, place)) { if (behind) V.scrolledAway(true); else if (V.tvMode) V.focusSeen(); }
     else if (keepScroll && (!document.activeElement || document.activeElement === document.body) && mark) { // (not out of a dialog or a box being typed in)
       V.focusBack(view, mark);
       // (A page that asks for what it shows, drawn again, is empty for a moment: a person's page when the rest of their work
       // had come was back at its top with nothing chosen. 3.2.0)
-      if (!document.activeElement || document.activeElement === document.body) V.focusLater(function () { return placeEl(view, place); }, t0, function () { if (y && Math.abs(window.pageYOffset - y) > 2) V.scrollNow(y); V.focusSeen(); }, V.focusNear, 2);
+      if (!document.activeElement || document.activeElement === document.body) V.focusLater(function () { return placeEl(view, place); }, t0, function () { if (y && Math.abs(window.pageYOffset - y) > 2) V.scrollNow(y); if (behind) V.scrolledAway(true); else V.focusSeen(); }, V.focusNear, 2);
+      if (behind) V.scrolledAway(true);
     }
     // A row of tabs wider than the screen (Admin on a phone): bring the current one into view.
     var tab = V.$('.tabs .tab.on', view);
@@ -102,6 +107,18 @@ V.router = {
     function startFocus() { var a = document.activeElement, vw = V.$('#view'); if (a && a !== document.body && vw && vw.contains(a)) return; if (a && a.closest && a.closest('#topbar') && (V._homeTabAt && r.name === 'home' || a !== had)) return; var pick = ['#view .hero-acts .btn', '#view .tp-acts .btn', '#view .grp.on', '#view .card', '#view .chr', '#view button', '#view a', '#view input']; var f = null; for (var i = 0; i < pick.length && !f; i++) f = V.$$(pick[i]).filter(function (x) { return x.offsetParent !== null; })[0]; /* (one that shows: Movies and Series have the chosen category in a list that's hidden, and after a sort, a filter or a category nothing had the focus. 3.0.10) */ var tabs = f && f.closest('.tabs'); if (tabs) f = V.$('.tab.on', tabs) || f; /* (nothing on it but its tabs — an empty Queue: the one that's open, not the first of them. 3.2.0) */ if (f) f.focus({ preventScroll: true }); } // (in that order: Play on a title page, not the first genre chip)
   },
 };
+/** The page kept this tall until what's in it reaches as far as the bottom of the screen, scrolled down to y (four seconds at the most). */
+function holdTall(view, h, y) {
+  var n = 0;
+  view.style.minHeight = h + 'px';
+  var look = function () {
+    var end = view.lastElementChild, b = 0;
+    if (!document.documentElement.contains(view)) return;
+    if (end) { b = end.getBoundingClientRect().bottom + window.pageYOffset; }
+    if (b >= Math.max(y, window.pageYOffset) + window.innerHeight || ++n > 26) view.style.minHeight = ''; else setTimeout(look, 150);
+  };
+  setTimeout(look, 0);
+}
 /**
  * A TV: something that isn't on the page yet given the focus once it is — looked for a few times a second, for three
  * seconds at most, and left alone as soon as a button of the remote has been pressed. then: once it has it; otherwise:
@@ -113,7 +130,7 @@ V.focusLater = function (find, since, then, otherwise, soon) {
     if (V.$('#view') !== view || (V.pressedAt || 0) > since || V.$('dialog[open]') || V.$('.popmenu')) return;
     var el = find();
     if (el) { el.focus({ preventScroll: true }); if (document.activeElement === el) { if (then) then(); return; } }
-    if (++n >= (soon || 4) && otherwise && (!document.activeElement || document.activeElement === document.body)) otherwise();
+    if (++n >= (soon || 4) && otherwise && !(view.style && view.style.minHeight) && (!document.activeElement || document.activeElement === document.body)) otherwise();
     if (n < 25) setTimeout(look, n < 8 ? 60 : 170);
   };
   setTimeout(look, 40);
@@ -121,16 +138,16 @@ V.focusLater = function (find, since, then, otherwise, soon) {
 /**
  * There at once, whatever scrolling is still going on: an arrow and OK in quick succession opened a title while the page it was
  * on was still gliding, and the new page glided on, with Play under the bar at the top. (3.2.0. A pixel further first: told to go
- * where it is, a browser takes it for nothing to do.)
+ * where it is, a browser takes it for nothing to do. 3.2.1: only while something was gliding: a stick or a wheel moves it too.)
  */
 V.scrollNow = function (y) {
-  var n = 0, view = V.$('#view'), go = function () {
+  var n = 0, view = V.$('#view'), glided = Date.now() - (V.glidedAt || 0) < 1500, go = function () {
     if (Math.abs(window.pageYOffset - y) < 1) window.scrollTo(0, y + 1);
     window.scrollTo(0, y);
   };
   go();
   var again = function () { if (V.$('#view') === view && y === 0 && window.pageYOffset > 0 && !((V.pressedAt || 0) > at)) go(); if (++n < 4) setTimeout(again, 150); }, at = Date.now();
-  if (V.tvMode && y === 0) setTimeout(again, 60);
+  if (V.tvMode && y === 0 && glided) setTimeout(again, 60);
 };
 /** What has the focus scrolled into view if it's off the screen (a page put back whose upper part has a different height now). */
 V.focusSeen = function () {

@@ -48,10 +48,17 @@ if (asFront) {
   const share = Math.floor(Math.min(os.totalmem(), most) / 1048576 * 0.6);
   const want = Number(process.env.MAX_MEMORY_MB) || Math.min(12288, most < os.totalmem() ? share : Math.max(4096, share));
   const have = v8.getHeapStatistics().heap_size_limit / 1048576;
+  // (3.2.1: once it's been quiet for a while, Node goes through all of the server's memory twice, only to give some of it
+  // back. Where the computer has moved part of that memory out to its disk — Windows does with Docker's, when other
+  // programs need the room — it all has to come back for it, and nobody got an answer for 2 to 5 seconds, a minute or
+  // two after nearly every build of the catalogue. Not on a computer with memory to spare. And more room for what is
+  // needed for a moment only: a third of the small clean-ups less while the catalogue is put together.)
+  const room = Math.min(os.totalmem(), most) / 1073741824;
+  const extras = room >= 7 && !process.execArgv.concat((process.env.NODE_OPTIONS || '').split(/\s+/)).some((a) => /memory.reducer|semi.space/.test(a)) ? ['--no-memory-reducer', '--max-semi-space-size=32'] : [];
   const fcfg = require('./lib/config');
   const tlsF = require('./lib/front').readTls(fcfg);
   require('./lib/front').startFront({
-    script: __filename, args: process.argv.slice(2), execArgv: [...process.execArgv, ...(have < want * 0.9 || (most < os.totalmem() && have > want * 1.1) ? [`--max-old-space-size=${want}`] : [])],
+    script: __filename, args: process.argv.slice(2), execArgv: [...process.execArgv, ...(have < want * 0.9 || (most < os.totalmem() && have > want * 1.1) ? [`--max-old-space-size=${want}`] : [])], extras,
     port: fcfg.port, host: fcfg.host, tls: tlsF, dataDir: fcfg.dataDir,
   });
   return; // (the rest of this file runs in the child)
@@ -98,6 +105,7 @@ turns.setPage(() => Tmdb.forPage(20e3)); // (work for a page someone has open go
 const { TmdbFixes, run: runTmdbFix } = require('./lib/tmdbfix');
 const { MdbList } = require('./lib/mdblist');
 const CopyFit = require('./lib/copyfit');
+const { Formats } = require('./lib/formats');
 const { CopySplits, run: runCopySplits } = require('./lib/copysplit');
 const { castVerdict, dirVerdict } = require('./lib/tmdbcheck');
 const { Recs } = require('./lib/recs');
@@ -1868,6 +1876,16 @@ const tvRegion = () => { if (Date.now() - tvRegAt > 10e3) { tvRegAt = Date.now()
 const progOut = (x, it) => { const o = { s: x.s, e: x.e, t: x.t }; if (x.st) o.st = x.st; if (x.d) o.d = x.d.length > 320 ? x.d.slice(0, 320) + '…' : x.d; if (x.c) o.c = x.c; if (x.ep) o.ep = x.ep; if (x.ic) o.ic = x.ic; if (x.n) o.n = 1; if (x.r) o.r = x.r; if (it) kindOut(o, x, it); return o; };
 /** A channel's programmes as sent; on a kids profile those that aren't for children are marked (x: 1; lib/forkids.js): the app doesn't play the channel meanwhile. */
 const guideOut = (prof, it, list) => { const g = catalog.grownOn(prof, it, list); return g ? list.map((x) => { const o = progOut(x, it); if (g.has(x)) o.x = 1; return o; }) : list.map((x) => progOut(x, it)); };
+/**
+ * A children's profile, and what its channel shows just now isn't for children: not sent by the server either. (3.2.1: the
+ * app doesn't play it, and turns it off when such a programme begins; a page that hasn't been loaded since, or another way in, got it.)
+ */
+const childNow = (prof, it, url) => {
+  if (!prof || !prof.kids || !it || it.t !== 'live' || !it.epg) return;
+  if (url && url !== it.u && !(it.alts || []).some((a) => a.u === url)) return; // (a programme that's been: its own address)
+  const sh = chanShift(it), t = Date.now() - sh, l = epg.range(it.epg, t - 12 * 3600e3, t + 12 * 3600e3), g = l.length ? catalog.grownOn(prof, it, l) : null;
+  if (g && l.some((x) => x.s <= t && x.e > t && g.has(x))) throw new HttpError(403, 'That’s for grown-ups now. This channel is for children again later.');
+};
 const nowMaking = new Map(); // (several devices asking at once — a server just back: one answer made for all of them)
 route('GET', '/api/epg/now', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
@@ -2089,6 +2107,7 @@ route('POST', '/api/play/relay', async (req, res, p, q, ctx) => {
   const b = await readObj(req);
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
   if (!b.url) requireCopy(ctx, it, Number.isInteger(b.alt) ? b.alt : -1);
+  childNow(ctx.profile, it, b.url);
   const src = inputOf(it, Number.isInteger(b.alt) ? b.alt : -1, b.url || '');
   if (!src || src.local) throw new HttpError(400, 'Nothing to relay');
   if (b.url && !relayable(it, b.url)) throw new HttpError(403, 'That address doesn’t belong to this channel');
@@ -2108,6 +2127,7 @@ route('POST', '/api/play/reach', async (req, res, p, q, ctx) => {
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
   const alt = Number.isInteger(b.alt) ? b.alt : -1;
   if (!b.url) requireCopy(ctx, it, alt);
+  childNow(ctx.profile, it, b.url);
   choseCopy(ctx, it, alt);
   await makeRoom(it, alt, ctx.conn); // (a backup copy goes on to its provider from here: /api/play/sources made room for the first one)
   return reachOf(req, it, b, ctx.conn);
@@ -2130,8 +2150,19 @@ async function reachOf(req, it, b, me = '') {
   const mkv = !(b.caps && typeof b.caps === 'object' && b.caps.mkv === false);
   const said = () => { const p = copyCodecs(it, alt, 2500).catch(() => null); return mkv ? p : null; };
   // (3.1.2: a kind of picture this device has shown it can't: converted right away, rather than tried first.)
-  const caps = b.caps && typeof b.caps === 'object' && it.t === 'movie' ? b.caps : null, no = caps ? cantShow(caps.no) : [];
-  const mark = (out) => { if (no.length && notShown(out.codecs || null, { no }, copyFacts(it, alt).size)) return { ...out, noShow: true }; return out; };
+  const caps = b.caps && typeof b.caps === 'object' && filmLike(it) ? b.caps : null, no = caps ? cantShow(caps.no) : [];
+  // (3.2.1: nor a sound or picture its own player has shown it can't play — caps.own, web/js/player.js V.cantOwn —: a
+  // console was handed each episode with Dolby sound as it is, and it took 12 seconds each time to find out again. Known from
+  // a look inside, from the other episodes, or by the provider's word, which isn't waited for long.)
+  const own = caps ? cantOwn(caps.own) : [];
+  const mark = async (out) => {
+    if (no.length && notShown(out.codecs || seenFormats(it, alt), { no }, it.t === 'movie' ? copyFacts(it, alt).size : '')) return { ...out, noShow: true };
+    if (own.length && out.kind === 'native' && !out.blocked) {
+      const cx = out.codecs || (await copyCodecs(it, alt, 800).catch(() => null));
+      if (cx && !(cx.like < 2) && (own.includes(cx.v) || own.includes(cx.a))) return { ...out, noPlay: true };
+    }
+    return out;
+  };
   // Through the stream relay: the device fetches from the relay, which sends the headers the provider needs and lets
   // web pages read the answer — so it plays "directly" without this server or the provider's permission.
   if (relayOf.uses(srcList(it, alt))) {
@@ -2481,7 +2512,11 @@ async function sniffCodecs(it, alt = -1, me = '') {
  */
 async function copyCodecs(it, alt = -1, ms = 0) {
   const a = alt >= 0 && it.alts && it.alts[alt] ? it.alts[alt] : null;
-  if (it.t === 'episode') return (a ? a.cx : it.cx) || null;
+  // (3.2.1: what was found inside this very file goes before what its provider says of it, and an episode nobody knows
+  // anything about is taken to be like the others of its series on that list: lib/formats.js.)
+  const mine = seenFormats(it, alt);
+  if (mine) return mine;
+  if (it.t === 'episode') return (a ? a.cx : it.cx) || likeFormats(it, alt);
   const ref = copyVodRef(it, alt);
   if (!ref) return null;
   const key = `${ref.lid}:${ref.id}`;
@@ -2500,6 +2535,14 @@ async function copyCodecs(it, alt = -1, ms = 0) {
 }
 // ---- each copy's length against TMDB's: which copies are the film its details are for (lib/copyfit.js)
 const copyLens = new CopyFit.CopyLens(D);
+// ---- what was found inside a copy's file (lib/formats.js): { v, a, pix, tr, h, w }, and seen: it's this very file's, or
+// like: how many episodes in a row were like that
+const formats = new Formats(D);
+const filmLike = (it) => !!it && (it.t === 'movie' || it.t === 'episode');
+const kinOf = (it, alt) => (it.t === 'episode' ? Formats.kin(srcList(it, alt), it.sk, copyUrl(it, alt)) : '');
+function noteFormats(it, alt, pr) { if (filmLike(it) && pr && !pr.piece) formats.note(copyId(srcList(it, alt), it.t, copyUrl(it, alt)), pr, kinOf(it, alt)); }
+function seenFormats(it, alt) { const x = filmLike(it) ? formats.get(copyId(srcList(it, alt), it.t, copyUrl(it, alt))) : null; return x ? { ...x, seen: true } : null; }
+function likeFormats(it, alt) { const x = it.t === 'episode' ? formats.like(kinOf(it, alt)) : null; return x ? { ...x, like: x.n } : null; }
 /** How close a copy's length must be to TMDB's to count as the same film (Admin → Recommendations; seconds). */
 const lenTol = () => Math.min(10, Math.max(1, Number(settings().lengthTolerance) || 2)) * 60;
 const copyUrl = (it, alt) => (alt >= 0 && it.alts && it.alts[alt] ? it.alts[alt].u : it.u);
@@ -2607,18 +2650,19 @@ function playScore(url, cx, caps, size) {
 }
 /** Is this a picture the device has already failed to show, twice or more? (caps.no: web/js/player.js V.cantShow. An unknown 4K copy counts as HEVC, as below.) */
 function notShown(cx, caps, size) {
-  const px = { SD: 480, '720p': 720, '1080p': 1080, '4K': 2160 }[size] || 0, c = cx ? cx.v : size === '4K' ? 'hevc' : '';
+  const px = (cx && cx.h) || { SD: 480, '720p': 720, '1080p': 1080, '4K': 2160 }[size] || 0, c = cx ? cx.v : size === '4K' ? 'hevc' : '';
   return !!(px && c && Array.isArray(caps.no) && caps.no.some((r) => r && r.c === c && px >= r.s * 0.9 && (!r.ten || !cx || /10/.test(cx.pix || ''))));
 }
 function playScore1(url, cx, caps) {
   const ext = (((url || '').split(/[?#]/)[0].match(/\.([a-z0-9]{2,5})$/i) || [])[1] || '').toLowerCase();
   const vOk = !cx || (cx.v === 'h264' && !/10|12|422|444/.test(cx.pix || '')) || (cx.v === 'hevc' && caps.hevc) || (cx.v === 'vp9' && caps.vp9) || (cx.v === 'av1' && caps.av1);
   const aOk = !cx || !cx.a || ['aac', 'mp3', 'opus', 'vorbis', 'flac'].includes(cx.a) || (cx.a === 'ac3' && caps.ac3) || (cx.a === 'eac3' && caps.eac3);
+  const failed = !!cx && Array.isArray(caps.own) && caps.own.some((c) => !!c && (c === cx.v || c === cx.a)); // (its own player couldn't, whatever it says)
   const mbAudio = cx && ['ac3', 'eac3', 'flac', 'aac', 'mp3', 'opus', 'vorbis'].includes(cx.a); // what the browser can convert
-  if (/^(mp4|m4v|mov|webm|m3u8)$/.test(ext)) return vOk && aOk ? 0 : vOk && caps.mb && mbAudio ? 2 : 3;
+  if (/^(mp4|m4v|mov|webm|m3u8)$/.test(ext)) return vOk && aOk && !failed ? 0 : vOk && caps.mb && mbAudio ? 2 : 3;
   if (ext === 'mkv') {
     if (!cx) return caps.mkv ? 1 : caps.mb ? 2 : 3;
-    if (vOk && aOk && caps.mkv) return 1;
+    if (vOk && aOk && caps.mkv && !failed) return 1;
     return vOk && caps.mb && mbAudio ? 2 : 3;
   }
   if (ext === 'ts' || !ext) return cx && !aOk ? (caps.mb && mbAudio ? 2 : 3) : 1;
@@ -2687,6 +2731,7 @@ route('POST', '/api/play/sources', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
   const b = await readObj(req);
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
+  childNow(prof, it);
   const https = /^https:/i.test(String(b.origin || ''));
   const use = listUsage();
   const out = [];
@@ -3180,6 +3225,7 @@ route('POST', '/api/play/warm', async (req, res, p, q, ctx) => {
   const ac = new AbortController();
   const look = media.probe(src.input, { headers: src.headers, signal: ac.signal });
   const done = held.take({ list: lid, kind: 'look', k: it.k, stop: () => ac.abort(), over: look.catch(() => null) });
+  look.then((pr) => noteFormats(it, alt, pr), () => {});
   look.then(done, done);
   return { ok: true, ahead: ahead || undefined };
 }, 'site');
@@ -3188,6 +3234,8 @@ route('POST', '/api/play/warm', async (req, res, p, q, ctx) => {
 function cantShow(no) {
   return (Array.isArray(no) ? no.slice(0, 8) : []).filter((x) => x && ['h264', 'hevc', 'av1', 'vp9'].includes(x.c) && x.s >= 100 && x.s <= 4400).map((x) => ({ c: x.c, s: Math.round(x.s), ten: x.ten === true }));
 }
+/** Formats a device's own player was handed and couldn't play (web/js/player.js V.cantOwn), tidied. */
+function cantOwn(l) { return (Array.isArray(l) ? l.slice(0, 12) : []).map(String).filter((x) => ['h264', 'hevc', 'av1', 'vp9', 'mpeg4', 'mpeg2video', 'ac3', 'eac3', 'dts', 'truehd', 'mp2', 'mp3', 'aac', 'opus', 'vorbis', 'flac'].includes(x)); }
 /** What a device said about itself beyond its codecs, tidied (see /api/play/session and lib/media.js needsVideoTranscode). */
 function convCaps(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
@@ -3248,6 +3296,7 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
   if (b.url && !relayable(it, b.url)) throw new HttpError(403, 'That address doesn’t belong to this channel');
   if (!b.url) requireCopy(ctx, it, Number.isInteger(b.alt) ? b.alt : -1);
+  childNow(prof, it, b.url);
   const src = inputOf(it, Number.isInteger(b.alt) ? b.alt : -1, b.url || '');
   if (!src) throw new HttpError(404, 'File not found');
   const isProto = /^(rtmpt?e?s?|rtsps?|udp|rtp|srt|mmsh?|mmst):\/\//i.test(src.input);
@@ -3368,7 +3417,7 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
     // H.264 would have been left as it is, for a device that can't show it.)
     if (!pr && unsure) {
       if (!s) pr = await look;
-      else { const x = await media.lookInPiece(s); if (x && x.vcodec && media.needsVideoTranscode(x, codecs, caps)) pr = { ...x, duration: 0, audio: [], subs: [], chapters: [] }; }
+      else { const x = await media.lookInPiece(s); if (x && x.vcodec && media.needsVideoTranscode(x, codecs, caps)) pr = { ...x, duration: 0, audio: [], subs: [], chapters: [], piece: true }; }
     }
     if (left.signal.aborted) throw notWanted();
     t.look = Date.now() - t0 - t.conv;
@@ -3435,6 +3484,7 @@ route('POST', '/api/play/session', async (req, res, p, q, ctx) => {
   // can't be stopped by them — stopped here, rather than holding the provider connection for the 45 s until it's
   // reaped (on a one-connection account the channel they zapped to was refused meanwhile).
   if (left.signal.aborted || res.destroyed || res.closed) { media.stopSession(s.id); throw notWanted(); }
+  if (film && !b.url) noteFormats(it, alt, pr);
   const { audioTrack, duration, transcode } = d;
   t.first = s.base ? 0 : s.firstMs || 0; // (base: somebody else’s conversion, shared)
   s.list = src.local ? '' : srcList(it, alt); s.k = it.k; s.conn = ctx.conn || ''; // (whose it is, for makeRoom)
@@ -3641,6 +3691,7 @@ route('GET', '/api/probe/:k', async (req, res, p, q, ctx) => {
   if (!media.probeCached(src.input, src.headers) && onlyOne(it, alt, src)) throw new HttpError(409, 'The provider allows only one connection at a time, so the server can’t look inside while you watch.');
   const pr = await media.probe(src.input, { headers: src.headers, hold: beside(it, alt, src, ctx.profile, 'inside') });
   if (!pr) throw new HttpError(502, 'Couldn’t read the stream');
+  noteFormats(it, alt, pr);
   return { duration: pr.duration, vcodec: pr.vcodec, acodec: pr.acodec, height: pr.height, audio: pr.audio, subs: pr.subs, chapters: pr.chapters, ...(dl ? { source: downloadSources.reference(it, alt) } : {}) };
 });
 route('GET', '/api/subs/:k/:track', async (req, res, p, q, ctx) => {
@@ -5662,10 +5713,10 @@ route('POST', '/api/admin/restore', async (req, res, p, q, ctx) => {
 
 // ---- feature modules: each registers its routes here (one line each, kept apart so parallel work merges cleanly)
 // [routes:p1]
-require('./lib/routes-p1')({ route, requireProfile, readJSON, HttpError, item, inputOf, isUrl, proxy, castSign, siteOrigin, relayOf, srcList: (it, alt) => srcList(it, alt), settings });
+require('./lib/routes-p1')({ route, requireProfile, readJSON, HttpError, item, inputOf, isUrl, proxy, castSign, siteOrigin, relayOf, srcList: (it, alt) => srcList(it, alt), settings, childNow });
 
 // [routes:p2]
-require('./lib/routes-p2')({ route, requireProfile, readJSON, social, item, inputOf, isUrl, proxy, srcList, connLimit, fetchAny, hooks: p2Hooks, stats, makeRoom, lastFree });
+require('./lib/routes-p2')({ route, requireProfile, readJSON, social, item, inputOf, isUrl, proxy, srcList, connLimit, fetchAny, hooks: p2Hooks, stats, makeRoom, lastFree, childNow });
 
 // [routes:p3]
 require('./lib/routes-p3')({ route, requireProfile, requireAdmin, readJSON, HttpError, serveFile, catalog: () => catalog, epg, lists, overrides, hub, settings, progOut, guideOut, chanShift, scheduleRebuild, nowCache, kinds: tvKinds, region: () => Smart.config(settings()).region, profiles: () => accounts.profiles });

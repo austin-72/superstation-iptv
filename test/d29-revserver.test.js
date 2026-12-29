@@ -73,7 +73,7 @@ test('more time given to somebody with no limits after “no more today”: thei
   s.stop('kid');
   const r = s.ask('kid', 30, 'please');
   const { req, state } = s.answer(r.id, true);
-  assert.deepStrictEqual([req.status, req.gave, state.limited], ['approved', 30, false], 'it said “Not today” to the child, and asked the parent again');
+  assert.deepStrictEqual([req.status, req.gave, state.blocked, state.left], ['approved', 30, false, 30], 'it said “Not today” to the child, and asked the parent again'); // (3.2.1: the 30 minutes, not the rest of the day)
   assert.strictEqual(s.pending().length, 0);
 });
 

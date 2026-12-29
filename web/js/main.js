@@ -194,7 +194,10 @@ V.boot = function () {
   var tries = 0;
   // (3.0.10: a line that's there but brings nothing back doesn't fail for minutes, and all that time there was a bare
   // spinner. It says what it's waiting for — and what was downloaded can be watched meanwhile.)
-  var answered = false, waits = [setTimeout(function () { if (!V.$('.load-msg')) V.loadMsg(V.t('Connecting to the server…')); }, 4000), setTimeout(function () {
+  // (3.2.1: as soon as it hasn't answered once, or not for 4 seconds: it was 10, and 15 where the server is switched off.)
+  var offered = false, offer = function () {
+    if (offered) return;
+    offered = true;
     V.idb.all('dl').then(function (l) {
       var box = V.$('#loading');
       if (answered || !box || box.hidden || !(l || []).some(function (r) { return r && r.status === 'done'; })) return;
@@ -202,8 +205,10 @@ V.boot = function () {
       b.className = 'btn load-dl'; b.textContent = V.t('Downloads');
       b.onclick = function () { given = true; done(); box.hidden = true; V.offlineMode(); };
       box.appendChild(b);
-    });
-  }, 10000)];
+      if (V.tvMode) b.focus();
+    }, function () {});
+  };
+  var answered = false, waits = [setTimeout(function () { if (!V.$('.load-msg')) V.loadMsg(V.t('Connecting to the server…')); offer(); }, 4000)];
   var given = false;
   var done = function () { answered = true; waits.forEach(clearTimeout); V.loadMsg(''); var b = V.$('#loading .load-dl'); if (b) b.remove(); };
   var load = function () { V.api('/api/boot', { allow401: true }).then(function (b) {
@@ -227,6 +232,7 @@ V.boot = function () {
     // The server may just be restarting: give it a few seconds before falling back to downloads.
     if ((e.offline && navigator.onLine !== false || e.status >= 502 && e.status <= 504) && ++tries < 5) {
       V.loadMsg(V.t('Connecting to the server…'));
+      if (e.offline) offer();
       return setTimeout(load, 1500 * tries);
     }
     done();

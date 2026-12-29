@@ -275,6 +275,20 @@ test('a server that doesn’t answer: the start says it’s connecting, and offe
   assert.strictEqual(entered, 0, 'an answer after that doesn’t pull them out of a film');
 });
 
+test('a server that’s switched off: what was downloaded is offered after the first try, not after the last (3.2.1)', async () => {
+  const box = node(), made = []; let asked = 0;
+  const { V, w } = page(['main.js'], (m, p) => { if (p !== '/api/boot') return { body: {} }; asked++; return Promise.reject(new TypeError('Failed to fetch')); }, { ms: (ms) => ms / 10 });
+  w.document.querySelector = (q) => (q === '#loading' ? box : /load-msg|load-dl/.test(q) ? null : (w.document.q[q] = w.document.q[q] || node()));
+  box.querySelector = () => null; w.document.createElement = (t) => { const n = node(t); made.push(n); return n; };
+  Object.assign(V, { initWatch() {}, player: {}, party: {}, checkReminders() {}, watch: {}, showProfiles() {}, enterApp() {}, applyTheme() {} });
+  V.idb = { all: async () => [{ k: 'f', status: 'done' }] };
+  let off = 0; V.offlineMode = () => { off++; };
+  V.boot(); await tick(60);
+  assert.strictEqual(asked, 1, 'still trying: the next in a second and a half');
+  const b = made.filter((n) => /load-dl/.test(n.className)); assert.strictEqual(b.length, 1); assert.strictEqual(off, 0);
+  b[0].onclick(); assert.strictEqual(off, 1);
+});
+
 // ---------------------------------------------------------------- reading it
 const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };

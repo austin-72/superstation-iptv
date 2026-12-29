@@ -57,7 +57,7 @@
   // (3.2.0: an arrow held down where drawing is slow: straight to each. Every repeat began the sliding anew, some ten drawings
   // of the page for one step, and what has the focus was never quite where it was drawn.)
   var gliding = false;
-  var glide = function () { return V.reduceMotion() || (gliding && document.documentElement.classList.contains('lite')) ? 'auto' : 'smooth'; };
+  var glide = function () { if (V.reduceMotion() || (gliding && document.documentElement.classList.contains('lite'))) return 'auto'; V.glidedAt = Date.now(); return 'smooth'; }; // (glidedAt: ui.js scrollNow)
   /**
    * A note with something to press in it (Undo): with a remote it's what's under the last whole line on the screen. (3.2.0: it
    * came after the end of the page, thousands of posters down, and was gone after eight seconds.) Up from it, or the note
@@ -269,8 +269,39 @@
     // (A note's "▼ Undo" over the picture says so only while Down goes to it: on a channel it's the next channel.)
     var bel = V.tvMode && !!el.closest('.vp-ctrl, #toasts');
     if (bel !== noteBelow) { noteBelow = bel; document.body.classList[bel ? 'add' : 'remove']('note-below'); }
+    // (Chosen by the page itself, above what's on the screen just now: Play, on a title's page drawn again.)
+    away = V.tvMode && window.pageYOffset > 40 && offScreen(q) && q.bottom < 40 && Date.now() - (V.pressedAt || 0) > 600;
+    seenAt = { el: el, top: q.top + window.pageYOffset, y: window.pageYOffset, x: last.x };
     if (V.tvMode && last.root === document.body && !el.closest('#toasts')) { onPage = last; last.sig = V.focusSig(el); var rw = el.closest('[data-row]'); last.row = rw && rw.getAttribute('data-row'); }
   }, true);
+  /**
+   * The page moved on by hand, with no key pressed, and what's chosen left behind: the right stick of a PlayStation's pad, a
+   * remote's pointer or wheel, a finger. (3.2.1: focusNet below went by where the chosen thing is, and took it for pushed off
+   * the screen by something new above it: scrolling down Movies on a PS4 jumped back to the top within a second, again and
+   * again, and so did a page drawn again meanwhile.) Pushed off, it's further down the page than it was and the page hasn't
+   * moved; left behind, the page has. (true: still so, for what has it now — the same place on a page drawn again.)
+   */
+  var seenAt = null, away = false;
+  var offScreen = function (r) { return r.width > 0 && (r.bottom < 40 || r.top > window.innerHeight - 30); };
+  V.scrolledAway = function (still) {
+    var a = document.activeElement, view = V.$('#view');
+    if (still) return (away = true);
+    if (!V.tvMode || !a || !view || a === view || !view.contains(a)) return away;
+    var r = rectOf(a);
+    if (!offScreen(r)) return (away = false);
+    // (Not while an arrow's own scrolling is on its way to it.)
+    if (!away && seenAt && seenAt.el === a && Date.now() - (V.glidedAt || 0) > 900) away = Math.abs(r.top + window.pageYOffset - seenAt.top) < 4 || Math.abs(window.pageYOffset - seenAt.y) > 40;
+    return away;
+  };
+  /** Then an arrow goes on from what's on the screen: the first line of it (Up: the last), nearest to where one was across. */
+  function onScreen(dir) {
+    var bar = V.$('#topbar'), top = bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0, vh = window.innerHeight, x = seenAt ? seenAt.x : 0, best = null, bd = Infinity;
+    var all = V.$$(SEL, V.$('#view')).map(function (el) { return { el: el, r: rectOf(el) }; }).filter(function (c) { var m = c.r.top + c.r.height / 2; return c.r.width > 2 && c.r.height > 2 && m > top + 10 && m < vh - 10 && c.r.right > 0 && c.r.left < window.innerWidth && !c.el.closest('[hidden], .row-btn') && visible(c.el); });
+    var whole = all.filter(function (c) { return c.r.top >= top - 4 && c.r.bottom <= vh + 4; }), cards = (whole.length ? whole : all).filter(function (c) { return c.el.getAttribute('data-k') !== null; });
+    all = cards.length ? cards : whole.length ? whole : all;
+    all.forEach(function (c) { var line = dir === 'up' ? vh - c.r.bottom : c.r.top - top, d = line * 20 + Math.abs(c.r.left + c.r.width / 2 - x); if (d < bd) { bd = d; best = c.el; } });
+    return best;
+  }
   /**
    * With a remote something on the screen always has the focus: when what had it was drawn again by itself (more of a title's
    * details came, a list was refreshed) and nothing has put it back within half a second or so, the same thing has it again,
@@ -279,9 +310,11 @@
   var onPage = null, lostAt = 0, offAt = 0, reading = null; // (reading: what had the remote as the page was moved on by itself, to read a long text)
   V.focusNet = function () {
     var a = document.activeElement, view = V.$('#view'), shell = V.$('#shell');
+    if (view && view.style && view.style.minHeight) { offAt = lostAt = 0; return; } // (drawn again, and not all of it here yet: ui.js holdTall)
     // (Still chosen, but no longer on the screen: what's like a film came in above the name the remote had just gone down to.)
     if (V.tvMode && !document.hidden && a && view && a !== view && view.contains(a) && scope() === document.body) {
-      var r = rectOf(a), off = r.width > 0 && (r.bottom < 40 || r.top > window.innerHeight - 30) && reading !== a && Date.now() - (V.pressedAt || 0) > 600;
+      var r = rectOf(a), out = offScreen(r), off = out && reading !== a && !V.scrolledAway() && Date.now() - (V.pressedAt || 0) > 600;
+      if (!out) seenAt = { el: a, top: r.top + window.pageYOffset, y: window.pageYOffset, x: r.left + r.width / 2 };
       if (!off) offAt = 0; else if (!offAt) offAt = Date.now(); else { offAt = 0; clearOfBar(a, 'down'); }
     }
     if (!V.tvMode || document.hidden || (a && a !== document.body && a !== view) || !view || (shell && shell.hidden) || scope() !== document.body || V.$('.popmenu, .idle-screen')) { lostAt = 0; return; }
@@ -289,15 +322,17 @@
     if (Date.now() - lostAt < 700) return;
     lostAt = 0;
     if (V.leaveNote()) return;
+    var behind = V.scrolledAway();
     if (onPage && onPage.hash === location.hash) {
       if (a && a !== document.body) a.blur();
       V.focusBack(view, onPage);
       last = onPage;
       V.focusNear();
       a = document.activeElement;
-      if (a && a !== document.body) clearOfBar(a, 'down');
+      if (a && a !== document.body && !behind) clearOfBar(a, 'down');
     }
     if ((document.activeElement === document.body || document.activeElement === view) && V.startFocus) V.startFocus();
+    if (behind) V.scrolledAway(true);
   };
   if (window.setInterval) window.setInterval(V.focusNet, 400);
   /** Of these, the one nearest to where focus last was on this page (null: it wasn't on this page). */
@@ -542,8 +577,14 @@
       // Focus was lost because what had it was drawn again (a list refreshed after removing something, a pop-up
       // note closing): carry on from the nearest thing to where it was, rather than jumping back to the top.
       var first = nearLast(list, root) || list[0];
+      if (root === document.body && window.pageYOffset > 40 && (!first || offScreen(rectOf(first)))) first = onScreen(dir) || first;
       if (first) { first.focus(); e.preventDefault(); }
       return;
+    }
+    if (reading !== from && scope() === document.body && (V.tvMode ? V.scrolledAway() : window.pageYOffset > 40 && V.$('#view') && V.$('#view').contains(from) && (from.id === 'view' || offScreen(rectOf(from))))) {
+      // (With a keyboard on a computer the same: the wheel, then an arrow, was at the top again.)
+      var seen = onScreen(dir);
+      if (seen) { seen.focus({ preventScroll: true }); e.preventDefault(); if (document.activeElement === seen) { clearOfBar(seen, 'down'); return; } }
     }
     if (move(dir, from)) e.preventDefault();
     // Nothing more in that direction close by (a long table, text): scroll the page instead, so it can still be read
