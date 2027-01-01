@@ -1,0 +1,55 @@
+/* Commercials on a live channel (adbreak.js): the channel small in a corner — a fifth of the screen — and the countdown beside it.
+   (The video by its width and height, not scaled: some TVs draw it under the page, and only follow those.) */
+.vp.ad video { top: 9%; left: auto; right: 4%; width: 45%; height: 45%; border-radius: 12px; z-index: 1; }
+.vp.ad .av-canvas { top: 9%; left: auto; right: 4%; width: 45%; height: 45%; }
+.vp.ad { background: #0b0d14; background: radial-gradient(120% 120% at 85% 10%, #232a3d 0%, #0b0d14 60%); }
+.vp.ad .vp-ttx, .vp.ad .vp-picsub, .vp.ad .av-cues, .vp.ad .vp-art { display: none; }
+.vp-ad { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; align-items: center; padding: max(16px, env(safe-area-inset-top)) 4% max(16px, env(safe-area-inset-bottom)) max(4%, env(safe-area-inset-left)); pointer-events: none; }
+.vp-ad[hidden] { display: none; }
+.ad-in { width: 46%; display: flex; flex-direction: column; align-items: flex-start; color: #fff; animation: adin .35s ease-out; }
+@keyframes adin { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.ad-in > * + * { margin-top: 1.1rem; }
+.ad-ch { display: flex; align-items: center; max-width: 100%; font-weight: 700; color: rgba(255,255,255,.8); }
+.ad-ch > * + * { margin-left: .7rem; }
+.ad-logo { flex: none; width: 3.4rem; height: 2.2rem; border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.ad-logo img { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; }
+.ad-logo .ini { font-weight: 800; }
+.ad-h { font-size: 2.5rem; font-size: clamp(1.15rem, 3.4vw, 3.4rem); font-weight: 800; line-height: 1.15; letter-spacing: -.01em; }
+.ad-n { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+.ad-bar { align-self: stretch; height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
+.ad-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width .3s linear; }
+.ad-next { font-size: 1.1rem; line-height: 1.35; max-width: 100%; }
+.ad-next .dim { color: rgba(255,255,255,.65); }
+.ad-acts { display: flex; flex-wrap: wrap; margin: 1.1rem 0 0 -.6rem; pointer-events: auto; }
+.ad-acts .btn { margin: .6rem 0 0 .6rem; background: rgba(255,255,255,.14); color: #fff; border-color: transparent; }
+.ad-acts .btn:hover { background: rgba(255,255,255,.24); }
+.ad-acts .btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+html.tv .ad-acts .btn:focus { background: #fff; color: #000; }
+html.lite .ad-in { animation: none; }
+/* (The controls come over it when they're called up: what's under them is out of the way then.) */
+.vp.ad:not(.idle) .ad-next { opacity: .35; }
+
+/* A phone upright: the picture at the top with this beside it, in little. */
+#player-layer.dock .vp-ad { padding: 8px 10px; }
+#player-layer.dock .ad-in { width: 50%; }
+#player-layer.dock .ad-in > * + * { margin-top: .45rem; }
+#player-layer.dock .ad-ch, #player-layer.dock .ad-next { display: none; }
+#player-layer.dock .ad-h { font-size: 1.05rem; }
+#player-layer.dock .ad-bar { height: 4px; }
+#player-layer.dock .ad-acts { margin: 0 0 0 -.4rem; }
+#player-layer.dock .ad-acts .btn { margin: .4rem 0 0 .4rem; padding: .35rem .7rem; min-height: 2.2rem; font-size: .8rem; }
+#player-layer.dock .vp.ad video { top: 50%; margin-top: -12.7%; right: 3%; width: 45%; height: 45%; }
+/* A phone on its side. */
+@media (max-height: 520px) {
+  .ad-in > * + * { margin-top: .6rem; }
+  .ad-acts { margin-top: .4rem; }
+  .ad-h { font-size: 1.5rem; }
+  .ad-next { font-size: .95rem; }
+}
+/* Small in a corner of the page: the picture stays whole, one line says why there's no sound. */
+#player-layer.mini .vp.ad video { top: 0; right: 0; width: 100%; height: 100%; border-radius: 0; }
+#player-layer.mini .vp-ad { align-items: flex-end; padding: 0; }
+#player-layer.mini .ad-in { width: 100%; padding: .35rem .6rem; background: rgba(0,0,0,.72); animation: none; }
+#player-layer.mini .ad-in > * { margin: 0; }
+#player-layer.mini .ad-ch, #player-layer.mini .ad-bar, #player-layer.mini .ad-next, #player-layer.mini .ad-acts { display: none; }
+#player-layer.mini .ad-h { font-size: .82rem; font-weight: 700; }

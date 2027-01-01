@@ -834,6 +834,7 @@ body.guest .ev-empty, body.guest .ev-h .btn { display: none !important; }
 .src-dlg .dlg-b { padding-top: .2rem; }
 .src-list { display: flex; flex-direction: column; gap: .35rem; max-height: min(70vh, 34rem); overflow: auto; }
 .src-why { margin: 0 0 .5rem; }
+.src-off { margin: .6rem 0 0; }
 .src-row { display: flex; align-items: center; gap: .8rem; width: 100%; min-height: 52px; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .src-row.on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
 .src-row.wrong { opacity: .62; }

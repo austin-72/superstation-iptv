@@ -79,6 +79,9 @@
     sw('play', 'autoplayNext', V.t('Play the next episode automatically'), { w: V.t('autoplay | auto play by itself continue keeps playing stop following episode') });
     sw('play', 'autoSkipIntro', V.t('Skip intros automatically'), { w: V.t('skip intro | opening titles theme song beginning') });
     sw('play', 'autoSkipCredits', V.t('Skip end credits automatically'), { w: V.t('skip credits | ending titles end') });
+    var adsLeft = Object.keys(p.adsOff || {}).length;
+    sw('play', 'adBreaks', V.t('Mute commercials on live TV'), { off: off('adbreaks'), d: V.t('With a countdown, and the channel small in a corner. Works once a channel’s logo is known, and not on every channel.'), w: V.t('commercials ads | adverts advertising breaks sound off mute countdown skip') });
+    add('play', 'adsOff', 'act', V.t('Channels whose commercials are left as they are'), { off: off('adbreaks') || !adsLeft || p.adBreaks === false, a: 'adsoff', v: V.num(adsLeft), d: V.t('Press to have them muted there again'), w: V.t('| commercials ads channel turned off again') });
     sw('play', 'phoneDock', V.t('Held upright: video on top'), { off: !(V.device.touch && !tv), on: !!(V.dockWanted && V.dockWanted()), w: V.t('| portrait full screen small phone rotate turn') });
     pick('play', 'quality', V.t('Quality'), [['auto', V.t('Automatic')]].concat(['1080', '720', '480', '360'].map(function (q) { return [q, V.t('Up to {size}', { size: q + 'p' })]; })), String(p.quality || 'auto'), { d: V.t('Automatic: the best your connection can take'), w: V.t('quality resolution | hd 4k 1080p 720p blurry picture bad fuzzy sharp') });
     var saver = p.dataSaver === true || p.dataSaver === 'on' ? 'on' : p.dataSaver === 'away' ? 'away' : 'off';
@@ -317,6 +320,7 @@
         if (own && !picked.length) { V.toast(V.t('Pick at least one language, or use the default'), { error: true }); return; }
         busy(b, V.put('/api/me', { langs: own ? picked : null, unknownLang: V.$('[data-unknown]', view).checked }).then(function (p) { S.profile = p; page.value('langs'); V.toast(V.t('Languages saved — reloading the catalogue. A language nobody here had before takes a few minutes to appear.'), { ms: 7000 }); return V.loadCatalog(); }).then(function () { V.renderShell(); }));
       }
+      else if (a === 'adsoff') { V.setPref('adsOff', {}); V.toast(V.t('Commercials are muted on every channel again')); V.router.refresh(); }
       else if (a === 'subreset') {
         var was = Object.assign({}, pf().subStyle), look = function (s) { V.setPref('subStyle', s); page.all('subReset'); };
         look({ size: 100, color: '#ffffff', bg: 'rgba(0,0,0,0.6)', edge: 'shadow', font: 'sans', pos: 0 });

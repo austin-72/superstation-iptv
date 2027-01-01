@@ -102,6 +102,7 @@ V.rt = (function () {
     on('app-updated', function (d) { if (d && d.v) V.checkApp(d.v); else V.appUpdated(); });
     on('screentime', function (d) { V.emit('screentime', d); });
     on('dvr', function (d) { V.emit('dvr', d); });
+    on('ads', function (d) { V.emit('ads', d); }); // (commercials on the channel being played: adbreak.js)
     on('subgen', function (d) { V.emit('subgen', d); }); // (subtitles made from a film's sound: integrations.js)
     on('subsync', function (d) { V.emit('subsync', d); }); // (fetched subtitles checked against the sound: integrations.js)
     on('trending', function () { V.emit('trending-push'); }); // (TMDB's charts fetched again: smartcats.js)
@@ -134,8 +135,8 @@ V.rt = (function () {
       if (!S.conn) return;
       // With "show what I'm watching" off, the server still learns which provider connection is in use (so others
       // aren't sent to a busy one), but nobody sees what it is.
-      var body = { conn: S.conn, playing: playing ? (V.pref('presence') !== false ? playing : { k: playing.k, alt: playing.alt, hidden: true }) : null };
-      var sig = JSON.stringify(body.playing && { k: body.playing.k, alt: body.playing.alt });
+      var body = { conn: S.conn, playing: playing ? (V.pref('presence') !== false ? playing : { k: playing.k, alt: playing.alt, hidden: true, idle: playing.idle }) : null };
+      var sig = JSON.stringify(body.playing && { k: body.playing.k, alt: body.playing.alt, i: body.playing.idle });
       if (sig === lastPresence && !(playing && playing.force)) return;
       lastPresence = sig;
       V.api('/api/presence', { body: body }).catch(function () {});

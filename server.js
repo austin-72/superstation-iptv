@@ -835,6 +835,7 @@ function listFormats(it, alt = -1) {
 const markers = new Markers({ dataDir: D, catalog, media, inputOf: (e, alt) => inputOf(e, alt), allowed: (e, alt = -1) => {
   // (It reads 2 episodes at once: only with that many of the provider's connections free now, whoever has the others —
   // on an account of 3 with two people watching, the third film's reading cut one of them off.)
+  if (lists.over(srcList(e, alt))) return false; // (its notice has no intro)
   const n = connLimit(e, alt);
   if (n === 0) return true;
   if (n < 3) return false;
@@ -1097,9 +1098,9 @@ function publicSettings() {
 // (Admin → Playback → What's switched on. The pages and menus go in the browser — web/js/core.js V.AREAS — and the
 // area's own requests are refused here, so an old tab or another app can't keep using it. Watch parties and
 // downloads have their own older switches: allowParties, allowDownloads.)
-const AREAS = ['messages', 'multiview', 'trailers', 'moods', 'viewing', 'wishlist', 'queue', 'follow', 'themes', 'rightnow', 'people', 'reviews', 'logos'];
+const AREAS = ['messages', 'multiview', 'trailers', 'moods', 'viewing', 'wishlist', 'queue', 'follow', 'themes', 'rightnow', 'people', 'reviews', 'logos', 'adbreaks'];
 // (Whole sentences, so that each can be put into another language: web/lang.)
-const AREA_OFF = { messages: 'Messages are switched off on this server.', trailers: 'Trailers are switched off on this server.', viewing: 'Viewing statistics are switched off on this server.', wishlist: 'The wishlist is switched off on this server.', queue: 'The play queue is switched off on this server.', follow: 'Following teams is switched off on this server.' };
+const AREA_OFF = { messages: 'Messages are switched off on this server.', trailers: 'Trailers are switched off on this server.', viewing: 'Viewing statistics are switched off on this server.', wishlist: 'The wishlist is switched off on this server.', queue: 'The play queue is switched off on this server.', follow: 'Following teams is switched off on this server.', adbreaks: 'Muting commercials is switched off on this server.' };
 const AREA_API = [
   ['messages', /^\/api\/messages(?:-react)?(?:\/|$)/, false],
   ['trailers', /^\/api\/trailers$/, false],
@@ -1107,6 +1108,7 @@ const AREA_API = [
   ['wishlist', /^\/api\/wishlist(?:\/|$)/, false],
   ['queue', /^\/api\/queue$/, true], // (changes only: what's queued is still read with the rest of a profile's things)
   ['follow', /^\/api\/follow(?:\/|$)/, false],
+  ['adbreaks', /^\/api\/ads\//, false],
 ];
 const areaOff = (a) => { const o = settings().off; return !!(o && o[a] === true); };
 function areaGuard(method, pathname) {
@@ -2202,6 +2204,44 @@ function goodCopies(it) {
   return all.filter((alt) => !badCopies.has(srcList(it, alt), it.t, alt >= 0 ? it.alts[alt].u : it.u));
 }
 /**
+ * Of those, the ones whose provider's account still works (lib/lists.js over): one that has run out sends its "please renew" video for
+ * whatever is asked, for ten minutes, and a household's first list doing that was every film and episode of an evening. All of them
+ * when none does: /api/play/sources says so then. (3.3.0)
+ */
+function usableCopies(it, good = goodCopies(it)) {
+  const on = good.filter((alt) => !lists.over(srcList(it, alt)));
+  return on.length ? on : good;
+}
+/** The copy this server reads by itself, where nobody chose one — a recording, another app: the first, or the first whose account works. */
+const firstCopy = (it) => (it && lists.over(it.src) ? usableCopies(it)[0] : -1);
+/** The same title with that copy as its first, for what reads a title's first copy and knows of no others. */
+function working(it) {
+  if (!it) return it;
+  const alt = firstCopy(it), a = alt >= 0 && it.alts && it.alts[alt];
+  return a ? Object.assign(Object.create(Object.getPrototypeOf(it)), it, { u: a.u, h: a.h, src: a.l }) : it;
+}
+/** "“A” has run out…", when none of a title's copies can come: else ''. */
+function allOver(it, good = goodCopies(it)) {
+  const lids = [...new Set(good.map((alt) => srcList(it, alt)))];
+  if (!lids.length || !lids.every((lid) => lists.over(lid))) return '';
+  const names = lids.map((lid) => `“${(lists.all().find((x) => x.id === lid) || {}).name || '?'}”`);
+  return names.length > 1 ? `The accounts on ${names.join(', ')} have run out, and this isn’t on another list.` : `The account on ${names[0]} has run out, and this isn’t on another list.`;
+}
+/**
+ * The accounts among a title's copies that count as run out: asked again, each every ten minutes at the most — renewed, they're back at
+ * once. Waited for (2.5 s) only where the day has passed and nobody has asked since, or where nothing else can play.
+ */
+async function askOver(it) {
+  const ids = [...new Set(goodCopies(it).map((alt) => srcList(it, alt)))].filter((lid) => lists.over(lid));
+  if (!ids.length) return;
+  const acc = (id) => (lists.all().find((x) => x.id === id) || {}).account || {}, last = (a) => Math.max(a.checkedAt || 0, a.errorAt || 0);
+  const due = ids.filter((id) => Date.now() - last(acc(id)) > 600e3);
+  if (!due.length) return;
+  const wait = !!allOver(it) || due.some((id) => acc(id).expires && last(acc(id)) < acc(id).expires);
+  const all = Promise.all(due.map((id) => lists.accountStatus(id, 600e3).catch(() => null)));
+  if (wait) await Promise.race([all, new Promise((ok) => setTimeout(ok, 2500))]);
+}
+/**
  * Admin → Lists: for each list, its live channels, series and films once duplicates are combined, and how many of
  * those no other list has ([count, only here] each). Worked out in slices after a catalogue change; the last counts
  * are shown meanwhile.
@@ -2535,12 +2575,20 @@ async function copyCodecs(it, alt = -1, ms = 0) {
 }
 // ---- each copy's length against TMDB's: which copies are the film its details are for (lib/copyfit.js)
 const copyLens = new CopyFit.CopyLens(D);
+/** What was learned of an account's files since the day it ran out (3.3.0: nothing is, any more) was learned of its notice. */
+function forgetNotices() {
+  for (const l of lists.all()) {
+    if (!lists.over(l.id) || !(l.account.expires > 0) || l.account.expires > Date.now()) continue;
+    const n = copyLens.forget(l.id, l.account.expires) + formats.forget(l.id, l.account.expires);
+    if (n) log(`List “${l.name}”: its account has run out. What was measured of ${n} of its files since isn’t kept: it was the provider’s notice.`);
+  }
+}
 // ---- what was found inside a copy's file (lib/formats.js): { v, a, pix, tr, h, w }, and seen: it's this very file's, or
 // like: how many episodes in a row were like that
 const formats = new Formats(D);
 const filmLike = (it) => !!it && (it.t === 'movie' || it.t === 'episode');
 const kinOf = (it, alt) => (it.t === 'episode' ? Formats.kin(srcList(it, alt), it.sk, copyUrl(it, alt)) : '');
-function noteFormats(it, alt, pr) { if (filmLike(it) && pr && !pr.piece) formats.note(copyId(srcList(it, alt), it.t, copyUrl(it, alt)), pr, kinOf(it, alt)); }
+function noteFormats(it, alt, pr) { if (filmLike(it) && pr && !pr.piece && !lists.over(srcList(it, alt))) formats.note(copyId(srcList(it, alt), it.t, copyUrl(it, alt)), pr, kinOf(it, alt)); }
 function seenFormats(it, alt) { const x = filmLike(it) ? formats.get(copyId(srcList(it, alt), it.t, copyUrl(it, alt))) : null; return x ? { ...x, seen: true } : null; }
 function likeFormats(it, alt) { const x = it.t === 'episode' ? formats.like(kinOf(it, alt)) : null; return x ? { ...x, like: x.n } : null; }
 /** How close a copy's length must be to TMDB's to count as the same film (Admin → Recommendations; seconds). */
@@ -2696,11 +2744,14 @@ function copyAllowed(prof, it, alt, f) {
   return CopyFit.langOk(label, audio, langs, viewerUnknown(prof), L);
 }
 /** A title's copies this profile is offered: the admin's hidden ones out (goodCopies), and those in other languages. */
-const copiesFor = (prof, it) => goodCopies(it).filter((alt) => copyAllowed(prof, it, alt));
+const copiesFor = (prof, it) => usableCopies(it, goodCopies(it).filter((alt) => copyAllowed(prof, it, alt)));
 const copyLook = (f) => (f ? { size: f.size || '', hdr: !!f.hdr, rough: f.rough || '', vc: f.vc || '', ch: f.ch || 0, al: f.al || '', len: f.len || 0, cls: f.cls || '', wrong: f.s >= CopyFit.WRONG } : {});
 /** A copy asked for by number that the profile isn't offered: refused (the player goes on to the next). */
 function requireCopy(ctx, it, alt) {
   if (it && ctx && ctx.profile && !copyAllowed(ctx.profile, it, alt)) throw new HttpError(403, 'That copy isn’t in your languages (Settings → You → Languages).');
+  // (One whose account has run out, while another works: what would come isn't this. Only a page open since before asks for it.
+  // With no other to go to it's asked for all the same: the provider's answer then says it — whyRefused.)
+  if (it && lists.over(srcList(it, alt)) && !allOver(it)) throw new HttpError(403, `The account on “${(lists.all().find((x) => x.id === srcList(it, alt)) || {}).name}” has run out.`);
 }
 route('GET', '/api/title/:k/sources', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
@@ -2722,10 +2773,13 @@ route('GET', '/api/title/:k/sources', async (req, res, p, q, ctx) => {
     const lid = srcList(it, alt), l = lid && lists.all().find((x) => x.id === lid);
     return { alt, name: (l && l.name) || '', ...copyLook(f), s: f.s, d3: f.d3 };
   });
+  // (Not those of an account that has run out, while another works: named under the list instead.)
+  const on = new Set(usableCopies(it, rows.map((r) => r.alt))), off = [...new Set(rows.filter((r) => !on.has(r.alt)).map((r) => r.name))].filter(Boolean);
+  rows.splice(0, rows.length, ...rows.filter((r) => on.has(r.alt)));
   copies = rows.map((r) => r.alt);
   const hr = p9Hooks.rank ? p9Hooks.rank(it) : null;
   rows.sort((x, y) => (x.wrong - y.wrong) || (!!x.rough - !!y.rough) || (x.d3 - y.d3) || (hr ? hr(x.alt) - hr(y.alt) : 0) || (slowList(srcList(it, x.alt)) - slowList(srcList(it, y.alt))) || (Math.round(x.s * 2) - Math.round(y.s * 2)) || ((SIZE_RANK[y.size] || 0) - (SIZE_RANK[x.size] || 0)) || (copies.indexOf(x.alt) - copies.indexOf(y.alt)));
-  return { d: mm && mm.d ? mm.d : 0, sources: rows.map((r) => { delete r.s; delete r.d3; return r; }) };
+  return { d: mm && mm.d ? mm.d : 0, sources: rows.map((r) => { delete r.s; delete r.d3; return r; }), ...(off.length ? { off } : {}) };
 });
 route('POST', '/api/play/sources', async (req, res, p, q, ctx) => {
   const prof = requireProfile(ctx);
@@ -2739,8 +2793,12 @@ route('POST', '/api/play/sources', async (req, res, p, q, ctx) => {
   // doesn't watch in — copyAllowed.)
   const good = goodCopies(it);
   if (!good.length) throw new HttpError(410, 'This was taken off: what the provider has under this name plays something else.');
-  const copies = good.filter((alt) => copyAllowed(prof, it, alt));
-  if (!copies.length) throw new HttpError(410, 'There’s no copy of this in your languages (Settings → You → Languages).');
+  const mineToo = good.filter((alt) => copyAllowed(prof, it, alt));
+  if (!mineToo.length) throw new HttpError(410, 'There’s no copy of this in your languages (Settings → You → Languages).');
+  await askOver(it);
+  const none = allOver(it, mineToo);
+  if (none) throw new HttpError(410, none);
+  const copies = usableCopies(it, mineToo);
   // Films and episodes: also what each copy's file is like, so the one this browser plays as it is goes first
   // (the same episode is often an MP4 on one provider and an MKV with Dolby sound on another).
   const caps = b.caps && typeof b.caps === 'object' ? b.caps : null;
@@ -2951,7 +3009,11 @@ route('POST', '/api/play/length', async (req, res, p, q, ctx) => {
   const it = await itemAsync(ctx, String(b.k || ''), b.sk);
   if (it.t !== 'movie' && it.t !== 'episode') return { ok: false };
   const alt = Number.isInteger(b.alt) && b.alt >= -1 && b.alt < ((it.alts || []).length) ? b.alt : -1;
-  const d = Number(b.d);
+  const d = Number(b.d), lid = srcList(it, alt);
+  // (A film's file nowhere near as long as the film: the account behind it may have been closed a moment ago, and this be its
+  // notice. Asked, every ten minutes at the most; and what an account that's over sends says nothing about the film.)
+  if (it.t === 'movie' && lid && (() => { const m = matchMeta(it); return m && m.d > 2400 && d > 60 && d < m.d * 0.5; })()) await Promise.race([lists.accountStatus(lid, 600e3).catch(() => null), new Promise((ok) => setTimeout(ok, 6000))]);
+  if (lists.over(lid)) return { ok: false, over: true };
   return { ok: copyLens.set(copyId(srcList(it, alt), it.t, copyUrl(it, alt)), d) };
 });
 /**
@@ -3720,7 +3782,7 @@ route('GET', '/api/subs/:k/:track', async (req, res, p, q, ctx) => {
 });
 const BLANK_GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'); // 1×1, transparent
 route('GET', '/api/frame/:k', async (req, res, p, q, ctx) => {
-  const it = item(ctx, p.k);
+  const own = item(ctx, p.k), it = q.get('shot') === '1' ? own : working(own);
   if (it.t === 'live') throw new HttpError(400, 'Not for live channels');
   if (oneConnection(it, q.get('shot') === '1' ? clampInt(q.get('alt'), -1, 99, -1) : -1)) throw new HttpError(409, 'The provider allows only one connection at a time.');
   // (shot=1: the player's screenshot of a stream it can't copy itself — one played straight from the provider, which
@@ -4002,7 +4064,7 @@ route('POST', '/api/presence', async (req, res, p, q, ctx) => {
   const c = hub.conn(String(b.conn || ''));
   if (c && c.pid === prof.id) {
     const was = c.playing;
-    c.playing = b.playing && b.playing.k ? { k: String(b.playing.k), pos: Number(b.playing.pos) || 0, at: was && was.k === String(b.playing.k) ? was.at : Date.now(), n: String(b.playing.n || '').slice(0, 200), alt: Number.isInteger(b.playing.alt) ? b.playing.alt : c.chose && c.chose.k === String(b.playing.k) && Date.now() - c.chose.at < 60e3 ? c.chose.alt : -1, said: Number.isInteger(b.playing.alt), hidden: !!b.playing.hidden } : null;
+    c.playing = b.playing && b.playing.k ? { k: String(b.playing.k), pos: Number(b.playing.pos) || 0, at: was && was.k === String(b.playing.k) ? was.at : Date.now(), n: String(b.playing.n || '').slice(0, 200), alt: Number.isInteger(b.playing.alt) ? b.playing.alt : c.chose && c.chose.k === String(b.playing.k) && Date.now() - c.chose.at < 60e3 ? c.chose.alt : -1, said: Number.isInteger(b.playing.alt), hidden: !!b.playing.hidden, ...(b.playing.idle === true ? { idle: true } : {}) } : null;
     if ((was && was.k) !== (c.playing && c.playing.k) || (was && was.alt) !== (c.playing && c.playing.alt) || 'multi' in b) relayFinished.poke(); // (what plays changed: the relay's share of the account may too)
     // Multiview: every tile uses a provider connection of its own.
     if ('multi' in b) {
@@ -4010,7 +4072,7 @@ route('POST', '/api/presence', async (req, res, p, q, ctx) => {
       c.multi = Array.isArray(b.multi) ? b.multi.filter((t) => t && t.k).slice(0, 9).map((t) => ({ k: String(t.k), n: String(t.n || '').slice(0, 200), alt: Number.isInteger(t.alt) ? t.alt : -1, hidden: !!t.hidden, at: old.get(String(t.k)) || Date.now(), tile: true })) : null;
     }
     // What plays now needs its connections, and what was read for a title they left isn't needed any more (lib/held.js).
-    for (const t of [Number.isInteger(b.playing && b.playing.alt) ? c.playing : null, ...('multi' in b && c.multi ? c.multi : [])]) { const it = t && catalog.get(t.k); if (it) makeRoom(it, t.alt, '', { wait: false, said: true }).catch(() => {}); }
+    for (const t of [Number.isInteger(b.playing && b.playing.alt) && !(c.playing && c.playing.idle) ? c.playing : null, ...('multi' in b && c.multi ? c.multi : [])]) { const it = t && catalog.get(t.k); if (it) makeRoom(it, t.alt, '', { wait: false, said: true }).catch(() => {}); }
     if (was && was.k !== (c.playing && c.playing.k)) leftTitle(was.k);
     sayWho(c.pid, was, c.playing);
     p5.onPresence(c); // (webhooks: playback started / stopped)
@@ -5726,11 +5788,11 @@ const p4 = require('./lib/routes-p4')({
   route, requireProfile, requireAdmin, readJSON, HttpError, catalog, lists, accounts, epg, settings, tmdb, media, proxy, castSign, inputOf, videoViaProxy,
   overrides, item: (ctx, k) => item(ctx, k), connLimit, listUsage, serveFile, clientIp, userdata, Catalog, dataDir: D, ready: () => catalogReady,
   relayExtra: (id) => relayFinished.extra(id), held, viaRelay, timeUp: (prof) => p11.timeUp(prof), origin: (req) => siteOrigin(req), homeUrl: () => settings().directAddress || lanUrls()[0] || '',
-  loopbackBase: () => `${tls ? 'https' : 'http'}://127.0.0.1:${cfg.port}`, // (other apps' tuner streams fetch the relay through this server)
+  working, loopbackBase: () => `${tls ? 'https' : 'http'}://127.0.0.1:${cfg.port}`, // (other apps' tuner streams fetch the relay through this server)
 });
 // (Counted like recordings: nobody can take the connection over from an app this server can't tell to stop.)
 otherAppConns = () => [...p4.outputs.active].filter(([, a]) => a.kind === 'hdhr' && a.live)
-  .map(([id, a]) => ({ id, pid: a.pid, deviceName: 'HDHomeRun tuner', playing: { k: a.k, n: a.n, at: a.since, alt: -1 }, rec: true }));
+  .map(([id, a]) => ({ id, pid: a.pid, deviceName: 'HDHomeRun tuner', playing: { k: a.k, n: a.n, at: a.since, alt: firstCopy(catalog.get(a.k)) }, rec: true }));
 
 // [routes:p5]
 // Subtitles found online, the live viewing dashboard, the speed test, API keys and webhooks.
@@ -5755,13 +5817,13 @@ serverDownloads = require('./lib/server-downloads').install({
   route, requireProfile, requireAdmin, readObj, D, accounts, media, lists, settings, item, itemAsync,
   inputOf, copiesFor, dlSpot, held, changed: () => hub.toAll('settings', publicSettings()),
 });
-require('./lib/routes-p12')({ route, requireProfile, requireAdmin, readJSON, D, catalog: () => catalog, epg, chanShift, inputOf, srcList, connLimit, listUsage, accounts, hub, media, lists, item, hooks: dvrHooks, userdata, overrides, starting: () => catalogReady, relayExtra: (id) => relayFinished.extra(id), held, serveFile });
+require('./lib/routes-p12')({ route, requireProfile, requireAdmin, readJSON, D, catalog: () => catalog, epg, chanShift, inputOf, srcList, connLimit, firstCopy, working, allOver, listUsage, accounts, hub, media, lists, item, hooks: dvrHooks, userdata, overrides, starting: () => catalogReady, relayExtra: (id) => relayFinished.extra(id), held, serveFile });
 // [routes:p10] Home rows from TMDB lists, the Wishlist and new-arrival alerts, and "Your viewing".
 const p10 = require('./lib/routes-p10')({ route, requireProfile, requireAdmin, readJSON, D, userdata, accounts, hub, tmdb, mdblist, catalog: () => catalog, areaOff });
 followsOf = p10.followsOf;
 { const prev = p5Public; p5Public = () => ({ ...prev(), ...p10.publicFlags() }); }
 // [routes:p13] Subtitles made from a film's sound, when a speech-to-text program is on the server (lib/subgen.js).
-const p13 = require('./lib/routes-p13')({ route, requireProfile, requireAdmin, readJSON, HttpError, D, settings, catalog: () => catalog, item, inputOf, srcList, connLimit, listUsage, hub, media, hooks: dvrHooks, relayExtra: (id) => relayFinished.extra(id), held });
+const p13 = require('./lib/routes-p13')({ route, requireProfile, requireAdmin, readJSON, HttpError, D, settings, catalog: () => catalog, item, inputOf, srcList, connLimit, working, listUsage, hub, media, hooks: dvrHooks, relayExtra: (id) => relayFinished.extra(id), held });
 // [routes:p14] More from TMDB when a page asks: a title's logo, cast with photos, facts and reviews; people; episode orders.
 const p14deps = {
   route, requireProfile, requireAdmin, readJSON, HttpError, tmdb, catalog: () => catalog, item, userdata, areaOff, certLevel: require('./lib/catalog').certLevel, log, hub,
@@ -5790,6 +5852,8 @@ const p14 = require('./lib/routes-p14')(p14deps);
 require('./lib/routes-p15')({ route, requireProfile, readJSON, HttpError, catalog: () => catalog, recs, tmdb, userdata });
 // [routes:p16] Children's profiles, for a parent: what they watch, and titles always or never there.
 require('./lib/routes-p16')({ route, requireAdmin, readJSON, HttpError, catalog: () => catalog, overrides, accounts, userdata, settings, pushCatalog: () => { catalog.metaChanged(); hub.toAll('catalog', { version: catalog.version }); } });
+// [routes:p17] Commercials on live channels: looked for in the channels this server passes on, and what's known of each.
+const adWatch = require('./lib/routes-p17')({ route, requireProfile, readJSON, HttpError, item: (ctx, k) => item(ctx, k), media, hub, D });
 // [routes:p7] The play queue (per profile, synced between its devices).
 require('./lib/routes-p7')({ route, requireProfile, readJSON, HttpError, userdata, hub, catalog: () => catalog });
 // [routes:p9] Channel health (dead channels, uptime, background checks) and finding guides and logos in public databases.
@@ -6254,6 +6318,7 @@ function shutdown() {
   shuttingDown = true;
   log('Shutting down…');
   frontLink.tellFrontStopping();
+  adWatch.close();
   media.stopAll();
   lists.stopping(); // (a refresh under way isn't a crash: without this the list waited 6–48 hours after every restart that caught one)
   JsonFile.flushAll();
@@ -6387,7 +6452,7 @@ process.on('unhandledRejection', (e) => { console.error('Unhandled promise rejec
       sayReady(`, with the saved catalogue: ${catalog.items.length.toLocaleString('en-US')} items${stale ? ' — something it’s made from changed (lists, settings or an update), so it’s built again in the background meanwhile' : ''} (${timing()}, ${(snap.bytes / 1048576).toFixed(0)} MB)`);
       afterCatalog();
       // (The guides after it, and after the details, which devices with an older catalogue wait for.)
-      detailsIn.then(() => { epg.load(); copyLens.s.warm(4).catch(() => {}); });
+      detailsIn.then(() => { epg.load(); copyLens.s.warm(4).catch(() => {}).then(forgetNotices); });
       // (Smarter categories as they are now — settings or the code may have changed — once the guides are in.)
       epg.ready.then(() => smartRetag('start')).catch(() => {});
       return;

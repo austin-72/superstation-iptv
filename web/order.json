@@ -72,6 +72,8 @@
     "guest.js",
     "family.js",
     "endcard.js",
+    "addetect.js",
+    "adbreak.js",
     "look.js",
     "main.js"
   ],
@@ -126,6 +128,7 @@
     "settings.css",
     "kids.css",
     "playerui.css",
+    "adbreak.css",
     "later.css",
     "social.css",
     "admin.css"

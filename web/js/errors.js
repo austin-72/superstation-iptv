@@ -321,7 +321,9 @@
   // things (server calls, events) still ran during it, the browser said it was suspending the page, or the gap is
   // far longer than anyone would sit through. A real freeze is one somebody was there for: they'd just tapped,
   // clicked or pressed a key, or something was playing.
-  var tick = Date.now(), suspendedAt = 0, inputAt = 0;
+  // (3.3.0: and where the video was, each second. One that went on belongs to a page that was stuck; one that stood still as long
+  // to a browser held up as a whole: a console's own menu opened over it, or its memory. The report says which.)
+  var tick = Date.now(), suspendedAt = 0, inputAt = 0, vidWas = null, vidAt = 0;
   var markSuspended = function () { suspendedAt = Date.now(); };
   document.addEventListener('freeze', markSuspended);   // (Chrome's page lifecycle: the page is being frozen)
   document.addEventListener('resume', markSuspended);
@@ -331,8 +333,9 @@
   document.addEventListener('keydown', userInput, true);
   document.addEventListener('touchstart', userInput, true);
   setInterval(function () {
-    var now = Date.now(), gap = now - tick, from = tick;
-    tick = now;
+    var now = Date.now(), gap = now - tick, from = tick, vid = document.querySelector('.vp video') || document.querySelector('video');
+    var same = !!vid && vid === vidWas, went = same ? vid.currentTime - vidAt : null;
+    tick = now; vidWas = vid; vidAt = vid ? vid.currentTime : 0;
     // (Over 2 minutes: asleep, not frozen — nobody sits through that without reloading, and an iPhone's home-screen app
     // goes on saying it's on screen while the phone has put it to sleep.)
     // (Back on screen without the browser saying so: an iPhone's home-screen app sometimes says the page went away
@@ -344,10 +347,9 @@
     // (Only after the moment this 1-second timer should have run: whatever started the freeze — the tap, a server
     // answer — is often noted just before the heavy work, in the same moment.)
     for (var i = crumbs.length - 1; i >= 0; i--) { var c = crumbs[i]; if (c.at > from + 1500 && c.at < now - 50) return; if (c.at <= from) break; }
-    var vid = document.querySelector('video');
     var watching = !!(vid && !vid.paused && !vid.ended);
     if (!watching && !(inputAt && inputAt <= from + 1500 && from - inputAt < 15000)) return; // nobody was there to notice
-    report('freeze', { message: 'The page didn’t respond for ' + Math.round(gap / 1000) + ' seconds' }, { seconds: Math.round(gap / 1000), after: watching ? 'while playing' : Math.round((from - inputAt) / 1000) + ' s after a tap, click or key' });
+    report('freeze', { message: 'The page didn’t respond for ' + Math.round(gap / 1000) + ' seconds' }, { seconds: Math.round(gap / 1000), after: watching ? 'while playing' : Math.round((from - inputAt) / 1000) + ' s after a tap, click or key', video: watching && went !== null ? (went > gap / 2000 ? 'went on' : 'stood still') + ' (' + Math.round(went * 10) / 10 + ' s)' : undefined });
   }, 1000);
 
   // The app's own failures (see core.js V.fail and player.js) report through V.reportError; startup sets this.

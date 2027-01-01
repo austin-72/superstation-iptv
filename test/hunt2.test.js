@@ -386,7 +386,7 @@ function wired(over) {
   vm.runInContext(fn(src, 'PP._bindVideo') + fn(src, 'PP._pingSession'), ctx);
   const video = { addEventListener: (n, f) => { (L[n] = L[n] || []).push(f); }, paused: false };
   const p = Object.assign({ video, host: el, el, token: 5, it: { k: 'f' }, alt: -1, vod: true, started: true, duration: 6000, position: 0, sessionId: 's', fatal: [], ended: 0,
-    _fatal(e) { this.fatal.push(e.message); }, _heard() {}, _saveProgress() {}, _wakeLock() {}, _notWatching() {}, _wake() {}, _msg() {}, _mediaPos() {}, onEnded() { this.ended++; } }, ctx.PP, over);
+    _fatal(e) { this.fatal.push(e.message); }, _heard() {}, _saveProgress() {}, _wakeLock() {}, _idlePause() {}, _notWatching() {}, _wake() {}, _msg() {}, _mediaPos() {}, onEnded() { this.ended++; } }, ctx.PP, over);
   p._bindVideo(video);
   p.fire = (n) => (L[n] || []).forEach((f) => f());
   return p;

@@ -69,7 +69,8 @@
             return '<button type="button" class="src-row' + (x.wrong ? ' wrong' : '') + (cur ? ' on' : '') + '" data-alt="' + x.alt + '">' + (sized ? V.sourceBadge(x) : '') +
               '<span class="src-t"><b>' + V.esc(nameOf(x, i)) + (i === 0 ? ' <span class="src-first">' + V.t('Plays first') + '</span>' : '') + (opts.current === x.alt ? ' <span class="src-first">' + V.t('Playing') + '</span>' : '') + '</b>' +
               (line ? '<small>' + line + '</small>' : '') + '</span>' + V.icon('play', 'src-go') + '</button>';
-          }).join('');
+          }).join('') +
+          (r.off && r.off.length ? '<p class="dim small src-off">' + V.tn(r.off.length, 'Not here: the copies on {names}. Its account has run out.', 'Not here: the copies on {names}. Their accounts have run out.', { names: V.esc(r.off.join(', ')) }) + '</p>' : '');
         var first = V.$('.src-row', body); if (first) first.focus();
       }, function (e) { body.innerHTML = '<p class="err">' + V.esc(V.tm(e.message) || V.t('Couldn’t look at the copies')) + '</p>'; });
       body.addEventListener('click', function (e) {

@@ -3,6 +3,33 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.3.0
+
+- **Commercials on live TV are muted, with a countdown.** When a break begins the sound goes off, the channel goes small into a
+  corner (a fifth of the screen) and the screen says "Commercial break, about 97 seconds remaining…" until the programme is back.
+  *Show the commercials* gives this break its picture and sound, *Off for this channel* leaves that channel alone from then on. On
+  for everyone as delivered; each profile can turn it off in Settings → Playing, and the admin for the whole server.
+- **How a break is found.** A channel's logo is learned from what stays in a corner of the picture. When it goes, together with a
+  black or silent moment or the quick cuts of ads, that's a break; when it's back, or another one is there, or no ad has ended for a
+  while, it's over (taken back when the next ad ends after all). Turned on in the middle of one, two ads in a row of 15, 30 or 60
+  seconds give it away. For a channel the server converts, the server looks at the pieces it makes, some seconds before they're on
+  the screen; for one that plays by itself the browser looks at its own picture, where it may. What's learned is kept
+  (`adbreaks.json`), for everyone, so the next time a channel is known from the start.
+- **The time remaining** is how long that channel's last breaks were: "about". When the server has seen the end already it's exact.
+- **A provider whose account has run out isn't played from any more.** Many answer whatever is asked with the same few minutes of
+  video asking to renew, and nothing in it says so: with that list first, every film and episode of an evening was those ten minutes,
+  and a series went on from one to the next. Its copies are left out while another list has the title (also for recordings, other
+  apps, seek-bar pictures and downloads), and named under *Sources*. A title only it has says that the account has run out. The
+  account is asked again every ten minutes when something of it is played, so once renewed it's back by itself. How long those
+  "films" were and what was in them isn't remembered, and what had been is forgotten.
+- **A PlayStation that never asks for its video is given it again.** Right after an episode had ended it sometimes did nothing at all
+  with the next one's address, and sat for half a minute before another copy was tried. Now it gets the address once more after six
+  seconds.
+- **A screen left paused no longer keeps an account "in use".** After 15 minutes of pause it stops counting until it plays on. A tab
+  with a paused episode in it, open since the morning, kept a one-connection account busy for everyone else, and a recording waiting.
+- **A report of a page that froze while playing says whether the video went on or stood still,** which tells a stuck page from a
+  console or browser held up as a whole.
+
 ## 3.2.1
 
 - **Scrolling on a PS4 no longer jumps back to the top.** New in 3.2.0, and only with the right stick of the pad, a wheel or a

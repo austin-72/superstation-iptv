@@ -647,7 +647,7 @@ V.initWatch = function () {
     // Held down, these count once: Back closed the menu, the buttons and the player in one go, Play/Pause (OK on the
     // picture) flickered between the two, and "1" typed 111. (3.0.10. Skipping, volume and channels do repeat.)
     if (e.repeat && (/^([\dkfmcaipbnsxuU? ]|Escape|Backspace|BrowserBack|GoBack|MediaPlayPause|ContextMenu|Info)$/.test(k) || e.keyCode === 10009 || e.keyCode === 461 || (k === 'Enter' && e.target === p.el))) { e.preventDefault(); return; }
-    var inMenu = e.target.closest('.vp-menu, .vp-side, .vp-msg, .vp-upnext, .vp-end, .vp-ctrl button, .vp-top button, .vp-center button, .vp-live button, .vp-skip');
+    var inMenu = e.target.closest('.vp-menu, .vp-side, .vp-msg, .vp-upnext, .vp-end, .vp-ad button, .vp-ctrl button, .vp-top button, .vp-center button, .vp-live button, .vp-skip');
     var handled = true;
     // OK or Enter after a channel number: that channel now, as on any TV. (It paused the one playing, or brought the
     // buttons up, and the channel changed 1.3 seconds later all the same.)
@@ -656,7 +656,7 @@ V.initWatch = function () {
     // focused, so the subtitle and settings menus can be reached with the arrows; Menu opens the settings menu;
     // Back from the buttons hides them again (a second Back leaves the player as before).
     if (V.tvMode) {
-      var onPic = !e.target.closest('.vp-ctrl, .vp-top, .vp-center, .vp-live, .vp-skip, .vp-upnext, .vp-msg, .vp-menu, .vp-side, .vp-end');
+      var onPic = !e.target.closest('.vp-ctrl, .vp-top, .vp-center, .vp-live, .vp-skip, .vp-upnext, .vp-msg, .vp-menu, .vp-side, .vp-end, .vp-ad');
       var focusPlay = function () { p._wake(true); var cb = live && !p.vod && V.$('.vz:not(.vz-off) [data-a=channels]', p.host), pb = cb && !cb.hidden ? cb : V.$('.vz [data-a=play]', p.host); if (pb) pb.focus(); };
       var back = k === 'Escape' || k === 'Backspace' || k === 'BrowserBack' || k === 'GoBack' || e.keyCode === 10009 || e.keyCode === 461;
       // An arrow held down, on its way along the bar: OK is there, Back is where it was.
@@ -667,6 +667,8 @@ V.initWatch = function () {
       // (From "Skip intro" and "Up next" too, which take the remote by themselves: Down went to whichever button lay nearest.)
       if ((onPic || e.target.closest('.vp-skip, .vp-upnext')) && k === 'ArrowDown' && !live) { e.preventDefault(); focusPlay(); return; }
       if (onPic && k === 'ArrowUp' && !live && !V.$('.vp-seek', p.host).hidden) { e.preventDefault(); p._wake(true); V.$('.vp-seek', p.host).focus(); return; } // (the volume is the TV's own)
+      // (During a commercial the remote is on that screen's two buttons: Left and Right between them, Up and Down still change the channel. adbreak.js)
+      if (e.target.closest('.vp-ad') && k.indexOf('Arrow') === 0) { e.preventDefault(); if (k === 'ArrowLeft' || k === 'ArrowRight') V.adStep(k === 'ArrowLeft' ? -1 : 1); else if (!e.repeat) V.zap(k === 'ArrowUp' ? -1 : 1); return; }
       // (On "Skip intro", which takes the remote by itself: Left and Right are the picture's. 3.2.0: only while nothing else showed, so a second Right went to "Watch together".)
       if ((k === 'ArrowLeft' || k === 'ArrowRight') && e.target.closest('.vp-skip')) { e.preventDefault(); p.arrow(k === 'ArrowLeft' ? -1 : 1, e); p._wake(); return; }
       if (k === 'ContextMenu' || e.keyCode === 93) { e.preventDefault(); var g = V.$('[data-a=gear]', p.host); if (g) { p._wake(true); g.click(); var first = V.$('.vp-menu .mi', p.host); if (first) first.focus(); } return; }

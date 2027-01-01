@@ -21,7 +21,7 @@ function playing(o = {}) {
   const v = { addEventListener: (n, f) => { (on[n] = on[n] || []).push(f); }, currentTime: 0, paused: false, ended: false, playbackRate: 1 };
   const fire = (n) => (on[n] || []).forEach((f) => f());
   const p = Object.assign(Object.create(ctx.PP), { host: {}, el: { classList: { add() {}, remove() {}, contains: () => true } }, video: v, vod: true, started: true, base: 0, duration: 150, alt: -1, it: { k: 'f', t: 'movie' }, _altsLeft: o.others || [],
-    _tick() {}, _wake() {}, _wakeLock() {}, _keepPlace() {}, _mediaPos() {}, _notWatching() {}, _menuRefresh() {}, _idleArm() {}, _msg() {},
+    _tick() {}, _wake() {}, _wakeLock() {}, _keepPlace() {}, _idlePause() {}, _mediaPos() {}, _notWatching() {}, _menuRefresh() {}, _idleArm() {}, _msg() {},
     _fatal: (e) => did.push('again from ' + Math.round(p.position)), _failed: (e) => did.push('another copy from ' + Math.round(p.position)), _brokenOff: (a, b) => did.push('cut off at ' + Math.round(a) + ' of ' + b), onEnded: () => did.push('finished') });
   V.saveProgress = (it, pos, dur, final) => { p.saved = [Math.round(pos), !!final]; };
   p._bindVideo(v);

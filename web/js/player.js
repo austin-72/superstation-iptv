@@ -1391,15 +1391,31 @@ PP._attempt = function (a, token, startAt) {
     // the answer the player gets 20 seconds of its own (and 15 before the other HLS player is tried). (3.0.9)
     // (A "remux" the server found it has to re-encode: the next way, "transcode", is that very conversion begun again
     // from nothing. With no other copy to go to it's this one that gets that time.)
+    // A PlayStation sometimes does nothing at all with the address it's given, when the video before it has just ended: the next
+    // episode's conversion stood ready for half a minute, its list never asked for, and then another copy was tried (and
+    // started in three seconds). Nothing asked for 6 seconds after the answer: it's given the address once more. (3.3.0)
+    var nudgeT = 0, nudge = function () {
+      var h = self._hlsAttach, sid = self.sessionId, still = function () { return !done && token === self.token && !!h && h.token === token && h.a === a && self._hlsWay === 'native' && v.readyState === 0 && !document.hidden; };
+      if (!sid || !still()) return;
+      V.api('/api/session/' + sid + '/ping?start=1', { method: 'POST' }).then(function (r) {
+        if (!still() || self.sessionId !== sid || !r || !r.asked || r.asked.list) return;
+        if (V.crumb) V.crumb('player', 'the conversion is ready and this device hasn’t asked for it: given to it again');
+        v.removeAttribute('src'); try { v.load(); } catch (e) {}
+        self._forceHls = 'native';
+        try { self._attachHls(h.a, h.token, h.url, h.rel, h.bufGoal); } catch (e) { fail(e); }
+        self._forceHls = null;
+      }, function () {});
+    };
     self._onSession = a.via === 'session' ? function (s) {
       answered = Date.now();
+      clearTimeout(nudgeT); nudgeT = setTimeout(nudge, 6000);
       var same = !!s && s.mode === 'transcode' && a.mode === 'remux' && !(self._altsLeft && self._altsLeft.length);
       if (done || (!same && Date.now() - began < 10000)) return;
       clearTimeout(timer); timer = setTimeout(outOfTime, same ? 50000 : 20000);
       clearTimeout(swapT); swapT = setTimeout(swap, 15000);
     } : null;
     var cleanup0 = cleanup;
-    cleanup = function () { clearTimeout(swapT); clearInterval(watch); cleanup0(); };
+    cleanup = function () { clearTimeout(swapT); clearTimeout(nudgeT); clearInterval(watch); cleanup0(); };
     var ok0 = ok;
     ok = function () { if (!done && a.via === 'session' && !a.native && self._hlsWay) V.ls.set('hlsWay', self._hlsWay); ok0(); };
     v.addEventListener('playing', ok);
@@ -2536,7 +2552,23 @@ PP._statFlush = function () {
  * again once something plays.)
  */
 PP._notWatching = function () { if (V.rt && V.rt.presence && V.watch && V.watch.it) V.rt.presence(null); };
-PP._watching = function () { V.rt.presence({ k: this.it.t === 'catchup' ? this.it.catchupOf : this.it.k, n: this.it.n, pos: this.vod ? this.position : 0, alt: this.alt, force: true }); };
+PP._watching = function () { this._isIdle = false; V.rt.presence({ k: this.it.t === 'catchup' ? this.it.catchupOf : this.it.k, n: this.it.n, pos: this.vod ? this.position : 0, alt: this.alt, force: true }); };
+/**
+ * Paused for 15 minutes: it no longer counts as using its provider's connection (lib/usage.js), and does again as it plays on.
+ * Looked at once a minute rather than with one long timer, which a tab out of sight doesn't get on time. (3.3.0)
+ */
+PP._idlePause = function (on) {
+  var self = this, since = Date.now();
+  clearInterval(this._idleT); this._idleT = 0;
+  if (!on) { if (this._isIdle && this.started && this.it) this._watching(); return; }
+  this._idleT = setInterval(function () {
+    if (!self.it || !self.started || !self.video.paused) { clearInterval(self._idleT); return; }
+    if (Date.now() - since < 15 * 60e3) return;
+    clearInterval(self._idleT);
+    self._isIdle = true;
+    V.rt.presence({ k: self.it.t === 'catchup' ? self.it.catchupOf : self.it.k, n: self.it.n, pos: self.vod ? self.position : 0, alt: self.alt, idle: true, force: true });
+  }, 60000);
+};
 PP._error = function (err, cut) {
   this._notWatching();
   this.started = false; // (nothing plays now: Play means try again, and the pause the teardown causes saves nothing)
@@ -3657,7 +3689,7 @@ PP._pickSize = function (h) {
 };
 // (Both tables are written by the entries' English names; an entry's label is in the app's language.)
 var menuKeys = function (m) { var o = {}; for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) o[V.t(k)] = m[k]; return o; };
-var MENU_GROUP = { Quality: 0, Speed: 0, Source: 0, Chapters: 0, 'Sleep timer': 0, 'Sound only': 0, 'Start over': 0, Reload: 0, 'Autoplay next episode': 0, Picture: 1, Zoom: 1, 'Brightness & colour': 1, 'Mark intro / credits': 1, Screenshot: 1, 'Volume boost': 2, 'Clear dialogue': 2, 'Night mode': 2, 'Audio sync': 2 };
+var MENU_GROUP = { Quality: 0, Speed: 0, Source: 0, Chapters: 0, 'Sleep timer': 0, 'Sound only': 0, 'Start over': 0, Reload: 0, 'Autoplay next episode': 0, Picture: 1, Zoom: 1, 'Brightness & colour': 1, 'Mark intro / credits': 1, Screenshot: 1, 'Volume boost': 2, 'Clear dialogue': 2, 'Night mode': 2, 'Audio sync': 2, 'Commercials on this channel': 2 };
 // A small picture for each setting, so it's quick to see what's what.
 var MENU_ICON = {
   Quality: 'hd', Speed: 'gauge', Source: 'server', Chapters: 'stack', 'Sleep timer': 'timer', 'Sound only': 'headphones', Reload: 'refresh', 'Autoplay next episode': 'skipnext',
@@ -3841,7 +3873,7 @@ PP._volUi = function () {
   mb.setAttribute('aria-label', off ? V.t('Unmute') : V.t('Mute'));
   // (Not the sleep timer's fade: closed or reloaded part-way through it, the next video started nearly silent.)
   if (!V._sleepVol) V.ls.set('volume', v.volume);
-  if (!this._autoMuted) V.ls.set('muted', v.muted);
+  if (!this._autoMuted && !this._adMuted) V.ls.set('muted', v.muted); // (_adMuted: a commercial, adbreak.js)
 };
 
 PP._drawMarks = function () {
@@ -4028,8 +4060,8 @@ PP._bindVideo = function (v) {
     self._gonePaused = 0;
     self._fatal(V.techErr(V.en('The conversion session ended.'), { session: 'gone' }));
   });
-  v.addEventListener('play', function () { V.$('[data-a=play]', h).innerHTML = V.icon('pause'); V.$('[data-a=play]', h).setAttribute('aria-label', V.t('Pause')); self.el.classList.remove('paused'); self._wakeLock(true); });
-  v.addEventListener('pause', function () { V.$('[data-a=play]', h).innerHTML = V.icon('play'); V.$('[data-a=play]', h).setAttribute('aria-label', V.t('Play')); self.el.classList.add('paused'); self._saveProgress(); self._wake(true); self._wakeLock(false); self._keepPlace(); });
+  v.addEventListener('play', function () { V.$('[data-a=play]', h).innerHTML = V.icon('pause'); V.$('[data-a=play]', h).setAttribute('aria-label', V.t('Pause')); self.el.classList.remove('paused'); self._wakeLock(true); self._idlePause(false); });
+  v.addEventListener('pause', function () { V.$('[data-a=play]', h).innerHTML = V.icon('play'); V.$('[data-a=play]', h).setAttribute('aria-label', V.t('Play')); self.el.classList.add('paused'); self._saveProgress(); self._wake(true); self._wakeLock(false); self._keepPlace(); self._idlePause(true); });
   v.addEventListener('playing', function () {
     if (self.started) self._msg(null); self._stallAt = 0; clearTimeout(self._whyT);
     // (Playing again after a pause or a wait: the controls left showing go again in a few seconds.)

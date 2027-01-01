@@ -832,6 +832,7 @@ var AREA_SW = [
   ['allowParties', V.t('Watch parties'), V.t('Watching the same thing together, in step.'), true],
   ['allowDownloads', V.t('Downloads'), V.t('Saving films and episodes on a device to watch offline.'), true],
   ['multiview', V.t('Multiview'), V.t('Several channels on the screen at once.')],
+  ['adbreaks', V.t('Muting commercials'), V.t('On live channels: the sound off and a countdown until the programme is back. Each profile can turn it off for itself, or for one channel.')],
   ['trailers', V.t('Trailers'), V.t('The trailers page and “Watch the trailer”.')],
   ['moods', V.t('Pick something for me'), V.t('“Surprise me”, the moods and “Pick for several of us” on Home.')],
   ['queue', V.t('Play queue'), V.t('“Play next” and “Add to queue”.')],
