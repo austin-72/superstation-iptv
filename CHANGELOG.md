@@ -3,6 +3,10 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.4.2
+
+- The app is the same as 3.4.1. One of its tests counted wrongly on GitHub's computers, and failed there.
+
 ## 3.4.1
 
 - **Children have the settings wheel in the player**: quality, source, sleep timer, picture and sound. The simple pages for

@@ -433,9 +433,11 @@ test('found subtitles are put in time by listening to the conversion somebody wa
   fs.writeFileSync(path.join(dir, 'a.wav'), F.wav(mine.pcm));
   const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=32x32:r=1', '-i', path.join(dir, 'a.wav'), '-shortest', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '10', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '48k', '-movflags', '+faststart', film]);
   assert.strictEqual(r.status, 0, String(r.stderr));
-  let hits = 0;
+  // (What the listening asks the provider for. The conversion's own ffmpeg asks again and again for the same film, more or less
+  // often by how large the computer's network buffers are: they're told apart by what they call themselves.)
+  let hits = 0, its = 0, asked = 0;
   const size = fs.statSync(film).size, srv = http.createServer((req, res) => {
-    hits++;
+    if (req.headers['user-agent'] === 'x') its++; else hits++;
     const from = +((/bytes=(\d+)-/.exec(req.headers.range || '') || [])[1] || 0);
     res.writeHead(206, { 'Accept-Ranges': 'bytes', 'Content-Length': size - from, 'Content-Range': `bytes ${from}-${size - 1}/${size}` });
     fs.createReadStream(film, { start: from }).pipe(res);
@@ -444,20 +446,19 @@ test('found subtitles are put in time by listening to the conversion somebody wa
   const url = `http://127.0.0.1:${srv.address().port}/film.mp4`;
   const m = new Media({ ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', hwaccel: '' }, dir, () => ({ userAgent: 'x' }));
   await m.detect(); await until(() => m.available && m.probeAvailable);
-  const ff = { bin: 'ffmpeg', netArgs: () => [] }, by = (n) => mine.cues.map((c) => ({ s: c.s + n, e: c.e + n, text: c.text }));
+  const ff = { bin: 'ffmpeg', netArgs: () => { asked++; return []; } }, by = (n) => mine.cues.map((c) => ({ s: c.s + n, e: c.e + n, text: c.text }));
   const hear = (cues) => C.hearPieces({ pieces: () => m.pieces(url, 'p1'), ff, cues, dur: 520, every: 50, most: 60000 });
   try {
     assert.deepStrictEqual(await C.hearPieces({ pieces: () => m.pieces(url, 'p1'), ff, cues: by(0), dur: 520, every: 1 }), { state: 'unknown', gone: true }, 'nobody watches it so: nothing is said');
     for (const o of [{ seek: 25, keyed: true }]) {
       const s = await m.startSession({ input: url, headers: {}, live: false, owner: 'p1', ...o });
-      // (Its ffmpeg asks several times as it begins, and goes on with that after it's said to have started: a quick computer's count was taken too soon.)
-      let before = -1; for (let i = 0; i < 40 && before !== hits; i++) { before = hits; await wait(s.exited ? 100 : 700); }
       assert.strictEqual(m.watched(url, 'p2'), null);
       const late = await hear(by(6));
       assert.strictEqual(late.state, 'ok', JSON.stringify(late)); assert.ok(Math.abs(late.b + 6) <= 0.5, `${JSON.stringify(o)}: moved ${late.b}, not -6`);
-      assert.strictEqual(hits, before, 'the provider isn’t asked for anything');
+      assert.deepStrictEqual([hits, asked, its > 0], [0, 0, true], 'the provider isn’t asked for anything');
       m.stopSession(s.id);
     }
+    await C.listen(ff, { input: url, headers: {}, start: 5, secs: 2 }); assert.ok(hits > 0 && asked > 0, 'listening at the provider is seen here');
     assert.match(fs.readFileSync(path.join(__dirname, '..', 'lib', 'routes-p5.js'), 'utf8'), /const may = conv \? \{ ok: true, free: true \} : mayListen/);
   } finally { m.stopAll(); srv.closeAllConnections(); srv.close(); await wait(600); fs.rmSync(dir, { recursive: true, force: true }); }
 });
