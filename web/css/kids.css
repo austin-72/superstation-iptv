@@ -43,8 +43,9 @@ html.tv .osk-on .kid-page .kid-wall .grid.poster { grid-template-columns: repeat
 .kid .tp-play { font-size: 1.3rem; padding: 1rem 2rem; }
 html:not(.tv) .kid .ep-art { width: clamp(9rem, 22vw, 15rem); }
 .kid .ep-t b { font-size: 1.15rem; }
-/* The player: speed, colours, "open in another app" and what's for sending or marking aren't a child's to find. */
-.kid #player-layer .pbtn[data-a=gear], .kid #player-layer .pbtn[data-a=party], .kid #player-layer .pbtn[data-a=bookmark] { display: none !important; }
+/* The player: the wheel is there (3.4.1: the quality, the source and the sleep timer are behind it, and a parent found no way
+   to them), without what changes things for everybody or leaves the app (V.kidMenu, kidshome.js). */
+.kid #player-layer .pbtn[data-a=party], .kid #player-layer .pbtn[data-a=bookmark] { display: none !important; }
 
 .kid #topbar .mainnav a { display: inline-flex; align-items: center; }
 .kid #topbar .kn-i { width: 1.35em; height: 1.35em; margin-right: .45rem; flex: none; }

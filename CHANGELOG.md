@@ -3,6 +3,14 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.4.1
+
+- **Children have the settings wheel in the player**: quality, source, sleep timer, picture and sound. The simple pages for
+  children hid it. Left out there: marking intros, which counts for everybody, and opening a video in another app, where screen
+  time isn't counted.
+- The tests on GitHub are through in time again: there are so many now that, one file after another, they were stopped at 25
+  minutes. Two of them that a fast computer could fail are sturdier.
+
 ## 3.4.0
 
 What hadn't been looked at since before Christmas: the player's older parts, subtitles, channels and their guide, the stream

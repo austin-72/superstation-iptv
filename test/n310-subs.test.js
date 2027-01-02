@@ -194,13 +194,17 @@ test('looking for intros lets the server go on answering, with the same result',
   const make = () => { const p = new Int16Array(140 * 5000); let f = 400; for (let i = 0; i < p.length; i++) { if (i % 700 === 0) f = 300 + rnd() * 1700; p[i] = (Math.sin(i * 2 * Math.PI * f / 5000) * 0.4 + (rnd() - 0.5) * 0.2) * 16000; } return p; };
   const theme = make().slice(0, 40 * 5000), A = make(), B = make();
   A.set(theme, 20 * 5000); B.set(theme, 90 * 5000);
-  let turns = 0, on = true;
-  (function turn() { turns++; if (on) setImmediate(turn); })();
-  const soft = { a: await I.computeFingerprintSoft(A), b: await I.computeFingerprintSoft(B) };
-  const n = turns;
-  const o = { minLen: 10, maxLen: 150, threshold: 0.35 }, got = await I.compareFingerprintsSoft(soft.a, soft.b, o);
-  on = false;
-  assert.ok(n > 2 && turns > n, `others had their turn: ${n}, ${turns}`); // (in one go: 1 and the same; a fast computer needs few)
+  let turns = 0, on = true, soft = null, n = 0, got = null, clock = 0;
+  const o = { minLen: 10, maxLen: 150, threshold: 0.35 };
+  // (By a clock of its own, 4 ms further at each look: GitHub's computers were through with some of it before it was due to pause.)
+  Object.defineProperty(performance, 'now', { configurable: true, writable: true, value: () => (clock += 4) });
+  try {
+    (function turn() { turns++; if (on) setImmediate(turn); })();
+    soft = { a: await I.computeFingerprintSoft(A), b: await I.computeFingerprintSoft(B) };
+    n = turns;
+    got = await I.compareFingerprintsSoft(soft.a, soft.b, o);
+  } finally { on = false; delete performance.now; }
+  assert.ok(n > 2 && turns > n, `others had their turn: ${n}, ${turns}`); // (in one go: 1 and the same)
   assert.deepStrictEqual(soft.a, I.computeFingerprint(A));
   assert.deepStrictEqual(got, I.compareFingerprints(soft.a, soft.b, o));
   assert.ok(Math.abs(got[0].aStart - 20) < 0.5 && Math.abs(got[0].bStart - 90) < 0.5);

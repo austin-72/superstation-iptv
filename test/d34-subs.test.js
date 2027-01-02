@@ -449,7 +449,9 @@ test('found subtitles are put in time by listening to the conversion somebody wa
   try {
     assert.deepStrictEqual(await C.hearPieces({ pieces: () => m.pieces(url, 'p1'), ff, cues: by(0), dur: 520, every: 1 }), { state: 'unknown', gone: true }, 'nobody watches it so: nothing is said');
     for (const o of [{ seek: 25, keyed: true }]) {
-      const s = await m.startSession({ input: url, headers: {}, live: false, owner: 'p1', ...o }), before = hits;
+      const s = await m.startSession({ input: url, headers: {}, live: false, owner: 'p1', ...o });
+      // (Its ffmpeg asks several times as it begins, and goes on with that after it's said to have started: a quick computer's count was taken too soon.)
+      let before = -1; for (let i = 0; i < 40 && before !== hits; i++) { before = hits; await wait(s.exited ? 100 : 700); }
       assert.strictEqual(m.watched(url, 'p2'), null);
       const late = await hear(by(6));
       assert.strictEqual(late.state, 'ok', JSON.stringify(late)); assert.ok(Math.abs(late.b + 6) <= 0.5, `${JSON.stringify(o)}: moved ${late.b}, not -6`);

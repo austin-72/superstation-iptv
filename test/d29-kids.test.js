@@ -265,3 +265,16 @@ test('a children’s channel at night: the server doesn’t send it to a child e
   for (const [r, call] of [['relay', /childNow\(ctx\.profile, it, b\.url\)/], ['reach', /childNow\(ctx\.profile, it, b\.url\)/], ['sources', /childNow\(prof, it\)/], ['session', /childNow\(prof, it, b\.url\)/]]) { const i = src.indexOf(`route('POST', '/api/play/${r}'`); assert.match(src.slice(i, i + 3000), call, r); }
   for (const x of ['lib/routes-p1.js', 'lib/routes-p2.js']) assert.match(read(x), /childNow\(/, x);
 });
+
+test('3.4.1: a child has the player’s settings wheel, without what marks the intro for everybody or plays on in another app', () => {
+  const vm = require('vm'), fs = require('fs'), path = require('path'), read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const css = read('web/css/kids.css').replace(/\/\*[^]*?\*\//g, '');
+  assert.doesNotMatch(css, /data-a=gear/); assert.match(css, /\.kid #player-layer \.pbtn\[data-a=party\][^{]*\{ display: none/);
+  const js = read('web/js/kidshome.js'), cut = (from) => { const i = js.indexOf(from); assert.ok(i >= 0, from); return js.slice(i, js.indexOf('\n  };\n', i) + 6); };
+  const S = { profile: { kids: true }, data: { prefs: {} } }, V = { t: (s) => 'fr:' + s }, ctx = vm.createContext({ V, S });
+  vm.runInContext(cut('V.kidMode = ') + cut('V.kidMenu = '), ctx);
+  const menu = ['Quality', 'Sleep timer', 'Source', 'Mark intro / credits', 'Open in another app'].map((n) => ({ label: V.t(n) })), names = () => [...V.kidMenu(menu)].map((x) => x.label.slice(3));
+  assert.deepStrictEqual(names(), ['Quality', 'Sleep timer', 'Source']);
+  S.data.prefs.kidSimple = false; assert.strictEqual(names().length, 5, 'the simple pages turned off'); S.data.prefs = {}; S.profile.teen = true; assert.strictEqual(names().length, 5); S.profile = { kids: false }; assert.strictEqual(names().length, 5);
+  assert.match(read('web/js/player.js'), /if \(V\.playerMenuExtras\) V\.playerMenuExtras\(this, main, pages\);\n  if \(V\.kidMenu\) main = V\.kidMenu\(main\);/);
+});

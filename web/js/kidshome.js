@@ -10,6 +10,16 @@
     return !!(S.profile && S.profile.kids) && (on === true || (on !== false && !S.profile.teen));
   };
 
+  /**
+   * The player's settings on a child's simple pages: all but what marks the intro for the whole household, and what plays on
+   * in another app, where nobody counts the time.
+   */
+  V.kidMenu = function (main) {
+    if (!V.kidMode()) return main;
+    var not = [V.t('Mark intro / credits'), V.t('Open in another app')];
+    return main.filter(function (x) { return not.indexOf(x.label) < 0; });
+  };
+
   // For children first, and of those the best known: with what TMDB calls "Kids" before what the whole family likes.
   var known = function (x) {
     var g = x.gn || [], kid = g.indexOf('Kids') >= 0, fam = g.indexOf('Family') >= 0, drawn = g.indexOf('Animation') >= 0;

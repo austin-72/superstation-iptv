@@ -16,7 +16,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 50
     # (22 is what the Docker image has; 24 what it goes to before 22 reaches its end in April 2027.)
     strategy:
       fail-fast: false
@@ -29,6 +29,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      # (One file at a time, as they're run before every release: several of them start a server and time things.)
+      # (Two files at a time, as they're run before every release: one at a time they take half an hour. No more than that: several
+      # of them start a server and time things.)
       - name: Tests
-        run: node --test --test-concurrency=1 test/*.test.js
+        run: node --test --test-concurrency=2 test/*.test.js

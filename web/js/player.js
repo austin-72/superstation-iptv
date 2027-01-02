@@ -4051,6 +4051,7 @@ PP._menuPages = function (kind) {
   if (this.it) main.push({ label: V.t('Reload'), value: '', fn: function () { self.load(self.it, { startAt: self.vod ? self._seekFrom() : 0, alt: self.alt }); } });
   // (Audio sync, sound only, open in another app: avsync.js, audioonly.js, extplayer.js.)
   if (V.playerMenuExtras) V.playerMenuExtras(this, main, pages);
+  if (V.kidMenu) main = V.kidMenu(main);
   pages.main = main;
   return pages;
 };
