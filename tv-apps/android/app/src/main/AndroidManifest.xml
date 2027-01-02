@@ -7,18 +7,21 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
-    <!-- usesCleartextTraffic: a server on the home network is usually plain http. -->
+    <!-- usesCleartextTraffic: a server on the home network is usually plain http (res/xml/network.xml says it for newer Androids). -->
     <application
         android:allowBackup="true"
         android:banner="@drawable/banner"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
         android:usesCleartextTraffic="true">
+        <!-- configChanges: what may change under the app without it being started again, which was the end of the film: a remote
+             that reconnects, and the TV switched to another picture size or off and on again. -->
         <activity
             android:name=".MainActivity"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize"
+            android:configChanges="keyboard|keyboardHidden|navigation|touchscreen|orientation|screenLayout|screenSize|smallestScreenSize|density|fontScale|layoutDirection|locale|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape">

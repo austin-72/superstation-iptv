@@ -253,7 +253,7 @@ V.route('search', function (view, r) {
     var tv = V.tvMode;
     sec.innerHTML = (tv ? '<div class="sbm-art">' : '<a class="sbm-art" href="' + href + '" data-k="' + V.esc(it.k) + '" tabindex="-1" aria-hidden="true">') + V.art(it.i || '', it.n, 'art') + (tv ? '</div>' : '</a>') + '<div class="sbm-t"><h2>' + (tv ? V.esc(it.n) : '<a href="' + href + '" data-k="' + V.esc(it.k) + '">' + V.esc(it.n) + '</a>') + '</h2>' +
       '<p class="sbm-m">' + bits.filter(Boolean).map(function (b) { return '<span>' + V.esc(b) + '</span>'; }).join('') + '</p>' + (D.plot && !ch ? '<p class="sbm-p dim">' + V.esc(D.plot) + '</p>' : '') +
-      '<div class="sbm-b"><button type="button" class="btn primary" data-best="play" data-k="' + V.esc(it.k) + '">' + V.icon('play') + ' ' + (ch ? V.t('Watch') : p && !p.w && p.p > 20 ? V.t('Resume') : V.t('Play')) + '</button>' +
+      '<div class="sbm-b"><button type="button" class="btn primary" data-best="play" data-k="' + V.esc(it.k) + '">' + V.icon('play') + ' ' + (ch ? V.t('Watch') : V.midway(p) ? V.t('Resume') : V.t('Play')) + '</button>' +
       (ch ? '' : '<a class="btn" href="' + href + '" data-k="' + V.esc(it.k) + '">' + V.icon('info') + ' ' + V.t('Details') + '</a>') +
       '<button type="button" class="icon-btn" data-best="list" aria-pressed="' + listed + '" aria-label="' + (ch ? listed ? V.t('Remove from favourites') : V.t('Add to favourites') : listed ? V.t('Remove from My List') : V.t('Add to My List')) + '">' + V.icon(ch ? listed ? 'heartf' : 'heart' : listed ? 'check' : 'plus') + '</button></div></div>';
     sec.addEventListener('click', function (e) {

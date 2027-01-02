@@ -276,7 +276,7 @@ test('a new catalogue doesn’t draw a page again when that takes something away
   V.router.refresh = () => { drawn++; };
   const st = w.setTimeout; w.setTimeout = (f, ms) => st(f, ms === 4000 ? 1 : ms);
   vm.runInContext(read('web/js/main.js'), w, { filename: 'main.js' });
-  V.api = () => new Promise(() => {}); V.boot();
+  V.api = () => new Promise(() => {}); V.boot(); S.profile = { id: 'p' };
   const after = async (pg, d) => { drawn = 0; w.document.body.dataset.page = pg; V.emit('catalog-stale', d || {}); await tick(20); return drawn; };
   assert.deepStrictEqual([await after('home'), await after('movies'), await after('messages'), await after('admin'), await after('multiview')], [1, 1, 0, 0, 0]);
   assert.strictEqual(await after('messages', { now: true }), 1, 'taken out for everyone: drawn again all the same');
@@ -323,7 +323,7 @@ test('the same through the server itself, where a list is read beside it and com
     r.end(JSON.stringify(!a ? { user_info: { auth: 1, status: 'Active' }, server_info: {} } : a === 'get_live_streams' ? [{ stream_id: 1, name: 'News' }] : a === 'get_vod_streams' ? Array.from({ length: films }, (_, i) => ({ stream_id: i + 1, name: 'Film ' + i, container_extension: 'mp4' })) : []));
   }).listen(0, '127.0.0.1');
   await new Promise((r) => prov.once('listening', r));
-  const port = await new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+  const port = await require('./free-port')();
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'h8p-')), NO_RESPAWN: '1', NO_FRONT: '1', SITE_PASSWORD: 'pw-test' }, stdio: 'ignore' });
   let cookie = '';
   const req = async (method, p, body) => {
@@ -344,7 +344,7 @@ test('the same through the server itself, where a list is read beside it and com
 
 test('two tabs, one browser: a tab still showing Alex doesn’t write into Bea’s things after the other switched to her', { timeout: 240000 }, async () => {
   const net = require('net'), os = require('os'), { spawn } = require('child_process');
-  const port = await new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+  const port = await require('./free-port')();
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'h8s-')), NO_RESPAWN: '1', NO_FRONT: '1', SITE_PASSWORD: 'pw-test' }, stdio: 'ignore' });
   let cookie = '';
   const req = async (method, p, body, pid) => {
@@ -390,7 +390,7 @@ test('a TV (the light catalogue) that opened on an empty one gets the first list
   Object.assign(V, { applyTheme() {}, applyLook() {}, initWatch() {}, renderShell() {}, party: {}, player: {}, watch: { it: null }, loadCatalog: async () => { loads++; }, pageOff: () => false });
   const st = w.setTimeout; w.setTimeout = (f, ms) => st(f, ms === 4000 ? 1 : ms);
   vm.runInContext(read('web/js/main.js'), w, { filename: 'main.js' });
-  V.api = () => new Promise(() => {}); V.boot();
+  V.api = () => new Promise(() => {}); V.boot(); S.profile = { id: 'p' };
   S.catLite = true; S.catLoadedAt = Date.now(); S.items = [];
   V.emit('catalog-stale', {}); await tick(20); assert.strictEqual(loads, 1);
   S.catLoadedAt = Date.now(); S.items = new Array(60000);

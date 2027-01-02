@@ -9,7 +9,7 @@ V.pairDialog = function (code) {
     // (code: from the TV's QR code: there's nothing to type, only to look at.)
     body: '<p class="dim"' + (code ? ' tabindex="-1" autofocus style="outline:none"' : '') + '>' + (code ? V.t('Check the code matches the one on the TV.') : V.t('On the TV, choose <b>Sign in with your phone</b>. Type the code it shows.')) + '</p>' +
       '<label class="field"><span>' + V.t('Code') + '</span><input class="input code-input" data-code maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC-123" value="' + V.esc(code || '') + '"></label>' +
-      '<label class="check"><input type="radio" name="as" value="me" checked><span>' + V.t('Open it as <b>{name}</b>', { name: V.esc(S.profile.name) }) + '</span></label>' +
+      '<label class="check"><input type="radio" name="as" value="me" checked><span>' + V.t('Open it as <b>{name}</b>', { name: V.esc(S.profile.name) }) + (S.profile.hasPin && !S.profile.kids && ((S.boot || {}).profiles || []).some(function (p) { return p.kids; }) ? ' <small class="dim">' + V.t('— without asking for your PIN there: not for a TV the children use') + '</small>' : '') + '</span></label>' +
       '<label class="check"><input type="radio" name="as" value="choose"><span>' + V.t('Let the TV choose a profile (“Who’s watching?”)') + '</span></label><div class="err" role="alert"></div>',
     actions: [{ label: V.t('Cancel') }, { label: V.t('Sign in'), primary: true, fn: function (d) {
       var c = V.$('[data-code]', d).value.trim();
@@ -285,7 +285,7 @@ function remotePadOpen(view, conn) {
   var rowOf = function (it) {
     var live = it.t === 'live' || it.t === 'radio', show = it.t === 'episode' ? V.showOf(it) : null, p = V.progressOf(it.k), nn = live ? V.epg.nowNext(it) : {};
     var sub = live ? (nn.now ? nn.now.t : it.ev || it.g || '') : it.t === 'episode' ? V.epLabel(it) + (it.et ? ' · ' + it.et : '') : [it.y, it.t === 'show' ? V.t('Series') : V.t('Movie')].filter(Boolean).join(' · ');
-    if (!live && p && !p.w && p.d && p.p > 20) sub += ' · ' + V.fmtLeft(p.d - p.p);
+    if (!live && V.midway(p) && p.d) sub += ' · ' + V.fmtLeft(p.d - p.p);
     return '<button type="button" class="rmt-row' + (live ? ' ch' : '') + '" data-k="' + V.esc(it.k) + '"' + (it.sk ? ' data-sk="' + V.esc(it.sk) + '"' : '') + '>' + V.art(it.i || (show && show.i) || '', show ? show.n : it.n, 'art') + '<span class="rmt-rt"><b class="truncate">' + (live && it.no ? '<span class="num dim">' + it.no + '</span> ' : '') + V.esc(show ? show.n : it.n) + '</b><small class="truncate dim">' + V.esc(sub) + '</small></span>' + V.icon('play') + '</button>';
   };
   var first = true;
@@ -418,7 +418,7 @@ function remotePadOpen(view, conn) {
       buzz(15);
       var it = V.entry(ch.dataset.k), pr = it && V.progressOf(it.k);
       ch.classList.add('sent');
-      cmd('play', { k: ch.dataset.k, sk: ch.dataset.sk || undefined, pos: it && it.t !== 'show' && it.t !== 'live' && it.t !== 'radio' && pr && !pr.w && pr.p > 20 ? Math.max(0, pr.p - 5) : undefined });
+      cmd('play', { k: ch.dataset.k, sk: ch.dataset.sk || undefined, pos: it && it.t !== 'show' && it.t !== 'live' && it.t !== 'radio' && V.midway(pr) ? Math.max(0, pr.p - 5) : undefined });
       touched = 0;
       if (st && !st.idle) show('now'); // (something plays there already: its page shows the new one as soon as the TV says so)
     }
@@ -574,7 +574,12 @@ V.playOnTarget = function (it, opts, again) {
   var t = V.remote.target;
   if (!t || (opts && opts.here)) return false;
   var k = it.t === 'catchup' ? it.catchupOf : it.k;
-  V.api('/api/devices/' + encodeURIComponent(t.conn) + '/command', { body: { cmd: 'play', k: k, sk: it.sk || undefined, pos: opts && opts.startAt } }).then(function () {
+  // (Asleep: it took this without a word, and it was said to be playing there. 3.4.0)
+  (again || !V.answers ? Promise.resolve(true) : V.answers(t.conn, t.name)).then(function (is) {
+    if (is) return send();
+    V.toast(V.t('{name} isn’t answering. It may be asleep.', { name: t.name }), { error: true, ms: 9000, action: { label: V.t('Play here instead'), fn: function () { V.play(it, Object.assign({}, opts, { here: true })); } } });
+  });
+  var send = function () { return V.api('/api/devices/' + encodeURIComponent(t.conn) + '/command', { body: { cmd: 'play', k: k, sk: it.sk || undefined, pos: opts && opts.startAt } }).then(function () {
     V.toast(V.t('Playing “{n}” on {name}', { n: it.n, name: t.name }), { action: { label: V.t('Remote'), fn: function () { V.router.go('#/remote/' + encodeURIComponent(t.conn)); } } });
   }).catch(function (e) {
     if (e.status !== 404) return V.fail(e);
@@ -584,7 +589,7 @@ V.playOnTarget = function (it, opts, again) {
       if (found) return V.playOnTarget(it, opts, true);
       V.setRemoteTarget(null); V.toast(V.t('{name} isn’t connected any more — playing here.', { name: t.name })); V.play(it, Object.assign({}, opts, { here: true }));
     });
-  });
+  }); };
   return true;
 };
 V.on('rt:connected', function () { V.drawRemoteBar(); V.linkTarget(); });

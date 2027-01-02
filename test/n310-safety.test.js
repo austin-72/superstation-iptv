@@ -7,7 +7,7 @@ const { spawn } = require('child_process');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'n310-'));
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+const freePort = () => require('./free-port')();
 
 /** A server on its own data folder. as(name) signs a device in on a profile: { req }. */
 async function server(dataDir, env = {}) {
@@ -342,14 +342,15 @@ test('the setup guide shows a list still on its way as that, and looks again unt
 test('a full disk: said in words, not filed as an error of the server’s; changes that can’t be written show in Admin', { timeout: 240000 }, async () => {
   const { JsonFile } = require('../lib/store');
   const dir = tmp(), f = path.join(dir, 'd', 'x.json');
-  let s = null;
+  const unsaved = () => JsonFile.unsaved().filter((x) => x.file.startsWith(dir)); // (a busy machine writes an earlier test's file late, its folder gone)
+  let s = null, j = null;
   try {
-    const j = new JsonFile(f, { a: 0 });
+    j = new JsonFile(f, { a: 0 });
     fs.rmdirSync(path.join(dir, 'd')); // (can't be written: as with a disk that's full)
     j.data.a = 1; j.flush(true);
-    assert.deepStrictEqual(JsonFile.unsaved(), [{ file: f, why: 'ENOENT' }]);
+    assert.deepStrictEqual(unsaved(), [{ file: f, why: 'ENOENT' }]);
     fs.mkdirSync(path.join(dir, 'd')); j.flush(true);
-    assert.deepStrictEqual([JsonFile.unsaved(), JSON.parse(fs.readFileSync(f, 'utf8')).a], [[], 1]);
+    assert.deepStrictEqual([unsaved(), JSON.parse(fs.readFileSync(f, 'utf8')).a], [[], 1]);
     JsonFile.all.delete(j);
     // The server, with no room for a backup.
     const stub = path.join(dir, 'full.js');
@@ -361,7 +362,7 @@ test('a full disk: said in words, not filed as an error of the server’s; chang
     assert.deepStrictEqual([r.status, r.json.error], [507, 'The server’s disk is full. Make some room on it and try again.']);
     assert.deepStrictEqual((await a.req('GET', '/api/admin/errors')).json.issues.filter((x) => !/server was busy/.test(x.title)), []);
     assert.deepStrictEqual((await a.req('GET', '/api/admin')).json.status.unsaved, []);
-  } finally { if (s) await s.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { JsonFile.all.delete(j); if (s) await s.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('Admin → Channel health: a setting that couldn’t be saved goes back to what it was', async () => {

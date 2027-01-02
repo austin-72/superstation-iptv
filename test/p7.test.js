@@ -101,7 +101,7 @@ test('PINs, codes and passwords are taken out of a viewer’s note', () => {
   assert.ok(!JSON.stringify(r.list()).includes('4321'));
 });
 
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 
 test('the real server: the queue syncs between devices, sound settings are kept, viewer reports arrive', { timeout: 240000 }, async () => {
   const port = await freePort();

@@ -40,7 +40,7 @@ test('the address page: tidies what was typed, opens only what answers, and Up c
     localStorage: { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; } },
     location: { replace: (u) => { opened = u; } },
     Image: function () { const self = this; Object.defineProperty(this, 'src', { set(v) { self._src = v; setTimeout(() => (answers ? self.onload() : self.onerror()), 0); } }); },
-    setTimeout: (fn, ms) => { if (ms >= 3000) { timers.push(fn); return 0; } return setTimeout(fn, 0); }, clearTimeout: () => {}, Date, window: {},
+    setTimeout: (fn, ms) => { if (ms >= 2000) { if (ms < 8000) timers.push(fn); return 0; } return setTimeout(fn, 0); }, clearTimeout: () => {}, Date, window: {},
   };
   const run = () => vm.runInNewContext(read('tizen', 'app.js'), ctx);
   const tick = () => new Promise((r) => setTimeout(r, 10));
@@ -54,7 +54,7 @@ test('the address page: tidies what was typed, opens only what answers, and Up c
   answers = true; els.go.onclick(); await tick();
   assert.strictEqual(opened, 'http://192.168.1.20:8080/');
   assert.strictEqual(store.server, 'http://192.168.1.20:8080', 'remembered once it answered');
-  // Next time: "Opening…", and Up within the three seconds asks again instead.
+  // Next time: "Opening…", and Up within the two seconds asks again instead.
   opened = ''; els.ask.hidden = true; els.wait.hidden = true; keys.length = 0; timers.length = 0; els.addr.value = '';
   run();
   assert.strictEqual(els.wait.hidden, false);
@@ -77,7 +77,7 @@ test('Android TV: what the pages ask of the app is there, and Back goes to the p
   assert.match(tv, /tizen\.application\.getCurrentApplication\(\)\.exit\(\)/);
   assert.match(tv, /PalmSystem\.platformBack\(\)/);
   // Back is handed to the pages as the key they already listen for.
-  assert.match(java, /e\.keyCode=10009/);
+  assert.match(java, /press\(10009, "GoBack"/);
   assert.match(tv, /e\.keyCode === 10009/);
   // (Every brace closed: nobody compiled this here.)
   const count = (re) => (java.match(re) || []).length;

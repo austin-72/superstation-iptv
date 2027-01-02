@@ -30,7 +30,7 @@
     }).catch(function () { return null; });
   };
   /** May this profile record right now (and can the server)? */
-  D.can = function () { return !!(D.state && D.state.can && D.state.ffmpeg); };
+  D.can = function (c) { return !!(D.state && D.state.can && D.state.ffmpeg) && !/^mych:/.test((c && c.u) || ''); }; // (c: this channel — one of one's own has no stream to record. 3.4.0)
   /** Show "Recordings" in menus: allowed to record, or has recordings. */
   D.visible = function () { return !!(D.state && (D.can() || (D.state.recs || []).length)); };
   var live = function (r) { return r.state === 'scheduled' || r.state === 'waiting' || r.state === 'recording' || r.state === 'saving'; };
@@ -44,7 +44,7 @@
   // (Not one in its end padding: that programme is over, and "Record this" is for the one on now — lib/routes-p12.js.)
   D.recordingNow = function (c) {
     var recs = (D.state && D.state.recs) || [], now = Date.now();
-    for (var i = 0; i < recs.length; i++) { var r = recs[i]; if (r.k === c.k && !r.who && (r.state === 'recording' || r.state === 'waiting') && r.s <= now && r.e > now) return r; }
+    for (var i = 0; i < recs.length; i++) { var r = recs[i]; if (r.k === c.k && !r.who && (r.state === 'recording' || r.state === 'waiting') && r.s <= now && r.e + (r.more || 0) * MIN > now) return r; }
     return null;
   };
   var when = function (r) { return V.fmtDay(r.s) + ' ' + V.fmtClock(r.s) + '–' + V.fmtClock(r.e); };
@@ -142,6 +142,11 @@
   D.stop = function (r) { return V.api('/api/dvr/' + r.id + '/stop', { method: 'POST' }).then(function () { V.toast(V.t('Stopped. The recording is being saved.')); return D.load(); }).catch(V.fail); };
   D.keep = function (r) { return V.put('/api/dvr/' + encodeURIComponent(r.id), { keep: !r.keep }).then(function (x) { V.toast(x.keep ? V.t('Kept: it won’t be deleted automatically') : V.t('It can be deleted automatically again')); return D.load(); }).catch(V.fail); };
 
+  /** A match that runs late: on for longer than the guide says (3.4.0). */
+  D.longer = function (el, r) {
+    var set = function (n) { return V.put('/api/dvr/' + encodeURIComponent(r.id), { more: n }).then(function (x) { V.toast(n ? V.t('Recording “{t}” until {e}', { t: r.t, e: V.fmtClock(x.e + n * MIN) }) : V.t('It ends when the programme does')); return D.load(); }).catch(V.fail); };
+    V.menu(el, [{ header: V.t('Record longer than the guide says') }].concat([0, 15, 30, 60, 120].map(function (n) { return { label: n ? V.t('{n} minutes longer', { n: n }) : V.t('Until it ends'), checked: (r.more || 0) === n, fn: function () { set(n); } }; })), { align: 'left' });
+  };
   var picOf = function (r) { return r.pic ? '/api/dvr/' + r.id + '/pic' : ''; };
   /** A recording, played like the server's own files. One that's still being recorded: from its beginning, going on as it does. */
   D.itemOf = function (r) {
@@ -161,16 +166,17 @@
   // ------------------------------------------------------------ on programmes
   /** Buttons for the programme dialog (guide.js): Record is the first, where the remote starts. */
   D.progActions = function (c, p, acts) {
-    if (!D.can() || p.e <= Date.now() || (c.t !== 'live' && c.t !== 'radio')) return;
+    if (!D.can(c) || p.e <= Date.now() || (c.t !== 'live' && c.t !== 'radio')) return;
     var on = p.s <= Date.now(), r = D.find(c, p);
     if (r && r.state === 'done') r = null;
     var b = r ? { label: begun(r) ? V.t('Stop recording') : V.t('Don’t record'), fn: function () { unrecord(r); } } : { label: on ? V.t('Record the rest') : V.t('Record'), icon: 'rec', fn: function () { D.record(c, p); } };
     if (!on && acts[0]) { acts[0].primary = false; b.primary = true; acts.unshift(b); } else acts.splice(1, 0, b);
+    if (r && r.state !== 'saving') acts.splice(2, 0, { label: V.t('Record longer'), fn: function () { setTimeout(function () { var at = document.activeElement; D.longer(at && at !== document.body ? at : V.$('#view') || document.body, r); }, 60); } }); // (once the dialog has closed: beside what it was opened from)
     if (!ruleOf(c.k, p.t)) acts.splice(2, 0, { label: V.t('Record every episode'), fn: function () { D.series(c, p); } });
   };
   /** The little record button beside a programme (a channel's schedule: browse.js; On later: onlater.js). */
   D.progButton = function (c, p) {
-    if (!D.can() || p.e <= Date.now()) return '';
+    if (!D.can(c) || p.e <= Date.now()) return '';
     var on = D.gridMark(c, p), n = (on ? V.t('Don’t record') : V.t('Record')) + ' ' + p.t;
     return '<button class="icon-btn dvr-pb' + (on ? ' on' : '') + '" data-p="dvr" data-rk="' + V.esc(c.k) + '" data-s="' + p.s + '" data-t="' + V.esc(p.t) + '" data-on="' + (on ? 1 : 0) + '" aria-pressed="' + on + '" aria-label="' + V.esc(n) + '" title="' + (on ? V.t('Recording') : V.t('Record')) + '">' + V.icon(on ? 'rec' : 'recoff') + '</button>';
   };
@@ -214,7 +220,7 @@
   D.key = function (guide) {
     if (!D.can()) return false;
     var x = pointed(guide);
-    if (!x) return false;
+    if (!x || !D.can(x.c)) return false;
     var on = x.p ? x.p.s <= Date.now() : !x.s;
     if (x.now || !x.p && !x.s) { var r = D.recordingNow(x.c); if (r) D.stop(r); else D.recordNow(x.c); return true; }
     var go = function (p) { if (!p) return; if (p.e <= Date.now()) return V.toast(V.t('That’s over already')); D.toggle(x.c, p); };
@@ -235,7 +241,7 @@
   V.itemMenuExtras = (function (prev) {
     return function (items, it, isCh) {
       if (prev) prev(items, it, isCh);
-      if (!isCh || !D.can()) return;
+      if (!isCh || !D.can(it)) return;
       var r = D.recordingNow(it), n = V.epg.nowNext(it).now;
       items.splice(2, 0, { label: r ? V.t('Stop recording') : n && !n.ph ? V.t('Record “{t}”', { t: n.t }) : V.t('Record this'), icon: r ? 'rec' : 'recoff', fn: function () { if (r) D.stop(r); else D.recordNow(it); } });
     };
@@ -246,7 +252,7 @@
   var button = function () {
     var p = V.player, it = V.watch && V.watch.it, b = p && p.host && V.$('.vz [data-a=rec]', p.host);
     if (!b) return;
-    b.hidden = !(it && (it.t === 'live' || it.t === 'radio') && D.can());
+    b.hidden = !(it && (it.t === 'live' || it.t === 'radio') && D.can(it));
     if (b.hidden) return;
     var on = !!D.recordingNow(it), n = on ? V.t('Stop recording') : V.t('Record this');
     if (b.getAttribute('data-on') === String(on)) return;
@@ -264,7 +270,7 @@
     return function (p, main, pages) {
       if (prev) prev(p, main, pages);
       var it = p.it;
-      if (!it || (it.t !== 'live' && it.t !== 'radio') || !D.can()) return;
+      if (!it || (it.t !== 'live' && it.t !== 'radio') || !D.can(it)) return;
       var r = D.recordingNow(it);
       main.push({ icon: 'rec', label: r ? V.t('Stop recording') : V.t('Record this'), value: r ? '● ' + (r.state === 'waiting' ? V.t('Waiting') : V.t('On')) : '', fn: function () { if (r) D.stop(r); else D.recordNow(it); } });
     };
@@ -272,7 +278,7 @@
 
   // ------------------------------------------------------------ the Recordings page
   var seen = function (r) { var p = V.progressOf('rec:' + r.id); return !!(p && p.w); };
-  var partOf = function (r) { var p = V.progressOf('rec:' + r.id); return p && !p.w && p.d && p.p > 20 ? V.clamp(p.p / p.d, 0, 1) : 0; };
+  var partOf = function (r) { var p = V.progressOf('rec:' + r.id); return V.midway(p) && p.d ? V.clamp(p.p / p.d, 0, 1) : 0; };
   var lenOf = function (r) { return (r.cut && r.ended && r.started ? r.ended - r.started : r.e - r.s) / 1000; };
   var tidy = function (t) { return String(t || '').replace(/^\s*(live|new)\s*:\s*/i, ''); };
   /** Made in the last three days and not looked at yet, this profile's own (Home's "Right now": rightnow.js). */
@@ -330,18 +336,19 @@
   var tile = function (r) {
     var on = r.state !== 'scheduled' && !(r.state === 'waiting' && r.s > Date.now()), bad = D.clashText(r), t = tidy(r.t);
     var sub = !on ? '<b class="num sv-w">' + V.esc((V.fmtDay(r.s) === V.t('Today') ? '' : V.fmtDay(r.s) + ' ') + V.fmtClock(r.s)) + '</b> ' + V.esc(chan(r)) + (r.rule ? ' ' + V.icon('refresh', 'tiny') : '')
-      : r.state === 'saving' ? V.t('Saving…') : r.state === 'waiting' ? '' : '<span class="dvr-dot"></span> ' + V.esc(chan(r)) + ' · ' + V.esc(r.e > Date.now() ? V.fmtLeft((r.e - Date.now()) / 1000) : V.t('Nearly done'));
+      : r.state === 'saving' ? V.t('Saving…') : r.state === 'waiting' ? '' : '<span class="dvr-dot"></span> ' + V.esc(chan(r)) + ' · ' + V.esc(r.e + (r.more || 0) * MIN > Date.now() ? V.fmtLeft((r.e + (r.more || 0) * MIN - Date.now()) / 1000) : V.t('Nearly done'));
     var err = r.full ? V.tm(r.err) : r.state === 'waiting' ? (r.err && !/^Waiting/.test(r.err) ? V.t('Trying again: {why}', { why: V.tm(r.err) }) : V.t('Waiting for a free connection')) : bad;
-    return '<li class="sv-t s-' + r.state + (bad && r.again ? ' sv-two' : '') + '"><button class="sv-tb" data-d="' + (on ? 'watch' : 'about') + '" data-id="' + V.esc(r.id) + '">' + (on && r.grow ? '<span class="sv-ti">' + artOf(r, 'art') + V.icon('play') + '</span>' : '<span class="sv-ti">' + artOf(r, 'art') + '</span>') +
+    return '<li class="sv-t s-' + r.state + (bad && r.again ? ' sv-two' : '') + '" data-more="' + (r.more || 0) + '"><button class="sv-tb" data-d="' + (on ? 'watch' : 'about') + '" data-id="' + V.esc(r.id) + '">' + (on && r.grow ? '<span class="sv-ti">' + artOf(r, 'art') + V.icon('play') + '</span>' : '<span class="sv-ti">' + artOf(r, 'art') + '</span>') +
       '<span class="sv-m"><b class="truncate">' + V.esc(t) + (r.st ? ' <span class="dim">' + V.esc(r.st) + '</span>' : '') + '</b><span class="truncate dim">' + (r.who ? V.esc(r.who) + ' · ' : '') + sub + '</span>' + (err ? '<span class="sv-err">' + V.esc(err) + '</span>' : '') +
       (r.state === 'recording' ? '<span class="bar"><i style="width:' + pct(r) + '%"></i></span>' : '') + '</span></button>' +
+      (r.state === 'recording' ? '<button class="icon-btn sm" data-d="longer" data-id="' + V.esc(r.id) + '" aria-haspopup="menu" aria-label="' + V.esc(V.t('Record longer') + ' ' + t) + '" title="' + V.t('Record longer') + '">' + V.icon('clock') + '</button>' : '') +
       (r.state === 'recording' || (r.state === 'waiting' && r.started) ? '<button class="btn sm" data-d="stop" data-id="' + V.esc(r.id) + '">' + V.t('Stop') + '</button>' : r.state === 'saving' || V.tvMode ? '' : X('del', r.id, V.t('Don’t record') + ' ' + t, 'x')) +
       (bad && r.again ? '<button class="btn sm sv-again" data-d="again" data-id="' + V.esc(r.id) + '">' + V.icon('swap') + ' ' + V.t('{when} instead', { when: V.esc(V.fmtDay(r.again.s) + ' ' + V.fmtClock(r.again.s)) }) + '</button>' : '') + '</li>';
   };
   /** Recorded: a programme as one picture. */
   var card = function (g, edit) {
     var r = D.nextOf(g), n = g.items.length, fresh = g.items.filter(function (x) { return !seen(x); }).length, x = n === 1 ? partOf(r) : 0;
-    var sub = n > 1 ? V.tn(n, '{n} recording', '{n} recordings') + (fresh && fresh < n ? ' · ' + V.t('{n} not seen', { n: fresh }) : !fresh ? ' · ' + V.t('Watched') : '') : [stateLine(r), V.fmtDay(r.s), chan(r)].filter(Boolean).join(' · ');
+    var sub = n > 1 ? V.tn(n, '{n} recording', '{n} recordings') + (fresh && fresh < n ? ' · ' + V.t('{n} not seen', { n: fresh }) : !fresh ? ' · ' + V.t('Watched') : '') : [stateLine(r), r.miss ? V.t('{n} min missing', { n: r.miss }) : '', V.fmtDay(r.s), chan(r)].filter(Boolean).join(' · ');
     return '<li class="sv-c' + (n > 1 ? ' many' : '') + (fresh ? '' : ' seen') + '"><button class="sv-cb" data-d="' + (edit ? 'rm' : n > 1 ? 'open' : 'play') + '" data-g="' + V.esc(g.id) + '" data-id="' + V.esc(r.id) + '" aria-label="' + V.esc((edit ? V.t('Remove') + ' ' : n > 1 ? '' : V.t('Play') + ' ') + g.t + ', ' + sub) + '">' +
       '<span class="sv-pic">' + artOf(r, 'art') + (n > 1 ? '<span class="sv-n num">' + n + '</span>' : '<span class="sv-len num">' + V.esc(V.fmtLen(lenOf(r))) + '</span>') + (g.items.some(function (y) { return y.keep; }) ? '<span class="sv-k">' + V.icon('bookmark') + '</span>' : '') +
       (edit ? '<span class="sv-rm">' + V.icon('trash') + '</span>' : n > 1 ? '' : '<span class="sv-go">' + V.icon('play') + '</span>') + (x ? '<span class="bar"><i style="width:' + Math.round(x * 100) + '%"></i></span>' : '') + '</span>' +
@@ -350,9 +357,9 @@
   /** One of a programme's recordings, on that programme's own page. */
   var rowOf = function (r) {
     var name = r.st || r.ep || V.fmtDay(r.s) + ' ' + V.fmtClock(r.s), x = partOf(r), st = stateLine(r);
-    var meta = [r.st && r.ep ? r.ep : '', r.st || r.ep ? V.fmtDay(r.s) + ' ' + V.fmtClock(r.s) : '', chan(r), V.fmtLen(lenOf(r)), r.size ? V.fmtSize(r.size) : '', r.drops ? V.t('the stream dropped {count}', { count: V.plural(r.drops, 'time') }) : ''].filter(Boolean).join(' · ');
+    var meta = [r.st && r.ep ? r.ep : '', r.st || r.ep ? V.fmtDay(r.s) + ' ' + V.fmtClock(r.s) : '', chan(r), V.fmtLen(lenOf(r)), r.size ? V.fmtSize(r.size) : '', r.drops ? V.t('the stream dropped {count}', { count: V.plural(r.drops, 'time') }) : ''].filter(Boolean).join(' · '), miss = r.miss ? V.t('{n} min missing', { n: r.miss }) : '';
     return '<li class="sv-e' + (seen(r) ? ' seen' : '') + '"><button class="sv-eb" data-d="play" data-id="' + V.esc(r.id) + '" aria-label="' + V.t('Play') + ' ' + V.esc(name) + '"><span class="sv-pic">' + artOf(r, 'art', true) + '<span class="sv-go">' + V.icon('play') + '</span>' + (x ? '<span class="bar"><i style="width:' + Math.round(x * 100) + '%"></i></span>' : '') + '</span>' +
-      '<span class="sv-m"><b>' + V.esc(name) + '</b><span class="dim">' + (st ? '<b class="sv-st">' + V.esc(st) + '</b> · ' : '') + V.esc(meta) + '</span>' + (r.d ? '<span class="dim clamp2 sv-d">' + V.esc(r.d) + '</span>' : '') + '</span></button>' +
+      '<span class="sv-m"><b>' + V.esc(name) + '</b><span class="dim">' + (st ? '<b class="sv-st">' + V.esc(st) + '</b> · ' : '') + V.esc(meta) + '</span>' + (miss ? '<span class="sv-err">' + V.esc(miss) + '</span>' : '') + (r.d ? '<span class="dim clamp2 sv-d">' + V.esc(r.d) + '</span>' : '') + '</span></button>' +
       '<span class="sv-ea"><button class="icon-btn sm' + (r.keep ? ' on' : '') + '" data-d="keep" data-id="' + V.esc(r.id) + '" aria-pressed="' + !!r.keep + '" aria-label="' + V.t('Keep (never delete automatically)') + '" title="' + (r.keep ? V.t('Kept') : V.t('Keep')) + '">' + V.icon('bookmark') + '</button>' + X('del', r.id, V.t('Delete') + ' ' + name, 'trash') + '</span></li>';
   };
   var ruleTile = function (x) {
@@ -497,6 +504,7 @@
       if (a === 'play') D.play(r);
       else if (a === 'watch') { if (r.grow) D.play(r); else if (r.state === 'saving') V.toast(V.t('It’s being saved. Try again in a moment.')); else if (V.entry(r.k)) V.play(V.entry(r.k)); }
       else if (a === 'about') { var c = V.entry(r.k); if (c) { if (V.openLater) V.openLater(c, asProg(r)); else V.programmeDialog(c, r); } else once(unrecord(r)); }
+      else if (a === 'longer') D.longer(b, r);
       else if (a === 'stop') once(D.stop(r));
       else if (a === 'del') once(D.cancel(r));
       else if (a === 'keep') once(D.keep(r));

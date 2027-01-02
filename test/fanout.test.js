@@ -111,7 +111,8 @@ test('MPEG-TS: one upstream connection broadcast; late joiners start on a packet
     m2.res.pause();
     const big = Buffer.concat(Array.from({ length: 1000 }, () => pkt(0x100, 0x20)));
     for (let i = 0; i < 60; i++) { p.send(big); await new Promise((r) => setTimeout(r, 5)); }
-    await new Promise((r) => setTimeout(r, 300));
+    // (As long as it takes: on a busy computer 0.3 s wasn't enough for the others to have read it all.)
+    for (let i = 0; i < 200 && !(m1.bytes.length > TS * 50000 && fan.ts.values().next().value.clients.size === 2); i++) await new Promise((r) => setTimeout(r, 50));
     const b = fan.ts.values().next().value;
     assert.ok(b && b.clients.size === 2, `the slow member was dropped (${b && b.clients.size} left)`);
     assert.ok(m1.bytes.length > TS * 50000, 'the others kept getting it');

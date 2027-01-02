@@ -60,8 +60,8 @@ html.tv .view-wishlist .grid { grid-template-columns: repeat(7, minmax(0, 1fr));
 .vw-bar { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; position: relative; outline-offset: 1px; }
 .vw-bar i { display: block; position: relative; z-index: 1; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 0; opacity: .82; transition: opacity .15s; }
 .vw-bar.mark i { opacity: 1; }
-.vw-bar small { display: block; text-align: center; color: var(--faint); font-size: .72rem; line-height: 1.6; height: 1.6em; white-space: nowrap; overflow: visible; }
-.vw-bar::before { content: ''; position: absolute; left: 0; right: 0; bottom: 1.6em; border-bottom: 1px solid var(--line); }
+.vw-bar small { flex: none; display: block; text-align: center; color: var(--faint); font-size: .72rem; line-height: 1.6; height: 1.6em; white-space: nowrap; overflow: visible; }
+.vw-bar::before { content: ''; position: absolute; left: 0; right: 0; bottom: 1.152rem; border-bottom: 1px solid var(--line); }
 .vw-tip { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; font-size: .78rem; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; z-index: 3; box-shadow: var(--shadow); }
 .vw-tip { display: none; }
 .vw-bar:hover .vw-tip, .vw-bar:focus .vw-tip { display: block; opacity: 1; }
@@ -71,6 +71,7 @@ html.tv .view-wishlist .grid { grid-template-columns: repeat(7, minmax(0, 1fr));
 .vw-bar:last-child .vw-tip { left: auto; right: 0; transform: none; }
 .vw-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .6rem 1.4rem; margin-top: 1.2rem; }
 .vw-li { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; min-width: 0; }
+.vw-li > span { min-width: 0; }
 .vw-li a { text-decoration: none; }
 .vw-li a:hover { text-decoration: underline; }
 .vw-meter { height: 6px; border-radius: 3px; background: var(--card2); margin-top: .3rem; overflow: hidden; }
@@ -86,6 +87,7 @@ html.tv .view-wishlist .grid { grid-template-columns: repeat(7, minmax(0, 1fr));
   .vw-tile { padding: .8rem .9rem; }
   .vw-bars { height: 8.5rem; }
   .vw-bars.hours small { font-size: .65rem; }
+  .vw-bars.hours .vw-bar::before { bottom: 1.04rem; }
 }
 
 /* ---- Year in review: a few big cards */

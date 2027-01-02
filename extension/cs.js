@@ -24,7 +24,10 @@
           return;
         }
         try { if (sessionStorage.getItem(asked)) return; sessionStorage.setItem(asked, '1'); } catch (e) {}
-        if (window.confirm('Direct Streams helper: is ' + location.hostname + ' your own IPTV app?\n\nOK lets this site play streams straight from the providers. Only say yes to a site you run or trust.')) send({ allow: true });
+        // (In the language of the app's page: the one it asks about.)
+        var words = /^fr/i.test(document.documentElement.lang || '') ? 'Assistant de diffusion directe\u00a0: ' + location.hostname + ' est-il votre propre site IPTV\u00a0?\n\nOK permet à ce site de lire les flux directement depuis les fournisseurs. N’acceptez que pour un site que vous gérez ou auquel vous faites confiance.'
+          : 'Direct Streams helper: is ' + location.hostname + ' your own IPTV app?\n\nOK lets this site play streams straight from the providers. Only say yes to a site you run or trust.';
+        if (window.confirm(words)) send({ allow: true });
       });
     } catch (e) {}
   };

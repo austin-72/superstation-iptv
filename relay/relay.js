@@ -22,7 +22,7 @@
 // Films and episodes (the server marks them) are fetched whole, as fast as the provider sends them, onto this
 // machine's disk, and played from there: seeking is instant, and once the file is here the provider connection is
 // free for someone else (the server asks /downloads which ones are finished). Seeking ahead of the download makes the
-// relay jump there first. The server can also send a newer relay.js (Admin → Stream relay → Update the relay).
+// relay jump there first. The server can also send a newer relay.js (Admin → Network & proxies → Stream relay).
 //
 // How films and episodes are handled is set in the app (Admin → Network & proxies → Stream relay → Films and
 // episodes): the server sends those settings here (/settings, signed with the secret) and this relay keeps them in
@@ -41,8 +41,9 @@ const fs = require('fs');
 const os = require('os');
 const pathMod = require('path');
 const vm = require('vm');
+const zlib = require('zlib');
 
-const VERSION = '9';
+const VERSION = '10';
 const SECRET = process.env.RELAY_SECRET || '';
 const PORT = Number(process.env.PORT) || 8090;
 const PROXY_PORT = Number(process.env.PROXY_PORT) || 0;
@@ -69,6 +70,16 @@ function seal(o) {
   const body = Buffer.concat([c.update(text, 'utf8'), c.final()]);
   return Buffer.concat([iv, body, c.getAuthTag()]).toString('base64url');
 }
+// (3.4.0: a channel that's still on when its address runs out goes on, for a day at most: each of its pieces is asked for
+// with the same expiry as the playlist's, and one left on all day stopped after twelve hours with "the provider refused".
+// Asked for within the ten minutes before, that is: anything else that has run out is refused, as ever.)
+const inUse = new Map(); // an expiry → when something with it was last asked for
+function stillGood(e) {
+  const now = Date.now() / 1000;
+  if (e <= now && !(now - (inUse.get(e) || 0) < 600 && now - e < 86400)) return false;
+  if (e - now < 1200) { inUse.set(e, now); if (inUse.size > 300) for (const [x, t] of inUse) if (now - t > 600) inUse.delete(x); }
+  return true;
+}
 function open(token) {
   try {
     const b = Buffer.from(token, 'base64url');
@@ -76,7 +87,7 @@ function open(token) {
     const d = crypto.createDecipheriv('aes-256-gcm', KEY, b.subarray(0, 12));
     d.setAuthTag(b.subarray(b.length - 16));
     const o = JSON.parse(Buffer.concat([d.update(b.subarray(12, b.length - 16)), d.final()]).toString('utf8'));
-    if (!o || typeof o.u !== 'string' || !/^https?:\/\//i.test(o.u) || !(o.e > Date.now() / 1000)) return null;
+    if (!o || typeof o.u !== 'string' || !/^https?:\/\//i.test(o.u) || !(o.e > 0) || !stillGood(o.e)) return null;
     return o;
   } catch { return null; }
 }
@@ -100,12 +111,49 @@ function isPrivate(ip) {
   if (m4) return isPrivate(m4[1] || [parseInt(m4[2], 16) >> 8, parseInt(m4[2], 16) & 255, parseInt(m4[3], 16) >> 8, parseInt(m4[3], 16) & 255].join('.'));
   return x === '::1' || x === '::' || x.startsWith('fc') || x.startsWith('fd') || /^fe[89ab]/.test(x) || x.startsWith('::ffff:') || x.startsWith('64:ff9b:');
 }
+// (3.4.0: names are kept a minute once looked up, and for an hour when they can't be looked up again. Every piece of a
+// channel had its provider's name looked up twice: a name server that didn't answer for a moment stopped the channel —
+// and answered "only public internet addresses", a 403, which the player took for the provider refusing the account —
+// and each lookup waiting for it held one of the four threads the films on disk are read with, so those stopped too.)
+const NAME_FRESH = 60e3, NAME_KEPT = 3600e3, NAME_WAIT = 2000;
+const names = new Map(); // host → { list, at, asking, good }
+const bare = (host) => String(host).replace(/^\[|\]$/g, '');
+const noName = (e) => Object.assign(new Error('The provider’s address couldn’t be looked up just now'), { code: (e && e.code) || 'EAI_AGAIN', status: 502 });
+/** A name's addresses ([{ address, family }]); rejects (502) when it can't be looked up and isn't known from before. */
+function addressesOf(host) {
+  let n = names.get(host);
+  if (!n) { if (names.size > 500) names.clear(); names.set(host, n = { list: null, at: 0, asking: null }); }
+  const age = Date.now() - n.at;
+  if (n.list && age < NAME_FRESH) return Promise.resolve(n.list);
+  if (!n.asking) {
+    n.asking = new Promise((ok, no) => dns.lookup(host, { all: true }, (e, all) => (!e && all && all.length ? ok(all) : no(noName(e)))))
+      .then((all) => { n.list = all; n.at = Date.now(); return goodFirst(n); }).finally(() => { n.asking = null; });
+  }
+  if (!n.list || age > NAME_KEPT) return n.asking;
+  // (Known from before: a moment's wait for the new answer, else the old one.)
+  const old = n.list;
+  let t;
+  return Promise.race([n.asking.catch(() => old), new Promise((ok) => { t = setTimeout(ok, NAME_WAIT, old); })]).finally(() => clearTimeout(t));
+}
+/** The address that answered last comes first: one of several that doesn't work isn't waited for at every request. */
+function goodFirst(n) { const i = n.good ? n.list.findIndex((x) => x.address === n.good) : 0; if (i > 0) n.list = [n.list[i], ...n.list.filter((x, j) => j !== i)]; return n.list; }
+/** It answered from this address, or (none) its addresses didn't take a connection: looked up afresh the next time. */
+function nameWorked(host, address) {
+  const n = names.get(bare(host));
+  if (!n || !n.list) return;
+  if (address) { if (n.good !== address) { n.good = address; goodFirst(n); } } else { n.good = ''; n.at = Math.min(n.at, Date.now() - NAME_FRESH); }
+}
+// (An address of several gets 0.6 s to take the connection before the next one is tried, not Node's 0.25: a provider far
+// away — through a VPN, say — needs longer than that, and with an IPv6 address this machine can't reach behind it, every
+// connection failed.)
+if (net.setDefaultAutoSelectFamilyAttemptTimeout) net.setDefaultAutoSelectFamilyAttemptTimeout(600);
+/** Is this address (or every address of this name) on the public internet? Rejects when the name can't be looked up. */
 async function publicHost(host) {
   if (ALLOW_PRIVATE) return true;
-  host = host.replace(/^\[|\]$/g, '');
+  host = bare(host);
   if (net.isIP(host)) return !isPrivate(host);
   if (/^localhost$|\.localhost$|\.local$|\.lan$|\.internal$/i.test(host)) return false;
-  try { const all = await dns.promises.lookup(host, { all: true }); return all.length > 0 && all.every((r) => !isPrivate(r.address)); } catch { return false; }
+  return (await addressesOf(host)).every((r) => !isPrivate(r.address));
 }
 
 /**
@@ -115,12 +163,12 @@ async function publicHost(host) {
  */
 function safeLookup(host, options, cb) {
   if (typeof options === 'function') { cb = options; options = {}; }
-  dns.lookup(host, options, (err, addr, fam) => {
-    if (err) return cb(err);
-    const list = Array.isArray(addr) ? addr.map((r) => r.address) : [addr];
-    if (!ALLOW_PRIVATE && list.some((x) => isPrivate(x))) return cb(Object.assign(new Error('Only public internet addresses can be relayed'), { code: 'EPRIVATE', status: 403 }));
-    cb(null, addr, fam);
-  });
+  addressesOf(host).then((all) => {
+    if (!ALLOW_PRIVATE && all.some((x) => isPrivate(x.address))) return cb(Object.assign(new Error('Only public internet addresses can be relayed'), { code: 'EPRIVATE', status: 403 }));
+    const fam = Number(options && options.family) || 0, list = fam ? all.filter((x) => x.family === fam) : all;
+    if (!list.length) return cb(noName());
+    if (options && options.all) cb(null, list); else cb(null, list[0].address, list[0].family);
+  }, cb);
 }
 
 // ---------------------------------------------------------------- through a proxy (when the server asks for one)
@@ -196,10 +244,13 @@ function tunnel(proxyUrl, host, port, timeout = 20000) {
 }
 /** The proxy's own address must be on the public internet too (unless RELAY_ALLOW_PRIVATE). */
 async function proxyOk(proxyUrl) {
-  try { const p = new URL(proxyUrl); return /^(https?|socks5h?):$/i.test(p.protocol) && (await publicHost(p.hostname)); } catch { return false; }
+  let p;
+  try { p = new URL(proxyUrl); } catch { return false; }
+  return /^(https?|socks5h?):$/i.test(p.protocol) && publicHost(p.hostname);
 }
 
 // ---------------------------------------------------------------- fetching from the provider
+const SILENT = Number(process.env.RELAY_SILENT_MS) || 20000; // a provider that sends nothing for this long is given up on
 // signal: the viewer has gone: the request is dropped at once, not when the provider answers (up to 20 s later) — it
 // held one of the account's connections meanwhile, and the channel they had zapped to was refused.
 function get(url, { method = 'GET', headers = {}, hops = 0, proxy = '', signal = null, again = false } = {}) {
@@ -212,7 +263,7 @@ function get(url, { method = 'GET', headers = {}, hops = 0, proxy = '', signal =
     check.then(async (ok) => { try {
       if (!ok) return reject(Object.assign(new Error(proxy ? 'That proxy (or address) can’t be used' : 'Only public internet addresses can be relayed'), { status: 403 }));
       const mod = u.protocol === 'https:' ? https : http;
-      let opts = { method, headers, timeout: 20000, lookup: safeLookup };
+      let opts = { method, headers, timeout: SILENT, lookup: safeLookup };
       let target = u;
       if (proxy) {
         const p = new URL(proxy);
@@ -221,7 +272,7 @@ function get(url, { method = 'GET', headers = {}, hops = 0, proxy = '', signal =
           const auth = p.username ? { 'Proxy-Authorization': `Basic ${Buffer.from(`${decodeURIComponent(p.username)}:${decodeURIComponent(p.password)}`).toString('base64')}` } : {};
           const pmod = p.protocol === 'https:' ? https : http;
           target = null;
-          opts = { method, host: p.hostname, port: Number(p.port) || (p.protocol === 'https:' ? 443 : 8080), path: u.href, headers: { Host: u.host, ...headers, ...auth }, timeout: 20000, agent: false };
+          opts = { method, host: p.hostname, port: Number(p.port) || (p.protocol === 'https:' ? 443 : 8080), path: u.href, headers: { Host: u.host, ...headers, ...auth }, timeout: SILENT, agent: false };
           return finish(pmod.request(opts, onRes));
         }
         let sock, conn;
@@ -239,6 +290,7 @@ function get(url, { method = 'GET', headers = {}, hops = 0, proxy = '', signal =
       }
       finish(mod.request(target, opts, onRes));
       function onRes(res) { try {
+        if (!proxy && res.socket) nameWorked(u.hostname, res.socket.remoteAddress);
         // (The proxy itself said no to the sign-in: a 407 would confuse players, which treat it as their own proxy's.)
         if (proxy && res.statusCode === 407) { res.resume(); return reject(Object.assign(new Error('Proxy: it wants a different username or password'), { status: 502 })); }
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 6) {
@@ -250,13 +302,26 @@ function get(url, { method = 'GET', headers = {}, hops = 0, proxy = '', signal =
         resolve(res);
       } catch (e) { res.resume(); reject(Object.assign(e instanceof Error ? e : new Error(String(e)), { status: 502 })); } } // (a bad redirect)
       function finish(req) {
-        req.on('timeout', () => req.destroy(new Error('The provider didn’t answer in time')));
+        // (3.4.0: not when it's the viewer who takes nothing just now — paused, or with enough ready: every twenty seconds
+        // of that cut a film that's only passed on, and a new connection was opened for the rest of it. Two minutes of it,
+        // at most: a phone that's gone without a word mustn't hold the account.)
+        let rests = 0, at = 0;
+        const silent = () => {
+          const r = req.res, s = req.socket;
+          if (r && s && !s.destroyed && r.isPaused()) {
+            if (s.bytesRead !== at) { at = s.bytesRead; rests = 0; }
+            if (++rests < 6) { s.setTimeout(SILENT); s.once('timeout', silent); req.once('close', () => s.removeListener('timeout', silent)); return; }
+          }
+          req.destroy(new Error('The provider didn’t answer in time'));
+        };
+        req.on('timeout', silent);
         const gone = () => req.destroy(new Error('The viewer left'));
         if (signal) { if (signal.aborted) gone(); else { signal.addEventListener('abort', gone, { once: true }); req.once('close', () => signal.removeEventListener('abort', gone)); } }
         req.on('error', (e) => {
           // (A connection kept open from the last request that the provider closed just as this one was sent — between
           // two pieces of a channel: nothing is wrong, so asked once more on a new one, not answered with a failure.)
           if (req.reusedSocket && !again && !req.res && /^(ECONNRESET|EPIPE)$/.test(e.code || '') && !(signal && signal.aborted)) return get(url, { method, headers, hops, proxy, signal, again: true }).then(resolve, reject);
+          if (!proxy && !req.res && !(signal && signal.aborted)) nameWorked(u.hostname, '');
           reject(proxy ? Object.assign(new Error((e && e.message) || 'The proxy failed'), { status: 502 }) : e);
         });
         req.end();
@@ -264,6 +329,28 @@ function get(url, { method = 'GET', headers = {}, hops = 0, proxy = '', signal =
       // (A header the request can't carry, and the like: an answer, not a promise that never settles.)
     } catch (e) { reject(Object.assign(e instanceof Error ? e : new Error(String(e)), { status: 502 })); } }, reject);
   });
+}
+
+// Logins whose connection was just let go of → when. (3.4.0: on an account of one, the next channel is asked for a moment
+// after the last one was closed, and a provider that hasn't noticed yet refuses it: every other quick change of channel
+// ended on "the provider refused this stream", or on another copy. Refused that soon after, it's asked again, for up to
+// three seconds. Never beside another connection: the last one is closed.)
+const letGo = new Map(), strict = new Map(); // (strict: logins that refused like that: when, so the next isn't asked too soon to begin with)
+const noteLeft = (u) => { const l = loginOf(u); if (l) { if (letGo.size > 500) letGo.clear(); letGo.set(l, Date.now()); } };
+async function getNext(u, opts) {
+  const l = loginOf(u), since = () => Date.now() - (letGo.get(l) || 0);
+  if (l && since() < 2 * SEEN && Date.now() - (strict.get(l) || 0) < 3600e3) await new Promise((ok) => setTimeout(ok, 2 * SEEN - since()));
+  let up = await get(u, opts);
+  for (const ms of [250, 500, 900, 1300]) {
+    if (!l || ![401, 403, 429, 456, 458, 503, 509].includes(up.statusCode)) return up;
+    // (Or it's still open here: whoever it was is being told to stop, for this one to take over. Three quarters of a second.)
+    if ([...active].some((x) => x.login === l) ? ms > 500 : since() > 4000) return up;
+    up.destroy();
+    await new Promise((ok) => setTimeout(ok, ms));
+    if (since() < 4000) { if (strict.size > 500) strict.clear(); strict.set(l, Date.now()); }
+    up = await get(u, opts); // (the viewer gone meanwhile: that throws)
+  }
+  return up;
 }
 
 const isPlaylist = (res, url, head) => /mpegurl/i.test(res.headers['content-type'] || '') || /\.m3u8?(\?|$)/i.test(url) || /^\s*#EXTM3U/.test(head);
@@ -295,7 +382,7 @@ async function relay(req, res, o) {
   const gone = () => left.abort();
   res.on('close', gone);
   if (makeWay(o.u)) await new Promise((ok) => setTimeout(ok, SEEN));
-  try { up = await get(o.u, { method: req.method === 'HEAD' ? 'HEAD' : 'GET', headers, proxy: o.p || '', signal: left.signal }); } catch (e) {
+  try { up = await getNext(o.u, { method: req.method === 'HEAD' ? 'HEAD' : 'GET', headers, proxy: o.p || '', signal: left.signal }); } catch (e) {
     if (res.destroyed || res.writableEnded) return;
     res.writeHead(e.status || 502, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end(e.message || 'The provider couldn’t be reached');
@@ -303,9 +390,10 @@ async function relay(req, res, o) {
   finally { res.off('close', gone); } // (from here on, the answer itself is let go of)
   // The viewer left (zapped away) while the provider was answering: let go of the provider at once.
   if (res.destroyed || req.destroyed) { up.destroy(); return; }
-  res.on('close', () => { if (!res.writableFinished) up.destroy(); });
+  up.login = loginOf(o.u);
+  res.on('close', () => { if (!res.writableFinished) up.destroy(); if (up.statusCode < 400) noteLeft(o.u); });
   const ct = up.headers['content-type'] || '';
-  const headersOut = () => { const h = { 'Cache-Control': up.headers['cache-control'] || 'no-store' }; for (const k of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag']) if (up.headers[k]) h[k] = up.headers[k]; return h; };
+  const headersOut = () => { const h = { 'Cache-Control': up.headers['cache-control'] || 'no-store' }; for (const k of ['content-type', 'content-length', 'content-range', 'content-encoding', 'accept-ranges', 'last-modified', 'etag']) if (up.headers[k]) h[k] = up.headers[k]; return h; };
   // Playlists: read (they're small), rewrite, send. Recognised by type, name, or their first bytes.
   // ("bytes=0-" is the whole thing: ffmpeg asks for playlists that way, and they went back unrewritten.)
   const maybe = up.statusCode < 400 && req.method !== 'HEAD' && (!req.headers.range || /^bytes=0-$/i.test(String(req.headers.range).trim())) && !/^(video|audio|image)\//i.test(ct);
@@ -325,7 +413,10 @@ async function relay(req, res, o) {
       const chunks = first ? [first] : []; let size = first ? first.length : 0;
       up.resume();
       for await (const c of up) { size += c.length; if (size > MAX_PLAYLIST) { up.destroy(); res.writeHead(502); return res.end('Playlist too big'); } chunks.push(c); }
-      const text = Buffer.concat(chunks).toString('utf8');
+      let raw = Buffer.concat(chunks);
+      // (Packed though nobody asked for that, as some send it: 3.4.0. It was read as if it weren't, and the channel never played.)
+      if (raw[0] === 0x1f && raw[1] === 0x8b) { try { raw = zlib.gunzipSync(raw, { maxOutputLength: MAX_PLAYLIST }); } catch { res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('The provider’s playlist can’t be read'); } }
+      const text = raw.toString('utf8');
       const out = Buffer.from(isPlaylist(up, up.finalUrl, text.slice(0, 200)) ? rewrite(text, up.finalUrl, o) : text);
       res.writeHead(up.statusCode === 206 ? 200 : up.statusCode, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': out.length, 'Cache-Control': 'no-store' });
       return res.end(out);
@@ -373,8 +464,9 @@ const MIN_RUN = Number(process.env.RELAY_MIN_RUN_MS) || 20000; // a download kee
 const SWAP = Number(process.env.RELAY_SWAP_S) || 240;    // …and gives it up early to a viewer this much further behind
 const SEEN = 150;                       // ms before an account's last free connection is used again (the provider must see the old one go)
 const GUESS_LEN = 6600;                // a film's length when the server doesn't know it (1 h 50)
+const STUCK = Number(process.env.RELAY_STUCK_MS) || 8000; // a film's download that sends nothing for this long, with a viewer waiting: asked for again
 const SETTLED = Number(process.env.RELAY_STRAIN_AFTER_MS) || 20000; // (waiting just after starting or seeking isn't struggling)
-// ---- what the admin chose (Admin → Stream relay → Films and episodes): sent by the server, kept on this disk
+// ---- what the admin chose (Admin → Network & proxies → Films and episodes on the relay): sent by the server, kept on this disk
 const SETTINGS_FILE = pathMod.join(CACHE_DIR, 'relay-settings.json');
 const DEFAULTS = {
   mode: 'disk',                                   // 'disk': fetched onto this disk and played from it; 'pass': just passed on
@@ -452,6 +544,12 @@ class Whole {
   }
   headers() { return { 'User-Agent': 'VLC/3.0.21 LibVLC/3.0.21', Accept: '*/*', ...(this.o.h || {}) }; }
   chunkHave(i) { return !!(this.have && this.have[i]); }
+  /**
+   * Far too little for what it should be: two hours in a few megabytes. What many providers send in place of any film when
+   * the account has run out, or is in use elsewhere, is a minute of video saying so, and nothing else tells it apart.
+   * (3.4.0: that was kept as the film, for six hours or for days: with the account renewed, the film still was that notice.)
+   */
+  notice() { return this.size > 0 && (this.len >= 300 ? this.size / this.len < 16e3 : !this.len && this.size < 10e6); }
   /** Bytes a second of the film (its size over its length). */
   bps() { return this.size / (this.len || GUESS_LEN) || 1; }
   // ---- the pieces on disk
@@ -461,7 +559,7 @@ class Whole {
     if (fd != null) { this.fds.delete(b); this.fds.set(b, fd); return fd; }
     fd = fs.openSync(this.blockFile(b), fs.constants.O_RDWR | fs.constants.O_CREAT, 0o600);
     this.fds.set(b, fd);
-    if (this.fds.size > 12) { const [ob, ofd] = this.fds.entries().next().value; this.fds.delete(ob); try { fs.closeSync(ofd); } catch {} }
+    if (this.fds.size > 12) { const [ob, ofd] = this.fds.entries().next().value; this.fds.delete(ob); this.shut(ofd); }
     return fd;
   }
   /** Writes buf at byte pos of the film (across pieces as needed). */
@@ -472,7 +570,8 @@ class Whole {
         const p = pos + off, b = Math.floor(p / BLOCK), n = Math.min(buf.length - off, (b + 1) * BLOCK - p);
         let fd;
         try { fd = this.fdOf(b); } catch (e) { return no(e); }
-        fs.write(fd, buf, off, n, p - b * BLOCK, (err) => (err ? no(err) : step(off + n)));
+        this.using = (this.using || 0) + 1;
+        fs.write(fd, buf, off, n, p - b * BLOCK, (err) => { this.used(); if (err) no(err); else step(off + n); });
       };
       step(0);
     });
@@ -481,12 +580,18 @@ class Whole {
   readAt(buf, n, pos) {
     const b = Math.floor(pos / BLOCK);
     n = Math.min(n, (b + 1) * BLOCK - pos);
-    return new Promise((ok, no) => { let fd; try { fd = this.fdOf(b); } catch (e) { return no(e); } fs.read(fd, buf, 0, n, pos - b * BLOCK, (err, k) => (err ? no(err) : ok(k))); });
+    return new Promise((ok, no) => { let fd; try { fd = this.fdOf(b); } catch (e) { return no(e); } this.using = (this.using || 0) + 1; fs.read(fd, buf, 0, n, pos - b * BLOCK, (err, k) => { this.used(); if (err) no(err); else ok(k); }); });
   }
+  /**
+   * Closes one of its files: once nothing is being read or written in any of them. (3.4.0: closed while another was still
+   * reading — two pictures of the seek bar side by side —, its number was the next file's, and that read came from there.)
+   */
+  shut(fd) { if (this.using) (this.late || (this.late = [])).push(fd); else { try { fs.closeSync(fd); } catch {} } }
+  used() { if (!--this.using && this.late) { const l = this.late; this.late = null; for (const fd of l) this.shut(fd); } }
   /** Deletes one piece: its MBs are no longer here. */
   dropBlock(b) {
     const fd = this.fds.get(b);
-    if (fd != null) { try { fs.closeSync(fd); } catch {} this.fds.delete(b); }
+    if (fd != null) { this.shut(fd); this.fds.delete(b); }
     try { fs.unlinkSync(this.blockFile(b)); } catch {}
     let n = 0;
     for (let i = (b * BLOCK) / CHUNK; i < Math.min(this.chunks, ((b + 1) * BLOCK) / CHUNK); i++) if (this.have[i]) { this.have[i] = 0; this.haveCount--; n++; }
@@ -571,7 +676,7 @@ class Whole {
       // see it go. Refused, this film was only passed on — not kept here, so each jump in it went to the provider.)
       if (makeWay(this.o.u) || Date.now() - (freedAt.get(this.acct) || 0) < SEEN) await new Promise((ok) => setTimeout(ok, SEEN));
       this.first = new AbortController();
-      const up = await get(this.o.u, { headers: { ...this.headers(), Range: `bytes=${from}-` }, proxy: this.o.p || '', signal: this.first.signal });
+      const up = await getNext(this.o.u, { headers: { ...this.headers(), Range: `bytes=${from}-` }, proxy: this.o.p || '', signal: this.first.signal });
       const ct = up.headers['content-type'] || '';
       let total = 0;
       if (up.statusCode === 206) { const m = /\/(\d+)\s*$/.exec(up.headers['content-range'] || ''), st = /^\s*bytes\s+(\d+)-/i.exec(up.headers['content-range'] || ''); total = m && st && Number(st[1]) === from ? Number(m[1]) : 0; } // (not where it was asked: not kept whole)
@@ -603,7 +708,7 @@ class Whole {
         if (r.at + buf.length > nb && nb < this.size && this.have[nb / CHUNK]) { buf = buf.subarray(0, nb - r.at); r.last = true; }
       }
       const pos = r.at;
-      r.at += buf.length;
+      r.at += buf.length; r.cameAt = Date.now();
       up.pause();
       // (Writes still queued when the run was stopped are dropped: the part may already be deleted as watched,
       // or being fetched by another run.)
@@ -638,7 +743,7 @@ class Whole {
     up.on('close', () => writing.then(() => { if (this.run === r && !r.stop) { this.errors++; this.endRun(r, true); } }));
   }
   /** Lets go of the open pieces (they're opened again when needed): a finished film, or nobody watching. */
-  closeFds() { for (const fd of this.fds.values()) { try { fs.closeSync(fd); } catch {} } this.fds.clear(); }
+  closeFds() { for (const fd of this.fds.values()) this.shut(fd); this.fds.clear(); }
   /**
    * Nobody reading: after a while (the admin's choice, 2 minutes to start with) the download stops, so the provider
    * connection is free again — or, when the admin chose so, it carries on to the end.
@@ -649,13 +754,17 @@ class Whole {
     if (CFG.idle < 0) { if (this.done) this.closeFds(); else if (!this.run) this.next(); return; }
     this.idleTimer = setTimeout(() => { if (!this.readers.size) { if (this.run) this.stopRun(); this.closeFds(); } }, CFG.idle);
   }
-  stopRun() { if (this.run) { freedAt.set(this.acct, Date.now()); this.run.stop = true; try { this.run.up.destroy(); } catch {} this.run = null; } this.holdSince = 0; kick(); }
+  stopRun() { if (this.run) { freedAt.set(this.acct, Date.now()); noteLeft(this.o.u); this.run.stop = true; try { this.run.up.destroy(); } catch {} this.run = null; } this.holdSince = 0; kick(); }
   endRun(r, broken) {
     r.stop = true; try { r.up.destroy(); } catch {}
     if (this.run === r) this.run = null;
     if (this.missingFrom(this.floor) < 0) return this.complete();
-    if (broken && this.errors > 4) return this.fail(new Error('The provider keeps dropping the connection'));
-    const later = broken ? Math.min(5000, 500 * this.errors) : lastOne(this.acct, 1) ? SEEN : 0;
+    // (3.4.0: not while everybody watching still has some of it ready: asked again, less and less often, until somebody
+    // has to wait. A provider away for ten seconds ended the film where it had got to, ten minutes later.)
+    // (Ready in their players, that is, when they've read it all up to here: those have ten seconds of it or more.)
+    const ready = this.readers.size > 0 && [...this.readers].every((x) => (x.pos - x.from > 2 * CHUNK ? !x.waitSince || Date.now() - x.waitSince < 10e3 : !x.waitSince && this.aheadOf(x) > 20));
+    if (broken && this.errors > 4 && !ready) return this.fail(new Error('The provider keeps dropping the connection'));
+    const later = broken ? Math.min(ready ? 10000 : 5000, 500 * this.errors) : lastOne(this.acct, 1) ? SEEN : 0;
     this.retryAt = Date.now() + later;
     // (Another film of this account is waiting for a connection: the scheduler decides who has it next.)
     if (!broken && budgetOf(this.acct) && othersWaiting(this)) { this.holdSince = 0; return kick(); }
@@ -679,6 +788,7 @@ class Whole {
   }
   /** All of it is here: noted beside its pieces, so it's still here after a restart (for as long as it's kept). */
   remember() {
+    if (this.notice()) return;
     try { fs.writeFileSync(this.indexFile(), JSON.stringify({ size: this.size, type: this.type, len: this.len, ids: [...this.ids], acct: this.acct, lastUse: this.lastUse, ranges: this.ranges }), { mode: 0o600 }); this.remembered = true; } catch {}
   }
   indexFile() { return pathMod.join(CACHE_DIR, `${this.key}.json`); }
@@ -767,7 +877,7 @@ class Whole {
   }
   remove() {
     clearTimeout(this.idleTimer);
-    if (this.run) { this.run.stop = true; try { this.run.up.destroy(); } catch {} this.run = null; }
+    if (this.run) { noteLeft(this.o.u); this.run.stop = true; try { this.run.up.destroy(); } catch {} this.run = null; }
     if (this.grantWait) { const g = this.grantWait; this.grantWait = null; g(false); }
     this.closeFds();
     const blocks = this.size ? Math.ceil(this.size / BLOCK) : 0;
@@ -875,6 +985,10 @@ setInterval(() => {
   schedule();
   for (const w of wholes.values()) {
     try { w.trim(); } catch {}
+    // (3.4.0: a provider that goes quiet in the middle of a film with somebody waiting for it: asked again from there after
+    // eight seconds. It was waited for twenty, and by then the player had given the film up.)
+    const now = Date.now(), r = w.run;
+    if (r && r.cameAt && now - r.cameAt > STUCK && !r.up.isPaused() && [...w.readers].some((x) => x.waitSince && now - x.waitSince > STUCK)) { r.cameAt = 0; r.up.destroy(); }
     // (Fetching only so far ahead: a download that's got that far stops — again once a quarter of it has been watched.)
     if (w.run && !w.starting && w.capped(1) && Date.now() - (w.run.t0 || 0) > 3000) w.stopRun();
     else if (!w.run && !w.starting && w.readers.size && !w.done && CFG.ahead > 0 && !w.capped(0.75) && mayStart(w) && !(w.retryAt > Date.now())) w.next();
@@ -1002,13 +1116,42 @@ function restoreFilms() {
 // emitted, so waiting for it hung that request forever, holding its 1 MB buffer.)
 const drained = (res) => new Promise((ok) => { if (res.destroyed) return ok(); const done = () => { res.off('drain', done); res.off('close', done); ok(); }; res.on('drain', done); res.on('close', done); });
 
+/**
+ * What's on the disk of a film and nothing else ("X-Only-Here: 1"), for the seek bar's pictures: it ends at the first byte
+ * that isn't here. The provider is never asked for more, and whoever is watching the film doesn't notice. (10)
+ */
+async function onlyHere(req, res, w) {
+  const no = () => { res.writeHead(404); res.end(); };
+  if (!w || !w.have || !w.size || w.failed || w.bypass) return no();
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim()), size = w.size;
+  let p = m && m[1] !== '' ? Number(m[1]) : m ? Math.max(0, size - Number(m[2] || 0)) : 0;
+  const b = m && m[1] !== '' && m[2] !== '' ? Math.min(Number(m[2]), size - 1) : size - 1;
+  if (p > b || w.availEnd(p, p + 1) <= p) return no();
+  res.writeHead(m ? 206 : 200, { 'Content-Type': w.type, 'Accept-Ranges': 'bytes', 'Content-Length': b - p + 1, 'Cache-Control': 'no-store', ...(m ? { 'Content-Range': `bytes ${p}-${b}/${size}` } : {}) });
+  if (req.method === 'HEAD') return res.end();
+  const buf = Buffer.allocUnsafe(1 << 18);
+  try {
+    while (p <= b && !res.destroyed) {
+      const end = w.have ? Math.min(w.availEnd(p, Math.min(b + 1, p + buf.length)), b + 1) : p;
+      const got = end > p ? await w.readAt(buf, Math.min(end - p, buf.length), p) : 0;
+      if (!got) return res.destroy();
+      if (!res.write(Buffer.from(buf.subarray(0, got)))) await drained(res);
+      p += got;
+    }
+    res.end();
+  } catch { res.destroy(); } finally { if (w.have && !w.readers.size && !w.run) w.closeFds(); }
+}
+
 /** Plays a film from the copy on disk, filling it from the provider as needed. Falls back to plain relaying. */
 async function whole(req, res, o) {
   if (CFG.mode === 'pass') return relay(req, res, o); // (the admin chose: just pass films on)
   const key = crypto.createHash('sha256').update(o.u).digest('hex').slice(0, 32);
   let w = wholes.get(key);
+  if (req.headers['x-only-here'] === '1') return onlyHere(req, res, w);
   if (w && w.restored) { w.o = o; w.restored = false; } // (kept from before a restart: this request carries its address)
   if (w && (w.failed || (w.bypass && Date.now() - w.started > 10 * 60e3))) { w.remove(); w = null; }
+  // (Perhaps the provider's notice, and asked for again — not the next piece of the same play: it's asked what it has now.)
+  if (w && w.notice() && !req.headers['x-only-here'] && !w.readers.size && w.asking <= 0 && Date.now() - w.lastUse > 3000) { if (w.run) freedAt.set(w.acct, Date.now()); w.remove(); w = null; }
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
   let a = m && m[1] !== '' ? Number(m[1]) : 0;
   if (!w) {
@@ -1050,7 +1193,7 @@ async function whole(req, res, o) {
   // (Said at once, not with the first bytes: ffmpeg keeps its old request open until the new one is answered, and that
   // old one — a reader at the start of the film — kept the download there for 4 seconds more, at each of its jumps.)
   res.flushHeaders();
-  const reader = { pos: a, t0: Date.now(), waitSince: 0 };
+  const reader = { pos: a, from: a, t0: Date.now(), waitSince: 0 };
   w.addReader(reader);
   res.on('close', () => w.dropReader(reader));
   try {
@@ -1151,7 +1294,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ ok: true, version: VERSION, cfg: cfgTag, films: [...wholes.values()].filter((w) => w.size && !w.bypass).map((w) => w.status()), accounts: accts, strain: strain.filter((e) => e.seq > since), seq: strainSeq }));
   }
-  // The admin's settings for films and episodes (Admin → Stream relay): used at once, and kept on this disk.
+  // The admin's settings for films and episodes (Admin → Network & proxies): used at once, and kept on this disk.
   if (path === '/settings') {
     const q = new URL(req.url, 'http://x').searchParams;
     const c = q.get('c') || '';
@@ -1192,6 +1335,8 @@ function proxyAuthOk(req) {
   const got = Buffer.from(m[1], 'base64');
   return got.length === want.length && crypto.timingSafeEqual(got, want);
 }
+/** A port it can't have: said, and the end, so whatever started it knows. (3.4.0: a page of program code, and with the proxy on it went on without its streams.) */
+const cant = (port, name) => (e) => { console.error(`The relay can’t use port ${port}: ${e.code === 'EADDRINUSE' ? 'another program has it already' : e.code === 'EACCES' ? 'this user may not (numbers below 1024 are often kept for the administrator)' : e.message}. Set ${name} to another.`); process.exit(1); };
 function startProxy() {
   const px = http.createServer(async (req, res) => {
     if (!proxyAuthOk(req)) { res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="relay"' }); return res.end(); }
@@ -1199,7 +1344,8 @@ function startProxy() {
     try { u = new URL(req.url); } catch { res.writeHead(400); return res.end(); }
     // (Only http and https: another scheme made request() throw here and the server was never answered.)
     if (u.protocol !== 'http:' && u.protocol !== 'https:') { res.writeHead(400); return res.end(); }
-    if (!(await publicHost(u.hostname))) { res.writeHead(403); return res.end('Only public internet addresses'); }
+    const pub = await publicHost(u.hostname).catch(() => null);
+    if (!pub) { res.writeHead(pub === null ? 502 : 403); return res.end(pub === null ? 'That address couldn’t be looked up' : 'Only public internet addresses'); }
     const h = { ...req.headers };
     delete h['proxy-authorization']; delete h['proxy-connection'];
     // (safeLookup: the name is checked again as it's connected to, as on the relay path.)
@@ -1216,7 +1362,8 @@ function startProxy() {
     const t = String(req.url), i = t.lastIndexOf(':');
     const host = (i > 0 ? t.slice(0, i) : t).replace(/^\[|\]$/g, ''), port = i > 0 ? t.slice(i + 1) : '';
     sock.on('error', () => {});
-    if (!(await publicHost(host))) { sock.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
+    const pub = await publicHost(host).catch(() => null);
+    if (!pub) { sock.end(pub === null ? 'HTTP/1.1 502 Bad Gateway\r\n\r\n' : 'HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
     // (safeLookup: checked again as it's connected to. Either side closing or going quiet closes the other; the
     // provider's side used to stay open after the server hung up.)
     const up = net.connect({ port: Number(port) || 443, host, lookup: safeLookup }, () => { sock.write('HTTP/1.1 200 Connection Established\r\n\r\n'); if (head && head.length) up.write(head); up.pipe(sock); sock.pipe(up); });
@@ -1226,6 +1373,7 @@ function startProxy() {
     sock.on('close', () => up.destroy());
     sock.on('error', () => up.destroy());
   });
+  px.once('error', cant(PROXY_PORT, 'PROXY_PORT'));
   px.listen(PROXY_PORT, () => log(`HTTP proxy for the server's own traffic on port ${PROXY_PORT}`));
 }
 
@@ -1234,9 +1382,13 @@ if (require.main === module) {
   if (PROXY_PORT && (!PROXY_USER || !PROXY_PASS)) { console.error('PROXY_PORT needs PROXY_USER and PROXY_PASS.'); process.exit(1); }
   // One bad connection must not stop everyone's streams: note it and carry on.
   process.on('uncaughtException', (e) => log('error: ' + ((e && e.stack) || e)));
+  // (3.4.0: docker compose down, or a new compose file, waited ten seconds for it each time and then killed it: the first
+  // process of a container isn't stopped by being asked to, unless it listens.)
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => process.exit(0));
   // The admin's settings, as last sent; then the whole films kept from before a restart (the rest goes).
   loadSettings();
   restoreFilms();
+  server.once('error', cant(PORT, 'PORT'));
   server.listen(PORT, () => log(`Stream relay ${VERSION} on port ${PORT} (whole films kept in ${CACHE_DIR}, ${(diskFree() / 1e9).toFixed(0)} GB free)`));
   if (PROXY_PORT) startProxy();
 }

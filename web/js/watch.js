@@ -10,20 +10,41 @@ V.watch = { it: null, list: null, mini: false };
  * the server that gains. Half a second after the page settles, once per title, never while something is playing.
  */
 var warmed = {}, warmT = null, warmNextT = null;
-V.warmPlay = function (it, next) {
+/** Is a film's or episode's file missing at every provider that lists it, as far as was seen? Its page says so (title.js missingNote). */
+V.missing = {};
+V.seemsMissing = function (it, is) {
+  if (!is && !V.missing[it.k]) return;
+  if (is) V.missing[it.k] = 1; else delete V.missing[it.k];
+  if (V.missingNote) V.missingNote();
+};
+V.warmPlay = function (it, next, view, startAt) {
   // (Without ffmpeg there's nothing to look inside ahead; what plays next can still be fetched ahead by the relay.)
-  if (!it || (it.t !== 'movie' && it.t !== 'episode') || warmed[it.k] || !S.settings || !(S.settings.ffmpeg || (next && V.relayOn && V.relayOn()))) return;
+  if (!it || (it.t !== 'movie' && it.t !== 'episode') || (warmed[it.k] && !V.missing[it.k]) || !S.settings || !(S.settings.ffmpeg || (next && V.relayOn && V.relayOn()))) return;
+  if (V.downloads && V.downloads.instead && V.downloads.instead(it)) return; // (played from this device)
+  // (Time is up: it won't be played. Asked about all the same, "That's all for today" came up over each page a child only looked at — on a TV again every half a minute. 3.4.0)
+  if (V.screenTime && V.screenTime.over()) return;
   clearTimeout(next ? warmNextT : warmT);
   var tm = setTimeout(function () {
     if (!next && V.watch && V.watch.it) return;
     if (!V.entry(it.k)) return;
     warmed[it.k] = 1;
-    V.api('/api/play/sources', { body: { k: it.k } }).then(function (r) {
-      var first = r && r.sources && r.sources[0];
-      if (!first || (!next && V.watch && V.watch.it)) return;
-      return V.api('/api/play/warm', { body: { k: it.k, alt: first.alt, next: next ? true : undefined } }).then(function (w) {
+    // (tell: wait to hear whether its provider has the file at all. lib/missing.js, 3.4.0)
+    var look = function (alt) {
+      return V.api('/api/play/warm', { body: { k: it.k, alt: alt, next: next ? true : undefined, tell: next ? undefined : true } }).then(function (w) {
+        if (w && w.ok && !next) V.seemsMissing(it, !!w.missing);
         if (w && !w.ok && (w.why === 'soon' || w.why === 'busy')) delete warmed[it.k]; // (not this time: it may be asked again)
-      });
+      }, function () { delete warmed[it.k]; });
+    };
+    // (On a console or a TV the start itself is got ready, each time the page is opened: ahead.js. 3.4.0)
+    if (!next && view && V.aheadPage) {
+      var p = V.progressOf(it.k), from = startAt !== undefined ? startAt : V.midway(p) ? Math.max(0, p.p - 5) : 0;
+      if (V.aheadPage(it, from, view, look)) { delete warmed[it.k]; return; }
+    }
+    V.api('/api/play/sources', { body: { k: it.k, early: next ? true : undefined } }).then(function (r) {
+      var first = r && r.sources && r.sources[0];
+      V.seemsMissing(it, !!(r && r.missing));
+      if (!first || (!next && V.watch && V.watch.it)) return;
+      return look(first.alt);
     }).catch(function () { delete warmed[it.k]; });
   }, 600);
   if (next) warmNextT = tm; else warmT = tm;
@@ -66,6 +87,11 @@ V.play = function (it, opts) {
   if (!opts._addr && !opts.mini && V.keepPlace) V.keepPlace(); // (a TV: where to put the remote back afterwards)
   // "Play on the TV" mode (Remote): send it there instead.
   if (V.playOnTarget && V.playOnTarget(it, opts)) return;
+  // (3.4.0: it's on this device, downloaded: from here, which takes nobody's connection and no line. It was only played from
+  // the Downloads page: a child pressed Play on an episode that was on the tablet, and was told the provider was busy.)
+  if (!it.offlineUrl && !opts._addr && !opts.streamed && opts.alt === undefined && V.downloads && V.downloads.instead && V.downloads.instead(it) && !(V.party && V.party.current)) {
+    return V.downloads.play(it.k, opts, function () { V.play(it, Object.assign({}, opts, { streamed: true })); });
+  }
   // A 24/7 channel from My channels: plays whatever is on it now (see mychannels.js).
   if (V.mychPlay && /^mych:/.test(it.u || '') && !opts.mych) return V.mychPlay(it, opts);
   V.watch.mych = opts.mych || null;
@@ -92,7 +118,7 @@ V.play = function (it, opts) {
   // This used to be a separate check before every first episode of a series.)
   var p = V.progressOf(it.k);
   var startAt = opts.startAt;
-  if (startAt === undefined) startAt = p && !p.w && p.p > 20 && (it.t === 'movie' || it.t === 'episode') ? Math.max(0, p.p - 5) : 0;
+  if (startAt === undefined) startAt = V.midway(p) && (it.t === 'movie' || it.t === 'episode') ? Math.max(0, p.p - 5) : 0;
   var layer = V.$('#player-layer');
   layer.hidden = false;
   document.body.classList.add('watching');
@@ -110,16 +136,17 @@ V.play = function (it, opts) {
   var pc = V.party && V.party.current;
   // (alt: a copy picked on its page, "Choose a source" — it was left out here, and the copy that goes first played
   // whichever was picked. 3.0.9)
-  V.player.load(it, { startAt: startAt, alt: Number.isInteger(opts.alt) ? opts.alt : undefined, share: pc && pc.share && it.t !== 'catchup' ? pc.id : undefined });
+  V.player.load(it, { startAt: startAt, alt: Number.isInteger(opts.alt) ? opts.alt : undefined, share: pc && pc.share && it.t !== 'catchup' ? pc.id : undefined, hold: opts.hold || undefined });
+  V.player.own = opts.mych || null; // (a title on a channel of one's own: it's the channel that's watched — player.js. 3.4.0)
   V.watch.upnextDismissed = false;
   V.watch.skipped = {};
   // (An episode whose series' episodes are still on their way: the button's there already — see p.onNext.)
   var shw = it.t === 'episode' ? V.showOf(it) : null;
-  V.$('[data-a=next]', V.player.host).hidden = !V.upNext(it) && !(shw && !shw._eps);
+  V.$('[data-a=next]', V.player.host).hidden = !(opts.mych && opts.mych.next) && !V.upNext(it) && !(shw && !shw._eps);
   V.$('[data-a=episodes]', V.player.host).hidden = it.t !== 'episode';
   V.$('[data-a=channels]', V.player.host).hidden = !(it.t === 'live' || it.t === 'radio' || it.t === 'catchup');
   V.$('[data-a=bookmark]', V.player.host).hidden = !(it.t === 'movie' || it.t === 'episode');
-  V.$('[data-a=party]', V.player.host).hidden = !S.settings.allowParties || it.t === 'catchup';
+  V.$('[data-a=party]', V.player.host).hidden = !V.canParty() || it.t === 'catchup';
   V.relayout(); // (where each control sits, for this kind of title on this screen: playerlayout.js)
   V.closeSide();
   if (it.t === 'live' || it.t === 'radio') V.showLiveCard(true);
@@ -164,7 +191,7 @@ V.closePlayer = function () {
 var fullOff = null;
 var fullBack = function (on) {
   if (!!on === !!fullOff) return;
-  if (on) { fullOff = V.overBack(function () { fullOff = null; V.setMini(true); }); return; }
+  if (on) { fullOff = V.overBack(function () { fullOff = null; if (V.tvMode && V.$('.vp-end:not([hidden])', V.player.host)) V.closePlayer(); else V.setMini(true); }); return; }
   var f = fullOff; fullOff = null; f();
 };
 // The page behind a video that fills the screen is out of reach of Tab and of a screen reader too: they went on through it,
@@ -293,7 +320,7 @@ V.zap = function (dir) {
   var it = V.watch.it;
   var list = V.zapList();
   if (!it || !list.length) return;
-  var cur = it.t === 'catchup' ? V.entry(it.catchupOf) : it;
+  var cur = it.t === 'catchup' ? V.entry(it.catchupOf) : V.watch.mych ? V.watch.mych.ch : it;
   var i = list.indexOf(cur);
   // (Not in this list: the next one is its first channel, the previous its last — (-1 - 1) used to land on the one before last.)
   // (Watching from the archive: the channel is looked up in today's catalogue, and one that has been updated since the
@@ -319,38 +346,55 @@ V.zap = function (dir) {
   V.player.osd((ch.no ? ch.no + ' · ' : '') + ch.n, 1500);
   V.watch.zapT = setTimeout(function () { if (seq === V._playSeq) go(V.watch.mini); }, 300); // (not once something else was played, or the player closed; made small meanwhile, it stays small)
 };
+/** The channel of this number; a station's first, when it's the radio that's listened to or looked at. */
+V.chanNo = function (num) {
+  var of = function (l) { return (l || []).filter(function (c) { return c.no === num; })[0]; };
+  return (document.body.dataset.page === 'radio' || V.watch.list && V.watch.list[0] && V.watch.list[0].t === 'radio' ? of(S.radio) : null) || of(S.live) || of(S.radio);
+};
 V.zapTo = function (num) {
-  var list = V.watch.list && V.watch.list[0] && V.watch.list[0].t === 'radio' ? V.watch.list : S.live;
-  var hit = list.filter(function (c) { return c.no === num; })[0] || S.live.filter(function (c) { return c.no === num; })[0];
-  if (hit) V.play(hit); else V.player.osd(V.t('No channel {num}', { num: num }), 1500);
+  var hit = V.chanNo(num), off = V.$('#player-layer').hidden || V.watch.mini;
+  if (hit) V.play(hit); else if (off) V.toast(V.t('No channel {num}', { num: num })); else V.player.osd(V.t('No channel {num}', { num: num }), 1500);
 };
 V.previousChannel = function () { if (V.watch.lastChannel) V.play(V.watch.lastChannel); };
 
 // ---------------------------------------------------------------- skip intro / credits & up next
+/** What has just come up over the picture is what OK presses (3.4.0: in TV mode on a computer too, where OK paused the film instead) — not while somebody is in a menu or a list over it. */
+V.takeRemote = function (b) { var at = document.activeElement; if (b && !(at && at.closest && at.closest('.vp-menu, .vp-side, .vp-msg, .vp-end, .popmenu, dialog'))) b.focus(); };
 V.watchTick = function (pos, tot) {
   var p = V.player, it = V.watch.it;
   if (!it || !p.vod) return;
   var skip = V.$('.vp-skip', p.host);
   var m = p.markers;
   var showSkip = null;
+  // (Skipped with the button, and gone back into it since: the button again. Skipped by itself, it's left alone then. 3.4.0)
+  if (V.watch.skipped.intro && m && m.intro && pos > m.intro.end + 3 && !V.pref('autoSkipIntro')) V.watch.skipped.intro = false;
+  if (V.watch.skipped.recap && m && m.recap && pos > m.recap.end + 3) V.watch.skipped.recap = false;
+  if (m && m.recap && pos >= m.recap.start - 0.5 && pos < m.recap.end - 1.5) showSkip = { kind: 'recap', to: m.recap.end, label: V.t('Skip recap') };
   if (m && m.intro && pos >= m.intro.start - 0.5 && pos < m.intro.end - 1.5) showSkip = { kind: 'intro', to: m.intro.end, label: V.t('Skip intro') };
   if (m && m.credits && pos >= m.credits.start && pos < m.credits.end - 2) {
     var nx = V.upNext(it);
     showSkip = { kind: 'credits', to: m.credits.end, label: nx ? (nx.queued ? V.t('Play next') : V.t('Next episode')) : V.t('Skip credits'), next: nx };
   }
-  var cardOn = !it.growAt && (it.t === 'episode' || (it.t === 'movie' && V.upNext(it))) && tot > 60 && !V.watch.upnextDismissed && !V.watch.mych && V.pref('autoplayNext') !== false;
-  var startAt = m && m.credits ? m.credits.start : tot - 25;
+  var cardOn = !it.growAt && (it.t === 'episode' || (it.t === 'movie' && V.upNext(it))) && tot > 60 && !V.watch.upnextDismissed && V._sleepAt !== -1 && !V.watch.mych && V.pref('autoplayNext') !== false;
+  // (Something after the credits — a last scene, not just the ten seconds of a logo: the card waits for its end, once the
+  // credits are over, and "Skip end credits automatically" goes to it, not past it to the next episode. 3.4.0)
+  var scene = !!(m && m.credits) && tot - m.credits.end > 35;
+  var startAt = scene && pos >= m.credits.end - 1 ? tot - 25 : m && m.credits ? m.credits.start : tot - 25;
   // (growAt: a recording still being made has no end yet: watched as it's made, it was always in its last seconds, with the queue's next one offered over it. dvr.js)
   // (The "Up next" card plays the next one too: this button lay under it, and a remote could be on the one below.)
   if (showSkip && showSkip.next && cardOn && pos >= startAt && !V.pref('autoSkipCredits')) showSkip = null;
   if (showSkip && !V.watch.skipped[showSkip.kind]) {
-    var auto = showSkip.kind === 'intro' ? V.pref('autoSkipIntro') : V.pref('autoSkipCredits');
-    if (auto) { V.watch.skipped[showSkip.kind] = true; doSkip(showSkip); return; }
+    // (Not past the credits by itself when the sleep timer is to stop at the end of this one: the next one came on, and the
+    // one after that, all night. 3.4.0)
+    var auto = showSkip.kind === 'recap' ? false : showSkip.kind === 'intro' ? V.pref('autoSkipIntro') : V.pref('autoSkipCredits') && V._sleepAt !== -1 && (it.t !== 'movie' || m.src === 'manual'); // (a film's by its chapters only: what's hidden in them isn't known)
+    if (auto && scene && showSkip.next) showSkip.next = null;
+    // (Said: a jump nobody pressed anything for looked like a fault. 3.4.0)
+    if (auto) { V.watch.skipped[showSkip.kind] = true; doSkip(showSkip); if (!showSkip.next && p.osd) p.osd(showSkip.kind === 'intro' ? V.t('Intro skipped') : V.t('Credits skipped'), 1800); return; }
     if (skip.hidden || skip.dataset.kind !== showSkip.kind) {
       skip.hidden = false; skip.dataset.kind = showSkip.kind;
       skip.innerHTML = V.icon('skipnext') + '<span>' + showSkip.label + '</span>';
       skip.onclick = function (e) { e.stopPropagation(); V.watch.skipped[showSkip.kind] = true; V.watch.skipped.byUser = true; V.stillHere(); hideSkip(); doSkip(showSkip); };
-      if (V.device.tv) skip.focus();
+      if (V.device.tv || V.tvMode) V.takeRemote(skip);
     }
   } else if (!skip.hidden) hideSkip();
 
@@ -371,7 +415,12 @@ V.watchTick = function (pos, tot) {
 /** What plays after this: the next thing in the viewer's queue (playqueue.js), else the next episode. */
 V.upNext = function (it) {
   if (!it || (it.t !== 'episode' && it.t !== 'movie')) return null;
-  return (V.queue && V.queue.after(it)) || (it.t === 'episode' ? V.downloads.after(it) || V.nextEpisode(it) : null); // (from this device: the next one that's on it too)
+  var nx = (V.queue && V.queue.after(it)) || (it.t === 'episode' && V.downloads.after(it)); // (from this device: the next one that's on it too)
+  if (nx || it.t !== 'episode') return nx || null;
+  // (3.4.0: one that isn't there at its provider, as ahead.js found while this one was ending, is passed over.)
+  var first = nx = V.nextEpisode(it);
+  for (var i = 0; nx && V.missing[nx.k] && i < 5; i++) nx = V.nextEpisode(nx);
+  return nx || first;
 };
 /** On to the next one from the end of this one (its credits, the Up next card): this one has been seen. (3.2.0: a ten-minute
  *  cartoon left at its credits stayed in Continue watching with a minute to go, before the one that was playing.) */
@@ -401,8 +450,10 @@ V.showUpNext = function (secs) {
       V.stillHere();
       if (b.dataset.un === 'play') { V.seenToEnd(); V.playUpNext(nx); } else { V.watch.upnextDismissed = true; box.hidden = true; if (V.device.tv || V.tvMode) try { V.player.el.focus({ preventScroll: true }); } catch (x) {} }
     };
-    if (V.device.tv) V.$('[data-un=play]', box).focus();
+    if (V.device.tv || V.tvMode) V.takeRemote(V.$('[data-un=play]', box));
   }
+  // (An episode's end card counts five more, V.onEnded: in the same count. "Play in 1 s" was followed by "Next episode in 5 s". 3.4.0)
+  if (it.t === 'episode') secs += 5;
   var c = V.$('.un-c', box);
   if (c) c.textContent = secs > 60 ? V.t('Play now') : V.t('Play in {max} s', { max: Math.max(0, secs) });
 };
@@ -411,7 +462,9 @@ V.showUpNext = function (secs) {
 V.onEnded = function (o) {
   var it = V.watch.it;
   o = o && (o.sure || o.failed) ? o : {}; // (the player calls it with itself)
-  if (V._sleepAt === -1) { V._sleepAt = 0; V.toast(V.t('Sleep timer: stopped')); return; }
+  // (And closed a while later, as the timer does: the conversion and the provider's connection were kept all night. 3.4.0)
+  if (V._sleepAt === -1) { V._sleepAt = 0; if (V.party && V.party.rest) V.party.rest(); /* (what the others go on to isn't for here) */ V.toast(V.t('Sleep timer: stopped')); clearTimeout(V._sleepT); V._sleepT = setTimeout(function () { if (V.watch.it === it && V.player.video.paused) V.closePlayer(); }, 10 * 60000); return; }
+  if (V.screenTime && V.screenTime.thatsIt && V.screenTime.thatsIt()) return; // (a minute of TV left: not another one begun, to be cut off at once)
   if (V.watch.mych && V.mychNext) return V.mychNext();
   var nx = V.upNext(it);
   if (it && it.t === 'episode' && !nx && !o.sure && !o.failed && V.showOf(it)) return V.lastOne(it);
@@ -557,9 +610,14 @@ V.initWatch = function () {
   var p = V.player = new V.Player(V.$('#player-host'));
   p.onEnded = V.onEnded;
   p.onTick = V.watchTick;
+  /** Next, by a remote's or a keyboard's key and on the lock screen: the next episode or what's queued; on a channel, the next channel. */
   p.onNext = function () {
+    if (V.watch.mych && V.mychNext) return V.mychNext({ press: true });
     var cur = V.watch.it, nx = V.upNext(cur);
+    if (cur && /^(live|radio|catchup)$/.test(cur.t)) return V.zap(1); // (3.4.0: it said "This is the last episode")
     if (nx) return V.playUpNext(nx);
+    // (A film alone: its next chapter, where its file has them. It said "This is the last episode". 3.4.0)
+    if (cur && cur.t !== 'episode') { var c = p.chapterBy(1); if (!c) p.osd(V.t('Nothing comes after this'), 1500); return; }
     // (Pressed before the series' episodes have arrived: once they're here.)
     var show = cur && cur.t === 'episode' ? V.showOf(cur) : null;
     if (!show || show._eps) return p.osd(V.t('This is the last episode'), 1500);
@@ -571,6 +629,19 @@ V.initWatch = function () {
       if (n2) V.playUpNext(n2); else { p.osd(V.t('This is the last episode'), 1500); var b = V.$('[data-a=next]', p.host); if (b) b.hidden = true; }
     }, function () { if (V.watch.it === cur) p.osd(V.t('Couldn’t get the episodes just now'), 2000); else p.osd(''); });
   };
+  /** Previous: back to the beginning; from its first seconds, the episode before. On a channel, the channel before in the list. (3.4.0) */
+  p.onPrev = function () {
+    var cur = V.watch.it;
+    if (cur && /^(live|radio|catchup)$/.test(cur.t)) return V.zap(-1);
+    if (cur && cur.t === 'movie' && p.chapterBy(-1)) return;
+    if (p.vod && p.started && (p.position > 10 || !(cur && cur.t === 'episode' && V.prevEpisode(cur)))) { p.seek(0); return p.osd(V.t('From the start'), 1200); }
+    if (cur && cur.t === 'episode') V.playPrevEpisode();
+  };
+  /** Is there anything for "next"? (A film with nothing queued: a phone's lock screen had a button for it that did nothing.) */
+  p.hasNext = function () {
+    var cur = V.watch.it, sh = cur && cur.t === 'episode' ? V.showOf(cur) : null;
+    return !!cur && (/^(live|radio|catchup)$/.test(cur.t) || !!V.upNext(cur) || !!(sh && !sh._eps));
+  };
   p.onTap = function () { V.showLiveCard(); };
   p.onSwipe = function (dir) { var it = V.watch.it; if (it && (it.t === 'live' || it.t === 'radio')) V.zap(dir === 'up' ? 1 : -1); };
   p.onCatchupSeek = function (ce, t) {
@@ -578,7 +649,7 @@ V.initWatch = function () {
     // before where we are — 30 seconds ahead in a programme's first minute went back to its start.)
     var by = ce.cu && /^(xc|xtream)$/.test(ce.cu.type), m = by ? t - Math.floor(ce.prog.s / 1000 + t) % 60 : t;
     if (by && t > p.position && m <= p.position) t = Math.ceil(m) + 60;
-    V.playCatchup(V.entry(ce.catchupOf), ce.prog, t);
+    V.playCatchup(V.entry(ce.catchupOf), ce.prog, t, p.started && p.video.paused && !p.video.ended);
   };
   p.onBackToLive = function (ce) { V.play(V.entry(ce.catchupOf)); };
   p.onPlaying = function () { V.drawLiveCard(); V.castButton(); };
@@ -617,15 +688,42 @@ V.initWatch = function () {
   });
 
   var numBuf = '', numT = null;
+  var numBox = null;
+  // (With the name of the channel that has it, as on any TV. 3.4.0)
+  var numShow = function (z, k) {
+    // (Up to 6 digits: with several providers the channel numbers go past 9999, and "12345" went to channel 2345.)
+    numBuf = (numBuf + k).slice(-6);
+    var c = V.chanNo(+numBuf);
+    z.hidden = false; z.innerHTML = numBuf + (c ? '<small>' + V.esc(c.n) + '</small>' : '');
+  };
+  var onChan = function (it) { return !!it && (it.t === 'live' || it.t === 'radio' || it.t === 'catchup' || !!V.watch.mych); };
   var tuneNum = function () {
     clearTimeout(numT);
     V.$('.vp-zap', p.host).hidden = true; var n = +numBuf; numBuf = '';
     // (Closed, made small or no longer live TV in the 1.3 s since the digits: they're dropped — this used to open
     // the channel full screen again just after Back had closed the player.)
     var it2 = V.watch.it;
-    if (V.$('#player-layer').hidden || V.watch.mini || !it2 || !(it2.t === 'live' || it2.t === 'radio' || it2.t === 'catchup')) return;
+    if (V.$('#player-layer').hidden || V.watch.mini || !onChan(it2)) return;
     V.zapTo(n);
   };
+  // (3.4.0: typed on Live TV, a channel's page or the guide, too: that channel. It did nothing until a channel was on. A
+  // number key that was given something else to do does that, and never gets here: keymap.js.)
+  var onNumPage = function () { return /^(live|radio|guide|channel)$/.test(document.body.dataset.page || '') && (V.$('#player-layer').hidden || V.watch.mini || V.watch.dock); };
+  var endNum = function () { clearTimeout(numT); var n = +numBuf; numBuf = ''; numBox.hidden = true; return n; };
+  document.addEventListener('keydown', function (e) {
+    var t = e.target, k = e.key, on = !!numBox && !numBox.hidden;
+    if (!t || !t.closest || !onNumPage() || V.$('#player-layer').contains(t) && !V.watch.mini || e.ctrlKey || e.metaKey || e.altKey || t.closest('input, textarea, select, [contenteditable]') || V.$('dialog[open]') || V.$('.popmenu')) return;
+    if (/^\d$/.test(k)) {
+      if (!numBox) { numBox = document.createElement('div'); numBox.className = 'vp-zap num on-page'; numBox.setAttribute('role', 'status'); document.body.appendChild(numBox); }
+      if (!on) numBuf = '';
+      if (!e.repeat) numShow(numBox, k);
+      clearTimeout(numT);
+      numT = setTimeout(function () { var n = endNum(); if (onNumPage() && !V.$('dialog[open]')) V.zapTo(n); }, 1500);
+    } else if (on && k === 'Enter') V.zapTo(endNum());
+    else if (on && (k === 'Escape' || k === 'Backspace' || k === 'BrowserBack' || k === 'GoBack' || e.keyCode === 10009 || e.keyCode === 461)) endNum();
+    else return;
+    e.preventDefault(); e.stopPropagation();
+  }, true);
   document.addEventListener('keydown', function (e) {
     var layer = V.$('#player-layer');
     if (layer.hidden || V.watch.mini) return;
@@ -646,7 +744,7 @@ V.initWatch = function () {
     }
     // Held down, these count once: Back closed the menu, the buttons and the player in one go, Play/Pause (OK on the
     // picture) flickered between the two, and "1" typed 111. (3.0.10. Skipping, volume and channels do repeat.)
-    if (e.repeat && (/^([\dkfmcaipbnsxuU? ]|Escape|Backspace|BrowserBack|GoBack|MediaPlayPause|ContextMenu|Info)$/.test(k) || e.keyCode === 10009 || e.keyCode === 461 || (k === 'Enter' && e.target === p.el))) { e.preventDefault(); return; }
+    if (e.repeat && (/^([\dkfmcaipbnsxuU? ]|Escape|Backspace|BrowserBack|GoBack|MediaPlayPause|MediaStop|MediaTrackNext|MediaTrackPrevious|ContextMenu|Info)$/.test(k) || e.keyCode === 10009 || e.keyCode === 461 || (k === 'Enter' && (e.target === p.el || e.target.closest('.vp-seek'))))) { e.preventDefault(); return; }
     var inMenu = e.target.closest('.vp-menu, .vp-side, .vp-msg, .vp-upnext, .vp-end, .vp-ad button, .vp-ctrl button, .vp-top button, .vp-center button, .vp-live button, .vp-skip');
     var handled = true;
     // OK or Enter after a channel number: that channel now, as on any TV. (It paused the one playing, or brought the
@@ -683,16 +781,19 @@ V.initWatch = function () {
       // and took another Back at Home to be gone. 3.2.0)
       else if (V.tvMode && V.$('.vp-end:not([hidden])', p.host)) V.closePlayer();
       else V.setMini(true);
-    } else if (/^\d$/.test(k) && live) {
-      // (Up to 6 digits: with several providers the channel numbers go past 9999, and "12345" went to channel 2345.)
-      numBuf = (numBuf + k).slice(-6);
-      var z = V.$('.vp-zap', p.host); z.hidden = false; z.textContent = numBuf;
+    } else if (/^\d$/.test(k) && onChan(it)) {
+      numShow(V.$('.vp-zap', p.host), k);
       clearTimeout(numT);
       numT = setTimeout(tuneNum, 1300);
     } else if (inMenu && (k === 'Enter' || k === ' ' || k.indexOf('Arrow') === 0)) handled = false;
-    else if (k === ' ' || k === 'k' || k === 'MediaPlayPause' || k === 'Enter' && e.target === p.el) p.togglePlay();
-    else if (k === 'MediaPlay') { if (p.video.paused) p.togglePlay(); }
-    else if (k === 'MediaPause') { if (!p.video.paused) p.togglePlay(); }
+    // (OK on the seek bar: play from there, or pause. It did nothing: paused, gone along the bar, and OK left it standing. 3.4.0)
+    else if (k === ' ' || k === 'k' || k === 'MediaPlayPause' || k === 'Enter' && (e.target === p.el || e.target.closest('.vp-seek'))) p.togglePlay();
+    else if (k === 'MediaPlay') p.hold(false);
+    else if (k === 'MediaPause') p.hold(true);
+    // (A remote's or a keyboard's own Stop, Next and Previous: they did nothing at all. 3.4.0)
+    else if (k === 'MediaStop') V.closePlayer();
+    else if (k === 'MediaTrackNext') p.onNext();
+    else if (k === 'MediaTrackPrevious') p.onPrev();
     else if (k === 'f') p.toggleFullscreen();
     else if (k === 'm') p.toggleMute();
     else if (k === 'c') p.toggleSubs();
@@ -710,12 +811,12 @@ V.initWatch = function () {
     else if (k === '>' && p.vod) p.setRate(Math.min(3, Math.round((p.video.playbackRate + 0.25) * 4) / 4));
     else if (k === 'ArrowLeft') p.arrow(-1, e);
     else if (k === 'ArrowRight') p.arrow(1, e);
-    else if ((k === 'ArrowUp' || k === 'ChannelUp' || k === 'PageUp') && live) V.zap(-1);
-    else if ((k === 'ArrowDown' || k === 'ChannelDown' || k === 'PageDown') && live) V.zap(1);
+    else if ((k === 'ArrowUp' || k === 'ChannelUp' || k === 'PageUp') && (live || (V.watch.mych && k !== 'ArrowUp'))) V.zap(-1);
+    else if ((k === 'ArrowDown' || k === 'ChannelDown' || k === 'PageDown') && (live || (V.watch.mych && k !== 'ArrowDown'))) V.zap(1);
     else if (k === 'ArrowUp' || k === 'ArrowDown') { p.setVolume(p.video.volume + (k === 'ArrowUp' ? 0.05 : -0.05)); p.osd(V.t('Volume {n}%', { n: Math.round(p.video.volume * 100) }), 900); }
     else if (k === 'u' || k === 'U') p.hideControls();
     else if (k === 'Tab') { handled = false; p._wake(); }
-    else if (k === 'x' && live) V.previousChannel();
+    else if (k === 'x' && (live || V.watch.mych)) V.previousChannel();
     // Subtitle timing, as in VLC (on live TV G opens the guide, so Shift+G there).
     else if ((k === 'g' && !live) || k === 'G') p.nudgeSubs(-0.1);
     else if (k === 'h' || k === 'H') p.nudgeSubs(0.1);
@@ -727,8 +828,8 @@ V.initWatch = function () {
 
   // (Let go: there, without the wait for another step. A moment later, for the remotes that let go between two repeats.)
   document.addEventListener('keyup', function () {
-    var h = p._held;
-    if (h) setTimeout(function () { if (p._held === h && Date.now() - h.last >= 240) { p._held = null; p._alongEnd(true); } }, 250);
+    var h = p._arrowHeld;
+    if (h) setTimeout(function () { if (p._arrowHeld === h && Date.now() - h.last >= 240) { p._arrowHeld = null; p._alongEnd(true); } }, 250);
   });
 
   // Another of your devices says "play this here".
@@ -743,8 +844,8 @@ V.initWatch = function () {
         // (0 is the beginning, asked for: "From the start" sent to a TV went on from where it was left. 3.0.9)
         V.play(it, { startAt: typeof d.pos === 'number' ? d.pos : undefined });
       });
-    } else if (d.cmd === 'pause') { if (!p.video.paused) p.togglePlay(); } // (as the button does: a watch party hears of it)
-    else if (d.cmd === 'resume') { if (p.video.paused) p.togglePlay(); }
+    } else if (d.cmd === 'pause') p.hold(true); // (as the button does: a watch party hears of it)
+    else if (d.cmd === 'resume') p.hold(false);
     else if (d.cmd === 'toggle') p.togglePlay();
     else if (d.cmd === 'stop') V.closePlayer();
     else if (d.cmd === 'seek') p.seek(d.pos || 0); // (not marked as the party's own move: a watch party follows it, as it does Skip)
@@ -761,7 +862,7 @@ V.initWatch = function () {
     else if (d.cmd === 'act') { var mb = V.$$('.vp-msg:not([hidden]) .btn', p.host)[d.i || 0]; if (mb) mb.click(); }
     else if (d.cmd === 'skipnow') { var sk0 = V.$('.vp-skip', p.host); if (sk0 && !sk0.hidden) sk0.click(); }
     else if (d.cmd === 'nav') { V.router.go('#/' + d.to + (d.q ? '?q=' + encodeURIComponent(d.q) : '')); if (d.to === 'search' && !d.q) setTimeout(function () { var i = V.$('#view input[type=search]'); if (i) i.focus(); }, 300); }
-    else if (d.cmd === 'zap' && live) V.zap(d.dir || 1);
+    else if (d.cmd === 'zap' && (live || V.watch.mych)) V.zap(d.dir || 1);
     else if (d.cmd === 'channel') V.zapTo(d.n);
     else if (d.cmd === 'live') p.goLive();
     else if (d.cmd === 'restart' && it0) { var nn = V.epg.nowNext(it0); if (live && nn.now && V.catchup.available(it0)) V.playCatchup(it0, nn.now, 0); else p.seek(0); }
@@ -849,10 +950,10 @@ V.typeField = function () {
   return { l: l.slice(0, 60), v: pw ? '' : String(t.value || '').slice(0, 200), pw: pw, q: q };
 };
 
-V.playCatchup = function (it, prog, offset) {
+V.playCatchup = function (it, prog, offset, hold) {
   var ce = V.catchup.entryFor(it, prog, offset || 0);
   if (!ce) return V.toast(V.t('This channel’s archive address couldn’t be worked out.'), { error: true });
-  V.play(ce, { startAt: ce.from || 0 });
+  V.play(ce, { startAt: ce.from || 0, hold: hold });
 };
 
 V.bookmarkNow = function () {
@@ -898,7 +999,7 @@ V.markersDialog = function (p) {
         if (x.end <= x.start) delete x[parts[1] === 's' ? 'end' : 'start'];
         if (x.start !== undefined && x.end !== undefined && x.end > x.start) {
           var season = V.$('[data-season]', d);
-          V.api('/api/markers/' + encodeURIComponent(it.k), { body: { kind: kind, start: x.start, end: x.end, dur: p.duration || 0, season: !!(season && season.checked) } }).then(function (res) { p.markers = res; p._drawMarks(); V.$('[data-v=' + kind + ']', d).textContent = fmt(res[kind]); V.toast(V.t('Saved')); }).catch(V.fail);
+          V.api('/api/markers/' + encodeURIComponent(it.k), { body: { kind: kind, start: x.start, end: x.end, dur: p.duration || 0, alt: p.alt, season: !!(season && season.checked) } }).then(function (res) { p.markers = res; p._drawMarks(); V.$('[data-v=' + kind + ']', d).textContent = fmt(res[kind]); V.toast(V.t('Saved')); }).catch(V.fail);
         } else V.$('[data-v=' + kind + ']', d).textContent = fmt(x);
       });
     },
@@ -1108,6 +1209,8 @@ V.castRemote = function () {
 V.watch.auto = 0; // episodes started on their own since anyone touched anything
 V.watch.lastTouch = Date.now();
 V.stillHere = function () { V.watch.auto = 0; V.watch.lastTouch = Date.now(); };
+/** Would "Are you still watching?" come before another one that starts by itself (n: on top of those so far)? See autoNext. */
+V.asksNext = function (n) { return V.watch.auto + n >= 3 && (document.hidden || Date.now() - V.watch.lastTouch > 90 * 60e3) && V.pref('stillWatching') !== false && !V.ls.session('noStillWatching'); };
 /**
  * Start the next episode on its own — unless that's been happening for a while with nobody around: three episodes and an
  * hour and a half. (3.1.1: three were enough, so a series of seven minutes an episode stopped every twenty minutes. Three
@@ -1115,7 +1218,7 @@ V.stillHere = function () { V.watch.auto = 0; V.watch.lastTouch = Date.now(); };
  */
 V.autoNext = function (nx) {
   V.watch.auto++;
-  if (V.watch.auto >= 3 && (document.hidden || Date.now() - V.watch.lastTouch > 90 * 60e3) && V.pref('stillWatching') !== false && !V.ls.session('noStillWatching')) return V.askStillWatching(function () { V.playUpNext(nx); });
+  if (V.asksNext(0)) return V.askStillWatching(function () { V.playUpNext(nx); });
   V.playUpNext(nx);
 };
 V.askStillWatching = function (go) {
@@ -1137,11 +1240,35 @@ V.askStillWatching = function (go) {
   V.remotePush();
 };
 // Live TV for 4 hours with nobody touching anything: ask too (so a forgotten TV doesn't hold the connection all night).
-setInterval(function () {
+// (3.4.0: in a watch party it's left first: the host's next word played it again under the question. And several channels at
+// once are asked about too: a layout left on held every connection it had until the morning.)
+V.longOn = function () {
   var it = V.watch.it, p = V.player;
-  if (!it || !p || !p.started || p.video.paused || p.vod || V.pref('stillWatching') === false || V.ls.session('noStillWatching')) return;
-  if (Date.now() - V.watch.lastTouch > 4 * 3600e3) V.askStillWatching(function () { p.video.play().catch(function () {}); });
-}, 60e3);
+  if (V.pref('stillWatching') === false || V.ls.session('noStillWatching') || Date.now() - V.watch.lastTouch <= 4 * 3600e3) return;
+  if (!it && V.multiview && V.multiview.playing()) return V.multiview.rest(true);
+  if (!it || !p || !p.started || p.video.paused || p.vod) return;
+  var again = V.party && V.party.rest ? V.party.rest() : null;
+  var on = function () { p.video.play().catch(function () {}); };
+  V.askStillWatching(function () { if (again) again(on); else on(); });
+};
+setInterval(V.longOn, 60e3);
+
+/**
+ * A channel or a radio station on the lock screen, in a notification, on a keyboard's display or a car's (3.4.0): what's on
+ * and where, and the buttons for the next and the last one change channel. (It said the channel and "Superstation"; "next"
+ * did nothing, and two buttons were for skipping in something that can't be.)
+ */
+V.channelSession = function (p, again) {
+  var ms = navigator.mediaSession, it = p && p.it;
+  if (!ms || !it || p.vod || typeof MediaMetadata === 'undefined') return;
+  var now = (V.epg.nowNext(it) || {}).now, t = now && !now.ph ? now.t : '', sig = it.k + '|' + t;
+  if (again && p._msOf === sig) return;
+  p._msOf = sig;
+  try { ms.metadata = new MediaMetadata({ title: t || it.n, artist: t ? it.n : (S.settings.brand || {}).name || '', artwork: it.i ? [{ src: it.i, sizes: '512x512' }] : [] }); } catch (e) {}
+  [['nexttrack', function () { V.zap(1); }], ['previoustrack', function () { V.zap(-1); }], ['seekbackward', null], ['seekforward', null]].forEach(function (a) { try { ms.setActionHandler(a[0], a[1]); } catch (e) {} });
+};
+var sessionNow = function () { var p = V.player; if (p && p.started && p.it && !p.vod && navigator.mediaSession) V.channelSession(p, true); };
+setInterval(sessionNow, 30000); V.on('epg', sessionNow);
 
 // ---------------------------------------------------------------- phone remote: tell the phones controlling this device what's on
 V.remote = { watchers: {} }; // conn → expiry
@@ -1192,7 +1319,7 @@ V.keyHelp = function (inPlayer, live) { // inPlayer: true, false or 'all'
     row([V.t('Wheel')], V.t('Over the timeline: 5 s a notch (with Shift: 1 s)')),
     row(['J', 'L'], V.t('Back {skipLen} s / forward {skipLen2} s', { skipLen: V.skipLen('back'), skipLen2: V.skipLen('fwd') })),
     row(['↑', '↓'], live ? V.t('Change channel') : V.t('Volume')),
-    row(['F'], V.t('Full screen')), row(['M'], V.t('Mute')), row(['P'], 'Picture-in-picture'), row(['U'], V.t('Hide the controls')),
+    row(['F', V.t('Double click')], V.t('Full screen')), row(['M'], V.t('Mute')), row(['P'], V.t('Picture-in-picture')), row(['U'], V.t('Hide the controls')),
     row(['C'], V.t('Subtitles on / off')), row(['A'], V.t('Next audio track')),
     row(live ? ['Shift+G', 'H'] : ['G', 'H'], V.t('Subtitles 0.1 s earlier / later')),
   ];

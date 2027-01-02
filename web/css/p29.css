@@ -12,8 +12,9 @@
 .hero-snd[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .hero-trl, .hero.trl-on .hero-bg > img { transition: none; } }
 
-/* ---- The idle screen: big pictures one after another, the time, and what each one is. */
-.idle-screen { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 9000; background: #000; color: #fff; opacity: 0; transition: opacity .5s ease; cursor: none; overflow: hidden; }
+/* ---- The idle screen: big pictures one after another, the time, and what each one is. (Under messages, and what somebody is
+   asked: a reminder that came while it was up was behind it. 3.4.0) */
+.idle-screen { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 310; background: #000; color: #fff; opacity: 0; transition: opacity .5s ease; cursor: none; overflow: hidden; }
 .idle-screen.on { opacity: 1; }
 .idle-stage, .idle-slide { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
 .idle-slide { opacity: 0; transition: opacity 1.8s ease; }
@@ -37,7 +38,17 @@
 .idle-kind { text-transform: uppercase; letter-spacing: .14em; font-size: clamp(.7rem, 1vw, .95rem); font-weight: 800; opacity: .8; }
 .idle-t { font-size: clamp(1.8rem, 4.4vw, 4.2rem); font-weight: 900; letter-spacing: -.02em; line-height: 1.05; margin: .25rem 0 .4rem; }
 .idle-m { font-size: clamp(.9rem, 1.4vw, 1.3rem); opacity: .85; font-weight: 600; }
-.idle-hint { position: absolute; right: 4vw; bottom: 4vh; font-size: clamp(.75rem, 1vw, .95rem); opacity: .55; }
+.idle-hint { position: absolute; right: 4vw; bottom: 4vh; font-size: clamp(.75rem, 1vw, .95rem); opacity: .55; transition: opacity .6s ease; }
+.idle-clock { transition: opacity .6s ease; }
+.idle-t { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; padding: 0 .12em .1em; margin-left: -.12em; margin-right: -.12em; }
+/* (The other side, and a little further in: in turns, so that nothing stands in one place all night.) */
+.idle-screen.alt .idle-clock { right: auto; left: 5vw; }
+.idle-screen.alt .idle-cap { left: auto; right: 5vw; text-align: right; }
+.idle-screen.alt .idle-hint { right: auto; left: 5vw; }
+.idle-screen.in .idle-clock { top: 9vh; }
+.idle-screen.in .idle-cap { bottom: 14vh; }
+.idle-screen.in .idle-hint { bottom: 7vh; }
+@media (max-width: 760px) { .idle-cap { max-width: 88vw; } }
 
 /* ---- Ratings from more places (MDBList) on a title's page. */
 .tp-ratings { display: flex; flex-wrap: wrap; gap: .45rem; margin: -.2rem 0 .8rem; }
@@ -261,6 +272,63 @@ html.tv .tabs .tab:focus { outline: none; border-radius: 8px 8px 0 0; background
 html.tv.theme-light .tabs .tab:focus { background: var(--text); color: var(--bg); }
 html.tv .toast-act:focus, html.tv .toast-x:focus { background: var(--bg); color: var(--text); opacity: 1; border-radius: 7px; outline: none; } /* (3.2.0: a white ring on a white note: nothing showed that Undo was chosen) */
 html.tv .toast.error .toast-act:focus, html.tv .toast.error .toast-x:focus { background: #fff; color: #0b0b0d; }
+html.tv #toasts { width: 24rem; max-width: 80vw; } /* (3.4.0: by the letters' size: with larger text a note was a narrow column of four or five lines) */
 html.tv .toast-dn { font-size: .7em; opacity: .75; }
 html.tv .popmenu { z-index: 410; } /* (over a note, which hid the last of its choices) */
 body.watching:not(.note-below) .toast-dn { display: none; } /* (over the picture Down is something else: tv.js) */
+
+/* A wish whose name takes two lines stands level with the others; a list's page on a phone: its buttons beside its name. (3.4.0) */
+.sr-mi { align-self: start; }
+@media (max-width: 560px) { .hl-page .hl-w { display: none; } .hl-page .page-h { flex-wrap: nowrap; } .hl-page .page-h h1 { flex: 1 1 auto; min-width: 0; } }
+/* (3.4.0) Installed on an iPhone or iPad, the clock and the battery are always written in white over the top of the app. On a light
+   look they were white on white: they get a dark strip of their own there. (Not over Home's big picture, which is dark enough.) */
+html.ios-app.theme-light body::before { content: ''; position: fixed; z-index: 61; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: #15171c; pointer-events: none; }
+html.ios-app.theme-light body[data-page=home]:not(.scrolled):has(#view .hero)::before { display: none; }
+/* (3.4.0: a TV with larger text: the guide's line of buttons went on past the screen, Options with it, and took the page along.) */
+html.tv .view-guide .page-tools { min-width: 0; max-width: 100%; }
+html.tv .view-guide .page-tools select.input { min-width: 5.5rem; }
+html.tv .view-guide .page-tools .g-sf { min-width: 8.6rem; }
+html.tv .view-guide .guide { min-height: 12rem; } /* (and its rows went on under the screen's edge) */
+/* ("Live" in front of what a game is, in small letters: readable on light paper and on grey.) */
+.ev-live { color: var(--danger); color: color-mix(in srgb, var(--live) 66%, var(--text)); }
+/* 3.4.0: a window that's wide and low — a phone on its side, a page made twice as large on a laptop. A title's picture filled all of
+   it, with the name and Play under the edge; and a trailer did, with its buttons a swipe away — which went on to the next one. */
+@media (max-width: 760px) and (max-height: 520px) { html:not(.tv) .tp-a .tp-bg, html:not(.tv) .tp-a.tp-show .tp-bg { aspect-ratio: auto; height: 42vh; } html:not(.tv) .tp-a.tp-show .tp-hero { padding-top: var(--top); } }
+@media (max-height: 520px) and (min-aspect-ratio: 5/4) {
+  html:not(.tv) .trl { gap: .5rem; min-height: 0; }
+  html:not(.tv) .trl-top h1 { font-size: 1.2rem; }
+  html:not(.tv) .trl-stage { grid-template-columns: auto minmax(0, 1fr) auto; gap: 1rem; align-items: start; }
+  html:not(.tv) .trl-vid { width: 54vw; width: min(54vw, calc((100vh - var(--top) - 6rem) * 1.7778)); }
+  html:not(.tv) .trl-nav { flex-direction: column; }
+  html:not(.tv) .trl-info { gap: .5rem; }
+  html:not(.tv) .trl-info h2 { font-size: 1.15rem; }
+  html:not(.tv) .trl-plot { -webkit-line-clamp: 2; margin-top: .3rem; }
+}
+.fol-sk { width: 11rem; border-color: transparent; }
+/* (3.4.0: a small phone with large text: these went on past its edge, and took the top bar with them.) */
+@media (max-width: 760px) {
+  html.big .ple-g .chip { white-space: normal; text-align: left; border-radius: 1.2rem; }
+  html.big .sg-choices { grid-template-columns: minmax(0, 1fr); }
+  html.big .pv-conn { flex-wrap: wrap; }
+  html.big .pv-conn span { min-width: 0; white-space: normal; }
+}
+/* (A film's story, and who's in it: its room while it's asked for. "More like this" went down half a screen as they came.) */
+@media (max-width: 600px) { html:not(.tv) body:not(.kid) .tp-a[data-loading]:not(.tp-show) .tp-story { min-height: 9.6rem; } }
+/* (3.4.0: a small phone, or large text, in another language: on a channel, Full screen was off the side of the video and "LIVE" lay
+   on Record; the buttons under a title lay on each other; a programme's name under its Watch.) */
+html:not(.tv) #player-layer.dock .vp-row .vz { min-width: 0; }
+html:not(.tv) #player-layer.dock .vp-row .vz[data-z=row-left] { flex: none; }
+html:not(.tv) #player-layer.dock .vp-row .vz[data-z=row-right] { flex: 0 1 auto; }
+html:not(.tv) #player-layer.dock .vp-row .vz > .pbtn { flex: 0 1 auto; min-width: 31px; }
+html:not(.tv) #player-layer.dock .vp-row .live-badge { padding-left: .4rem; padding-right: .4rem; white-space: nowrap; }
+@media (max-width: 370px) { html:not(.tv) #player-layer.dock .vp-row .live-badge { font-size: 12px; letter-spacing: 0; } }
+@media (max-width: 760px) { html.big #player-layer.dock .vp-row .live-badge { font-size: 12px; letter-spacing: 0; } }
+@media (max-width: 760px) {
+  html.big #player-layer.dock .vp-skip { padding: .2rem .5rem; font-size: 14px; }
+  html.big #player-layer.dock .vp-osd { font-size: 16px; }
+  html.big .toast { flex-wrap: wrap; }
+  html.big .toast span { flex: 1 1 60%; }
+  html.big .prog { flex-wrap: wrap; }
+  html.big .prog .pb { flex: 1 1 60%; }
+}
+@media (max-width: 359px) { html:not(.tv) .tp-pills { flex-wrap: wrap; row-gap: .6rem; } html:not(.tv) .tp-pill { flex: 1 1 30%; } .prog { flex-wrap: wrap; } .prog .pb { flex: 1 1 60%; } }

@@ -6,8 +6,10 @@
 'use strict';
 (function () {
   // Buffer ahead (per device: it depends on the connection). Normal / Large / Extra large.
+  // (tsMax, tsRemain: a raw channel further behind than tsMax seconds is moved on to tsRemain. It was to 3 seconds, which is
+  // no help with a provider that sends in lots of 5 or 10 seconds: see rhythm below. 3.4.0)
   var BUF = {
-    normal: { goal: 30, max: 600, size: 60, liveCount: 3, tsMax: 12, tsRemain: 3, rebuf: 2, mb: 60 },
+    normal: { goal: 30, max: 600, size: 60, liveCount: 3, tsMax: 14, tsRemain: 8, rebuf: 2, mb: 60 },
     large: { goal: 60, max: 900, size: 120, liveCount: 5, tsMax: 25, tsRemain: 8, rebuf: 5, mb: 120 },
     xlarge: { goal: 120, max: 1200, size: 200, liveCount: 8, tsMax: 45, tsRemain: 15, rebuf: 10, mb: 240 },
   };
@@ -89,9 +91,33 @@
     if (p && p.el) p.el.classList.toggle('can-rewind', !!(p.started && !p.vod && p.liveWindow));
     if (!p || !p.started || p.vod) return;
     // Back at live by itself (caught up): no longer "behind on purpose".
-    if (p._userBehind && !p.video.paused && p.behindLive < 8) p._userBehind = false;
+    if (p._userBehind && !p.video.paused && p.behindLive < (p.mts ? 4 : 8)) p._userBehind = false;
     applyLive(p);
   }, 2000);
+
+  /**
+   * A raw channel as its provider sends it: many send it in lots, as they get it themselves, ten seconds of it every ten seconds.
+   * With the limits above each lot put it "too far behind", it was moved on to just before its end, ran out, and stood still till the next:
+   * two or three seconds of picture, seven of "It keeps stopping", all evening long. The longest wait between two lots of the last five
+   * minutes is what there has to be to go on with. (3.4.0)
+   */
+  var beat = { tok: 0, of: '', end: 0, at: 0, last: 0, gaps: [] };
+  V.tune.rhythm = function (p, now) {
+    var mc = p && p.started && !p.vod && p.mts && mtsConfig(p.mts), b = buf(), r = mc && p.video.buffered, end = r && r.length ? r.end(r.length - 1) : 0;
+    if (!mc) { beat.tok = 0; return 0; }
+    // (Another channel, or a page out of sight, where the clock goes by the minute: from here on.)
+    if (beat.tok !== p.token || now - beat.last > 2500) { beat.tok = p.token; beat.end = end; beat.at = now; }
+    var of = p.it.k + '|' + p.alt;
+    if (beat.of !== of) { beat.of = of; beat.gaps = []; } // (not when only connected to again)
+    beat.last = now;
+    if (end !== beat.end) { beat.gaps.push({ at: now, ms: now - beat.at }); beat.end = end; beat.at = now; }
+    beat.gaps = beat.gaps.filter(function (g) { return now - g.at < 300000; });
+    var gap = Math.min(25, Math.max.apply(null, [0].concat(beat.gaps.map(function (g) { return g.ms; }))) / 1000);
+    mc.liveBufferLatencyMinRemain = Math.max(b.tsRemain, gap + 2);
+    mc.liveBufferLatencyMaxLatency = Math.max(b.tsMax, 2 * gap + 8);
+    return p._lot = gap;
+  };
+  setInterval(function () { V.tune.rhythm(V.player, Date.now()); }, 1000);
 
   // ---------------------------------------------------------------- skip lengths (per profile)
   var CHOICES = [5, 10, 15, 30, 60];

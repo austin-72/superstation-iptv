@@ -125,3 +125,13 @@ button.sv-tb:hover { background: var(--card2); }
 .dl-auto { margin-top: 1.2rem; }
 .dl-server h2 { font-size: 1.15rem; margin: 0 0 .55rem; }
 .dl-off { margin-bottom: 1.1rem; }
+
+/* ---- A channel that shows one series all day (its page): the series' poster, what it's about, and the way to it */
+.ch-sr { display: flex; align-items: flex-start; max-width: 60rem; margin-bottom: 1.2rem; }
+.ch-sr:empty { display: none; }
+.ch-sr-p { flex: none; width: 9rem; margin-right: 1.3rem; }
+.ch-sr-p .art { display: block; width: 9rem; height: 13.5rem; border-radius: 10px; overflow: hidden; }
+.ch-sr-p .art img { width: 100%; height: 100%; object-fit: cover; }
+.ch-sr h2 { font-size: 1.25rem; margin: 0 0 .3rem; }
+.ch-sr p { margin: 0 0 .7rem; }
+@media (max-width: 760px) { .ch-sr-p, .ch-sr-p .art { width: 6rem; } .ch-sr-p { margin-right: .9rem; } .ch-sr-p .art { height: 9rem; } }

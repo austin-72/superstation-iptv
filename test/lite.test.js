@@ -11,7 +11,7 @@ const { spawn } = require('child_process');
 const { Catalog } = require('../lib/catalog');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const freePort = () => require('./free-port')();
 
 test('liteItem: smaller, and read back to the same addresses and categories', () => {
   const t = Catalog.liteTables();
@@ -75,8 +75,9 @@ test('the server: ?lite=1 in small pages; a film’s address when it’s played'
     const a = await api(`/api/addresses?keys=${encodeURIComponent(film.k)},nope`);
     assert.deepStrictEqual(a.body.items.map((x) => x.k), [film.k]);
     assert.strictEqual(a.body.items[0].u, full.body.items.find((x) => x.k === film.k).u);
-    // (Not kept on the device, so never "just the changes": a whole answer.)
-    assert.strictEqual((await api(`/api/catalog?lite=1&since=${encodeURIComponent(lite.etag)}`)).status, 200);
+    // (3.4.0: what's on screen there can be brought up to date: nothing new, in this case.)
+    assert.strictEqual((await api(`/api/catalog?lite=1&since=${encodeURIComponent(lite.etag)}`)).status, 304);
+    assert.strictEqual((await api('/api/catalog?lite=1&since=%22gone%22')).body.total, lite.body.total, 'a version nobody knows: all of it');
   } finally {
     app.kill(); pl.close();
   }

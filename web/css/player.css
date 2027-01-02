@@ -66,7 +66,9 @@
 .vp-msg .spinner { border-color: rgba(255,255,255,.2); border-top-color: var(--accent); }
 .vp-osd { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); z-index: 6; background: rgba(0,0,0,.7); padding: .5rem 1rem; border-radius: 10px; font-weight: 700; opacity: 0; transition: opacity .2s; pointer-events: none; text-align: center; max-width: 80%; }
 .vp-osd.show { opacity: 1; }
-.vp-zap { position: absolute; top: 1.5rem; right: 2rem; z-index: 7; font-size: 3rem; font-weight: 900; background: rgba(0,0,0,.7); padding: .2rem 1rem; border-radius: 12px; }
+.vp-zap { position: absolute; top: 1.5rem; right: 2rem; z-index: 7; font-size: 3rem; font-weight: 900; background: rgba(0,0,0,.7); padding: .4rem 1.1rem .5rem; border-radius: 12px; line-height: 1.15; text-align: right; }
+.vp-zap small { display: block; max-width: 45vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.15rem; font-weight: 600; line-height: 1.5; }
+.vp-zap.on-page { position: fixed; top: 6rem; z-index: 61; color: #fff; background: rgba(0,0,0,.92); }
 .vp-stats { position: absolute; top: 4.5rem; left: 1rem; z-index: 5; background: rgba(0,0,0,.78); border-radius: 10px; padding: .6rem 2.4rem .6rem .9rem; font-size: .8rem; max-width: 22rem; }
 .vp-stats dl { display: grid; grid-template-columns: auto 1fr; gap: .15rem .8rem; margin: 0; }
 .vp-stats dt { color: var(--dim); }

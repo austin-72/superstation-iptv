@@ -9,7 +9,7 @@ const net = require('net');
 const { spawn } = require('child_process');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const freePort = () => require('./free-port')();
 
 test('signed stream addresses: a day long, and opened without signing in', { timeout: 30000 }, async () => {
   const port = await freePort();

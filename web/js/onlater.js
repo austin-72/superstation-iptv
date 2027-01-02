@@ -57,7 +57,7 @@
   };
   /** A line about a game whose name doesn't say who plays: what its listing says first of it, or ''. */
   V.aboutGame = function (p) {
-    if (!p.d || /\s(vs?\.?|@|at|x)\s/i.test(p.tt || p.t)) return '';
+    if (!p.d || /\s(vs?\.?|@|at|x)\s/i.test(p.gt || p.tt || p.t)) return '';
     return String(p.d).replace(/^\s*re-?air\s*[-:]\s*/i, '').replace(/^from (?=[A-Z])/i, '').split(/(?:[.!?])\s+(?=[A-Z])/)[0];
   };
   V.laterChannel = pick;
@@ -77,7 +77,7 @@
     var lg = x.kind === 'sport' ? V.aboutGame(x) || (x.lg && x.lg !== 'More sports' ? V.tm(x.lg) : '') : '';
     return '<li class="ol-i' + (it ? ' ol-f' : '') + '"><button class="ol-b" data-k="' + V.esc(c.k) + '" data-s="' + x.s + '">' + (it ? V.art(it.i, it.n, 'art ol-poster') : V.art(c.i, c.n, 'art sm')) +
       '<span class="ol-main"><b class="truncate">' + V.esc(name) + '</b><small class="dim truncate"><span class="ol-t num">' + (x.day && x.day !== V.t('Today') ? V.esc(x.day) + ' ' : '') + V.fmtClock(x.s) + '</span> ' + V.esc(c.n) + (x.also ? ' <span class="ol-also">' + V.t('+{n}', { n: x.also }) + '</span>' : '') + '</small>' +
-      '<small class="dim truncate">' + (x.lv ? '<b class="ev-live">' + V.t('Live') + '</b> ' : '') + V.esc(it ? [it.y, it.r ? '★ ' + it.r : '', (it.gn || []).slice(0, 2).join(', ')].filter(Boolean).join(' · ') : x.st || lg || (x.d ? x.d : '')) + '</small></span></button>' +
+      '<small class="dim truncate">' + (x.lv ? '<b class="ev-live">' + V.t('Live') + '</b> ' : '') + V.esc(it ? [it.y, it.r ? '★ ' + it.r : '', (it.gn || []).slice(0, 2).map(function (g) { return V.t(g); }).join(', ')].filter(Boolean).join(' · ') : x.st || lg || (x.d ? x.d : '')) + '</small></span></button>' +
       '<button class="icon-btn" data-rem="' + V.esc(c.k) + '" data-s="' + x.s + '" aria-pressed="' + rem + '" aria-label="' + V.t('Remind me about {t}', { t: V.esc(x.t) }) + '">' + V.icon(rem ? 'bellf' : 'bell') + '</button>' + (V.dvr && !V.tvMode ? V.dvr.progButton(c, x) : '') + '</li>';
   };
   var findItem = function (v, k, s) { return v.items.filter(function (x) { return String(x.s) === String(s) && (x.k === k || (x.ks || []).indexOf(k) >= 0 || (pick(x) || {}).k === k); })[0]; };

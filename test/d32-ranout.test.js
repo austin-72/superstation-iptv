@@ -10,7 +10,7 @@ const { Lists } = require('../lib/lists'), { CopyLens } = require('../lib/copyfi
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), `d32-${n}-`));
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 const until = async (fn, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms;) { if (await fn()) return true; await wait(50); } return false; };
 const DAY = 86400e3;
 

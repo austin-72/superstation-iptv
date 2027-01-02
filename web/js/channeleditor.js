@@ -78,7 +78,7 @@
         '<details class="card-sec ce-pin adm-only"' + (pinOpen ? ' open' : '') + '><summary><b>' + V.icon('lock') + ' ' + V.t('Parental lock') + '</b> <span class="dim">' + (data && data.hasPin ? V.t('PIN set') : V.t('No PIN yet')) + '</span></summary>' +
         '<p class="dim">' + V.t('Locked channels and categories ask for this PIN before they play, and what’s on them stays hidden until then. A device stays unlocked for 30 minutes. Kids profiles can’t unlock them.') + '</p>' +
         '<div class="btn-row"><button class="btn" data-pin>' + (data && data.hasPin ? V.t('Change the parental PIN') : V.t('Set a parental PIN')) + '</button>' + (data && data.hasPin ? '<button class="btn danger" data-nopin>' + V.t('Remove the PIN') + '</button>' : '') + '</div>' +
-        '<p class="small">' + V.t('Lock a whole category: pick it below and use “Lock this category”. Lock single channels with Edit, or select several and use Lock.') + '</p></details>' +
+        '<p class="small">' + V.t('Lock a whole category: pick it below and use “Lock this category”. Lock single channels with Edit, or select several and use Lock.') + ' ' + V.t('A film or a series: “Lock with the parental PIN” in its menu.') + '</p><ul class="simple ce-lkt"></ul></details>' +
         '<div class="page-tools ce-tools"><input class="input" type="search" data-f="q" value="' + V.esc(st.q) + '" placeholder="' + V.t('Find a channel or number') + '" aria-label="' + V.t('Find a channel') + '">' +
         '<select class="input" data-f="g" aria-label="' + V.t('Category') + '"><option value="">' + V.t('All categories') + '</option>' + groups.map(function (x) { return '<option value="' + V.esc(x.name) + '"' + (x.name === st.g ? ' selected' : '') + '>' + V.esc(x.name) + ' (' + x.n + ')' + (x.locked ? ' 🔒' : '') + '</option>'; }).join('') + '</select>' +
         '<select class="input" data-f="list" aria-label="' + V.t('List') + '"><option value="">' + V.t('All lists') + '</option>' + (data ? data.lists : []).map(function (l) { return '<option value="' + V.esc(l.id) + '"' + (l.id === st.list ? ' selected' : '') + '>' + V.esc(l.name) + '</option>'; }).join('') + '</select>' +
@@ -112,6 +112,19 @@
       return V.api('/api/admin/channels/bulk', { body: { action: 'order', keys: list.map(function (x) { return x.k; }) } }).then(function () { load(); }).catch(V.fail);
     };
     load();
+    /** The films and series that are locked (the channels are in the list below). */
+    var lockedTitles = function () {
+      return V.api('/api/admin/locks').then(function (r) {
+        var box = V.$('.ce-lkt', body), l = r.keys.filter(function (x) { return x.t !== 'live' && x.t !== 'radio'; });
+        if (box) box.innerHTML = l.map(function (x) { return '<li><b>' + V.esc(x.n) + '</b> <span class="dim small">' + (x.t === 'show' ? V.t('Series') : x.t === 'movie' ? V.t('Movie') : V.t('Not in the lists now')) + '</span> <button class="btn sm" data-unlk="' + V.esc(x.k) + '">' + V.t('Unlock') + '</button></li>'; }).join('');
+      }).catch(function () {});
+    };
+    body.addEventListener('toggle', function (e) { if (e.target.open && e.target.classList && e.target.classList.contains('ce-pin')) lockedTitles(); }, true);
+    // (3.4.0: on the number pad, and twice, as a profile's.)
+    var newPin = function (error) {
+      var o = { title: V.t('New parental PIN'), icon: 'lock' };
+      return V.pinPad(S.profile, error, o).then(function (a) { return a === null ? null : V.pinPad(S.profile, '', { title: V.t('The new PIN again'), icon: 'lock' }).then(function (b) { return b === null ? null : a !== b ? newPin(V.t('The two PINs don’t match')) : a; }); });
+    };
     body.onchange = function (e) {
       var f = e.target.getAttribute('data-f');
       if (f && f !== 'q') { st[f] = e.target.value; sel.clear(); load(); return; }
@@ -121,8 +134,10 @@
     body.onclick = function (e) {
       var t = e.target, li = t.closest('[data-k]');
       if (t.closest('[data-more]')) return load(true);
-      if (t.closest('[data-pin]')) return V.prompt(data && data.hasPin ? V.t('New parental PIN') : V.t('Parental PIN'), { type: 'password', label: V.t('4 to 8 digits'), ok: V.t('Save') }).then(function (pin) { if (pin === null) return; V.put('/api/admin/parental-pin', { pin: pin }).then(function () { S.settings.parentalPin = true; V.toast(V.t('Parental PIN saved')); load(); }).catch(V.fail); });
+      if (t.closest('[data-pin]')) return newPin().then(function (pin) { if (pin === null) return; V.put('/api/admin/parental-pin', { pin: pin }).then(function () { S.settings.parentalPin = true; V.toast(V.t('Parental PIN saved')); load(); }).catch(V.fail); });
       if (t.closest('[data-nopin]')) return V.confirm(V.t('Remove the parental PIN? Locked channels then can’t be unlocked until you set one again.'), { ok: V.t('Remove'), danger: true }).then(function (ok) { if (ok) V.put('/api/admin/parental-pin', { pin: '' }).then(function () { S.settings.parentalPin = false; load(); }).catch(V.fail); });
+      var ul = t.closest('[data-unlk]');
+      if (ul) return V.api('/api/admin/locks/toggle', { body: { kind: 'key', value: ul.getAttribute('data-unlk'), on: false } }).then(lockedTitles, V.fail);
       var bb = t.closest('[data-bulk]');
       if (bb) {
         var a = bb.dataset.bulk;

@@ -2,6 +2,9 @@
 body.mv-on #topbar, body.mv-on #tabbar { display: none; }
 body.mv-on { background: #000; }
 .view-multiview { padding: 0; min-height: 100vh; }
+/* (3.4.0: its bar is dark in every theme, its two layouts too: in a light one the one that's on was black on black, and the other looked chosen.) */
+.mv-lay .chip { background: #1d1f27; border-color: #363944; color: #f4f4f6; }
+.mv-lay .chip.on { background: #f4f4f6; border-color: #f4f4f6; color: #0b0b0d; }
 div.mv { display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: #000; color: #fff; }
 .mv-bar { display: flex; align-items: center; gap: .6rem; padding: .5rem .9rem; background: rgba(20,20,24,.92); flex: none; flex-wrap: wrap; }
 .mv-bar h1 { font-size: 1.15rem; margin: 0; }

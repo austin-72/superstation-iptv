@@ -145,4 +145,10 @@
     document.body.insertBefore(a, document.body.firstChild);
   };
   if (document.body) put(); else document.addEventListener('DOMContentLoaded', put);
+  // (3.4.0: it stands still once nothing has been touched for three quarters of a minute, until something is. A page left lying
+  // open was drawn sixty times a second all the while, on a phone or a laptop on its battery.)
+  var at = Date.now(), resting = false, root = document.documentElement;
+  var stir = function () { at = Date.now(); if (resting) { resting = false; root.classList.remove('at-rest'); } };
+  ['pointerdown', 'pointermove', 'touchstart', 'keydown', 'wheel', 'scroll'].forEach(function (t) { window.addEventListener(t, stir, { capture: true, passive: true }); });
+  setInterval(function () { if (!resting && Date.now() - at > 45e3) { resting = true; root.classList.add('at-rest'); } }, 15e3);
 })();

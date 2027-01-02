@@ -233,5 +233,12 @@
       };
     }
   } catch (e) {}
+  // (3.4.0: half of an emoji, cut in two by whoever shortened a name, can't be put in an address: a genre or an actor called
+  // that left the rest of a title's page out. It goes without.)
+  (function (enc) {
+    window.encodeURIComponent = function (s) {
+      try { return enc(s); } catch (e) { return enc(String(s).replace(/[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g, function (m) { return m.length > 1 ? m : ''; })); }
+    };
+  })(window.encodeURIComponent);
   // requestAnimationFrame / performance.now are old enough everywhere; CSS.escape is used by nothing.
 })();

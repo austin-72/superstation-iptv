@@ -145,7 +145,7 @@ test('time zones: the server’s, or the profile’s own', () => {
 });
 
 // ---------------------------------------------------------------- the real server
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('the server refuses playback when time is up, counts devices together and stops them', { timeout: 240000 }, async () => {

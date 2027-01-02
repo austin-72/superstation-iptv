@@ -22,10 +22,14 @@
   var dayOf = function (key) { var p = key.split('-'); return new Date(+p[0], +p[1] - 1, +(p[2] || 1)); };
   var shortDay = function (d) { return d.toLocaleDateString(V.locale, { day: 'numeric', month: 'short' }); };
 
-  /** "2 h more than last week" / "about the same" */
+  /** "2 h more than last week" / "about the same". (soFar: this one isn't over, so it's against the last one up to the same day.) */
   // (A sentence about the week, the month or the year: one text for each, so each can be said properly.)
   var per = function (what, w, m, y) { return what === 'week' ? w : what === 'month' ? m : y; };
-  var delta = function (now, before, what, unit) {
+  var delta = function (now, before, what, unit, soFar) {
+    var s = deltaOf(now, before, what, unit);
+    return s && soFar ? s + ' ' + V.t('(by the same day)') : s;
+  };
+  var deltaOf = function (now, before, what, unit) {
     if (!before && !now) return '';
     if (!before) return per(what, V.t('Nothing the week before'), V.t('Nothing the month before'), V.t('Nothing the year before'));
     var d = now - before;
@@ -40,7 +44,7 @@
     var max = Math.max.apply(null, vals.concat([1]));
     return '<div class="vw-bars' + (o.cls ? ' ' + o.cls : '') + '" role="list" aria-label="' + V.esc(o.label || '') + '">' + vals.map(function (v, i) {
       var tip = (o.full ? o.full[i] : labels[i]) + ': ' + (v ? hm(v) : V.t('nothing'));
-      return '<div class="vw-bar' + (o.mark === i ? ' mark' : '') + (i > vals.length / 2 ? ' r' : '') + '" role="listitem" tabindex="' + (o.focus ? '0' : '-1') + '" aria-label="' + V.esc(tip) + '"><span class="vw-tip">' + V.esc(tip) + '</span><i style="height:' + (v ? Math.max(3, Math.round((v / max) * 100)) : 0) + '%"></i><small>' + V.esc(labels[i]) + '</small></div>';
+      return '<div class="vw-bar' + (o.mark === i ? ' mark' : '') + (i > vals.length / 2 ? ' r' : '') + '" role="listitem" tabindex="' + (o.focus ? '0' : '-1') + '" aria-label="' + V.esc(tip) + '"><span class="vw-tip">' + V.esc(tip) + '</span><i style="height:' + (v ? 'calc((100% - 1.152rem) * ' + Math.max(0.03, Math.round((v / max) * 100) / 100) + ')' : '0') + '"></i><small>' + V.esc(labels[i]) + '</small></div>';
     }).join('') + '</div>';
   };
   var topList = function (title, list, emptyText) {
@@ -68,13 +72,16 @@
       (offset ? '<a class="icon-btn" href="' + href(period, offset - 1, house) + '" aria-label="' + per(what, V.t('The week after'), V.t('The month after'), V.t('The year after')) + '">' + V.icon('next') + '</a>' : '<span class="icon-btn ghost" aria-hidden="true"></span>') +
       (S.profile.admin ? '<span class="sp"></span><div class="chips" role="toolbar" aria-label="' + V.t('Whose viewing') + '"><a class="chip' + (house ? '' : ' on') + '"' + (house ? '' : ' aria-current="true"') + ' href="' + href(period, offset, false) + '">' + V.esc(S.profile.name) + '</a><a class="chip' + (house ? ' on' : '') + '"' + (house ? ' aria-current="true"' : '') + ' href="' + href(period, offset, true) + '">' + V.icon('users', 'tiny') + ' ' + V.t('Household') + '</a></div>' : '') +
       '</div><div class="vw-body"><div class="spinner"></div></div>';
-    var body = V.$('.vw-body', view), when = V.$('.vw-when', view);
+    var body = V.$('.vw-body', view), when = V.$('.vw-when', view), memo = 'reviewYear.' + S.profile.id;
+    var toReview = function (best) { var slot = V.$('.vw-review', view); if (best && slot) slot.innerHTML = '<a class="btn" href="#/review/' + best + '">' + V.icon('sparkle') + ' ' + V.t('Your {best} in review', { best: best }) + '</a>'; else if (slot) slot.innerHTML = ''; };
+    // (3.4.0: there at once when it was the last time: it came in above the tabs, and everything went down a line.)
+    toReview(V.ls.get(memo, 0) === reviewYear ? reviewYear : 0);
     // A year in review only for a year with at least an hour watched (this year from December).
     V.api('/api/viewing/years').then(function (ys) {
       var best = 0;
       Object.keys(ys).forEach(function (y) { y = +y; if (y <= reviewYear && ys[y] >= REVIEW_MIN && y > best) best = y; });
-      var slot = V.$('.vw-review', view);
-      if (best && slot) slot.outerHTML = '<a class="btn" href="#/review/' + best + '">' + V.icon('sparkle') + ' ' + V.t('Your {best} in review', { best: best }) + '</a>';
+      V.ls.set(memo, best);
+      toReview(best);
     }).catch(function () {});
     // (from and to are midnights by the server's clock: half a day in, they're the right dates here too, whatever this
     // device's time zone — and the week's last day stays Sunday when a clock change makes it 23 hours long.)
@@ -84,11 +91,14 @@
       if (period === 'month') return MONTHS[a.getMonth()] + ' ' + a.getFullYear();
       return (offset === 0 ? V.t('This week ·') + ' ' : offset === 1 ? V.t('Last week ·') + ' ' : '') + shortDay(a) + ' – ' + shortDay(z);
     };
+    // (Said at once, by the calendar here. Empty until the numbers came, what stood beside it went to the next line then. 3.4.0)
+    var y0 = now.getFullYear(), m0 = now.getMonth(), d0 = now.getDate() - (now.getDay() + 6) % 7 - 7 * offset;
+    when.textContent = label(period === 'year' ? { from: +new Date(y0 - offset, 0, 1), to: +new Date(y0 - offset + 1, 0, 1) } : period === 'month' ? { from: +new Date(y0, m0 - offset, 1), to: +new Date(y0, m0 - offset + 1, 1) } : { from: +new Date(y0, m0, d0), to: +new Date(y0, m0, d0 + 7) });
     if (house) {
       V.api('/api/admin/viewing?period=' + period + '&offset=' + offset).then(function (d) {
         when.textContent = label(d);
         var max = Math.max.apply(null, d.people.map(function (p) { return p.total.s; }).concat([1]));
-        body.innerHTML = '<div class="vw-tiles">' + tile(V.t('Household time watched'), hm(d.total.s), delta(d.total.s, d.previous.s, what, 'time')) + tile(V.t('Movies finished'), String(d.total.f || 0), delta(d.total.f, d.previous.f, what, 'movie')) +
+        body.innerHTML = '<div class="vw-tiles">' + tile(V.t('Household time watched'), hm(d.total.s), delta(d.total.s, d.previous.s, what, 'time', d.soFar)) + tile(V.t('Movies finished'), String(d.total.f || 0), delta(d.total.f, d.previous.f, what, 'movie', d.soFar)) +
           KINDS.slice(0, 3).map(function (k) { return tile(k[1], hm(d.total[k[0]] || 0), ''); }).join('') + '</div>' +
           '<section class="card-sec"><h2>' + V.t('By profile') + '</h2><ol class="vw-people">' + d.people.slice().sort(function (a, b) { return b.total.s - a.total.s; }).map(function (p) {
             return '<li>' + V.avatar(p.avatar, 'sm') + '<div class="grow"><div class="vw-li"><b class="truncate">' + V.esc(p.name) + '</b><span class="dim num">' + hm(p.total.s) + '</span></div><div class="vw-meter"><i style="width:' + Math.max(p.total.s ? 2 : 0, Math.round((p.total.s / max) * 100)) + '%"></i></div>' +
@@ -112,8 +122,8 @@
       d.genres = d.genres.filter(function (g) { return g.s >= 60; });
       var sum = t.s || 1;
       body.innerHTML = '<div class="vw-tiles">' +
-        tile(V.t('Time watched'), hm(t.s), delta(t.s, p.s, what, 'time')) +
-        tile(V.t('Movies finished'), String(t.f || 0), delta(t.f, p.f, what, 'movie')) +
+        tile(V.t('Time watched'), hm(t.s), delta(t.s, p.s, what, 'time', d.soFar)) +
+        tile(V.t('Movies finished'), String(t.f || 0), delta(t.f, p.f, what, 'movie', d.soFar)) +
         tile(V.t('Days you watched'), String(t.days), period === 'week' ? V.t('out of 7') : V.t('longest run: {count}', { count: V.plural(t.streak, 'day') })) +
         tile(V.t('Longest streak'), V.plural(d.longest, 'day'), d.current ? V.t('Now: {count} in a row', { count: V.plural(d.current, 'day') }) : V.t('Watch something today to start one')) + '</div>' +
         '<section class="card-sec"><h2>' + (period === 'year' ? V.t('Time watched each month') : V.t('Time watched each day')) + '</h2>' + bars(d.series.map(function (x) { return x.s; }), labels, { full: full, mark: mark, focus: true, label: V.t('Time watched') }) +

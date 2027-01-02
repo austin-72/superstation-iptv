@@ -3,6 +3,11 @@
 
 /* ---- touch: the tap that brings the controls back isn't a press on what comes up under the finger (player.js _bind) */
 .vp.fresh .vp-top, .vp.fresh .vp-ctrl, .vp.fresh .vp-center { pointer-events: none; }
+/* Dragged along the bar: the buttons in the middle lay over the time it has got to, and on a phone held upright the name
+   over its picture (3.4.0). And a bigger picture where there's room. */
+.vp-center { transition: opacity .12s; }
+.vp.scrub .vp-center, #player-layer.dock .vp.scrub .vp-top, #player-layer.dock .vp.scrub .vp-skip { opacity: 0; }
+@media (min-width: 1200px) { .vp-seek .tip img { width: 208px; height: 117px; } }
 /* How far a double tap went: on the side that was tapped. */
 .vp-osd.skipfx { white-space: nowrap; }
 @media (hover: none) {
@@ -54,6 +59,7 @@
 #player-layer.dock .vp.asks .vp-ctrl, #player-layer.dock .vp.asks .vp-center { visibility: hidden; }
 @media (max-height: 520px) { .vp.asks .vp-ctrl, .vp.asks .vp-center { visibility: hidden; } }
 #player-layer.dock .vp.asks .vp-msg { padding: 2.6rem .8rem .4rem; }
+#player-layer.dock .vp.asks .vp-msg .spinner { display: none; } /* (3.4.0: "You’re offline" in the strip at the top of a phone: its button was cut off at the strip's edge) */
 #player-layer.dock .vp-msg .acts { gap: .4rem; }
 #player-layer.dock .vp-msg .acts .btn { min-height: 2.4rem; padding: .3rem .75rem; font-size: .88rem; }
 #player-layer.dock .vp-end { padding: .5rem .7rem; }
@@ -76,6 +82,18 @@
 #player-layer.dock .ve-card .ve-p { height: 5.85rem; border-radius: 6px; }
 #player-layer.dock .ve-card .ve-n, #player-layer.dock .ve-card > .dim { display: none; }
 #player-layer.dock .ve-next ~ .ve-row { display: none; }
+/* In the small player: what's next and the two buttons it's about. The whole card was in there, scrolled to its middle, under
+   the small player's own buttons. (3.4.0) */
+#player-layer.mini .vp-end { padding: 2.6rem .7rem .7rem; overflow: hidden; }
+#player-layer.mini .ve-box { gap: .5rem; margin: auto 0 0; width: 100%; }
+#player-layer.mini .ve-art, #player-layer.mini .ve-plot, #player-layer.mini .ve-h, #player-layer.mini .ve-row, #player-layer.mini .ve-t ~ .dim, #player-layer.mini .ve-box:not(.wide) .ve-top, #player-layer.mini .ve-next ~ .ve-top, #player-layer.mini .ve-top .pbtn, #player-layer.mini .ve-top .ve-auto,
+#player-layer.mini [data-ve=prev], #player-layer.mini [data-ve=random], #player-layer.mini [data-ve=episodes], #player-layer.mini [data-ve=page], #player-layer.mini [data-ve=close] { display: none; }
+#player-layer.mini .ve-info, #player-layer.mini .ve-done { min-width: 0; }
+#player-layer.mini .ve-info { gap: .1rem; }
+#player-layer.mini .ve-info .ve-t, #player-layer.mini .ve-done .ve-t { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player-layer.mini .ve-acts { flex-wrap: nowrap; }
+#player-layer.mini .ve-acts .btn { flex: 0 1 auto; min-width: 0; padding: .45rem .8rem; font-size: .85rem; white-space: nowrap; overflow: hidden; }
+@media (max-width: 600px) { #player-layer.mini .ve-next ~ .ve-acts [data-ve=again] { display: none; } } /* (a phone's has room for one) */
 /* The picture over the seek bar, small enough for the strip. */
 #player-layer.dock .vp-seek .tip img { width: 112px; height: 63px; }
 
@@ -98,6 +116,7 @@
 /* The timing of the subtitles and of the sound: how it is on top, then earlier on the left and later on the right. */
 .vp-menu.big.pairs .mb.opts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .vp-menu.big.pairs .mi.opt[data-inert] { grid-column: 1 / -1; border-color: transparent; min-height: 0; }
+.vp-menu.big.pairs .mi.opt[data-wide] { grid-column: 1 / -1; }
 .vp-menu.big.pairs .mi.opt .dot { display: none; }
 
 /* ---- the lists over the picture */
@@ -146,6 +165,19 @@ html.tv .vp-ctrl .vz [data-a=play]:focus::after, html.tv .vp-ctrl .vz [data-a=rw
 html.tv .vp-ctrl .vz [data-a=bookmark]:focus::after, html.tv .vp-ctrl .vz [data-a=party]:focus::after { left: auto; right: 0; transform: none; }
 html.tv .vp-ctrl .vz [data-a=play]:focus::after { left: 0; transform: none; }
 html.tv .vp .live-badge { height: 3.1rem; font-size: 1rem; border-radius: 999px; }
+/* (3.4.0: names that don't all fit — larger text, longer words in another language — give way a little each. They stayed as long as
+   they were, and the buttons at the end of the line lay under the ones on the right.) */
+html.tv .vp-row .vz[data-z=row-left] { flex: 0 1 auto; min-width: 0; }
+html.tv .vp-row .vz[data-z=row-right], html.tv .vp-row .vz > * { flex: none; }
+html.tv .vp .vp-row [data-a=next], html.tv .vp .vp-row [data-a=episodes], html.tv .vp .vp-row [data-a=channels], html.tv .vp .vp-row [data-a=lastch], html.tv .vp .vp-row [data-a=cc], html.tv .vp .vp-row [data-a=gear] { flex: 0 1 auto; min-width: 3.1rem; }
+html.tv .vp .vp-row [data-a=lastch] { flex-shrink: 9; } /* (the longest first: the channel's name in it) */
+html.tv .vp .vp-row [data-a=cc] { flex-shrink: 3; }
+html.tv .vp .vp-row .vz .pbtn > .i { flex: none; }
+html.tv-large .vp-row [data-z=row-right] [data-a=rw], html.tv-large .vp-row [data-z=row-right] [data-a=ff] { display: none; } /* (Left and Right on the remote do it) */
+html.tv-large.tv .vp .vp-row [data-a=next], html.tv-large.tv .vp .vp-row [data-a=episodes], html.tv-large.tv .vp .vp-row [data-a=channels], html.tv-large.tv .vp .vp-row [data-a=lastch], html.tv-large.tv .vp .vp-row [data-a=cc], html.tv-large.tv .vp .vp-row [data-a=gear] { padding: 0 .75rem 0 .65rem; }
+html.tv-large.tv .vp .vp-row .vz [data-a=next]::after, html.tv-large.tv .vp .vp-row .vz [data-a=episodes]::after, html.tv-large.tv .vp .vp-row .vz [data-a=channels]::after, html.tv-large.tv .vp .vp-row .vz [data-a=lastch]::after, html.tv-large.tv .vp .vp-row .vz [data-a=cc]::after, html.tv-large.tv .vp .vp-row .vz [data-a=gear]::after { font-size: .84rem; margin-left: .35rem; }
+html.tv-large.tv .vp-row .vz > * { margin-right: .35rem; }
+html.tv .vp .vp-row .vz [data-a=next]::after, html.tv .vp .vp-row .vz [data-a=episodes]::after, html.tv .vp .vp-row .vz [data-a=channels]::after, html.tv .vp .vp-row .vz [data-a=lastch]::after, html.tv .vp .vp-row .vz [data-a=cc]::after, html.tv .vp .vp-row .vz [data-a=gear]::after { min-width: 0; }
 html.tv .vp .live-badge[disabled] { opacity: 1; }
 /* What's on the channel, over the buttons. */
 html.tv .vp.is-live .vp-titles { display: none; }
@@ -159,6 +191,8 @@ html.tv .lc-time, html.tv .lc-next { font-size: 1.05rem; white-space: nowrap; ov
 html.tv .vp-live .bar { margin: .45rem 0; }
 html.tv .vp.is-live.asks .vp-titles { display: block; }
 html.tv .vp-msg .t { font-size: 1.6rem; }
+html.tv .vp.is-live .vp-msg { padding-bottom: 36vh; } /* ("Connecting…" on a channel: above what's said of it, not across it. 3.4.0) */
+html.tv-large .vp.is-live .vp-msg { padding-bottom: 46vh; }
 html.tv .vp-msg .s { font-size: 1.1rem; }
 html.tv .ve-box { width: 58rem; max-width: 88vw; }
 html.tv .ve-box.wide { width: 74rem; }

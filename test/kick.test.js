@@ -11,7 +11,7 @@ const http = require('http');
 const { spawn } = require('child_process');
 const { Bans, norm } = require('../lib/bans');
 
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('the ban list: one address however it is written, an end, and never this machine itself', () => {

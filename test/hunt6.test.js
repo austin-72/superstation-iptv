@@ -9,6 +9,7 @@ const { EventGuide, parseEventName } = require('../lib/events');
 const { SportsIndex } = require('../lib/follow');
 const { JsonFile } = require('../lib/store');
 const { Lists } = require('../lib/lists');
+const { NewEpisodes } = require('../lib/newepisodes');
 const Titles = require('../lib/titles');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'h6-'));
@@ -26,7 +27,7 @@ test('the sports index looks at each kind of category once, and lets requests th
   const cats = [['Cooking'], ['Drama', 'Series'], ['Premier League']];
   const chans = [];
   for (let c = 0; c < 64; c++) {
-    const list = Array.from({ length: 50 }, (_, i) => ({ s: now + i * 36e5, e: now + (i + 1) * 36e5, t: i % 3 === 2 ? 'Arsenal v Chelsea' : 'Something', c: cats[i % 3] }));
+    const list = Array.from({ length: 50 }, (_, i) => ({ s: now + i * 36e5, e: now + (i + 1) * 36e5, t: i % 3 === 2 ? `Reds ${'abcdefghijklmnopqr'[(i - 2) / 3]} v Blues` : 'Something', c: cats[i % 3] }));
     chans.push({ it: { k: 'c' + c, t: 'live', n: 'Ch ' + c }, list: () => list });
   }
   const norm = String.prototype.normalize;
@@ -123,12 +124,14 @@ test('new-episode alerts: a slow provider’s episodes aren’t new when they’
   const eps = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => ({ k: 'e' + (from + i), e: from + i, s: 1 }));
   let now = eps(1, 20);
   const seen = { data: { m: {} }, save() {} };
-  const check = fromServer('checkNewEpisodes', {
-    checkingEps: false, showsSeen: seen, followsOf: () => [], hub: { toProfile() {} }, setTimeout: (f) => setImmediate(f),
-    accounts: { profiles: [{ id: 'grown' }, { id: 'child' }] },
-    userdata: { prefs: () => ({}), of: () => ({ data: { list: ['s', 'h'], history: [], progress: {} } }), addNewEpisodes: (pid, sk, ks) => { told.push([pid, sk, ks]); return false; } },
-    catalog: { get: (k) => ({ s: S, h: H })[k], shows: new Map(), filterFor: (p) => ({ test: (it) => p.id === 'grown' || it !== H }), episodes: async () => now },
+  const catalog = { get: (k) => ({ s: S, h: H })[k], shows: new Map(), filterFor: (p) => ({ test: (it) => p.id === 'grown' || it !== H }), episodes: async () => now };
+  const followers = fromServer('seriesFollowers', {
+    followsOf: () => [], catalog, overrides: {}, accounts: { profiles: [{ id: 'grown' }, { id: 'child' }] },
+    userdata: { prefs: () => ({}), of: () => ({ data: { list: ['s', 'h'], history: [], progress: {} } }) },
   });
+  const look = new NewEpisodes({ store: seen, catalog: () => catalog, followers, has: () => false, log() {}, tell: (pid, show, l) => told.push([pid, show.k, l.map((e) => e.k)]) });
+  look.pause = 0;
+  const check = () => look.check();
   await check();
   assert.strictEqual(told.length, 0);
   S.ad = H.ad = 2; now = eps(1, 12); // (the provider with the later ones didn't answer in time)
@@ -435,7 +438,7 @@ const handler = (m, p) => new RegExp(`route\\('${m}', '${p}', (async \\(req, res
 test('watching one title doesn’t have the recommendations worked out again every minute, only once it’s over', async () => {
   const { UserData } = require('../lib/userdata');
   const ud = new UserData(tmp()), touched = [];
-  const deps = { requireProfile: () => ({ id: 'p' }), readObj: async (b) => b, userdata: ud, recs: { touch: (pid, ms) => touched.push(ms) }, changed() {} };
+  const deps = { requireProfile: () => ({ id: 'p' }), readObj: async (b) => b, userdata: ud, recs: { touch: (pid, ms) => touched.push(ms) }, changed() {}, hub: { toProfile() {} } };
   const h = new Function(...Object.keys(deps), `return ${handler('POST', '/api/played')}`)(...Object.values(deps));
   for (const k of ['a', 'a', 'a', 'b']) await h({ k, s: 60, t: 'movie' }, {}, {}, null, {});
   assert.deepStrictEqual(touched, [20e3, 90e3, 90e3, 20e3], '(reports come once a minute)');

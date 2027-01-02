@@ -10,7 +10,7 @@ const { spawn } = require('child_process');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 60000) => { for (const t = Date.now(); Date.now() - t < ms;) { if (await fn()) return true; await wait(25); } return false; };
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 
 test('the front: a page asked for just as the server crashes is answered (it hung for minutes)', { skip: process.platform === 'win32' && 'signals', timeout: 180000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whole310-'));

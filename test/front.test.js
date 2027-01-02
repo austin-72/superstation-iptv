@@ -9,7 +9,7 @@ const net = require('net');
 const { spawn, execSync } = require('child_process');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 // (Long, for a busy machine: it goes on as soon as what's waited for is there.)
 const until = async (fn, ms = 90000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(100); } return false; };
 const get = async (base, p, accept = 'text/html') => { try { const r = await fetch(base + p, { headers: { Accept: accept } }); return { status: r.status, text: await r.text() }; } catch { return { status: 0, text: '' }; } };

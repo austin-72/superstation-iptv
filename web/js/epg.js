@@ -53,14 +53,34 @@ V.epg = (function () {
       now = (j && j.p) || {}; ver++;
       anyNow = false; for (var k in now) { anyNow = true; break; }
       shifted = {};
+      var late = loadedAt && Date.now() - loadedAt > 40 * 60e3;
       loadedAt = Date.now();
       ranges.clear();
       V.emit('epg');
+      // (After a sleep the channels on Home had nothing on for two minutes: what's on each came with their next minute. 3.4.0)
+      if (late && V.cardsMoveOn) V.cardsMoveOn();
     }).catch(function () {}).then(function () { if (loading === mine) loading = null; });
     return mine;
   }
   setInterval(function () { if (S.profile && !document.hidden && Date.now() - loadedAt > 20 * 60e3) load(); }, 60e3);
   document.addEventListener('visibilitychange', function () { if (!document.hidden && S.profile && Date.now() - loadedAt > 10 * 60e3) load(); });
+  if (V.on) V.on('woke', function () { if (S.profile && loadedAt && !document.hidden && Date.now() - loadedAt > 10 * 60e3) load(); }); // (3.4.0)
+  // The server has just read its guides, or got a new one: channels have one now whose programmes aren't here. (3.4.0: they
+  // were asked for at the next twenty minutes. Opened as the server came back — after every update — the app said "No
+  // information" of every channel till then, with nothing on now on Home and Live TV.)
+  var lateT = 0, lateAt = 0, lateOf = 0;
+  if (V.on) V.on('catalog', function () {
+    clearTimeout(lateT);
+    lateT = setTimeout(function () {
+      if (!S.profile || loading || !loadedAt || S.catalogLoading || Date.now() - lateAt < 60000) return;
+      var without = 0, all = 0, l = S.live || [];
+      // (Not event channels: thousands of those have something some other day. And a few have nothing in these hours.)
+      for (var i = 0; i < l.length; i++) if (l[i].E && !l[i].evc) { all++; if (!now[l[i].k]) without++; }
+      if (without < 20 || without < all * 0.05 || without === lateOf) return;
+      lateOf = without; lateAt = Date.now();
+      load();
+    }, 1500);
+  });
 
   /**
    * Placeholder listings for a channel with no guide data (Admin → TV guides): hour-long blocks named after the

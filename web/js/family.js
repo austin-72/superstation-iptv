@@ -95,6 +95,16 @@
   V.itemMenuExtras = function (items, it, isCh) {
     if (extras) extras.apply(this, arguments);
     if (S.profile && S.profile.admin && hasKids() && /^(movie|show|episode|live)$/.test(it.t)) items.push({ label: V.t('On children’s profiles…'), icon: 'smile', fn: function () { V.kidsPick(it); } });
+    // (3.4.0: the parental lock on a film, a series or a channel from its menu. The server kept to one on a film, but no page could set it.)
+    var u = V.unit(it);
+    if (S.profile && S.profile.admin && /^(movie|show|live)$/.test(u.t)) items.push({ label: u.lk ? V.t('Take the parental lock off') : V.t('Lock with the parental PIN'), icon: u.lk ? 'unlock' : 'lock', fn: function () { lockIt(u); } });
+  };
+  var lockIt = function (u) {
+    if (!u.lk && !S.settings.parentalPin) return V.toast(V.t('Set a parental PIN first: Admin → Channels → Parental lock.'), { action: { label: V.t('Open'), fn: function () { V.router.go('#/admin/channels'); } } });
+    return V.api('/api/admin/locks/toggle', { body: { kind: 'key', value: u.k, on: !u.lk } }).then(function (r) {
+      if (u.lk && (r.groups || []).some(function (g) { return g.toLowerCase() === String(u.g).toLowerCase(); })) return V.toast(V.t('All of “{g}” is locked: Admin → Channels.', { g: u.g }), { ms: 7000 });
+      V.toast(u.lk ? V.t('“{n}” isn’t locked any more.', { n: u.n }) : V.t('“{n}” asks for the parental PIN from now on.', { n: u.n }), { ms: 6000 });
+    }).catch(V.fail);
   };
   // The admin's own menu: "Children" above Admin.
   var realMenu = V.profileMenu;
@@ -166,17 +176,24 @@
       return Promise.all([V.api('/api/admin/children'), V.api('/api/admin/screentime').catch(function () { return { profiles: {} }; })]).then(function (r) { if (!box.isConnected) return; X = r[0]; T = r[1]; draw(); });
     };
     var draw = function () {
+      X.kept = X.kept || [];
       var had = document.activeElement && box.contains(document.activeElement) ? document.activeElement.getAttribute('data-f') : null;
       var html = '';
       if (!X.children.length) html = V.empty(V.t('No children’s profiles yet'), V.t('Add one under “Who’s watching?”, with “Kids profile” ticked.'), '<button class="btn primary" data-addkid>' + V.icon('plus') + ' ' + V.t('Add a profile') + '</button>');
-      if (X.open.length || (X.children.length && X.anyoneAdds)) {
+      // (3.4.0: a child whose time is up goes on as a brother or sister who has some left, or no limit.)
+      var timed = X.children.filter(function (c) { var t = T.profiles[c.id]; return t && t.state && t.state.limited; }), free = X.children.filter(function (c) { return !c.pin && timed.some(function (x) { return x !== c; }); });
+      if (X.open.length || X.guest || free.length || X.kept.length || (X.children.length && X.anyoneAdds)) {
         html += '<div class="card-sec ch-note">' + V.icon('shield') + '<div>' + (X.open.length ? '<p>' + V.t('{names}: no PIN, so a child can open it from “Who’s watching?”.', { names: '<b>' + V.esc(X.open.join(', ')) + '</b>' }) + '</p>' : '') +
+          X.kept.map(function (d) { return '<p>' + V.t('{device}, which {child} uses: the PIN of {names} is remembered there, so that profile opens without it.', { device: '<b>' + V.esc(d.name) + '</b>', child: V.esc(d.on), names: '<b>' + V.esc(d.who.join(', ')) + '</b>' }) + ' <button class="btn sm" data-askpin="' + V.esc(d.id) + '">' + V.t('Ask for it there') + '</button></p>'; }).join('') +
+          (free.length ? '<p>' + V.t('{names}: no PIN, so another child can go on there once their own time is up.', { names: '<b>' + V.esc(free.map(function (c) { return c.name; }).join(', ')) + '</b>' }) + '</p>' : '') +
+          (X.guest ? '<p>' + V.t('The Guest on “Who’s watching?” has no PIN, and isn’t limited to children’s titles.') + ' <button class="btn sm" data-gkids>' + V.t('Children’s titles only') + '</button></p>' : '') +
           (X.anyoneAdds ? '<p>' + V.t('Anyone here can add a profile that isn’t for children.') + ' <button class="btn sm" data-only>' + V.t('Only me') + '</button></p>' : '') + '</div></div>';
       }
       html += X.children.map(function (c) {
         var x = T.profiles[c.id], s = x && x.state, asks = (x && x.requests) || [];
         var used = Math.max(c.today, s && s.limited ? s.used * 60 : 0);
-        return '<section class="card-sec ch-kid" data-id="' + V.esc(c.id) + '"><header>' + V.avatar(c.avatar, 'lg') + '<div class="grow"><h2>' + V.esc(c.name) + '</h2><p class="ch-now">' + (used ? V.t('{len} today', { len: dur(used) }) : V.t('Nothing watched today')) + (s && s.limited ? ' · ' + (s.blocked ? V.t('time’s up') : s.left !== null ? V.t('{len} left', { len: V.screenTime.fmt(s.left) }) : '') : '') + '</p></div></header>' +
+        return '<section class="card-sec ch-kid" data-id="' + V.esc(c.id) + '"><header>' + V.avatar(c.avatar, 'lg') + '<div class="grow"><h2>' + V.esc(c.name) + '</h2><p class="ch-now">' + (used ? V.t('{len} today', { len: dur(used) }) : V.t('Nothing watched today')) + (s && s.limited ? ' · ' + (s.blocked ? V.t('time’s up') : s.left !== null ? V.t('{len} left', { len: V.screenTime.fmt(s.left) }) : '') : '') + '</p>' +
+          (c.now || []).map(function (n) { return '<p class="ch-live">' + V.icon('play') + ' ' + (n.n ? V.t('Now: <b>{title}</b> on {device}', { title: V.esc(n.n), device: V.esc(n.on) }) : V.t('Watching on {device}', { device: V.esc(n.on) })) + '</p>'; }).join('') + '</div></header>' +
           asks.map(function (q) { return '<div class="ch-ask" data-req="' + V.esc(q.id) + '">' + V.icon('bell') + '<span>' + V.t('Asked for <b>{fmtMin}</b> more', { fmtMin: V.screenTime.fmt(q.minutes) }) + (q.note ? ' — “' + V.esc(q.note) + '”' : '') + '</span><button class="btn sm primary" data-yes="' + q.minutes + '">' + V.t('Give') + '</button><button class="btn sm" data-nope>' + V.t('Not today') + '</button></div>'; }).join('') +
           '<h3>' + V.t('Age limit') + '</h3>' + ages(c) + '<h3>' + V.t('TV a day') + '</h3>' + limits(c, x) +
           '<div class="btn-row">' + (s && s.limited ? '<button class="btn sm" data-f="g15' + c.id + '" data-grant="15">+15 min</button><button class="btn sm" data-f="g30' + c.id + '" data-grant="30">+30 min</button>' : '') + (s && s.stopAt ? '<button class="btn sm" data-f="n' + c.id + '" data-normal>' + V.t('Back to normal') + '</button>' : '') + (s && s.stopped ? '<button class="btn sm" data-f="s' + c.id + '" data-normal>' + V.t('Back to normal') + '</button>' : '<button class="btn sm" data-f="s' + c.id + '" data-stop>' + V.icon('moon') + ' ' + V.t('No more today') + '</button>') + '<a class="btn sm ghost" href="#/admin/profiles">' + V.t('Bedtime, school days and more') + ' ' + V.icon('next') + '</a></div>' +
@@ -199,7 +216,7 @@
       else if (b.hasAttribute('data-lim')) {
         var v = b.getAttribute('data-lim'), r = (T.profiles[id] || {}).rule, d = r && r.on && r.days[1] || {};
         // (The hours stay as they are: only how long.)
-        go(function () { return V.put('/api/admin/screentime/' + encodeURIComponent(id), { rule: { on: v !== '' || !!(d.from || d.to), mode: 'same', tz: (r && r.tz) || '', same: { limit: v === '' ? null : +v, from: d.from || '', to: d.to || '' } } }).then(function () { V.toast(V.t('Saved')); }); });
+        go(function () { return V.put('/api/admin/screentime/' + encodeURIComponent(id), { rule: { on: v !== '' || !!(d.from || d.to), mode: 'same', tz: (r && r.tz) || '', finish: (r && r.finish) || 0, same: { limit: v === '' ? null : +v, from: d.from || '', to: d.to || '' } } }).then(function () { V.toast(V.t('Saved')); }); });
       }
       else if (b.hasAttribute('data-age')) {
         var ch = X.children.filter(function (c) { return c.id === id; })[0];
@@ -210,11 +227,13 @@
       else if (b.hasAttribute('data-yes') || b.hasAttribute('data-nope')) { var q = b.closest('[data-req]').getAttribute('data-req'), ok = b.hasAttribute('data-yes'); go(function () { return V.stAnswer(q, ok, ok ? +b.getAttribute('data-yes') : 0); }); }
       else if (b.hasAttribute('data-all')) { all[id] = 1; draw(); }
       else if (b.hasAttribute('data-only')) go(function () { return V.put('/api/admin/settings', { adminOnlyProfiles: true }).then(function () { V.toast(V.t('Only you can add profiles now')); }); });
-      else if (b.hasAttribute('data-addkid')) V.leaveProfile();
+      else if (b.hasAttribute('data-askpin')) go(function () { return V.api('/api/admin/children/askpin', { body: { id: b.getAttribute('data-askpin') } }).then(function () { V.toast(V.t('The PIN is asked for there from now on')); }); });
+      else if (b.hasAttribute('data-gkids')) go(function () { return V.put('/api/admin/settings', { guestKids: true }).then(function () { V.toast(V.t('Saved')); }); });
+      else if (b.hasAttribute('data-addkid')) V.addProfileDialog(function () { load().catch(V.fail); }, true);
     });
     load().catch(function (e) { box.innerHTML = V.failed(e); });
     var again = function () { if (box.isConnected && !busy) load().catch(function () {}); };
-    V.on('screentime', again);
-    V.pageCleanup = function () { if (V.off) V.off('screentime', again); };
+    V.on('screentime', again); V.on('who', again);
+    V.pageCleanup = function () { if (V.off) { V.off('screentime', again); V.off('who', again); } };
   });
 })();

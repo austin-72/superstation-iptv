@@ -1,5 +1,5 @@
 {
-  "_": "Short forms for following teams and competitions (lib/follow.js). The first name in each group is the one shown. Keep it small: everything else is matched by spelling, typos and nicknames.",
+  "_": "Short forms for following teams and competitions (lib/follow.js). The first name in each group is the one shown. Keep it small: everything else is matched by spelling, typos and nicknames. leagues: how a league's teams are written in a listing that says which league it is (code, city|nickname); grounds: where a team plays, when that isn't its city's name.",
   "competitions": [
     ["Premier League", "EPL", "English Premier League", "Barclays Premier League"],
     ["Champions League", "UEFA Champions League", "UCL"],
@@ -40,14 +40,25 @@
     ["Snooker"]
   ],
   "teams": [
-    ["Manchester United", "Man Utd", "Man United", "Man U", "MUFC"],
+    ["Manchester United", "Man Utd", "Man United", "Man. United", "Man U", "MUFC"],
     ["Manchester City", "Man City", "MCFC"],
     ["Tottenham Hotspur", "Tottenham", "Spurs"],
-    ["Wolverhampton Wanderers", "Wolves"],
+    ["Wolverhampton Wanderers", "Wolves", "Wolverhampton"],
     ["Brighton & Hove Albion", "Brighton"],
     ["Newcastle United", "Newcastle"],
     ["West Ham United", "West Ham"],
-    ["Nottingham Forest", "Nott'm Forest", "Forest"],
+    ["Nottingham Forest", "Nott'm Forest", "Forest", "N Forest", "Notts Forest"],
+    ["Crystal Palace", "C Palace", "Palace"],
+    ["Sunderland", "Sund'land"],
+    ["Middlesbrough", "M'brough", "Middlesboro"],
+    ["Leeds United", "Leeds"],
+    ["Hull City", "Hull"],
+    ["Coventry City", "Coventry"],
+    ["Ipswich Town", "Ipswich"],
+    ["Leicester City", "Leicester"],
+    ["Norwich City", "Norwich"],
+    ["Aston Villa", "A Villa"],
+    ["Bournemouth", "B'mouth"],
     ["Sheffield United", "Sheff Utd"],
     ["Sheffield Wednesday", "Sheff Wed"],
     ["Paris Saint-Germain", "PSG", "Paris SG"],
@@ -76,5 +87,17 @@
     ["Boston Red Sox", "Red Sox"],
     ["Texas Longhorns", "Texas"],
     ["Michigan Wolverines", "Michigan"]
-  ]
+  ],
+  "leagues": {
+    "NFL": "ARI Arizona|Cardinals, ATL Atlanta|Falcons, BAL Baltimore|Ravens, BUF Buffalo|Bills, CAR Carolina|Panthers, CHI Chicago|Bears, CIN Cincinnati|Bengals, CLE Cleveland|Browns, DAL Dallas|Cowboys, DEN Denver|Broncos, DET Detroit|Lions, GB Green Bay|Packers, HOU Houston|Texans, IND Indianapolis|Colts, JAX Jacksonville|Jaguars, KC Kansas City|Chiefs, LV Las Vegas|Raiders, LAC Los Angeles|Chargers, LAR Los Angeles|Rams, MIA Miami|Dolphins, MIN Minnesota|Vikings, NE New England|Patriots, NO New Orleans|Saints, NYG New York|Giants, NYJ New York|Jets, PHI Philadelphia|Eagles, PIT Pittsburgh|Steelers, SF San Francisco|49ers, SEA Seattle|Seahawks, TB Tampa Bay|Buccaneers, TEN Tennessee|Titans, WAS Washington|Commanders",
+    "NBA": "ATL Atlanta|Hawks, BOS Boston|Celtics, BKN Brooklyn|Nets, CHA Charlotte|Hornets, CHI Chicago|Bulls, CLE Cleveland|Cavaliers, DAL Dallas|Mavericks, DEN Denver|Nuggets, DET Detroit|Pistons, GSW Golden State|Warriors, HOU Houston|Rockets, IND Indiana|Pacers, LAC Los Angeles|Clippers, LAL Los Angeles|Lakers, MEM Memphis|Grizzlies, MIA Miami|Heat, MIL Milwaukee|Bucks, MIN Minnesota|Timberwolves, NOP New Orleans|Pelicans, NYK New York|Knicks, OKC Oklahoma City|Thunder, ORL Orlando|Magic, PHI Philadelphia|76ers, PHX Phoenix|Suns, POR Portland|Trail Blazers, SAC Sacramento|Kings, SAS San Antonio|Spurs, TOR Toronto|Raptors, UTA Utah|Jazz, WAS Washington|Wizards",
+    "NHL": "ANA Anaheim|Ducks, BOS Boston|Bruins, BUF Buffalo|Sabres, CGY Calgary|Flames, CAR Carolina|Hurricanes, CHI Chicago|Blackhawks, COL Colorado|Avalanche, CBJ Columbus|Blue Jackets, DAL Dallas|Stars, DET Detroit|Red Wings, EDM Edmonton|Oilers, FLA Florida|Panthers, LAK Los Angeles|Kings, MIN Minnesota|Wild, MTL Montreal|Canadiens, NSH Nashville|Predators, NJD New Jersey|Devils, NYI New York|Islanders, NYR New York|Rangers, OTT Ottawa|Senators, PHI Philadelphia|Flyers, PIT Pittsburgh|Penguins, SJS San Jose|Sharks, SEA Seattle|Kraken, STL St. Louis|Blues, TBL Tampa Bay|Lightning, TOR Toronto|Maple Leafs, UTA Utah|Mammoth, VAN Vancouver|Canucks, VGK Vegas|Golden Knights, WSH Washington|Capitals, WPG Winnipeg|Jets",
+    "MLB": "ARI Arizona|Diamondbacks, ATL Atlanta|Braves, BAL Baltimore|Orioles, BOS Boston|Red Sox, CHC Chicago|Cubs, CWS Chicago|White Sox, CIN Cincinnati|Reds, CLE Cleveland|Guardians, COL Colorado|Rockies, DET Detroit|Tigers, HOU Houston|Astros, KC Kansas City|Royals, LAA Los Angeles|Angels, LAD Los Angeles|Dodgers, MIA Miami|Marlins, MIL Milwaukee|Brewers, MIN Minnesota|Twins, NYM New York|Mets, NYY New York|Yankees, PHI Philadelphia|Phillies, PIT Pittsburgh|Pirates, SD San Diego|Padres, SF San Francisco|Giants, SEA Seattle|Mariners, STL St. Louis|Cardinals, TB Tampa Bay|Rays, TEX Texas|Rangers, TOR Toronto|Blue Jays, WSH Washington|Nationals"
+  },
+  "grounds": {
+    "NFL": "Glendale Cardinals, Atlanta Falcons, Orchard Park Bills, Charlotte Panthers, Soldier Field Bears, Arlington Cowboys, Foxborough Patriots, Foxboro Patriots, Landover Commanders, Santa Clara 49ers, Miami Gardens Dolphins, Minneapolis Vikings, Nashville Titans, Tampa Buccaneers",
+    "NBA": "Intuit Dome Clippers, Crypto.com Arena Lakers, Madison Square Garden Knicks, San Francisco Warriors, Indianapolis Pacers, Minneapolis Timberwolves, Salt Lake City Jazz",
+    "NHL": "Crypto.com Arena Kings, Madison Square Garden Rangers, Elmont Islanders, Newark Devils, Raleigh Hurricanes, Sunrise Panthers, Denver Avalanche, St. Paul Wild, Saint Paul Wild, Las Vegas Golden Knights, Paradise Golden Knights, Salt Lake City Mammoth, Tampa Lightning",
+    "MLB": "Wrigley Field Cubs, Rate Field White Sox, Yankee Stadium Yankees, Citi Field Mets, Dodger Stadium Dodgers, Anaheim Angels, Arlington Rangers, Phoenix Diamondbacks, Denver Rockies, Minneapolis Twins, St. Petersburg Rays, Tampa Rays, Cumberland Braves"
+  }
 }

@@ -84,7 +84,7 @@
     if (V.routes.review) page('review', V.t('Year in review'), '#/review', 'sparkle', 'yearly wrapped looking back');
     if (types.has('live')) page('follow', V.t('Teams you follow'), '#/follow', 'star', 'sport sports events football team competition');
     page('search', V.t('Search'), '#/search', 'search');
-    if (V.areaOff('messages')) page('messages', V.t('New for you'), '#/messages/alerts', 'bell', 'alerts new episodes'); else page('messages', V.t('Messages'), '#/messages', 'chat', 'chat');
+    if (S.profile.guest) {} else if (V.areaOff('messages')) page('messages', V.t('New for you'), '#/messages/alerts', 'bell', 'alerts new episodes'); else page('messages', V.t('Messages'), '#/messages', 'chat', 'chat');
     page('downloads', V.t('Downloads'), '#/downloads', 'download', 'offline');
     if (V.dvr && V.dvr.visible()) page('recordings', V.t('Recordings'), '#/recordings', 'rec', 'dvr recorded record tv');
     page('remote', V.t('Use this as a remote'), '#/remote', 'remote', 'phone control tv');

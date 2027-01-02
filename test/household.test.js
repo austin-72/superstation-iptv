@@ -11,7 +11,7 @@ const net = require('net');
 const { spawn } = require('child_process');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+const freePort = () => require('./free-port')();
 
 /** A server on its own data folder; device() is a browser of its own (its own cookie). */
 async function server(dataDir, port) {

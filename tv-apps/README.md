@@ -5,7 +5,11 @@ server's address, remembers it, and opens it full screen. Everything you see aft
 the same as in the TV's browser, so there is nothing else to keep up to date here.
 
 What you gain over the TV's browser: an icon on the home screen, no address bar, the remote's Back button handled by
-the app (Back at Home, twice, leaves), and on Samsung the coloured, number and media buttons.
+the app (Back at Home, twice, leaves), on Samsung the coloured, number and media buttons, and on Android TV and Fire TV a
+screen that stays on while something plays, also at a plain `http://` address, and films opened in VLC or MX Player.
+
+A TV that has just been switched on often opens the app before its network is there: all three say so, and go on looking
+for the server by themselves.
 
 > **Not tried on real TVs.** These were written from each platform's documentation and checked as far as that goes
 > without the hardware: the page that asks for the address was run in a desktop browser, and nothing here was
@@ -22,8 +26,10 @@ language, which is a second player to maintain, not a wrapper. Apple TV is the s
 
 ## Changing the server's address
 
-- **Samsung and LG:** when the app starts it says *Opening …* for three seconds. Press **Up** then.
-- **Android TV and Fire TV:** press **Menu** on the remote, or hold **Back**.
+- **Samsung and LG:** when the app starts it says *Opening …* for two seconds. Press **Up** then.
+- **Android TV and Fire TV:** hold **Back** (or **Menu**) on the remote. A short press of Menu is the page's own: the
+  options of what's picked, or the player's settings. Or in the app: Settings → This device → *The server
+  this app opens*.
 
 ## Android TV, Google TV, Fire TV
 
@@ -78,7 +84,7 @@ An app installed this way stays on the TV; Samsung's developer certificates are 
    ares-setup-device            (add: a name such as tv, the TV's IP address, port 9922, user prisoner)
    ares-novacom --device tv --getkey      (asks for the passphrase shown in the Developer Mode app)
    ares-package webos
-   ares-install --device tv org.superstation.tv_1.0.0_all.ipk
+   ares-install --device tv org.superstation.tv_1.1.0_all.ipk
    ```
 
 LG's developer mode lasts a limited time. The Developer Mode app shows how long is left and has an *Extend* button;

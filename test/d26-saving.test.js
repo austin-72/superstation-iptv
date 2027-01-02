@@ -15,7 +15,7 @@ const probe = cfg.ffprobe || cfg.ffmpeg.replace(/ffmpeg([^/\\]*)$/, 'ffprobe$1')
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), `saving-${n}-`));
 const until = async (fn, ms = 20000) => { for (const t = Date.now(); Date.now() - t < ms;) { const x = await fn(); if (x) return x; await wait(100); } return false; };
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 
 // ---------------------------------------------------------------- folders as they are in Docker on Windows
 const admin = { id: 'a', admin: true };

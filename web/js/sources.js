@@ -80,7 +80,7 @@
         var alt = +b.getAttribute('data-alt');
         if (opts.pick) return opts.pick(alt);
         var p = V.progressOf ? V.progressOf(it.k) : null;
-        V.play(it, p && !p.w && p.p > 20 ? { alt: alt, startAt: p.p } : { alt: alt });
+        V.play(it, V.midway(p) ? { alt: alt, startAt: p.p } : { alt: alt });
       });
     } });
   };

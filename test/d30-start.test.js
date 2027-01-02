@@ -152,7 +152,7 @@ test('the whole of it: two episodes looked into, the server started again, and a
     fs.createReadStream(media, { start: a, end: z }).pipe(res);
   }).listen(0, '127.0.0.1');
   await new Promise((r) => panel.once('listening', r));
-  const port = await new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+  const port = await require('./free-port')();
   let app, cookie = '';
   const boot = async () => {
     let out = '';

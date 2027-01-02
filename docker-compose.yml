@@ -1,6 +1,8 @@
 # Superstation IPTV
 #   docker compose up -d   →   open http://<this computer's address>:8080 and set it up there.
-# Works as it is in Portainer, Dockge, Synology Container Manager, TrueNAS and CasaOS ("custom app" / "stack").
+# Also for Portainer, Dockge, Synology Container Manager, TrueNAS and CasaOS ("custom app" / "stack"). On a Synology, make
+# the folder "data" beside this file first (it stops with "Bind mount failed" otherwise); in Portainer and TrueNAS, write a
+# folder of your own in full in place of ./data, such as /mnt/tank/iptv
 services:
   iptv:
     image: ghcr.io/austin-72/superstation-iptv:latest
@@ -11,9 +13,11 @@ services:
       - "8080:8080"          # this computer's port : the app's port
     volumes:
       - ./data:/data         # everything the app saves: settings, profiles, lists, recordings, backups
-      # Folders of your own videos, read-only. Add them in Admin → Lists → "Folder on the server" as /media/…
+      # Folders of your own videos, read-only. Add them in Admin → Lists → Add a list → Folder on the server, as /media/…
       # - /path/to/your/movies:/media/movies:ro
       # - /path/to/your/shows:/media/shows:ro
+      # A folder on another disk for copies of the nightly backups. Choose it in Admin → Backups & updates as /backups
+      # - /path/to/another/disk:/backups
     environment:
       - PORT=8080            # the app's port (keep it the same as the second number under "ports")
       # Nothing else is needed. The time zone comes from your browser when you set the server up (Admin → Security
@@ -25,10 +29,11 @@ services:
       # - ALLOWED_HOSTS=tv.example.com
 
     # Hardware transcoding (optional: ffmpeg in the image works without it). Choose it in Admin → Playback.
-    # Intel or AMD graphics (VAAPI / Quick Sync):
+    # Intel or AMD graphics (VAAPI / Quick Sync). The app is given the right to use them by itself:
     # devices:
     #   - /dev/dri:/dev/dri
-    # NVIDIA (needs the NVIDIA Container Toolkit on this computer):
+    # NVIDIA: not with this image as it is. NVIDIA's own files only work in an image based on Debian or Ubuntu, and this one is
+    # small (Alpine). With an image of your own, this gives it the card (and the computer needs the NVIDIA Container Toolkit):
     # runtime: nvidia
     # deploy:
     #   resources:

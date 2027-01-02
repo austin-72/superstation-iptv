@@ -232,7 +232,7 @@ test('a channel that started over within a minute is still in its break', async 
 test('asked for by a device: only real channels, kept for all of them, and nothing when it’s switched off for everyone', { timeout: 60000 }, async () => {
   const pl = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'audio/x-mpegurl' }); r.end('#EXTM3U\n#EXTINF:-1 group-title="News",Daily News\nhttp://127.0.0.1:1/news.m3u8\n'); }).listen(0, '127.0.0.1');
   await new Promise((r) => pl.once('listening', r));
-  const port = await new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+  const port = await require('./free-port')();
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: tmp(), NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '', cookie = ''; app.stdout.on('data', (d) => { out += d; }); app.stderr.on('data', (d) => { out += d; });
   const api = async (method, u, body) => {

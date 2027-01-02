@@ -22,7 +22,7 @@ const SRT = (t) => `1\n00:00:01,000 --> 00:00:02,000\n${t}\n`;
 const big = (t) => Array.from({ length: 80 }, (x, i) => `${i + 1}\n00:${String(i).padStart(2, '0')}:01,000 --> 00:${String(i).padStart(2, '0')}:03,000\n${t} ${i}\n`).join('\n');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 60000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(150); } return false; };
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+const freePort = () => require('./free-port')();
 
 test('what a release name says about the episode', () => {
   const e = C.episodeOfName;

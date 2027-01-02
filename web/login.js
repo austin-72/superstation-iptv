@@ -25,22 +25,28 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
   }
   // Signed in: into the app, at the page asked for. (A plain location.replace('/#/home') while already at /#/home only
   // moves to that spot on the page — the browser doesn't load it — so this page stayed until a refresh: then reload.)
-  function into() {
-    var to = '/' + location.hash;
-    if (location.pathname === '/' && !location.search) location.reload();
-    else location.replace(to);
+  // (3.4.0: first, whether this browser kept the sign-in. With cookies switched off for this address the right password brought
+  // the same empty page again, as often as it was typed. kept: what to do then; any other answer goes in, as ever.)
+  function into(kept) {
+    var go = function () {
+      if (location.pathname === '/' && !location.search) location.reload();
+      else location.replace('/' + location.hash);
+    };
+    fetch('/api/boot', { method: 'GET', headers: { 'X-App': '1' }, credentials: 'same-origin' }).then(function (r) { if (r.status === 401) kept(); else go(); }, go);
   }
+  var NOT_KEPT = 'This browser doesn’t keep the sign-in. Allow cookies for this address (a private window may not), then try again.';
   var f = document.getElementById('f'), pw = document.getElementById('pw'), go = document.getElementById('go'), err = document.getElementById('err'), eye = document.getElementById('eye');
   eye.onclick = function () { var show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; eye.setAttribute('aria-pressed', show); eye.setAttribute('aria-label', show ? t('Hide password') : t('Show password')); pw.focus(); };
   f.onsubmit = function (e) {
     e.preventDefault();
     go.disabled = true; err.textContent = '';
     fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App': '1' }, body: JSON.stringify({ password: pw.value }) })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || (r.status >= 500 ? t('The server isn’t answering properly right now ({status}). Try again in a moment.', { status: r.status }) : 'Sign-in failed')); into(); }); })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || (r.status >= 500 ? t('The server isn’t answering properly right now ({status}). Try again in a moment.', { status: r.status }) : 'Sign-in failed')); into(function () { err.textContent = t(NOT_KEPT); go.disabled = false; }); }); })
       .catch(function (x) {
         // (3.0.10: with a number in it — "Wait 5 min and try again" — it was looked for as it is, so never found.)
         var n = /(\d+) min\b/.exec(x.message || '');
-        err.textContent = t(x instanceof TypeError ? 'Can’t reach the server.' : n ? x.message.replace(n[0], '{a} min') : x.message, { a: n && n[1] }); go.disabled = false; pw.select(); }); // (the server's own words are English: t() has them in the page's language)
+        err.textContent = t(x instanceof TypeError ? 'Can’t reach the server.' : n ? x.message.replace(n[0], '{a} min') : x.message, { a: n && n[1] }); go.disabled = false; pw.select();
+        document.getElementById('lost').classList.toggle('hide', x instanceof TypeError); }); // (the server's own words are English: t() has them in the page's language)
   };
 
   // Sign in with a phone: show a code (and QR code); a signed-in phone approves it.
@@ -78,7 +84,7 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
       // (Once only: the polls still on their way back for this code mustn't each ask for another — enough of them used
       // up this TV's share of codes, and it could only show "Too many sign-in codes".)
       if (r.status === 404 || r.status === 410) { if (cur === j0) { cur = null; clearInterval(timer); start(j0.id); } return; }
-      return r.json().then(function (j) { if (j.ok) { clearInterval(timer); document.getElementById('pwait').textContent = t('Signed in!'); into(); } });
+      return r.json().then(function (j) { if (j.ok) { clearInterval(timer); document.getElementById('pwait').textContent = t('Signed in!'); into(function () { document.getElementById('pwait').textContent = t(NOT_KEPT); }); } });
     }).catch(function () {});
   }
   function show(phone) {
@@ -90,5 +96,6 @@ if (!window.fetch && window.Promise) window.fetch = function (url, o) {
   document.getElementById('usephone').onclick = function () { show(true); };
   document.getElementById('usepw').onclick = function () { show(false); };
   // TVs: typing a password with a remote is no fun — start with the code.
-  if (/SMART-TV|SmartTV|Tizen|Web0S|webOS|BRAVIA|AFT|CrKey|GoogleTV|Android TV|HbbTV|NetCast|Viera|AQUOS|PhilipsTV/i.test(navigator.userAgent)) { document.documentElement.className += ' tv'; show(true); }
+  // (3.4.0: a console too, as in the app itself — core.js V.device. On a PlayStation it was the small box for the password, to be typed with a pad.)
+  if (/SMART-TV|SmartTV|Tizen|Web0S|webOS|BRAVIA|AFT|CrKey|Google ?TV|Android ?TV|HbbTV|NetCast|Viera|AQUOS|PhilipsTV|PlayStation|Xbox|Roku|SHIELD|Chromecast|MiTV|MIBOX|BeyondTV/i.test(navigator.userAgent)) { document.documentElement.className += ' tv'; show(true); }
 })();

@@ -424,7 +424,11 @@
     REV[bi] = rv;
     HAM[bi] = ((bi >> 1) & 1) | (((bi >> 3) & 1) << 1) | (((bi >> 5) & 1) << 2) | (((bi >> 7) & 1) << 3); // (data bits of Hamming 8/4)
   }
-  /** National option characters at 0x23 0x24 0x40 0x5b–0x60 0x7b–0x7e, by the header's C12–C14. */
+  /**
+   * National option characters at 0x23 0x24 0x40 0x5b–0x60 0x7b–0x7e, by the header's C12–C14, C12 the high bit (EN 300
+   * 706, 15.2). (3.4.0: that order was read backwards: French and German had each other's letters, and Italian and
+   * Czech: "#t#" for "été", on every French channel.)
+   */
   var NOS = [
     '£$@←½→↑#—¼‖¾÷', // English
     '#$§ÄÖÜ^_°äöüß', // German
@@ -433,8 +437,12 @@
     'éïàëêùî#èâôûç', // French
     'ç$¡áéíóú¿üñèà', // Portuguese, Spanish
     '#ůčťžýířéáěúš', // Czech, Slovak
-    '£$@←½→↑#—¼‖¾÷',
+    '#¤ŢÂŞĂÎıţâşăî', // Romanian
   ];
+  // Languages whose set a channel names elsewhere, or not at all (the receiver is set to the country): by what the
+  // channel's own list of its subtitles says they're in. { the header's number: the set instead }
+  var NOS_OF = { pol: [0, '#ńąŻŚŁćóężśłź'], tur: [6, '₺ğİŞÖÇÜĞışöçü'], est: [2, '#õŠÄÖŽÜÕšäöžü'] };
+  ['hrv', 'srp', 'slv', 'bos', 'scr', 'scc'].forEach(function (l) { NOS_OF[l] = [5, '#ËČĆŽĐŠëčćžđš']; });
   var NOS_AT = [0x23, 0x24, 0x40, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f, 0x60, 0x7b, 0x7c, 0x7d, 0x7e];
   /** The pages a teletext descriptor (tag 0x56) lists: [{ lang, type (2, 5: subtitles), page: e.g. 0x888 }]. */
   D.ttxPages = function (d) {
@@ -442,8 +450,8 @@
     for (var i = 0; i + 5 <= d.length; i += 5) out.push({ lang: String.fromCharCode(d[i], d[i + 1], d[i + 2]), type: d[i + 3] >> 3, page: ((d[i + 3] & 7) || 8) * 256 + d[i + 4] });
     return out;
   };
-  /** Follows one page (e.g. 0x888) through the teletext stream; feed(PES data) → [{ text }] each time the page is complete. */
-  function Ttx(page) { this.mag = page >> 8; this.num = page & 255; this.rows = null; this.last = []; this.nos = 0; }
+  /** Follows one page (e.g. 0x888) through the teletext stream; feed(PES data) → [{ text }] each time the page is complete. lang: as the channel lists it. */
+  function Ttx(page, lang) { this.mag = page >> 8; this.num = page & 255; this.lang = String(lang || '').toLowerCase(); this.rows = null; this.last = []; this.nos = 0; this.over = {}; }
   Ttx.prototype.feed = function (b) {
     var out = [];
     if (!b || b.length < 2 || b[0] < 0x10 || b[0] > 0x1f) return out;
@@ -464,13 +472,36 @@
       if (this.rows && (mag === this.mag || serial)) { out.push({ text: this.text(this.rows) }); this.last = this.rows; this.rows = null; }
       if (mag === this.mag && pg === this.num) {
         this.rows = erase ? [] : this.last.slice();
-        this.nos = (HAM[b[9]] >> 1) & 7;
+        if (erase) this.over = {};
+        var c = HAM[b[9]]; // (bits 1, 2, 3: C12, C13, C14)
+        this.nos = ((c & 2) << 1) | ((c & 4) >> 1) | ((c & 8) >> 3);
       }
     } else if (row <= 23 && this.rows && mag === this.mag) this.rows[row] = b.subarray(2, 42);
+    else if (row === 26 && this.rows && mag === this.mag) this._better(b);
+  };
+  // Characters the 96 of a row don't have — É, À, œ, « — are sent beside it (packet 26), with a plain one in their place.
+  // (3.4.0: left out before: "Ecoutez", "A demain", "coeur".)
+  var G2 = ' ¡¢£$¥#§¤‘“«←↑→↓°±²³×µ¶·÷’”»¼½¾¿                ―¹®©™♪€‰α   ⅛⅜⅝⅞ΩÆĐªĦ ĲĿŁØŒºÞŦŊŉĸæđðħıĳŀłøœßþŧŋ ';
+  var MARKS = [0x300, 0x301, 0x302, 0x303, 0x304, 0x306, 0x307, 0x308, 0x323, 0x30a, 0x327, 0x332, 0x30b, 0x328, 0x30c];
+  Ttx.prototype._better = function (b) {
+    var y = 0;
+    for (var i = 3; i + 3 <= 42; i += 3) {
+      // (18 bits of 24: Hamming 24/18, its checks left alone: a wrong one costs a letter.)
+      var t = ((b[i] >> 2) & 1) | ((b[i] >> 3) & 0x0e) | ((b[i + 1] & 0x7f) << 4) | ((b[i + 2] & 0x7f) << 11);
+      var at = t & 0x3f, mode = (t >> 6) & 0x1f, d = (t >> 11) & 0x7f, ch = '';
+      if (at >= 40) {
+        if (mode === 0x1f) return; // (nothing more)
+        if (mode === 4) y = at === 40 ? 24 : at - 40; // (the row what follows is in)
+        continue;
+      }
+      if (mode === 0x0f) ch = G2.charAt(d - 32);
+      else if (mode > 0x10 && /[a-z]/i.test(String.fromCharCode(d))) { ch = String.fromCharCode(d, MARKS[mode - 0x11]); ch = ch.normalize ? ch.normalize('NFC') : ch.charAt(0); }
+      if (ch && ch !== ' ' && y) (this.over[y] || (this.over[y] = {}))[at] = ch;
+    }
   };
   /** The boxed text of the rows (what subtitles show), one line per row. */
   Ttx.prototype.text = function (rows) {
-    var lines = [], set = NOS[this.nos] || NOS[0];
+    var lines = [], own = NOS_OF[this.lang], set = own && own[0] === this.nos ? own[1] : NOS[this.nos];
     for (var r = 1; r < rows.length; r++) {
       var row = rows[r];
       if (!row) continue;
@@ -482,6 +513,7 @@
         if (c === 0x0a) { boxed = false; s += ' '; continue; }
         if (any && !boxed) continue;
         if (c < 0x20) { s += ' '; continue; }
+        if (this.over[r] && this.over[r][q]) { s += this.over[r][q]; continue; }
         var n = NOS_AT.indexOf(c);
         s += n >= 0 ? set.charAt(n) : c === 0x7f ? ' ' : String.fromCharCode(c);
       }

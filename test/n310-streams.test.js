@@ -74,7 +74,7 @@ test('a full disk doesn’t lose a piece of the titles’ details either', async
   s.dirty.clear();
 });
 
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+const freePort = () => require('./free-port')();
 /** The app, on its own data folder. */
 async function server(dataDir, env = {}) {
   const port = await freePort();

@@ -187,7 +187,7 @@ test('a title the browser started muted doesn’t leave the ones after it silent
 
 test('a copy picked on a title’s page is the one that plays, its others kept for if it doesn’t', () => {
   const player = read('web/js/player.js'), el = { classList: { add() {}, toggle() {}, remove() {} }, dataset: {} };
-  const V = { ls: { session() {} }, $: () => el, entry: (k) => k, progressOf: () => null, setMini() {}, stillHere() {}, relayout() {}, closeSide() {}, upNext: () => null, showOf: () => null, emit() {}, rt: { presence() {} }, watch: {}, hiddenMs: () => 0, sourcesKnown: () => null };
+  const V = { ls: { session() {} }, $: () => el, entry: (k) => k, progressOf: () => null, midway: () => false, setMini() {}, stillHere() {}, relayout() {}, closeSide() {}, upNext: () => null, showOf: () => null, emit() {}, rt: { presence() {} }, watch: {}, hiddenMs: () => 0, sourcesKnown: () => null };
   const ctx = vm.createContext({ PP: {}, V, S: { settings: { smartFailover: false } }, document: { body: el }, setTimeout() {}, clearTimeout() {}, Date, Number, Math, Object });
   vm.runInContext(fn(player, 'PP.load') + fn(read('web/js/watch.js'), 'V.play'), ctx);
   const film = (k) => ({ k, t: 'movie', n: k, a: [{}, {}, {}] });
@@ -288,7 +288,7 @@ test('subtitles in the menu but not on are still in it after a jump', () => {
 test('subtitles that were on come back in the same language on another copy, whatever its number there', () => {
   const src = read('web/js/player.js'), on = [];
   const ctx = vm.createContext({ PP: {}, V: { langName: (x) => ({ ger: 'German', de: 'German' })[x] || x, $$: () => [] } });
-  vm.runInContext(/var sameLang = function[\s\S]*?\n\};/.exec(src)[0] + fn(src, 'PP._resumeSubs') + fn(src, 'PP._noteSub'), ctx);
+  vm.runInContext(/var sameLang = function[\s\S]*?\n\};/.exec(src)[0] + fn(src, 'V.subRank') + fn(src, 'PP._resumeSubs') + fn(src, 'PP._noteSub'), ctx);
   const p = Object.assign({ alt: -1, _fileSub: 1, _fileTracks: { subs: [{ i: 0, lang: 'spa' }, { i: 1, lang: 'eng' }] }, fileSub(i) { on.push(i); }, _autoSubs() { on.push('auto'); } }, ctx.PP);
   if (p._noteSub) p._noteSub(1);
   p._resumeSubs(); // (the same copy again)
@@ -347,7 +347,7 @@ test('a console’s own player: the first list has the three pieces such a playe
     let o = 0; const t = setInterval(() => { if (o >= all.length) { clearInterval(t); return r.end(); } r.write(all.subarray(o, o += Math.ceil(all.length / 30))); }, 50); r.on('close', () => clearInterval(t));
   });
   await new Promise((ok) => pv.listen(0, '127.0.0.1', ok));
-  const port = await new Promise((ok) => { const x = net.createServer(); x.listen(0, '127.0.0.1', () => { const n = x.address().port; x.close(() => ok(n)); }); });
+  const port = await require('./free-port')();
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: path.join(dir, 'data'), NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '', cookie = ''; app.stdout.on('data', (d) => { out += d; });
   const B = `http://127.0.0.1:${port}`;
@@ -383,7 +383,7 @@ test('a console’s own player: the first list has the three pieces such a playe
 function wired(over) {
   const src = read('web/js/player.js'), L = {}, el = { classList: { add() {}, remove() {}, toggle() {}, contains: () => true }, setAttribute() {}, hasAttribute: () => false, hidden: false };
   const ctx = vm.createContext({ PP: {}, V: { $: () => el, icon: () => '', t: (x) => x, en: (x) => x, techErr: (m, d) => Object.assign(new Error(m), { detail: d }), api: () => Promise.resolve({ alive: false }) }, Math, isFinite, Date, setTimeout() {}, clearTimeout() {} });
-  vm.runInContext(fn(src, 'PP._bindVideo') + fn(src, 'PP._pingSession'), ctx);
+  vm.runInContext(fn(src, 'PP._over') + fn(src, 'PP._bindVideo') + fn(src, 'PP._pingSession'), ctx);
   const video = { addEventListener: (n, f) => { (L[n] = L[n] || []).push(f); }, paused: false };
   const p = Object.assign({ video, host: el, el, token: 5, it: { k: 'f' }, alt: -1, vod: true, started: true, duration: 6000, position: 0, sessionId: 's', fatal: [], ended: 0,
     _fatal(e) { this.fatal.push(e.message); }, _heard() {}, _saveProgress() {}, _wakeLock() {}, _idlePause() {}, _notWatching() {}, _wake() {}, _msg() {}, _mediaPos() {}, onEnded() { this.ended++; } }, ctx.PP, over);
@@ -419,7 +419,7 @@ test('sound made as Opus in the browser is made at 48 kHz, the only rate the bro
 test('the sound and subtitles chosen in one episode are kept, by language, in the next of the series', () => {
   const src = read('web/js/player.js'), loads = [];
   const ctx = vm.createContext({ PP: {}, V: { pref: () => 'en', langName: (x) => x }, S: { profile: {} } });
-  vm.runInContext(/var sameLang = function[\s\S]*?\n\};/.exec(src)[0] + /V\.sideSound = [\s\S]*?\n\};/.exec(src)[0] + ['PP._keepPicks', 'PP._keptAudio', 'PP._wantAudio', 'PP._resumeSubs'].map((n) => fn(src, n)).join('\n'), ctx);
+  vm.runInContext(/var sameLang = function[\s\S]*?\n\};/.exec(src)[0] + /V\.sideSound = [\s\S]*?\n\};/.exec(src)[0] + ['V.subRank', 'PP._keepPicks', 'PP._keptAudio', 'PP._wantAudio', 'PP._resumeSubs'].map((n) => fn(src, n)).join('\n'), ctx);
   const mk = () => Object.assign({ it: { k: 'e1', t: 'episode', sk: 's' }, alt: -1, _audioPick: null, _fileSub: -1, fileAudio(i) { loads.push(i); }, fileSub(i) { this.sub = i; }, _autoSubs() { this.sub = 'auto'; } }, ctx.PP);
   const picks = { a: { i: 1, alt: -1, lang: 'jpn' }, s: { alt: -1, lang: 'eng', forced: false }, off: false };
   const p = mk(); p._keepPicks({ k: 'e2', t: 'episode', sk: 's' }, picks);

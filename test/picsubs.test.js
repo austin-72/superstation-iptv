@@ -199,7 +199,7 @@ test('Extraction with ffmpeg: every picture track of a file in one pass, kept, r
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('Routes on the real server: picture tracks in the probe and the session, index, packets, subtitle timing saved', { skip: !ffmpeg && 'ffmpeg not installed', timeout: 240000 }, async () => {

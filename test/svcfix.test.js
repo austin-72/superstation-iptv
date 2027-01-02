@@ -68,7 +68,7 @@ test('following: what was asked about is remembered only up to a limit', () => {
 });
 
 // ---------------------------------------------------------------- the real server
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 
 test('the server: bodies that aren’t objects, and streams refused when time is up', { timeout: 240000 }, async () => {
   const port = await freePort();

@@ -16,8 +16,9 @@
 .hl-st.bad, .chip.bad { color: var(--danger); border-color: currentColor; }
 .hl-st.warn, .chip.warn { color: var(--warn); border-color: currentColor; }
 .hl-provs, .hl-list, .hl-copies, .gf-list { list-style: none; padding: 0; margin: 0; }
-.hl-provs { display: grid; gap: .7rem; }
-.hl-prov { border: 1px solid var(--line); border-radius: var(--r); background: var(--card); padding: .7rem .85rem; display: grid; gap: .4rem; min-width: 0; }
+.hl-provs { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
+.hl-prov { border: 1px solid var(--line); border-radius: var(--r); background: var(--card); padding: .7rem .85rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; min-width: 0; }
+.hl-ph b { min-width: 0; max-width: 100%; }
 .hl-ph { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .6rem; }
 .hl-ph .sp { flex: 1; }
 .hl-pb { display: flex; align-items: center; gap: .9rem; min-width: 0; }

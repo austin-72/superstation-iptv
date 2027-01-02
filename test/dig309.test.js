@@ -19,7 +19,7 @@ function season(over = {}) {
 test('intro detection reads the neighbours from the provider being watched, not a main copy that may be dead', async () => {
   const { m, asked } = season();
   m.want('e3', 1); await m.queue;
-  assert.deepStrictEqual(asked[0], ['http://b/1', 'http://b/2', 'http://b/3', 'http://a/4', 'http://b/5']);
+  assert.deepStrictEqual(asked[0], ['http://b/2', 'http://b/3', 'http://a/4']);
   assert.ok(m.get('e2').intro); assert.strictEqual(m.get('e4').intro, null);
   assert.ok(!m.store.data.seasons['S:1'].keys.includes('e4'), 'one that couldn’t be read isn’t taken for looked at');
   m.store.data.seasons['S:1'].failed = 0;

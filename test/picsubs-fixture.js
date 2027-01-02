@@ -198,7 +198,7 @@ const odd = (c) => { let n = 0; for (let k = 0; k < 7; k++) n += (c >> k) & 1; r
 function ttxPacket(mag, row, { page = 0, erase = false, subtitle = false, text = '', nos = 0 } = {}) {
   const b = [HAM84[(mag & 7) | ((row & 1) << 3)], HAM84[row >> 1]];
   if (row === 0) {
-    b.push(HAM84[page & 15], HAM84[page >> 4], HAM84[0], HAM84[erase ? 8 : 0], HAM84[0], HAM84[subtitle ? 8 : 0], HAM84[0], HAM84[(nos & 7) << 1]);
+    b.push(HAM84[page & 15], HAM84[page >> 4], HAM84[0], HAM84[erase ? 8 : 0], HAM84[0], HAM84[subtitle ? 8 : 0], HAM84[0], HAM84[((nos >> 1) & 2) | ((nos & 2) << 1) | ((nos & 1) << 3)]); // (nos: as the standard's table numbers them, C12 the high bit)
     for (let k = 0; k < 32; k++) b.push(odd(0x20));
   } else for (let k = 0; k < 40; k++) b.push(odd(k < text.length ? text.charCodeAt(k) & 0x7f : 0x20));
   return b;

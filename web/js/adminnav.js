@@ -1,5 +1,6 @@
 /* Admin: on a phone one "where am I ▾" button opens every section, with the search beside it (adminfind.js); long pages
-   are one line for each section, with what it's set to, until it's opened; Playback's three ways are cards. */
+   are one line for each section, with what it's set to, until it's opened; Playback's three ways are cards; what's changed
+   and still has to be saved says so, also once the page is left. */
 'use strict';
 (function () {
   // ---------------------------------------------------------------- the phone's section picker, and the search beside it
@@ -67,7 +68,7 @@
     'Default languages': function (s) { return (s.defaultLangs || []).length ? s.defaultLangs.map(function (c) { return V.langName(c) || c; }).join(', ') : V.t('Every language'); },
     'Adult content': function (s) { return s.noAdult ? V.t('Left out') : V.t('By profile'); },
     'Hidden categories': function (s) { return few((s.hiddenGroups || []).length, V.t('None')); },
-    'Copies that play something else': function (s, st, sec) { return few(V.$$('li[data-id], li[data-bc]', sec).length, V.t('None')); },
+    'Copies that play something else': function (s, st, sec) { return V.$('.bc-list .spinner', sec) ? '' : few(V.$$('[data-bcshow]', sec).length, V.t('None')); },
     'Options': function (s) { return s.tmdbLang ? s.tmdbLang.split('-')[0].toUpperCase() : ''; },
     'The Movie Database (TMDB)': function (s, st) { return st.tmdb && st.tmdb.enabled ? (st.tmdb.error ? V.t('Trouble') : V.t('Works')) : V.t('Not set up'); },
     'Corrected matches': function (s) { return s.tmdbAutoFix === false ? V.t('Off') : V.t('On'); },
@@ -85,7 +86,7 @@
     'Subtitles made from the sound': function (s, st, sec) { var m = V.$('[data-subgen-mode]', sec); return m ? short(m.options[m.selectedIndex].textContent) : V.t('Not set up'); },
     'Your rules': function (s) { return few((s.groupRules || []).length, V.t('None')); },
     'Categories now': function () { return ''; },
-    'Smarter categories': function (s) { return s.smart && s.smart.on === false ? V.t('Off') : V.t('On'); },
+    'Smarter categories': function (s) { return s.smart && s.smart.on ? V.t('On') : V.t('Off'); }, // (off as delivered, and then there's no s.smart yet: it said "On" over a switch that was off. 3.4.0)
     'Webhooks': function (s, st, sec) { return few(V.$$('[data-htest]', sec).length, V.t('None')); },
     'API keys': function (s, st, sec) { return few(V.$$('[data-revoke]', sec).length, V.t('None')); }
   };
@@ -157,6 +158,70 @@
       if (x.classList && x.classList.contains('adm-shut')) { var b = V.$('.fold-b', x); if (b) setShut(x, b, false); }
     }
   };
+
+  // ---------------------------------------------------------------- changed, and not saved yet
+  /* Most of Admin saves what's pressed there and then. These have a Save button of their own — some of them screens of a phone
+     below what was changed — and leaving the page took the change along without a word (3.4.0). A line at the bottom of the
+     screen says so, with the button; left all the same, a message offers to save it after all.
+     [section, its button, what it saves, buttons that change something too]. test/d34-stat.test.js checks them against the pages. */
+  V.adminForms = [
+    ['content', '[data-save-l]', '.lang-pick input, [data-unknown], [data-tmdblang]'],
+    ['content', '[data-save-g]', '.groups-adm input'],
+    ['categories', '[data-sm-save]', '[data-sm], [data-sm-v], [data-kind-on], [data-show], [data-name], .smart-own [data-o]', '[data-own-rm]'],
+    ['categories', '[data-save]', '.rules [data-k]', '.rules [data-rm]'],
+    ['network', '[data-save-p]', '.proxies [data-k], [data-def]', '.proxies [data-rm]'],
+    ['network', '[data-relay-save]', '[data-relay-url], [data-relay-all], [data-relay-proxy]'],
+    ['network', '[data-rc-save]', '[data-rc]'],
+    ['network', '[data-save-d]', '[data-direct], [data-dmode]'],
+    ['recs', '[data-save]', '[data-key]'],
+    ['recs', '[data-mdb-save]', '[data-mdb-key]'],
+    ['integrations', '[data-save="sd"]', '[data-f^="sd."], [data-src]'],
+    ['integrations', '[data-save="os"]', '[data-f^="os."]'],
+    ['brand', '[data-save]', '[data-name], [data-logo], [data-accent], [data-use-accent], [data-file]', '[data-clear]'],
+    ['security', '[data-a="hosts"]', '[data-hosts]'],
+    ['security', '[data-a="tz"]', '[data-tz]']
+  ];
+  var form = null, pressed = null; // (the page that's open: { body, main, all: its forms, un: those changed }; the one whose button was just pressed)
+  var titleOf = function (b) { var sec = b && b.closest('section'), h = sec && headOf(sec); return h ? nameOf(h) : ''; };
+  var unsaved = function (f) { return f.un.map(function (x) { return V.$(x[1], f.body); }).filter(Boolean); };
+  var names = function (bs) { return bs.map(titleOf).filter(function (n, i, l) { return n && l.indexOf(n) === i; }).join('”, “'); };
+  var bar = function (f) {
+    var b = V.$('.adm-uns', f.main), l = unsaved(f);
+    if (!l.length) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.className = 'adm-uns'; b.setAttribute('role', 'status'); f.main.appendChild(b); b.onclick = function (e) { if (e.target.closest('button')) unsaved(f).forEach(function (x) { x.click(); }); }; }
+    b.innerHTML = '<span>' + V.esc(V.t('“{name}” isn’t saved yet', { name: names(l) })) + '</span><button type="button" class="btn sm primary">' + V.t('Save') + '</button>';
+  };
+  var setUn = function (f, x, on) { var i = f.un.indexOf(x); if (on && i < 0) f.un.push(x); else if (!on && i >= 0) f.un.splice(i, 1); else return; bar(f); };
+  V.adminGuard = function (tab, body) {
+    var all = V.adminForms.filter(function (x) { return x[0] === tab; });
+    form = { tab: tab, body: body, main: body.parentNode, all: all, un: [] };
+    if (!all.length) return;
+    var f = form, touched = function (e, n) { all.forEach(function (x) { if (x[n] && e.target.closest(x[n])) setUn(f, x, true); }); };
+    // (Smarter categories' own switch saves all that's set there, at once: nothing is left over.)
+    var change = function (e) { if (e.target.matches('[data-sm="on"]')) { all.forEach(function (x) { if (x[1] === '[data-sm-save]') setUn(f, x, false); }); return; } touched(e, 2); };
+    body.addEventListener('change', change);
+    body.addEventListener('input', change);
+    body.addEventListener('click', function (e) {
+      touched(e, 3);
+      all.forEach(function (x) { if (e.target.closest(x[1])) { pressed = { f: f, x: x }; setTimeout(function () { pressed = null; }, 0); } });
+    }, true); // (before the page's own: its save begins in this very press)
+  };
+  // (Saved once the server has said so, not when the button is pressed.)
+  var put = V.put;
+  V.put = function () {
+    var p = pressed, r = put.apply(V, arguments);
+    pressed = null;
+    return p ? r.then(function (v) { setUn(p.f, p.x, false); return v; }) : r;
+  };
+  V.on('route', function () {
+    var f = form, l;
+    if (!f || f.body.isConnected) return;
+    form = null;
+    // (Profiles say "Not saved" on the row itself.)
+    l = f.tab === 'profiles' ? V.$$('li.dirty [data-save]', f.body) : unsaved(f);
+    if (!l.length) return;
+    V.toast(V.t('“{name}” wasn’t saved', { name: f.tab === 'profiles' ? l.map(function (b) { return V.$('.ap-n b', b.closest('li')).textContent; }).join('”, “') : names(l) }), { action: { label: V.t('Save it'), fn: function () { l.forEach(function (b) { b.click(); }); } }, ms: 12000 });
+  });
 
   // ---------------------------------------------------------------- Playback: the three ways as cards; less text up front
   var playback = V.adminTabs.playback;

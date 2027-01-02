@@ -14,7 +14,7 @@ const { Viewing } = require('../lib/viewing');
 const { Tmdb } = require('../lib/tmdb');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'p10-'));
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 test('parseSource understands TMDB links, and says Trakt is gone', () => {
   assert.deepStrictEqual(parseSource('https://www.themoviedb.org/list/7001-best-of-sci-fi'), { kind: 'tmdb-list', ref: '7001' });

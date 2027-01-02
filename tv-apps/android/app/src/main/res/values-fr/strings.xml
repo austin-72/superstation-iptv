@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ask_title">Où est votre serveur ?</string>
+    <string name="ask_message">L’adresse à laquelle vous l’ouvrez dans un navigateur, par exemple http://192.168.1.20:8080 ou https://tv.example.com</string>
+    <string name="ask_open">Ouvrir</string>
+    <string name="ask_leave">Quitter</string>
+    <string name="err_address">Cela ne ressemble pas à une adresse. Elle commence par http:// ou https://</string>
+    <string name="err_unreachable">Rien ne répond à %1$s. L’appli réessaie toutes les quelques secondes et s’ouvrira dès que le serveur répondra. Sinon, vérifiez l’adresse, et que cet appareil est sur le même réseau que le serveur.</string>
+    <string name="err_certificate">Le certificat de sécurité de %1$s n’est pas valable : il a peut-être expiré, ou il est pour une autre adresse. La personne qui s’occupe du serveur peut y remédier, ou ouvrez son adresse http:// à la maison.</string>
+    <string name="err_no_app">Il n’y a pas d’application pour cela sur cet appareil.</string>
+    <string name="err_no_files">Cette appli ne peut pas enregistrer de fichiers. Ouvrez l’adresse du serveur dans un navigateur pour cela.</string>
+</resources>

@@ -14,7 +14,7 @@ const mock = require('./mock/publicdb');
 const { Health, probe, classify, codeOf } = require('../lib/health');
 const { PublicDb, eachJsonItem, xmltvChannels, nameKeys } = require('../lib/publicdb');
 
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
 

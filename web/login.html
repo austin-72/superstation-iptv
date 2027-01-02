@@ -19,6 +19,10 @@
   html { background: radial-gradient(1200px 700px at 15% -10%, rgba(229,9,20,.22), transparent 60%), radial-gradient(900px 600px at 110% 110%, rgba(229,9,20,.10), transparent 60%), #0e0f13; }
   body { background: transparent; }
   body { display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+  /* (3.4.0: higher than the screen — a phone on its side, or with its keyboard up — it begins at the top. In the middle, what went
+     over the top couldn't be scrolled to: the heading, and with the keyboard the box being typed in.) */
+  body { height: auto; min-height: 100%; }
+  main, form, #pair { margin: auto; }
   form { width: 100%; max-width: 380px; background: rgba(23,25,31,.92); border: 1px solid #2a2e38; border-radius: 18px; padding: 32px 28px; box-shadow: 0 24px 70px rgba(0,0,0,.5); }
   h1 { margin: 0 0 4px; font-size: 26px; font-weight: 800; letter-spacing: -.015em; }
   p { margin: 0 0 20px; color: #9aa3b5; font-size: 14px; }
@@ -87,6 +91,7 @@
   </div>
   <button type="submit" id="go">{{Sign in}}</button>
   <div class="err" id="err" role="alert" aria-live="assertive"></div>
+  <p class="hide" id="lost">{{Forgotten it? A device that’s still signed in can let this one in: choose the button below and follow what it says.}}</p>
   <div class="or">{{or}}</div>
   <button type="button" class="alt" id="usephone"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg> <span id="usephone-t">{{Sign in with your phone}}</span></button>
 </form>

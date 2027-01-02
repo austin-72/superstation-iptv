@@ -215,7 +215,7 @@ test('a card’s options on a TV begin with what a short press doesn’t do: a f
   const src = read('web/js/ui.js'), body = /V\.itemMenu = function[\s\S]*?\n\};/.exec(src)[0];
   const menu = (it, o = {}) => {
     let out = null;
-    const V = { tvMode: o.tv !== false, device: { tv: true }, unit: (x) => x, t: (s) => s, inList: () => !!o.fav, progressOf: () => null, inContinue: () => !!o.cw, sharedLists: () => [], areaOff: () => false, showOf: () => ({ n: 'Harbour Lights' }), epLabel: () => 'S1:E2', menu: (a, items) => { out = items.filter(Boolean); } };
+    const V = { canParty: () => true, tvMode: o.tv !== false, device: { tv: true }, unit: (x) => x, t: (s) => s, inList: () => !!o.fav, midway: (p) => !!p && p.p > 20 && !p.w, progressOf: () => null, inContinue: () => !!o.cw, sharedLists: () => [], areaOff: () => false, showOf: () => ({ n: 'Harbour Lights' }), epLabel: () => 'S1:E2', menu: (a, items) => { out = items.filter(Boolean); } };
     new Function('V', 'S', body)(V, { settings: { allowDownloads: true }, live: [] });
     V.itemMenu({ closest: () => !!o.cw }, it, o.opts); return out.map((x) => x.label || x.header || '-');
   };

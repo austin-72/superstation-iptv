@@ -121,7 +121,7 @@ html.tv .ov-c:focus { box-shadow: 0 0 0 4px #fff; }
 .lss > .ls { padding: 1rem 1.2rem; margin-bottom: .8rem; }
 .ls-h { display: flex; align-items: center; }
 .ls-n { font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; margin-right: .7rem; }
-.ls-h .pv-st { flex: none; }
+.ls-h .pv-st { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; } /* (a provider may say anything for "Active") */
 .ls-h .pv-st .spinner { vertical-align: -.1rem; }
 .ls-h .sp { flex: 1; }
 .ls-h .switch { flex: none; margin: 0 0 0 .7rem; }
@@ -159,10 +159,17 @@ html.tv .er-gh:focus { box-shadow: 0 0 0 4px #fff; }
 .er-gm { display: block; margin: .1rem 0 0; color: var(--dim); font-size: .86rem; overflow-wrap: anywhere; }
 .er-new { display: inline-block; margin-left: .35rem; padding: .05rem .5rem; border-radius: 999px; background: var(--warn); color: #1a1200; font-size: .72rem; font-weight: 800; vertical-align: .1rem; white-space: nowrap; }
 html.theme-light .er-new { color: #fff; }
+.er-overc { display: inline-block; margin-left: .35rem; padding: .05rem .5rem; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); font-size: .72rem; font-weight: 700; vertical-align: .1rem; white-space: nowrap; }
+.er-over { display: flex; flex-wrap: wrap; align-items: center; margin: 0 0 1rem; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); line-height: 1.4; }
+.er-over > .i { flex: none; color: var(--ok, #3fb950); }
+.er-over > * { margin: .2rem .6rem .2rem 0; }
+.er-over > span { flex: 1 1 14rem; }
 .er-its { margin: .6rem 0 0; overflow-wrap: anywhere; }
 span.er-its { margin: .1rem 0 0; }
 .er-say { margin: .6rem 0 0; padding: .5rem .8rem; border-left: 4px solid var(--accent); border-radius: 6px; background: var(--card); line-height: 1.4; overflow-wrap: anywhere; }
 .er-g .er-say ~ .btn-row { margin-top: .8rem; }
+.er-say .er-ans { margin: .5rem 0 .1rem; }
+.er-said { margin: .5rem 0 0; font-size: .93rem; line-height: 1.42; overflow-wrap: anywhere; }
 .er-did { margin: .5rem 0 .7rem; color: var(--dim); font-size: .93rem; line-height: 1.42; }
 .er-res { margin: 0 0 .7rem; padding: .6rem .8rem; border-radius: 10px; background: var(--card); }
 .er-g .btn-row { margin: 0; }
@@ -221,3 +228,16 @@ span.er-its { margin: .1rem 0 0; }
 .groups-adm { columns: auto; display: flex; flex-wrap: wrap; align-content: flex-start; }
 .groups-adm > .check { box-sizing: border-box; width: 50%; padding-right: 1rem; }
 @media (max-width: 700px) { .groups-adm > .check { width: 100%; padding-right: 0; } }
+/* ---- the backups: when, how big, and the buttons together */
+.backups .bk { list-style: none; display: flex; flex-wrap: wrap; align-items: center; margin-left: -1.2rem; padding: .55rem 0; border-top: 1px solid var(--line); }
+.backups .bk > div { flex: 1 1 13rem; min-width: 0; margin-right: .8rem; }
+.bk-b { display: inline-flex; align-items: center; margin: .2rem 0; }
+.bk-b .btn { margin-right: .5rem; }
+.bk-copy { margin: .9rem 0 1.2rem; }
+.bk-copy p { margin: .35rem 0; }
+.bk-dir { overflow-wrap: anywhere; }
+.bk-bad { color: var(--warn); }
+/* ---- changed, and not saved yet: a line that stays at the bottom of the screen while the page is scrolled */
+.adm-uns { position: sticky; box-sizing: border-box; max-width: 1100px; bottom: calc(.8rem + var(--tab, 0px) + env(safe-area-inset-bottom, 0px)); z-index: 30; display: flex; align-items: center; margin-top: 1rem; padding: .6rem .7rem .6rem 1rem; border: 1px solid var(--warn); border-radius: 12px; background: var(--card2); box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.adm-uns span { flex: 1; min-width: 0; margin-right: .8rem; line-height: 1.35; overflow-wrap: anywhere; }
+body.mini-playing .adm-uns { bottom: calc(220px + var(--tab, 0px)); }

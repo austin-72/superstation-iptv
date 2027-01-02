@@ -3,6 +3,188 @@
 What was changed and fixed, in more detail than the README (which says what the app does). Newer first; versions
 from 2.7 on are named. The release notes on GitHub list each version.
 
+## 3.4.0
+
+What hadn't been looked at since before Christmas: the player's older parts, subtitles, channels and their guide, the stream
+relay, profiles and children, other apps, intros and downloads, Admin, and how it all starts on a slow device.
+
+**Starting**
+
+- **The next episode starts at once.** What plays next is got ready in the last minute of what's playing: which copy, which way,
+  and the first pieces of its conversion. It was only begun once it was on the screen: 4 to 7 seconds on a console or TV, and
+  half a minute when its provider had nothing to say. Only where the provider has room for it beside what's playing.
+- **So does Play on a title's page, on a PlayStation, a TV, and any device where most of what it plays has to be converted.**
+  The first 20 seconds are made while the page is open, and no more than those. They're let go of when you leave it, after a
+  minute and a quarter, or as soon as somebody else needs the connection. (Both: Admin → Playback → *Get ready when a title's
+  page opens*.)
+- **A file that isn't there is found out before you press Play.** Some providers list films and episodes they don't have. The
+  page says so as it opens, in plain words to a child; the copy goes after the title's others for three days, *Up next* passes
+  over such an episode, and the note goes as soon as the file is back.
+- **A copy whose provider sends nothing is left after 7 seconds on a console or TV too,** not 20 to 30, the next episode doesn't
+  begin with the same one, and a provider that has been slow to begin all week goes after the others.
+- **From one film or channel to another on an account of one connection.** A provider takes a second or more to notice that the
+  last stream is closed, and refused the next one meanwhile: "in use on another device". It's asked again for some seconds, by
+  the server and by the relay.
+- **Short provider outages no longer end a film or channel.** One that goes silent is asked again after 8 seconds instead of 20,
+  and one that's away for some seconds isn't noticed. When none of a title's providers answers, that's said after half a minute;
+  every way of playing every copy was waited for first.
+
+**Playing**
+
+- **On a PlayStation ○ closes what's open:** the film, a menu, a window. It went back a page, and the film with it. OK on the
+  seek bar plays or pauses, and there's one countdown to the next episode, not two.
+- **Messages over a film** no longer lie on one another or on its buttons.
+- **Paused stays paused.** A stream that broke off during a pause, or a tablet waking up, started playing by itself.
+- **Seen before and left half-way again: it goes on from there,** and it's in Continue watching. A film watched a second time
+  always began at 0:00.
+- **Pictures over the seek bar on accounts of one connection,** from the relay's disk, without using a connection, and nothing
+  covers them while you drag.
+- **The Stop, Next and Previous keys work:** episodes, channels, a film's chapters. A double click is full screen. *End of this
+  video* in the sleep timer no longer goes on when the credits are skipped, and a timer that runs out between two episodes isn't
+  forgotten.
+- **A film that stands still is picked up after 25 seconds,** and in its last seconds it counts as over. A channel paused for a
+  quarter of an hour frees its provider's connection.
+- **A provider's "please renew" video is no longer kept as the film** on the relay, and the connection test recognises refusals
+  sent as a video. Joining a watch party's channel shows a picture within a second or so, not seven.
+
+**Subtitles and sound**
+
+- **Subtitles stand where they should.** In Chrome, Edge and Android they stood a line too low: over the seek bar, or on each
+  other.
+- **Closed captions on American channels,** which carry them inside the picture: in the Subtitles menu, and they stay on from
+  channel to channel.
+- **Your choice is kept** for a series, a film or a channel, on every device, also for subtitles found online. The C key takes
+  your language's, not the file's first.
+- **Accounts that allow one stream:** a film has its own subtitles there too; each pick was refused.
+- Subtitles for the hard of hearing come on when they're the only ones, lines in another language are shown with *When it's in
+  another language*, teletext has the right letters in six more languages, and those made from the sound survive a restart.
+
+**Skip intro, downloads and recordings**
+
+- **Skip intro on every account.** Accounts of one or two connections never had it: their episodes are now listened to as they
+  play, from the second one of a season on. Marking an opening by hand once does it for the season, a scene after the credits is
+  kept, and there's *Skip recap* where the file names one. A season takes a quarter of the reading it took.
+- **Downloads go on from where they broke off** after a lost line or a locked phone, can be paused, and keep their subtitles and
+  Skip intro without a connection. Play uses the copy on the device when there is one.
+- **Saving on the server** keeps the film's subtitles, shows how far it is, and tries again when the provider drops it.
+- **Recordings:** nothing is lost between two programmes in a row (they share one connection), fewer repeats are recorded, one
+  can be made longer, and one that isn't whole says what's missing.
+
+**Live TV and the guide**
+
+- **Local American stations have their own listings.** They're known by their call letters now, however a list or a guide writes
+  them ("ABC 6 Knoxville (WATE)" and `abcwate.us`), or by network, number and city. Hundreds had none, or those of a station in
+  another state. One the guide hasn't got shows nothing rather than another city's programmes.
+- **Discovery, History, Lifetime, The Weather Channel, TV Land and others have theirs,** which a guide had under "US| DISCOVERY
+  CHANNEL HD". And no more in a language nobody there speaks: an American "Lifetime" showed the Brazilian one's. In one
+  household 1,200 channels more have a guide.
+- **One channel, with every list's copy behind it.** "CBS 2 NEW YORK NY (WCBS)" and "CBS 02 (WCBS) NEW YORK" were two, and so
+  were "HISTORY" in a "US" and in a "USA" category. Together they have more providers to play from, so one is nearly always
+  free: five for each station instead of three, and 1,200 doubles fewer. What was saved by the others goes along.
+- **"+1" channels and western feeds have the right times,** one and three hours after the main channel's.
+- **Games are the games.** Repeats, summaries and studio shows are left out of Events, On later and reminders, "Live: NFL
+  Football" says who plays, and event channels have the right time (American leagues were five hours early) and say when they're
+  empty or over.
+- **24/7 channels show their series' poster and plot,** with a way to the series, and the series' page says where it's on all
+  day.
+- **Your own channels** start each title at its beginning, skip one that won't play and can be zapped through. **Type a channel
+  number** on Live TV, Radio or the guide.
+- **A channel comes back by itself** after its provider was away: tried again for up to two hours, side by side with others too.
+  It no longer freezes when its clock starts again, when its sound changes from stereo to 5.1, or when its provider sends ten
+  seconds at a time.
+- **Event channels keep their own name,** with the game in their guide, and headings between channels ("##### NEWS #####") are
+  no longer channels.
+- **Guides cut off part way keep their listings** and are fetched again within half an hour. *What's on now* follows a new guide
+  within seconds.
+
+**Titles**
+
+- **Cleaner names, fewer doubles, better categories.** Left-over codes, cut tags and file names are tidied, one film under two
+  names is one title, and smart categories go by what a series is about: News no longer holds dramas about journalists.
+- **Short titles keep their name.** "EN - HEAT - 1995" was called "1995", and "RAGE", "42", "M3GAN" and every other written like
+  it by its year too: in one catalogue a film called "2024" had 22 films in it.
+- **Two series of one name are two.** "Kung Fu" of 1972 and of 2021, "Dallas", "Frasier": where one list gave no number for one
+  of them, every list's episodes were put in with the other's. "Beast" and "The Beast" of one year are two films as well, and
+  NESN+ or MeTV+ channels of their own.
+- **Numbered event channels are one each.** A league's dozen games of a Sunday ("NFL | 05 - 1pm …") were all in one channel
+  called "NFL", and "Event 5" of five different services was one channel: now each is its own, with its number and the service's
+  name.
+- **New episodes are told of reliably.** They could come a week late or never when a provider didn't answer that night.
+- **Rows from MDBList and TMDB** find titles listed here under another entry, and an error page no longer empties them.
+  Watchlist imports take semicolons, French columns and thousands of titles.
+- **A provider that gives its films and series other numbers** no longer mixes up episodes, or what was hidden. A corrected
+  "Wrong details?" leaves nothing of the wrong title.
+- A provider whose account has run out isn't downloaded again every half an hour: only the account is asked about.
+
+**Children and profiles**
+
+- **A parent says yes right there:** *Ask for more time* takes a grown-up's PIN on the child's own screen, and the film goes on.
+  If you turn it on, what's playing may be seen to its end, once a day.
+- **Screen time covers a Chromecast, films opened in other apps, trailers,** and devices whose live connection is blocked.
+  **Children** in the admin's own menu shows what's on now and what to look out for.
+- **Age limits and unrated titles:** horror nobody has rated stays out of a profile with an age limit, and a switch keeps out
+  everything unrated. Anime nobody knows anything about isn't offered to children. **Lock a film or a series** from its menu.
+- **Forgotten the admin's PIN?** `node server.js --set-pin`. Every PIN is entered on the number pad, or with a remote's number
+  keys and OK. Setup has a step for the household's profiles.
+
+**Together**
+
+- **Watch parties survive a restart of the server,** live channels too. The sleep timer works in one, *Only I can pause and
+  skip* can be switched during it, and a "Not now" is told to whoever asked. A screen whose browser gave up is asked whether to
+  carry on.
+- **Messages on a phone** open on the latest one with the writing box in view, and older ones than the last 80 can be read.
+- **Multiview** obeys the sleep timer and asks after four hours whether anybody's there. **Play on another screen** checks that
+  it's awake first. **Shared lists:** titles can be taken off, and the others' changes show at once.
+- **Guests** no longer get the household's messages or who's watching.
+
+**Looks**
+
+- **The idle screen stays out of the way:** not over multiview or just after a film; its clock moves about, reminders show over
+  it, and locked titles stay out of it.
+- **Less battery:** the moving background stands still behind a film, and when nothing has been touched for a while.
+- **Trailers follow one another,** keep their place when the sound is turned on, and don't lead children to YouTube.
+- **Larger text on a TV** fits in the guide and the player, and so do phones on their side and small ones: signing in, a title's
+  page, trailers and the player's buttons. A name longer than a phone's line goes on in the next one.
+- **More in French:** genres, the languages of sound and subtitles, and why a title's details may be wrong.
+
+**Quicker**
+
+- **New titles arrive without loading everything again.** TVs, phones and computers get only what changed, even after weeks
+  away: after eight small changes 1 KB instead of 8 MB, and on a console one or two seconds of work instead of ten.
+- **Less going on behind what you watch:** the same profile's other devices fetched all it has every minute, and where you are
+  in a film was written to the disk in full every ten seconds.
+- **A device switched off at the wall** counts as watching for two minutes, not for fifteen. The guide left open past midnight
+  shows today.
+
+**Admin**
+
+- **Time to start:** how long it takes from Play to the picture, by device and by provider, against the days before, and what
+  would shorten it. **Statistics add up:** films put right in the browser were in no group, and your own viewing compares this
+  month with the same part of the last one.
+- **Backups:** putting one back keeps how things are now first, and each night's can be copied to another disk too (off until
+  you choose a folder). A file found damaged comes back from the newest good backup instead of starting empty.
+- **Lists:** a new sign-in is tried before it replaces the old one, the same account twice is asked about, and a guide's time
+  offset and matches survive switching its list off or a new password.
+- **Error reports:** "The server was busy" is one report that says what was going on, and what hasn't come back is put away in
+  one press.
+- **Security** shows where wrong site passwords came from, and can keep that address out. Changes that aren't saved are
+  announced, the search box knows everyday words, and the hardware encoders that work here are found for you.
+
+**Other apps, installing**
+
+- **Other apps and recordings use a free connection:** they always took the first list's copy, also while somebody was watching
+  on it. The tuner can have only a profile's favourite channels, and apps can be told to wait (both off as delivered).
+- **Webhooks** for new episodes, wishes, recordings and more screen time, in plain words for ntfy, and they can be edited.
+- **Signing in works at both addresses of a name,** https and http; the http one asked for the password for ever. Built-in https
+  takes a renewed certificate without a restart and warns before one runs out.
+- **The apps:** on Android TV the screen stays on, VLC opens and the server is found again by itself (remove the old app first);
+  Samsung and LG open a second sooner; on an iPhone's home screen it opens where you left it. Light looks no longer begin with a
+  dark flash.
+- **Docker:** Intel and AMD graphics can be used by the app, a restarting server is no longer "unhealthy", and an image built
+  from a Windows copy starts. Tests run on Node 24 as well.
+- **The stream relay is version 10:** update yours under Admin → Network & proxies → Stream relay. Logos stay when their server
+  is slow or gone.
+
 ## 3.3.0
 
 - **Commercials on live TV are muted, with a countdown.** When a break begins the sound goes off, the channel goes small into a

@@ -1,7 +1,7 @@
 /* Admin → Error reports: problems sent automatically by viewers' devices (errors.js) and the server. The same problem again
    is one report (lib/errors.js), and the reports are put together by what they come down to (3.2.0: causeOf there) — "Main
    refused to play", "Slow to start", "The server was busy" — the latest first, each saying what the app did about it by
-   itself, what can be done, and what's new since this page was last opened. Each report opens to the latest report in full: the error, where in the code (file, line and the line itself), the
+   itself, what can be done, what's new since this page was last opened, and what hasn't come back for so long that it looks over (3.4.0). Each report opens to the latest report in full: the error, where in the code (file, line and the line itself), the
    device, what was playing, and what happened just before. "Copy report" puts all of it on the clipboard as text. */
 'use strict';
 (function () {
@@ -36,7 +36,7 @@
       (ex.item ? '<h4>' + V.t('Title') + '</h4>' + kv(ex.item) : '') +
       (Object.keys(ex).filter(function (k) { return ['attempts', 'item', 'note', 'choice', 'choiceLabel'].indexOf(k) < 0; }).length ? '<h4>' + V.t('Details') + '</h4>' + kv(ex, ['attempts', 'item', 'note', 'choice', 'choiceLabel']) : '') +
       (c.player ? '<h4>' + V.t('Player') + '</h4>' + kv(c.player) : '') +
-      '<h4>' + V.t('Device') + '</h4><p class="small">' + esc(dev) + '</p>' + kv(c, ['player', 'device', 'screen', 'viewport', 'conn', 'online', 'tv', 'touch']) +
+      (dev || Object.keys(c).length ? '<h4>' + V.t('Device') + '</h4><p class="small">' + esc(dev) + '</p>' : '') + kv(c, ['player', 'device', 'screen', 'viewport', 'conn', 'online', 'tv', 'touch']) +
       ((s.crumbs || []).length ? '<h4>' + V.t('Before it happened') + '</h4><ol class="er-crumbs">' + s.crumbs.map(function (b) { return '<li><span class="dim">−' + V.num((b.t || 0) / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s</span> <b>' + esc(b.k) + '</b> ' + esc(b.m) + '</li>'; }).join('') + '</ol>' : '') +
       '</div>';
   };
@@ -97,6 +97,29 @@
     server: ['server', V.t('Faults on the server'), V.t('The server carried on. For whoever looks after it: the reports say where in the code.'), 'text'],
     held: ['server', V.t('The server was busy for a moment'), V.t('It caught up by itself. When it comes back often, something else is keeping that computer or its disk busy.')]
   };
+  // (What was going on when the server was busy, most often first, and what that means: lib/errors.js HELD_WHY.)
+  var HELD = {
+    outside: V.t('the computer or its disk was busy with something else, or asleep'), lists: V.t('fetching a list'), catalogue: V.t('putting the catalogue together'), guides: V.t('the TV guides'), backup: V.t('making a backup'),
+    details: V.t('looking up details of films and series'), converting: V.t('converting what somebody was watching'), memory: V.t('tidying its memory'), none: V.t('nothing in particular')
+  };
+  /** The one report of the server being busy, in a sentence or two: how long, since when, what was going on, what helps. */
+  V.heldSay = function (b, first) {
+    var w = b && b.why ? Object.keys(b.why).filter(function (k) { return HELD[k] && b.why[k]; }).sort(function (x, y) { return b.why[y] - b.why[x]; }) : [];
+    if (!w.length) return '';
+    var n = b.n || 1, wk = 0, d = new Date();
+    for (var i = 0; i < 7; i++) { wk += (b.days || {})[d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)] || 0; d.setDate(d.getDate() - 1); }
+    return V.t('{n} times since {day}, {long} seconds at the longest.', { n: V.num(n), day: new Date(first).toLocaleDateString(V.locale, { day: 'numeric', month: 'short' }), long: V.num(Math.round(b.long || 0)) }) + (wk ? ' ' + V.tn(wk, '{n} time in the last 7 days.', '{n} times in the last 7 days.') : '') + ' ' +
+      V.t('What was going on: {list}.', { list: w.slice(0, 3).map(function (k) { return HELD[k] + ' (' + V.num(b.why[k]) + ')'; }).join(', ') }) + ' ' +
+      (b.why.outside >= n / 2 ? V.t('Most of it isn’t the app: look for a virus scan, a backup program or a sleep setting on that computer.') : V.t('It catches up by itself. Fetching the lists less often (Admin → Lists → Edit) makes it rarer.'));
+  };
+  // (These say nothing of what it was by their name alone: what was said, most often first. 3.4.0)
+  var SAID = { play: 1, format: 1, app: 1, server: 1 };
+  var saidMost = function (list) {
+    var by = {};
+    list.forEach(function (x) { var t = V.tm(String(x.title || '').replace(/\s*\((?:HTTP )?\d+\)(?=\.?$)/, '')); by[t] = (by[t] || 0) + x.count; });
+    var l = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; });
+    return l.slice(0, 2).map(function (t) { return '“' + esc(t.length > 110 ? t.slice(0, 108) + '…' : t) + '”' + (l.length > 1 ? ' (' + V.t('{n}×', { n: V.num(by[t]) }) + ')' : ''); }).join(' · ') + (l.length > 2 ? ' ' + V.t('and {n} more', { n: l.length - 2 }) : '');
+  };
   var PLAYING = { said: 1, copy: 1, refused: 1, busy: 1, gone: 1, down: 1, format: 1, slow: 1, play: 1 };
   /** The reports put together: [{ id, cause, who, list, count, last, fresh, devices, titles, people }], the latest first. */
   V.errorGroups = function (issues, seen) {
@@ -105,29 +128,37 @@
       var c = CAUSE[x.cause] ? x.cause : 'app';
       // (One provider's refusals are its own: "Main refused to play".)
       var who = /^(refused|gone|down)$/.test(c) && x.where && x.where.indexOf('/') < 0 ? x.where : '', id = c + '|' + who, g = by[id];
-      if (!g) { g = by[id] = { id: id, cause: c, who: who, list: [], count: 0, last: 0, fresh: 0, devices: {}, titles: {}, people: {} }; out.push(g); }
+      if (!g) { g = by[id] = { id: id, cause: c, who: who, list: [], count: 0, last: 0, fresh: 0, over: 0, devices: {}, titles: {}, people: {} }; out.push(g); }
       g.list.push(x); g.count += x.count; g.last = Math.max(g.last, x.last);
-      if (x.status === 'open' && x.last > (seen || 0)) g.fresh++;
-      Object.keys(x.devices || {}).forEach(function (d) { g.devices[d] = 1; });
+      if (x.status === 'open' && x.last > (seen || 0)) g.fresh++; else if (x.over) g.over++; // (new since the last look isn't over)
+      Object.keys(x.devices || {}).forEach(function (d) { if (d !== 'unknown device' || x.kind !== 'server') g.devices[d] = 1; }); // (the server's own doing: no device's)
       Object.keys(x.items || {}).forEach(function (t) { g.titles[t] = (g.titles[t] || 0) + x.items[t]; });
       (x.who || []).forEach(function (n) { g.people[n] = 1; });
     });
-    return out.sort(function (a, b) { return b.last - a.last; });
+    // (Those that look over come last, whatever day that was.)
+    var done = function (g) { return g.over === g.list.length ? 1 : 0; };
+    return out.sort(function (a, b) { return done(a) - done(b) || b.last - a.last; });
   };
   var some = function (l, n) { return l.slice(0, n).map(esc).join(', ') + (l.length > n ? ' ' + V.t('and {n} more', { n: l.length - n }) : ''); };
 
+  var overSay = function (o) { return V.tn(o.days, 'not for {n} day', 'not for {n} days') + (o.v ? ' (' + (o.upd ? V.t('last on version {v}', { v: esc(o.v) }) : V.t('on this version')) + ')' : ''); };
   var issueHtml = function (x, R, seen) {
-    var devs = Object.keys(x.devices || {});
+    var devs = Object.keys(x.devices || {}).filter(function (d) { return d !== 'unknown device' || x.kind !== 'server'; });
     return '<details class="er-issue' + (x.status === 'fixed' ? ' fixed' : '') + '" data-id="' + x.id + '"><summary>' +
       '<span class="er-kind-ic">' + V.icon(ICON[x.kind] || 'info') + '</span><span class="er-sum"><span class="er-title">' + esc(V.tm(x.title)) + (x.status === 'open' && x.last > seen ? ' <span class="er-new">' + V.t('New') + '</span>' : '') + '</span>' +
       (x.kind === 'user' && x.note ? '<span class="er-note">“' + esc(x.note) + '”</span>' : '') +
       (Object.keys(x.items || {}).length && x.kind !== 'user' ? '<span class="er-its">' + some(Object.keys(x.items), 3) + '</span>' : '') +
-      '<span class="small dim">' + esc(V.tm(x.label)) + ' · ' + V.t('{n}×', { n: V.num(x.count) }) + ' · ' + (devs.length === 1 ? esc(devs[0]) : V.plural(devs.length, 'device')) + ' · ' + when(x.last) +
+      '<span class="small dim">' + esc(V.tm(x.label)) + ' · ' + V.t('{n}×', { n: V.num(x.count) }) + (devs.length ? ' · ' + (devs.length === 1 ? esc(devs[0]) : V.plural(devs.length, 'device')) : '') + ' · ' + when(x.last) + (x.over && x.last <= seen ? ' · <span class="er-old">' + overSay(x.over) + '</span>' : '') +
       (x.tried ? ' · ' + (x.tried.copies > 1 ? V.t('{ways} tried, on {copies} copies', { ways: V.tn(x.tried.ways, '{n} way', '{n} ways'), copies: x.tried.copies }) : V.t('{ways} tried', { ways: V.tn(x.tried.ways, '{n} way', '{n} ways') })) : '') +
       (x.where && x.where.indexOf('/') >= 0 ? ' · <code>' + esc(x.where) + '</code>' : '') + (x.reopened ? ' · <span class="err">' + V.t('came back') + '</span>' : '') + (x.status === 'fixed' ? ' ' + V.t('· fixed') : '') +
       // (Only seen on versions of the app before the one devices load now: it may well be fixed already.)
-      (x.status === 'open' && x.kind !== 'server' && R.current && x.versions && x.versions.length && x.versions.indexOf(R.current) < 0 ? ' · <span class="er-old" title="' + V.t('Every report of this came from an older version of the app') + '">' + V.t('not seen since the last update') + '</span>' : '') + '</span></span></summary>' +
+      (x.status === 'open' && !x.over && x.kind !== 'server' && R.current && x.versions && x.versions.length && x.versions.indexOf(R.current) < 0 ? ' · <span class="er-old" title="' + V.t('Every report of this came from an older version of the app') + '">' + V.t('not seen since the last update') + '</span>' : '') + '</span></span></summary>' +
       '<div class="er-body"></div></details>';
+  };
+  /** To whoever reported something: a way to answer them. (3.4.0: what they wrote was read, and they never heard a thing.) */
+  var answer = function (x) {
+    var n = (x.who || [])[0], p = n && !(V.areaOff && V.areaOff('messages')) && ((S.socialCache || S.boot || {}).profiles || []).filter(function (y) { return y.name === n && y.id !== S.profile.id; })[0];
+    return p ? '<br><a class="btn sm er-ans" href="#/messages/' + encodeURIComponent(p.id) + '">' + V.icon('chat') + ' ' + V.t('Answer {name}', { name: esc(n) }) + '</a>' : '';
   };
   var groupHtml = function (g, R, seen) {
     var c = CAUSE[g.cause], devs = Object.keys(g.devices), people = Object.keys(g.people), titles = Object.keys(g.titles).sort(function (a, b) { return g.titles[b] - g.titles[a]; });
@@ -135,13 +166,15 @@
     var fix = { acct: V.t('Check the account'), fetch: V.t('Fetch the list again'), speed: V.t('Test the connection'), watching: V.t('Who’s watching'), health: V.t('Channel health'), text: V.t('Download (.txt)') }[c[3]];
     // (What the admin alone may do isn't offered to a manager: .adm-only.)
     var fixHtml = !fix ? '' : c[3] === 'text' ? '<a class="btn sm adm-only" href="/api/admin/errors-report.txt?cause=' + g.cause + '" download>' + V.icon('download') + ' ' + fix + '</a>' : '<button class="btn sm' + (c[3] === 'health' || c[3] === 'fetch' ? '' : ' adm-only') + '" data-gfix="' + c[3] + '">' + fix + '</button>';
-    return '<article class="er-g' + (g.fresh ? ' new' : '') + '" data-g="' + esc(g.id) + '"><button class="er-gh" data-gopen aria-expanded="false"><span class="er-gi">' + V.icon(c[0]) + '</span><span class="er-gt"><b>' + esc(name) + (g.fresh ? ' <span class="er-new">' + (g.fresh === g.list.length ? V.t('New') : V.t('{n} new', { n: g.fresh })) + '</span>' : '') + '</b>' +
-      '<span class="er-gm">' + V.t('{n}×', { n: V.num(g.count) }) + ' · ' + V.t('last {ago}', { ago: when(g.last) }) + (people.length ? ' · ' + some(people, 3) : '') + (devs.length ? ' · ' + some(devs, 2) : '') + '</span></span>' + V.icon('next', 'er-chev') + '</button>' +
+    var over = g.over && g.over === g.list.length, last = over ? g.list.filter(function (x) { return x.last === g.last; })[0].over : null;
+    var held = g.cause === 'held' && V.heldSay(g.list[0].busy, g.list[0].first);
+    return '<article class="er-g' + (g.fresh ? ' new' : '') + (over ? ' over' : '') + '" data-g="' + esc(g.id) + '"><button class="er-gh" data-gopen aria-expanded="false"><span class="er-gi">' + V.icon(c[0]) + '</span><span class="er-gt"><b>' + esc(name) + (g.fresh ? ' <span class="er-new">' + (g.fresh === g.list.length ? V.t('New') : V.t('{n} new', { n: g.fresh })) + '</span>' : over ? ' <span class="er-overc">' + V.t('Looks over') + '</span>' : '') + '</b>' +
+      '<span class="er-gm">' + V.t('{n}×', { n: V.num(g.count) }) + ' · ' + (over ? overSay(last) : V.t('last {ago}', { ago: when(g.last) })) + (people.length ? ' · ' + some(people, 3) : '') + (devs.length ? ' · ' + some(devs, 2) : '') + '</span></span>' + V.icon('next', 'er-chev') + '</button>' +
       // (What people said themselves: their words, not only that they said something.)
-      (g.cause === 'said' ? g.list.slice(0, 3).map(function (x) { return '<div class="er-say"><b>' + esc((x.who || [])[0] || V.t('Someone')) + '</b> · ' + esc(Object.keys(x.items || {})[0] || '') + '<br>' + esc(x.choice || '') + (x.note ? ' — “' + esc(x.note) + '”' : '') + '</div>'; }).join('') + (g.list.length > 3 ? '<p class="er-did">' + V.t('and {n} more', { n: g.list.length - 3 }) + '</p>' : '')
-        : (titles.length ? '<p class="er-its">' + some(titles, 4) + '</p>' : '') + '<p class="er-did">' + c[2] + '</p>') +
+      (g.cause === 'said' ? g.list.slice(0, 3).map(function (x) { return '<div class="er-say"><b>' + esc((x.who || [])[0] || V.t('Someone')) + '</b> · ' + esc(Object.keys(x.items || {})[0] || '') + '<br>' + esc(x.choice || '') + (x.note ? ' — “' + esc(x.note) + '”' : '') + answer(x) + '</div>'; }).join('') + (g.list.length > 3 ? '<p class="er-did">' + V.t('and {n} more', { n: g.list.length - 3 }) + '</p>' : '')
+        : (titles.length ? '<p class="er-its">' + some(titles, 4) + '</p>' : '') + (SAID[g.cause] ? '<p class="er-said">' + saidMost(g.list) + '</p>' : '') + '<p class="er-did">' + (held || c[2]) + '</p>') +
       '<p class="er-res small" hidden></p>' +
-      '<div class="btn-row">' + fixHtml + (open ? '<button class="btn sm" data-gdone>' + V.icon('check') + ' ' + V.t('Done') + '</button>' : '') + '</div>' +
+      '<div class="btn-row">' + fixHtml + (g.cause === 'slow' ? '<button class="btn sm adm-only" data-gfix="times">' + V.t('What takes the time') + '</button>' : '') + (open ? '<button class="btn sm" data-gdone>' + V.icon('check') + ' ' + V.t('Done') + '</button>' : '') + '</div>' +
       '<div class="er-list" hidden></div></article>';
   };
 
@@ -157,11 +190,17 @@
       var groups = [];
       // (3.2.0: by a title, a person or a device — "Dana says it didn't play" — in what's reported, as it's typed.)
       var has = function (x, q) { return V.norm([x.title, x.note, x.choice, x.where, (x.who || []).join(' '), Object.keys(x.items || {}).join(' '), Object.keys(x.devices || {}).join(' ')].join(' ')).indexOf(q) >= 0; };
+      // (What looks over, put away in one go: whatever comes back is there again by itself.)
+      var gone = open.filter(function (x) { return x.over && x.last <= seen; });
+      var overHtml = function () {
+        if (!gone.length || state.show !== 'open' || state.q) return '';
+        return '<div class="er-over">' + V.icon('check', 'ok') + ' <span>' + V.tn(gone.length, '{n} report looks over: it hasn’t come back for much longer than it used to take.', '{n} reports look over: they haven’t come back for much longer than they used to take.') + '</span> <button class="btn sm" data-putaway>' + V.t('Put away') + '</button></div>';
+      };
       var groupsHtml = function () {
         var q = V.norm(state.q || ''), l = q ? list.filter(function (x) { return has(x, q); }) : list;
         groups = V.errorGroups(l, seen);
         var play = groups.filter(function (g) { return PLAYING[g.cause]; }), rest = groups.filter(function (g) { return !PLAYING[g.cause]; });
-        return (play.length ? '<h2 class="er-h2">' + V.t('Playing') + '</h2><div class="er-gs">' + play.map(function (g) { return groupHtml(g, R, seen); }).join('') + '</div>' : '') +
+        return overHtml() + (play.length ? '<h2 class="er-h2">' + V.t('Playing') + '</h2><div class="er-gs">' + play.map(function (g) { return groupHtml(g, R, seen); }).join('') + '</div>' : '') +
           (rest.length ? '<h2 class="er-h2">' + V.t('The app and the server') + '</h2><div class="er-gs">' + rest.map(function (g) { return groupHtml(g, R, seen); }).join('') + '</div>' : '') +
           (groups.length ? '' : '<p class="attn-ok">' + (q ? V.t('Nothing was reported about “{q}”.', { q: esc(state.q) }) : V.icon('check', 'ok') + ' ' + (all.length ? V.t('Nothing here.') : V.t('No problems reported yet.'))) + '</p>');
       };
@@ -192,10 +231,18 @@
       // (Come for one title, and it's one thing: open.)
       if (R.about && groups.length === 1 && !were.length) openGroup(V.$('.er-g', body), true);
       var mark = function (ids, status) { return V.put('/api/admin/errors/some', { ids: ids, status: status }); };
+      // (A fault on the server is back at its next time, whatever the version: a full disk isn't the app's to mend.)
+      var putAway = function (ids, any) {
+        return mark(ids, 'fixed').then(function () {
+          V.toast(any ? V.t('Put away — it’s back if it happens again') : V.t('Put away — it’s back if it happens again on a newer version'), { action: { label: V.t('Undo'), fn: function () { mark(ids, 'open').then(function () { draw(body); }).catch(V.fail); } } });
+          draw(body);
+        }).catch(V.fail);
+      };
       var setOn = function (on) { return V.put('/api/admin/errors-settings', { on: on }).then(function (r) { V.toast(r.on ? V.t('Collecting error reports') : V.t('Error reports off')); draw(body); }).catch(V.fail); };
       var clear = function (what) { V.confirm(what === 'all' ? V.t('Delete every error report?') : V.t('Delete the ones marked fixed?'), { ok: V.t('Delete'), danger: true }).then(function (ok) { if (ok) V.del('/api/admin/errors/' + what).then(function () { draw(body); }).catch(V.fail); }); };
       var fixes = {
-        speed: function () { V.speedTest({ admin: true }); },
+        speed: function () { V.speedTest({ admin: true, all: true }); },
+        times: function () { V.adminGo('stats', 'Time to start'); },
         watching: function () { V.router.go('#/admin/overview'); },
         health: function () { V.router.go('#/admin/health'); },
         acct: function (g, res) {
@@ -226,6 +273,7 @@
           return;
         }
         if (e.target.closest('[data-turnon]')) return setOn(true);
+        if (e.target.closest('[data-putaway]')) return putAway(gone.map(function (x) { return x.id; }));
         var art = e.target.closest('.er-g');
         if (!art) return;
         if (e.target.closest('[data-gopen]')) return openGroup(art, !art.classList.contains('open'));
@@ -236,11 +284,8 @@
           return;
         }
         if (e.target.closest('[data-gdone]')) {
-          var ids = groupOf(art).list.filter(function (x) { return x.status === 'open'; }).map(function (x) { return x.id; });
-          mark(ids, 'fixed').then(function () {
-            V.toast(V.t('Put away — it’s back if it happens again on a newer version'), { action: { label: V.t('Undo'), fn: function () { mark(ids, 'open').then(function () { draw(body); }).catch(V.fail); } } });
-            draw(body);
-          }).catch(V.fail);
+          var g0 = groupOf(art);
+          putAway(g0.list.filter(function (x) { return x.status === 'open'; }).map(function (x) { return x.id; }), g0.cause === 'server');
         }
       };
     }).catch(function (e) { body.innerHTML = V.failed(e); });

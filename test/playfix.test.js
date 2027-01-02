@@ -133,7 +133,7 @@ test('the server: a film whose look inside failed is still converted as a film (
     res.writeHead(404); res.end();
   });
   await new Promise((ok) => pv.listen(0, '127.0.0.1', ok));
-  const port = await new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+  const port = await require('./free-port')();
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: path.join(dir, 'data'), NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   app.stdout.on('data', (d) => { out += d; });

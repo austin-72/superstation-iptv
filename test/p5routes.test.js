@@ -10,7 +10,7 @@ const http = require('http');
 const { spawn } = require('child_process');
 const mock = require('./mock/integrations');
 
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('API keys, CSRF, speed test, viewing reports and webhooks on the real server', { timeout: 240000 }, async () => {

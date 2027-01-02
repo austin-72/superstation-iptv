@@ -17,7 +17,7 @@ function playing(o = {}) {
   const on = {}, did = [];
   const V = { en: (x) => x, crumb() {}, $: () => ({ setAttribute() {}, classList: { add() {}, remove() {}, contains: () => true }, hasAttribute: () => false }), icon: () => '', t: (x) => x };
   const ctx = vm.createContext({ PP: {}, V, S: { nowPlaying: null }, document: {}, clearTimeout() {}, setTimeout() {}, Math, isFinite, Error, Date: { now: () => now } });
-  vm.runInContext(/Object\.defineProperty\(PP, 'position'[^\n]*\n/.exec(player)[0] + fn(player, 'PP._heard = ') + fn(player, 'PP._saveProgress = ') + fn(player, 'PP._bindVideo = '), ctx);
+  vm.runInContext(/Object\.defineProperty\(PP, 'position'[^\n]*\n/.exec(player)[0] + fn(player, 'PP._heard = ') + fn(player, 'PP._saveProgress = ') + fn(player, 'PP._over = ') + fn(player, 'PP._bindVideo = '), ctx);
   const v = { addEventListener: (n, f) => { (on[n] = on[n] || []).push(f); }, currentTime: 0, paused: false, ended: false, playbackRate: 1 };
   const fire = (n) => (on[n] || []).forEach((f) => f());
   const p = Object.assign(Object.create(ctx.PP), { host: {}, el: { classList: { add() {}, remove() {}, contains: () => true } }, video: v, vod: true, started: true, base: 0, duration: 150, alt: -1, it: { k: 'f', t: 'movie' }, _altsLeft: o.others || [],
@@ -110,7 +110,7 @@ function ending(x) {
   Object.assign(x.V, { player: p, $: () => null, t: (s) => s, pref: () => undefined, epLabel: (e) => e.k, upNext: (it) => x.V.nextEpisode(it), showEpisodeEnd: (it, nx, o) => said.push(nx ? 'next ' + nx.k : o.unsure ? 'could not be read' : 'the last one') });
   const timers = [];
   Object.assign(x.ctx, { setTimeout: (f, ms) => timers.push(f), document: { hidden: false, activeElement: null }, Date });
-  vm.runInContext(fn(watch, 'V.onEnded = ') + fn(watch, 'V.lastOne = ') + fn(watch, 'V.stillHere = ').split('\n')[0] + '\n' + fn(watch, 'V.autoNext = ') + fn(watch, 'V.askStillWatching = '), x.ctx);
+  vm.runInContext(fn(watch, 'V.onEnded = ') + fn(watch, 'V.lastOne = ') + fn(watch, 'V.stillHere = ').split('\n')[0] + '\n' + fn(watch, 'V.asksNext = ').split('\n')[0] + '\n' + fn(watch, 'V.autoNext = ') + fn(watch, 'V.askStillWatching = '), x.ctx);
   return { said, p, timers };
 }
 

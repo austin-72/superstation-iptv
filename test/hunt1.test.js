@@ -66,7 +66,7 @@ test('channel numbers: five digits reach their channel, and OK goes there at onc
   let key; const zapped = [], paused = [];
   const el = { hidden: false, classList: { contains: () => true }, contains: () => true };
   const p = { host: {}, el, togglePlay: () => paused.push(1) };
-  const V = { $: (x) => (x === '.vp-zap' ? { hidden: true } : el), watch: { it: { t: 'live' }, mini: false }, zapTo: (n) => zapped.push(n) };
+  const V = { $: (x) => (x === '.vp-zap' ? { hidden: true } : el), watch: { it: { t: 'live' }, mini: false }, zapTo: (n) => zapped.push(n), chanNo: () => null };
   const ctx = vm.createContext({ V, p, setTimeout: () => 1, clearTimeout() {}, document: { addEventListener: (t, f) => { key = f; } } });
   vm.runInContext(s + '\n} });', ctx);
   const press = (k) => key({ key: k, target: { closest: () => null }, preventDefault() {} });
@@ -81,7 +81,7 @@ test('copies that failed long ago are tried again before a channel that played f
   vm.runInContext('var PP = {};' + slice(player, 'PP._failed = function', 'PP._afterStart = function') + ';this.PP = PP', ctx);
   const run = (long) => {
     const out = [];
-    const p = { alt: 0, _altsLeft: [], _triedAlts: [-1], _playedLong: long, _everStarted: true, vod: false, token: 1, it: { a: [{}] }, _healthFail() {}, _step() {}, _teardownMedia() {}, _failed: ctx.PP._failed, load: (it, o) => out.push('load ' + o.alt), _error: () => out.push('error') };
+    const p = { alt: 0, _altsLeft: [], _triedAlts: [-1], _playedLong: long, _everStarted: true, vod: false, token: 1, it: { a: [{}] }, _nobody: () => false, _healthFail() {}, _step() {}, _teardownMedia() {}, _failed: ctx.PP._failed, load: (it, o) => out.push('load ' + o.alt), _error: () => out.push('error') };
     p._failed(new Error('x'));
     p.alt = -1; p._failed(new Error('y'));
     return out;
@@ -189,7 +189,7 @@ test('start over: at the end of the archive so far it carries on, and one that b
   const s = Date.UTC(2026, 0, 5, 20);
   const end = (position, cutAt) => {
     const got = []; let f;
-    const self = { started: true, vod: true, duration: 3600, position, it: { t: 'catchup', prog: { s, e: s + 3600e3 }, cutAt }, _heard() {}, _saveProgress() {}, _wakeLock() {}, _notWatching() {}, onEnded: () => got.push('carry on'), _fatal: () => got.push('broken off') };
+    const self = { started: true, vod: true, duration: 3600, position, it: { t: 'catchup', prog: { s, e: s + 3600e3 }, cutAt }, _heard() {}, _saveProgress() {}, _wakeLock() {}, _notWatching() {}, _over: () => got.push('carry on'), _fatal: () => got.push('broken off') };
     vm.runInNewContext(body, { v: { addEventListener: (t, g) => { f = g; } }, self, V: { en: (x) => x }, isFinite, Math });
     f(); return got[0];
   };

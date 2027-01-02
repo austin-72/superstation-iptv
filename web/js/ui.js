@@ -29,7 +29,7 @@ V.router = {
     var y0 = window.scrollY, place = placeOf(view), t0 = Date.now();
     V.router.again = !!keepScroll;
     V.router.isBack = !!back && !keepScroll || !!(keepScroll && place.mark); // (or drawn again where one was. For a page that keeps its own place, the guide, or chooses something by itself, a title's)
-    if (V.router.current && !keepScroll) { V.router.scroll[V.router.current] = y0; V.router.place[V.router.current] = place; }
+    if (V.router.current && !keepScroll) { V.router.scroll[V.router.current] = y0; V.router.place[V.router.current] = place; trimPlaces(); }
     // (A page of an area the admin switched off: Home instead.)
     if (V.pageOff(r.name)) { V.router.go('#/home', true); return; }
     // (Own entries only: #/constructor or #/__proto__ found Object's built-ins.)
@@ -107,6 +107,11 @@ V.router = {
     function startFocus() { var a = document.activeElement, vw = V.$('#view'); if (a && a !== document.body && vw && vw.contains(a)) return; if (a && a.closest && a.closest('#topbar') && (V._homeTabAt && r.name === 'home' || a !== had)) return; var pick = ['#view .hero-acts .btn', '#view .tp-acts .btn', '#view .grp.on', '#view .card', '#view .chr', '#view button', '#view a', '#view input']; var f = null; for (var i = 0; i < pick.length && !f; i++) f = V.$$(pick[i]).filter(function (x) { return x.offsetParent !== null; })[0]; /* (one that shows: Movies and Series have the chosen category in a list that's hidden, and after a sort, a filter or a category nothing had the focus. 3.0.10) */ var tabs = f && f.closest('.tabs'); if (tabs) f = V.$('.tab.on', tabs) || f; /* (nothing on it but its tabs — an empty Queue: the one that's open, not the first of them. 3.2.0) */ if (f) f.focus({ preventScroll: true }); } // (in that order: Play on a title page, not the first genre chip)
   },
 };
+/** A page open for weeks: only the places Back can still lead to. */
+function trimPlaces() {
+  var R = V.router, ks = Object.keys(R.place);
+  if (ks.length > 200) ks.forEach(function (k) { if (k !== R.current && R.stack.indexOf(k) < 0) { delete R.place[k]; delete R.scroll[k]; } });
+}
 /** The page kept this tall until what's in it reaches as far as the bottom of the screen, scrolled down to y (four seconds at the most). */
 function holdTall(view, h, y) {
   var n = 0;
@@ -438,7 +443,8 @@ V.profileMenu = function (btn) {
     { label: V.t('Switch profile'), row: row },
     { sep: true },
     { label: V.t('Settings'), icon: 'gear', fn: function () { V.router.go('#/settings'); } },
-    { label: V.t('Downloads'), icon: 'download', fn: function () { V.router.go('#/downloads'); } },
+    // (A TV has nowhere to save to, nor a button for it: the page told one to press it. What's saved on the server is there. 3.4.0)
+    !V.device.tv || S.settings.serverDownloads || V.downloads.list().length ? { label: V.t('Downloads'), icon: 'download', fn: function () { V.router.go('#/downloads'); } } : null,
     V.dvr && V.dvr.visible() ? { label: V.t('Recordings'), icon: 'rec', fn: function () { V.router.go('#/recordings'); } } : null,
     V.canManage() ? { label: me.admin ? V.t('Admin') : V.t('Manage'), icon: 'shield', fn: function () { V.router.go('#/admin'); } } : null,
     me.hasPin ? { label: V.t('Lock profile'), icon: 'lock', hint: V.t('Ask for the PIN next time'), fn: function () { V.leaveProfile(true); } } : null,
@@ -564,16 +570,18 @@ V.itemMenu = function (anchor, it, opts) {
   var isCh = it.t === 'live' || it.t === 'radio';
   var items = [
     { header: opts.title || (it.t === 'episode' ? ((V.showOf(it) || {}).n || it.n) + ' · ' + V.epLabel(it) : it.n) },
-    { label: isCh ? V.t('Watch') : V.progressOf(it.k) && !V.progressOf(it.k).w ? V.t('Resume') : V.t('Play'), icon: 'play', fn: function () { V.play(it); } },
+    { label: isCh ? V.t('Watch') : V.midway(V.progressOf(it.k)) ? V.t('Resume') : V.t('Play'), icon: 'play', fn: function () { V.play(it); } },
   ].concat(V.playOnItems ? V.playOnItems(it) : [], [ // (another screen that's on: easy.js)
     !isCh ? { label: V.t('Details'), icon: 'info', fn: function () { V.router.go(V.hrefOf(it)); } } : { label: V.t('Programme guide'), icon: 'clock', fn: function () { V.router.go('#/channel/' + encodeURIComponent(it.k)); } },
+    isCh && V.allDay && V.allDay(it) ? { label: V.t('Open the series'), icon: 'info', fn: function () { V.router.go(V.hrefOf(V.allDay(it))); } } : null,
     isCh ? { label: V.inList('favs', it.k) ? V.t('Remove from favourites') : V.t('Add to favourites'), icon: V.inList('favs', it.k) ? 'heartf' : 'heart', fn: function () { var was = V.inList('favs', it.k); V.toggle('favs', it.k).then(function (on) { if (on === was) return; V.toast(on ? V.t('Added to favourites') : V.t('Removed from favourites')); }); } }
       : { label: V.inList('list', u.k) ? V.t('Remove from My List') : V.t('Add to My List'), icon: V.inList('list', u.k) ? 'check' : 'plus', fn: function () { var was = V.inList('list', u.k); V.toggle('list', u.k).then(function (on) { if (on === was) return; V.toast(on ? V.t('Added to My List') : V.t('Removed from My List')); }); } },
     { label: V.t('Send to someone…'), icon: 'send', area: 'messages', fn: function () { V.shareDialog(it); } },
-    S.settings.allowParties ? { label: V.t('Watch together…'), icon: 'party', fn: function () { V.party.startDialog(it); } } : null,
-    it.t === 'live' && V.multiview && S.live.length > 1 ? { label: V.t('Add to multiview'), icon: 'grid', area: 'multiview', fn: function () { V.multiview.open(it); } } : null,
+    V.canParty() ? { label: V.t('Watch together…'), icon: 'party', fn: function () { V.party.startDialog(it); } } : null,
+    it.t === 'live' && V.multiview && S.live.length > 1 && !/^mych:/.test(it.u || '') ? { label: V.t('Add to multiview'), icon: 'grid', area: 'multiview', fn: function () { V.multiview.open(it); } } : null,
     !isCh && S.settings.allowDownloads && it.t !== 'show' && !V.device.tv ? V.downloads.menuItem(it) : null,
-    V.sharedLists && V.sharedLists().length ? { label: V.t('Add to a shared list…'), icon: 'stack', fn: function () { V.addToSharedList(u); } } : null,
+    V.sharedLists && V.sharedLists().length && !S.profile.guest ? { label: V.t('Add to a shared list…'), icon: 'stack', fn: function () { V.addToSharedList(u); } } : null,
+  ].concat(V.onSharedLists ? V.onSharedLists(u).slice(0, 3).map(function (l) { return { label: V.t('Take off “{list}”', { list: l.name }), icon: 'list', fn: function () { V.offSharedList(l, u); } }; }) : [], [
     { sep: true },
     // (3.2.0: it stays out until it's watched again. It took away every episode's place before, and with them which ones had
     // been seen. The menu of a series has it too now, not only an episode's.)
@@ -582,8 +590,9 @@ V.itemMenu = function (anchor, it, opts) {
       V.router.refresh();
       V.toast(V.t('Removed. It comes back when you watch it again.'), { action: { label: V.t('Undo'), fn: function () { V.leaveContinue(it, true); V.router.refresh(); } } });
     } } : null,
-    { label: V.inList('hidden', u.k) ? V.t('Show it again') : V.t('Not interested'), icon: 'eyeoff', fn: function () { var was = V.inList('hidden', u.k); V.toggle('hidden', u.k).then(function (on) { if (on === was) return; V.toast(on ? V.t('Hidden. You won’t be recommended this.') : V.t('It’ll show up again.')); V.router.refresh(); }); } },
-  ]);
+    // (On a title's page, which has "Not for me" a few lines above, by what it does: two that said the same. 3.4.0)
+    { label: V.inList('hidden', u.k) ? V.t('Show it again') : opts.onPage ? V.t('Don’t suggest it again') : V.t('Not interested'), icon: 'eyeoff', fn: function () { var was = V.inList('hidden', u.k); V.toggle('hidden', u.k).then(function (on) { if (on === was) return; V.toast(on ? V.t('Hidden. You won’t be recommended this.') : V.t('It’ll show up again.')); V.router.refresh(); }); } },
+  ]));
   if (V.itemMenuExtras) V.itemMenuExtras(items, it, isCh);
   // (A TV, where OK held down opens this: first what it's held down for. A short press plays a channel and opens a title's
   // page, so those lines come after. 3.2.0)
@@ -909,15 +918,25 @@ V.empty = function (title, text, action, icon) {
 // ---------------------------------------------------------------- shared watchlists
 V.sharedLists = function () { return S.sharedLists || []; };
 V.loadSharedLists = function () { return V.api('/api/social').then(function (s) { S.sharedLists = s.lists; S.socialCache = s; S.unread = s.unread; V.updateUnread(); if (V.noteSent) V.noteSent(s.sent); return s; }); };
+/** The shared lists it's on. */
+V.onSharedLists = function (it) { return S.profile.guest ? [] : V.sharedLists().filter(function (l) { return l.items.some(function (x) { return x.k === it.k; }); }); };
+/** Off one of them, for everyone, with Undo. (3.4.0: what was once put on one stayed on it: there was no way to take it off, but deleting the list.) */
+V.offSharedList = function (l, it) {
+  return V.put('/api/lists/' + encodeURIComponent(l.id), { remove: it.k }).then(V.loadSharedLists).then(function () {
+    V.emit('shared-lists-in');
+    V.toast(V.t('Taken off “{list}”', { list: l.name }), { action: { label: V.t('Undo'), fn: function () { V.put('/api/lists/' + encodeURIComponent(l.id), { add: { k: it.k } }).then(V.loadSharedLists).then(function () { V.emit('shared-lists-in'); }).catch(V.fail); } } });
+  }).catch(V.fail);
+};
 V.addToSharedList = function (it) {
   var lists = V.sharedLists();
   V.dialog({
     title: V.t('Add to a shared list'),
-    body: '<div class="pick-list">' + lists.map(function (l) { var has = l.items.some(function (x) { return x.k === it.k; }); return '<button class="btn block" data-l="' + l.id + '"' + (has ? ' disabled' : '') + '>' + V.esc(l.name) + (has ? ' ' + V.t('· already there') : '') + '</button>'; }).join('') + '</div>' +
+    body: '<div class="pick-list">' + lists.map(function (l) { var has = l.items.some(function (x) { return x.k === it.k; }); return '<button class="btn block" data-l="' + l.id + '"' + ' aria-pressed="' + has + '">' + (has ? V.icon('check') + ' ' : '') + V.esc(l.name) + '</button>'; }).join('') + '</div>' +
       '<button class="btn block ghost" data-new>' + V.icon('plus') + ' ' + V.t('New shared list') + '</button>',
     onOpen: function (d, finish) {
       d.addEventListener('click', function (e) {
         var b = e.target.closest('[data-l]');
+        if (b && b.getAttribute('aria-pressed') === 'true') { finish(); V.offSharedList(lists.filter(function (l) { return l.id === b.dataset.l; })[0], it); return; } // (on it: pressed again, off it)
         if (b) V.put('/api/lists/' + b.dataset.l, { add: { k: it.k } }).then(function () { V.toast(V.t('Added')); V.loadSharedLists(); finish(); }).catch(V.fail);
         if (e.target.closest('[data-new]')) V.prompt(V.t('Name the shared list'), { placeholder: V.t('Movie night'), max: 60 }).then(function (n) { if (!n) return; V.api('/api/lists', { body: { name: n } }).then(function (l) { return V.put('/api/lists/' + l.id, { add: { k: it.k } }); }).then(function () { V.toast(V.t('Added')); V.loadSharedLists(); finish(); }).catch(V.fail); });
       });

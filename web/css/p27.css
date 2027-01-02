@@ -48,6 +48,11 @@
 .theme-light #ambient .a3 { opacity: .05; }
 /* Off: by choice, on the player and the guide; still with Reduce motion. */
 .bg-still #ambient, body[data-page="play"] #ambient, body[data-page="multiview"] #ambient, body[data-page="guide"] #ambient { display: none; }
+/* (3.4.0: and not behind a film that fills the screen: unseen, it had the whole screen drawn sixty times a second for as long as
+   the film went on, out of a phone's battery. Standing still beside a small player, and once nobody has touched anything for a
+   while: motion.js.) */
+body.watching #ambient { display: none; }
+body.mini-playing #ambient .amb, body.docked #ambient .amb, .at-rest #ambient .amb { animation-play-state: paused; }
 .reduce-motion #ambient .amb { animation: none; }
 @media (prefers-reduced-motion: reduce) { #ambient .amb { animation: none; } }
 
@@ -190,7 +195,7 @@ html[data-theme=nordic], html[data-theme=vampire], html[data-theme=ocean], html[
 html.theme-light { --ok: #0e6b35; --warn: #7d4e00; --danger: #b01e24; }
 html.theme-light #player-layer, html.theme-light .hero, html.theme-light .tp-hero { --ok: #3ccf7a; --warn: #f5a524; --danger: #ff5a5f; }
 /* A table wider than a phone scrolls sideways: reachable with the keyboard too (web/js/adminstats.js, adminconc.js). */
-.tbl-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tbl-wrap:focus-visible, .st-rowsw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Rows of titles: page buttons that are always there on a device with a mouse, with which page of how many, and the
    row can be dragged sideways (web/js/ui.js V.row, V.rowDrag). A finger or a trackpad scrolls it as before. */
@@ -506,6 +511,7 @@ html:not(.tv) .lib-find:focus-within { box-shadow: 0 0 0 2px var(--text); }
 .sg-nav { margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .sg-nav .sp { flex: 1; }
 .sg-lists { list-style: none; padding: 0; margin: .8rem 0; display: grid; gap: .4rem; }
+.sg-who { display: flex; align-items: center; gap: .6rem; }
 .sg-lists .i.ok, .sg-step .i.ok { color: var(--ok, #3ccf7a); }
 .sg-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .8rem; margin-top: .8rem; }
 .sg-choice { display: flex; flex-direction: column; gap: .3rem; align-items: flex-start; text-align: left; padding: 1rem 1.1rem; border-radius: 12px; border: 2px solid var(--line); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
@@ -854,6 +860,7 @@ dialog.dlg[open]::backdrop { animation: artFade .2s ease-out; }
 .tp-fitwarn > .i { flex: none; width: 20px; height: 20px; margin-top: 1px; color: #ffb84d; }
 .tp-fitwarn > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .tp-fitwarn .linkish { align-self: flex-start; margin-top: 2px; }
+.tp-gone { margin: 12px 0 14px; }
 @keyframes tpFitIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tp-fitwarn { animation: none; } }
 .fix-opt .fo-fits { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; margin: 2px 0; }

@@ -144,7 +144,7 @@ V.route('title', function (view, r) {
   var lastSeen = function () {
     var P = S.data.progress, best = null;
     Object.keys(P).forEach(function (k) { if (P[k].sk === it.k && (!best || P[k].at > best.at)) best = P[k]; });
-    var m = best && !best.w && best.p > 20 && /\bS(\d{1,4})E(\d{1,4})\b/.exec(best.n || '');
+    var m = V.midway(best) && /\bS(\d{1,4})E(\d{1,4})\b/.exec(best.n || '');
     return m ? { label: V.t('Resume {best}', { best: V.epLabel({ s: +m[1], e: +m[2] }) }) + (best.d ? ' · ' + V.fmtLeft(best.d - best.p) : ''), pct: best.d ? best.p / best.d : 0 } : { label: V.t('Play'), pct: 0 };
   };
   var drawnActs = '';
@@ -153,11 +153,11 @@ V.route('title', function (view, r) {
     var bar = function (pct) { return pct > 0 && pct < 1 ? '<span class="tp-bar" aria-hidden="true"><i style="width:' + Math.round(pct * 100) + '%"></i></span>' : ''; };
     if (isShow) {
       var rp = V.resumePoint(it, eps || []);
-      if (!source && rp.ep && V.warmPlay) V.warmPlay(rp.ep);
+      if (!source && rp.ep && V.warmPlay) V.warmPlay(rp.ep, false, view, rp.pos || 0);
       var pe = rp.ep ? V.progressOf(rp.ep.k) : null, soFar = !rp.ep && loading ? lastSeen() : null;
       // (It says which episode, and how much of it is left: "Play S1:E1", "Resume S2:E4 · 12 min left".)
       var rpl = rp.label; if (rp.ep && rpl === V.t('Play')) rpl = V.t('Play {ep}', { ep: V.epLabel(rp.ep) });
-      if (pe && !pe.w && pe.d && pe.p > 20) rpl += ' · ' + V.fmtLeft(pe.d - pe.p);
+      if (V.midway(pe) && pe.d) rpl += ' · ' + V.fmtLeft(pe.d - pe.p);
       // (Its episodes not here yet — a provider that takes its time: Play can be pressed all the same, and says as much as
       // is known from what was watched.)
       if (soFar) rpl = soFar.label;
@@ -165,8 +165,8 @@ V.route('title', function (view, r) {
       // (On a phone it's under More: the line there has room for five.)
       if (V.shuffleShow && eps && eps.length > 1) pills += pill('shuffle', 'shuffle', V.t('Shuffle'));
     } else {
-      var resume = p && !p.w && p.p > 20;
-      if (!source && V.warmPlay) V.warmPlay(it);
+      var resume = V.midway(p);
+      if (!source && V.warmPlay) V.warmPlay(it, false, view);
       html += '<button class="btn primary lg tp-play land" data-a="play">' + V.icon('play') + '<span class="tp-pl"><span>' + (resume ? V.t('Resume') + (p.d ? ' · ' + V.esc(V.fmtLeft(p.d - p.p)) : '') : V.t('Play') + (it.d ? ' · ' + V.esc(V.fmtLen(it.d)) : '')) + '</span>' + bar(resume ? V.pctOf(it.k) : 0) + '</span></button>';
       if (resume) pills += pill('restart', 'restart', V.t('From the start'));
     }
@@ -175,12 +175,13 @@ V.route('title', function (view, r) {
     var more = it.a ? it.a.length : it.na || 0; // (na: the light catalogue's count, before the addresses are in)
     var srcs = !isShow && more ? more + 1 : 0;
     // Each with its name: only what's used most; Queue, Send and Watch together are under More.
-    var inList = V.inList('list', it.k), rate = V.ratingOf(it.k);
+    var inList = V.inList('list', it.k), rate = V.ratingOf(it.k), onAir = isShow && V.allDayOn ? V.allDayOn(it) : null;
     // (2.9: "Not for me" and Download are under More, first, with Queue, Send and Watch together.)
     html += '<div class="tp-pills">' + pills +
       (trailer ? pill('trailer', 'film', V.t('Trailer')) : '') +
       pill('list', inList ? 'check' : 'plus', inList ? V.t('In My List') : V.t('My List'), inList) +
       pill('up', rate > 0 ? 'thumbupf' : 'thumbup', rate > 0 ? V.t('Liked') : V.t('Like'), rate > 0) +
+      (onAir ? pill('allday', 'tv', V.t('On all day'), undefined, ' title="' + V.esc(onAir.n) + '"') : '') + // (a "24/7" channel has it: browse.js. On a phone under More.)
       (isShow && V.bellButton ? V.bellButton(it, true) : '') + // (alerts for new episodes: homelists.js)
       (srcs ? '<button type="button" class="tp-pill tp-src" data-a="sources" aria-haspopup="dialog">' + V.icon('stack') + '<span class="tp-src-t">' + V.t('{srcs} sources', { srcs: srcs }) + '</span></button>' : '') +
       (!V.areaOff('messages') && !S.profile.guest && !(V.kidMode && V.kidMode()) ? pill('share', 'send', V.t('Send')) : '') +
@@ -188,11 +189,23 @@ V.route('title', function (view, r) {
     // (The same as it is — asked for at each thing that arrives: left alone. A slow TV took a good part of the page's time for it.)
     if (html === drawnActs) return;
     drawnActs = html;
+    if (V.missingNote) V.missingNote();
     // (Drawn again — the episodes arrived, a rating — the button that had the focus keeps it: on a TV it would be lost.)
     var had = document.activeElement && V.$('.tp-acts', view).contains(document.activeElement) ? document.activeElement.getAttribute('data-a') : null;
     V.$('.tp-acts', view).innerHTML = html;
     if (srcs && V.sourcesSummary) V.sourcesSummary(it, V.$('.tp-src-t', view));
     if (had) { var back = V.$('.tp-acts [data-a="' + had + '"]', view); if (back) back.focus({ preventScroll: true }); } else choosePlay();
+  };
+  // (3.4.0: what Play would start isn't there at its provider, as the look at it found — said before it's pressed: lib/missing.js.)
+  V.missingNote = function () {
+    if (!view.isConnected) return;
+    var e = isShow ? (V.resumePoint(it, it._eps || S.epsByShow.get(it.k) || []) || {}).ep : it, box = V.$('.tp-gone', view), on = !!(e && V.missing[e.k] && !source);
+    if (!on) { if (box) box.parentNode.removeChild(box); return; }
+    if (box && box.getAttribute('data-k') === e.k) return;
+    if (!box) { box = document.createElement('div'); box.className = 'tp-fitwarn tp-gone'; box.setAttribute('role', 'note'); var at = V.$('.tp-acts', view); at.parentNode.insertBefore(box, at.nextSibling); }
+    box.setAttribute('data-k', e.k);
+    box.innerHTML = V.icon('info') + '<div><b>' + (isShow ? V.t('{ep} isn’t there right now', { ep: V.epLabel(e) }) : V.t('This film isn’t there right now')) + '</b><span class="small">' +
+      (S.profile.kids ? V.t('Pick something else. It may come back.') : V.t('The provider lists it, but its file is missing there. It may come back.')) + '</span></div>';
   };
   // With a remote, Play is chosen as soon as it can be pressed — unless the remote has been used meanwhile, or it's back
   // to something else on this page (ui.js). (3.2.0: a series opened with nothing chosen while its episodes were fetched,
@@ -221,6 +234,7 @@ V.route('title', function (view, r) {
     else if (a === 'restart') V.play(it, { startAt: 0 });
     else if (a === 'sources' && V.sourcesDialog) V.sourcesDialog(it);
     else if (a === 'shuffle') V.shuffleShow(it);
+    else if (a === 'allday') { var on24 = V.allDayOn(it); if (on24) V.play(on24); }
     // (Not saved — said by V.toggle: it isn't "Removed from My List" as well.)
     else if (a === 'list') { var had = V.inList('list', it.k); V.toggle('list', it.k).then(function (on) { again(); if (on !== had) V.toast(on ? V.t('Added to My List') : V.t('Removed from My List')); }); }
     else if (a === 'up' || a === 'down') { var v = a === 'up' ? 1 : -1; var was = V.ratingOf(it.k); V.rate(it.k, was === v ? 0 : v).then(again); again(); if (was !== v) V.toast(v > 0 ? V.t('Thanks — you’ll see more like this') : V.t('Got it — you’ll see less like this')); }
@@ -229,11 +243,12 @@ V.route('title', function (view, r) {
     else if (a === 'party') V.party.startDialog(it);
     else if (a === 'dl') { if (isShow) V.downloads.chooseSeries(it, undefined, seasonNow()); else V.downloads.start(it); }
     else if (a === 'more') {
-      var r0 = V.ratingOf(it.k), shuf = V.$('.tp-acts [data-a=shuffle]', view);
+      var r0 = V.ratingOf(it.k), shuf = V.$('.tp-acts [data-a=shuffle]', view), air = V.$('.tp-acts [data-a=allday]', view), onIt = air && !air.offsetParent ? V.allDayOn(it) : null;
       V.itemMenu(b, it, { onPage: true, first: [
         { label: r0 < 0 ? V.t('Not for me (undo)') : V.t('Not for me'), icon: r0 < 0 ? 'thumbdownf' : 'thumbdown', checked: r0 < 0, fn: function () { V.rate(it.k, r0 < 0 ? 0 : -1).then(again); again(); if (r0 >= 0) V.toast(V.t('Got it — you’ll see less like this')); } },
         (S.settings.allowDownloads || S.profile.admin) && !V.device.tv ? { label: isShow ? V.t('Download episodes…') : V.t('Download'), icon: 'download', fn: function () { if (isShow) V.downloads.chooseSeries(it, undefined, seasonNow()); else V.downloads.start(it); } } : null,
         shuf && !shuf.offsetParent ? { label: V.t('Shuffle'), icon: 'shuffle', fn: function () { V.shuffleShow(it); } } : null,
+        onIt ? { label: V.t('On all day: {n}', { n: onIt.n }), icon: 'tv', fn: function () { V.play(onIt); } } : null,
       ] });
     }
     else if (a === 'bell' && V.toggleBell) V.toggleBell(it, b);
@@ -386,15 +401,19 @@ V.route('title', function (view, r) {
     loading = false;
     if (pressed) { pressed = false; drawActs([]); }
     reveal();
+    // (3.4.0: behind the parental PIN: a button for it. "Try again" only said so again.)
+    var shut = e && e.status === 423 && !S.profile.kids, pinBtn = '<button class="btn sm" data-unlock>' + V.icon('unlock') + ' ' + V.t('Enter the PIN') + '</button>';
+    var openUp = function () { V.parental.unlock(it).then(function (ok) { if (ok) V.router.refresh(); }); };
     // (3.0.10: a film's page opened with the server away said nothing, and stayed without its story, cast and trailer.)
     if (!isShow) {
       var pl = V.$('.tp-plot', view);
       if (!pl || (e && e.status === 404)) return;
-      pl.innerHTML = '<span class="dim">' + V.esc(V.tm(e.message)) + '</span> <button class="btn sm" data-again>' + V.t('Try again') + '</button>';
-      V.$('[data-again]', pl).onclick = V.router.refresh;
+      pl.innerHTML = '<span class="dim">' + V.esc(V.tm(e.message)) + '</span> ' + (shut ? pinBtn : '<button class="btn sm" data-again>' + V.t('Try again') + '</button>');
+      if (shut) V.$('[data-unlock]', pl).onclick = openUp; else V.$('[data-again]', pl).onclick = V.router.refresh;
       return;
     }
     if (epList) return; // (the ones known are there)
+    if (shut) { V.$('.tp-eps', view).innerHTML = '<p class="dim">' + V.esc(V.tm(e.message)) + '</p>' + pinBtn; V.$('[data-unlock]', view).onclick = openUp; return; }
     V.$('.tp-eps', view).innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p><button class="btn" data-eps-retry>' + V.icon('refresh') + ' ' + V.t('Try again') + '</button>';
     V.$('[data-eps-retry]', view).onclick = function () { V.router.refresh(); };
   });
@@ -566,7 +585,7 @@ V.titleFit = function (view, it, d, facts) {
     box.className = 'tp-fitwarn';
     box.setAttribute('role', 'note');
     box.innerHTML = V.icon('info') + '<div><b>' + (it.t === 'show' ? V.t('These details may not be for this series') : V.t('These details may not be for this film')) + '</b>' +
-      '<span class="small">' + (r.reasons || []).map(V.esc).join(' ') + '</span>' +
+      '<span class="small">' + (r.reasons || []).map(function (x) { return V.esc(V.tm(x)); }).join(' ') + '</span>' +
       (S.profile.kids ? '' : '<button class="linkish" data-fitfix>' + V.t('Find the right one') + '</button>') + '</div>';
     var after = V.$('.tp-credits', view);
     if (!after) return;

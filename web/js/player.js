@@ -346,9 +346,11 @@ V.Player = function (host) {
   this._applySubStyle();
   var me = this;
   V.on('prefs', function (k) { if (k === 'subStyle') me._applySubStyle(); });
+  V.on('marks', function (d) { if (me.it && me.it.k === d.k && me.vod && me._askMarks) me._askMarks(3); }); // (its intro was found, while it plays)
   // Closing the tab or switching apps mid-video: keep progress, history and statistics.
   window.addEventListener('pagehide', function (e) {
     me._saveProgress(); me._accountWatched(true); me._statFlush();
+    me._wakeLock(false); // (the Android TV app keeps the screen on until it's told otherwise)
     // (Closed or reloaded, not only put aside: the server's conversion ends now. It was kept 45 seconds, and the
     // provider's connection with it: on an account of one, the same page loaded again was refused. 3.0.10)
     if (!e.persisted && me.sessionId && me.sessionId !== me._castSid) V.api('/api/session/' + me.sessionId, { method: 'DELETE', keepalive: true }).catch(function () {});
@@ -370,6 +372,11 @@ PP.load = function (it, opts) {
   if (!opts.quiet) this._autoUnmute();
   if (!opts.quiet) this._keepPicks(it, picks);
   if (!opts.quiet) { this._relayGone = false; this._droppedWays = null; this._againOnce = this._playedLong = false; }
+  // (Paused, and started again where it is — a jump in a conversion, another copy, size or language, a line that broke —:
+  // paused still once it's there. It went on by itself, sound and all. Not what's on its way because Play was pressed. 3.4.0)
+  if (!opts.quiet || opts.play) this._holdPause = !!opts.hold; // (hold: a jump in the archive of a channel, paused)
+  else if (this.started && this._held() && !this._blocked) this._holdPause = true;
+  this._brokeOff = null;
   this._hiccup = false;
   this._failedWith = null;
   this._loadAt = opts.startAt || 0; // (where this load starts: a backup stream tried after it fails starts there too)
@@ -422,21 +429,18 @@ PP.load = function (it, opts) {
         // one's didn't answer when asked): that one, rather than sitting out this one's timeouts (12 s to a minute
         // each — the 30–60 second starts). (Not when this copy's provider answers quickly: then it's converting or
         // loading, and another copy would only start over.)
-        clearTimeout(self._stallT);
-        self._stallT = setTimeout(function () {
-          if (rtok !== self.token || self.started) return;
-          // (3.1.2: or this one's provider answered quickly enough and then sends the film itself too slowly to begin. Not
-          // for a copy the viewer chose.)
-          var fast = self._fasterCopy(r) || (opts.alt === undefined && self._trickles() ? self._nextGood(r) : null);
-          if (!fast) return;
-          if (V.crumb) V.crumb('player', 'copy ' + (self.alt + 2) + ' is slow to start: copy ' + (fast.alt + 2) + ' answered in ' + fast.ms + ' ms — switching');
-          self._leaving('slow', loadAt);
-          self._altsLeft = [fast.alt].concat(self._altsLeft.filter(function (x) { return x !== fast.alt; }));
-          self._raceDone = true; // (the order's settled: straight to that copy)
-          self._failed(new Error(V.en('This copy was slow to start.')));
-        }, Math.max(0, 9000 - (Date.now() - loadAt)));
+        // (3.1.2: or this one's provider answered quickly enough and then sends the film itself too slowly to begin. Not
+        // for a copy the viewer chose.)
+        self._stallWatch(rtok, r, loadAt, opts.alt === undefined);
       });
     }, 2000); })();
+  }
+  // (The copy gone on to after another was given up on had no such limit: it was sat out to its end, 12 s one way, 20 s the
+  // next, with three others known to answer. Not one that has been left once already: see _leaveFor. 3.4.0)
+  if (!opts.quiet) this._again = null;
+  else if (!this._everStarted && !opts.only && opts.alt !== undefined && !(this._again || {})[opts.alt] && this._altsLeft && this._altsLeft.length && this._raced && Date.now() - this._raced.at < 60000) {
+    var r2 = { at: this._raced.at, order: this._raced.order, cur: opts.alt };
+    (this._raceArm = function () { var at = Date.now(); self._stallWatch(token, r2, at, true); })();
   }
   // (A copy chosen — Source in the settings, a backup tried, a reload: that one. This was an "else" of the line above, so
   // with quick switching on — the default — choosing a backup in Source did nothing.)
@@ -480,6 +484,8 @@ PP.load = function (it, opts) {
   this._wake(true);
   // Which copy to play: one whose provider has a free connection and that this page can play directly.
   var pickSource = !opts.quiet && opts.alt === undefined && !opts.only && !opts.force && !opts.share && !it.offlineUrl && it.t !== 'catchup' && S.conn !== undefined;
+  // (Got ready while the one before it was ending: its copy and its way are chosen, and the server has it. ahead.js, 3.4.0)
+  var ready = !opts.quiet && V.aheadTake ? V.aheadTake(pickSource ? it : null, opts.startAt || 0) : null;
   var plan, errs = [];
   // Each way of playing it in turn (direct → through the server → conversion), until one starts.
   var next = function (i) {
@@ -498,6 +504,7 @@ PP.load = function (it, opts) {
       var w = self._warmS;
       if (a.via === 'browser' && w) w.p.then(function () { if (token === self.token && self._warmS === w && self._trying === a && self._failNow && self.video.readyState < 2) self._failNow(new Error(V.en('It didn’t start in time.'))); }, function () {});
     }, warmT = later ? setTimeout(warmUp, 4000) : null;
+    if (!a.at) a.at = t0; // (how old its address is: _fatal)
     self._trying = a;
     self._warmNow = later ? warmUp : null; // (sooner, once it looks as if this way won't do: _attempt)
     return self._attempt(a, token, opts.startAt || 0).then(function () {
@@ -572,6 +579,13 @@ PP.load = function (it, opts) {
       // (Smart failover: the server found this copy's provider not answering and another copy working — the other
       // ways of playing this one would only time out too.)
       if (i < plan.length - 1 && !/decode|format|codec/i.test(e.message) && self._raceSaysSwitch(self._raced)) { if (opts.onFail) { self._teardownMedia(); return opts.onFail(e); } return self._failed(e); }
+      // (Nobody answers, and it has been 25 seconds: this copy's other ways ask the same provider. Unless something has come for
+      // the server's conversion, begun meanwhile: a provider that takes 12 seconds over each answer does begin.)
+      if (i < plan.length - 1 && !opts.onFail && !opts.only && Date.now() - (self._stT0 || t0) > 25000 && self._nobody()) {
+        var w1 = self._warmS;
+        if (!w1) return self._failed(e);
+        if (w1.stop) return V.api('/api/play/session', { body: { state: w1.stop } }).then(function (s) { return !!(s && s.got === false); }, function () { return false; }).then(function (none) { if (token === self.token) return none ? self._failed(e) : next(i + 1); });
+      }
       // The server's conversion of this copy got nothing from its provider in half a minute: converting it another
       // way (a full conversion after a remux) needs the same bytes and only waits another half a minute — another copy
       // instead, when there is one. ("Lilo & Stitch": the remux, then the full conversion, each 30 s; copy 10 then
@@ -610,12 +624,17 @@ PP.load = function (it, opts) {
     if (opts.onFail) { self._teardownMedia(); return opts.onFail(best || new Error(V.en('This couldn’t be played.'))); }
     self._failed(best || new Error(V.en('This couldn’t be played.')));
   };
-  return (pickSource ? this._sources(it, token, opts) : Promise.resolve(true)).then(function (go) {
+  var taken = function () { return self._useSources(ready.r, it, token, { busyOk: true, relayOk: true }); };
+  return (ready && ready.soon ? ready.soon.then(function (x) {
+    ready = x;
+    if (token !== self.token) { if (x) V.aheadDrop(x); return false; }
+    return x ? taken() : self._sources(it, token, opts);
+  }) : ready ? Promise.resolve(taken()) : pickSource ? this._sources(it, token, opts) : Promise.resolve(true)).then(function (go) {
     if (token !== self.token) return;
     // (It asked the viewer something instead — "Take over?", "Play straight from the provider?", "Not available": the
     // quick-switch timers above mustn't go on to start another copy behind that question, 2 to 9 seconds later.)
     if (!go) { self._askedTok = token; clearTimeout(self._raceT); clearTimeout(self._stallT); return; }
-    return (opts.only ? Promise.resolve([opts.only]) : opts.plan ? Promise.resolve(opts.plan.slice()) : self._plan(it, opts.force).then(function (p0) { return opts.quiet || opts.alt !== undefined || token !== self.token ? p0 : self._directCopy(it, opts.force, p0); })).then(function (p) {
+    return (opts.only ? Promise.resolve([opts.only]) : opts.plan ? Promise.resolve(opts.plan.slice()) : ready ? Promise.resolve(self._useReady(ready)) : self._plan(it, opts.force).then(function (p0) { return opts.quiet || opts.alt !== undefined || token !== self.token ? p0 : self._directCopy(it, opts.force, p0); })).then(function (p) {
       // (Another title started while this one was being looked up: nothing more to do here.)
       if (token !== self.token) return;
       // A watch party sharing one connection: the party's stream through the server first (see lib/fanout.js).
@@ -626,14 +645,21 @@ PP.load = function (it, opts) {
       // alone, on an account that has room for one. 3.0.9)
       var pc = moved && V.party && V.party.current, share = opts.share || (pc && pc.share && pc.k === it.k ? pc.id : '');
       plan = share && !opts.force && it.t !== 'catchup' ? [{ via: 'party', party: share, kind: '?' }].concat(p) : p;
-      if (!opts.only && !opts.plan && !opts.force) plan = self._mbLater(plan);
-      if (!opts.only && !opts.plan && !opts.force) plan = noDirectPlan(plan, it, self.alt);
+      if (!opts.only && !opts.plan && !opts.force) plan = self._usualOrder(plan, it);
       if ((opts.startAt || 0) > 5) plan = self._notFromStart(plan);
       return next(0);
     }, function (e) { if (token === self.token) self._failed(e); });
   });
 };
 
+/** The plan, with what this device has shown it can't do last or left out. */
+PP._usualOrder = function (plan, it) { return noDirectPlan(this._mbLater(plan), it, this.alt); };
+/** What ahead.js got ready, taken over: the plan it was made for, and the conversion as a head start (see _attempt). */
+PP._useReady = function (x) {
+  this.reachInfo = x.info; this._mixedOk = x.mok; this.vod = true;
+  this._warmS = { key: x.key, at: x.at, p: x.p, stop: x.s ? '' : x.stop, early: true };
+  return x.plan.slice();
+};
 /**
  * A film in MPEG-TS (.ts) that's to start part-way: by the server's copy, which begins there. mpegts.js only plays such a
  * file from its beginning on: moved to a place it hasn't fetched, it stood still there for good — a film resumed, or
@@ -729,6 +755,8 @@ PP._sources = function (it, token, opts) {
       self._msg({ title: V.t('Not available'), sub: V.tm(e.message), actions: [{ label: 'OK', primary: true, fn: function () { V.closePlayer(); } }] });
       return false;
     }
+    // (3.4.0: locked with the parental PIN since this page's list was loaded: asked for it, not "This has no stream address".)
+    if (e && e.status === 423 && token === self.token && V.parental && V.parental.again) { V.closePlayer(); V.parental.again(it, { startAt: opts && opts.startAt }); return false; }
     // (Nothing gets through: which copy to play, and how, is asked again once it does. Going on without the answer only
     // led to the same wait further on, with whichever copy happened to be first. 3.0.10)
     if (token === self.token && self._cutOff(e)) return self._there().then(function (there) {
@@ -891,7 +919,7 @@ PP._lengthCheck = function (token) {
 };
 PP._useSources = function (r, it, token, opts) {
   if (token !== this.token) return false;
-  var srcs = r.sources || [];
+  var srcs = V.aheadOrder ? V.aheadOrder(it.k, r.sources || []) : r.sources || [];
   if (!srcs.length) return true;
   var self = this;
   if (r.allBusy && !opts.busyOk) {
@@ -1475,13 +1503,23 @@ PP._attach = function (a, token, startAt, over) {
     // (Started early — while the way before this one was still trying: _warmSession — and that's this one: used.)
     var w = this._warmS, body = this._sessionBody(a, startAt);
     this._warmS = null;
-    var askedAt = w && w.key === JSON.stringify(body) ? w.at || Date.now() : Date.now();
+    var askedAt = w && w.key === JSON.stringify(body) && !w.early ? w.at || Date.now() : Date.now();
     // (Given up on before it's ready — zapped on, another way: the server is told, and stops at once: _stopAsk. It used
     // to get the conversion going to the end first, holding the provider connection the next channel needed.)
     var mine = w && w.key === JSON.stringify(body), stop = mine ? w.stop : this._askId();
-    var asked = mine ? w.p : V.api('/api/play/session', { body: Object.assign({ start: stop }, body) });
+    var anew = function () { return V.api('/api/play/session', { body: Object.assign({ start: stop }, body) }); };
+    // (Got ready early: said to be in use, and asked for again if it's gone by now — the server was restarted.)
+    var asked = !mine ? anew() : !w.early ? w.p : w.p.then(function (s0) {
+      return V.api('/api/session/' + s0.sessionId + '/ping?use=1', { method: 'POST' }).then(function (r) { if (r && r.alive === false) { w.early = false; stop = self._asking = self._askId(); return anew(); } return s0; }, function () { return s0; });
+    }, function (e0) {
+      // (Not made ahead after all — no room beside what was on, or too much work for a page that's only open: that says nothing
+      // about the copy. Now it's wanted: asked for as usual. Play said "Can’t play this right now: no room".)
+      if (!e0 || !e0.why) throw e0;
+      w.early = false; stop = self._asking = self._askId();
+      return anew();
+    });
     this._asking = stop;
-    if (w && asked !== w.p) { w.p.then(function (s0) { V.api('/api/session/' + s0.sessionId, { method: 'DELETE' }).catch(function () {}); }, function () {}); this._stopAsk(w.stop); }
+    if (w && !mine) { w.p.then(function (s0) { V.api('/api/session/' + s0.sessionId, { method: 'DELETE' }).catch(function () {}); }, function () {}); this._stopAsk(w.stop); }
     var answered = function () { if (self._asking === stop) self._asking = null; };
     asked.then(answered, answered);
     prep = asked.then(function (s) {
@@ -1494,6 +1532,9 @@ PP._attach = function (a, token, startAt, over) {
       var tt = s.t || {}, round = Date.now() - askedAt;
       // (prep: the server's own time before it looked — it was counted as the network's. 3.0.12)
       self._ph = { at: Date.now(), pre: Math.max(0, askedAt - (self._clickAt || askedAt)), prep: tt.prep || 0, look: tt.look || 0, conv: tt.conv || 0, first: tt.first || 0, net: Math.max(0, round - (tt.prep || 0) - (tt.look || 0) - (tt.conv || 0)) };
+      // (Made before it was asked for: what that took says how quick its provider is, not how long anybody waited.)
+      self._earlyMs = mine && w.early ? Math.max(1, (tt.look || 0) + (tt.conv || 0)) : 0;
+      if (self._earlyMs) { self._ph = null; if (V.crumb) V.crumb('player', 'it was ready: made in ' + self._earlyMs + ' ms, ahead of time'); }
       if (s.audioTrack !== undefined) self.audioTrack = s.audioTrack;
       self.sessionInfo = s;
       // (Sound in a format the server can't decode — AC-4 on some broadcast channels: the picture plays without.)
@@ -1562,13 +1603,15 @@ PP._keepPicks = function (it, p) {
   var was = this.it;
   if (!was || was.t !== 'episode' || it.t !== 'episode' || !it.sk || was.sk !== it.sk || was.k === it.k) return;
   if (p.a && p.a.lang) this._audioPick = { i: -1, alt: null, lang: p.a.lang };
-  if (p.s && p.s.lang) { this._fileSub = 0; this._subOn = { alt: null, lang: p.s.lang, forced: p.s.forced }; }
+  if (p.s && p.s.lang) { this._fileSub = 0; this._subOn = { alt: null, lang: p.s.lang, forced: p.s.forced, rank: p.s.rank, n: p.s.n }; }
   this._subsOff = !!p.off;
 };
 /** Played straight from the provider, so with the file's first sound track: the one kept from the last episode instead. */
 PP._keptAudio = function () {
   var p = this._audioPick, au = (this._fileTracks || {}).audio || [];
   if (!p) return this._askedLang(au);
+  // (By its number: the file doesn't say what language its tracks are in. trackmem.js)
+  if (p.kept) { p.kept = false; if (this.sessionInfo || this.mb) return; if (au[p.i]) return this.fileAudio(p.i); this._audioPick = null; return; }
   if (p.alt !== null || this.sessionInfo || this.mb || au.length < 2) return;
   var on = au.filter(function (x) { return x.def; })[0] || au[0], hit = au[V.soundIn(au, function (x) { return sameLang(x.lang, p.lang); })];
   if (sameLang(on.lang, p.lang)) this._audioPick = { i: on.i, alt: this.alt, lang: on.lang };
@@ -1649,7 +1692,7 @@ PP._attachMedia = function (a, token, startAt, kind, url, gone) {
       if (gone()) return;
       var r = self._attachTs(url);
       // (mpegts.js has no start position: a film resumed, or reconnected part-way, would start from the beginning.)
-      if (rel > 0 && self.vod) self._seekOnMeta(rel);
+      if (rel > 0 && self.vod) { self._seekOnMeta(rel); self._moveUp(rel); }
       return r;
     });
   } else if (kind === 'dash') {
@@ -1689,6 +1732,17 @@ PP._seekOnMeta = function (rel) {
   var f = function () { v.removeEventListener('loadedmetadata', f, false); self._metaSeek = null; v.currentTime = rel; };
   this._metaSeek = { v: v, f: f };
   v.addEventListener('loadedmetadata', f, false);
+};
+/**
+ * mpegts.js goes back to the beginning when it's sent to a moment that hasn't come yet. An archive that goes by the minute
+ * played from up to 59 seconds before the place asked for: on to it as soon as it's here (unless it's moved meanwhile). (3.4.0)
+ */
+PP._moveUp = function (rel) {
+  var self = this, tok = this.token, v = this.video, asked = this._seekAt, t0 = Date.now();
+  var T = setInterval(function () {
+    if (tok !== self.token || self.video !== v || self._seekAt !== asked || Date.now() - t0 > 30000 || (self.started && v.currentTime > rel - 1)) return clearInterval(T);
+    if (self.started && self._has(rel)) { clearInterval(T); v.currentTime = rel; }
+  }, 250);
 };
 PP._dropSeekOnMeta = function () {
   var m = this._metaSeek;
@@ -1732,6 +1786,11 @@ PP._attachHls = function (a, token, url, rel, bufGoal) {
       // server that minute is 200–400 MB a TV hasn't the memory for, and clearing it out is the likely cause of
       // Samsung TVs freezing for 8–11 s mid-film. Going back further fetches it again from the server.)
       if (this.vod && V.device && V.device.tv) hcfg.backBufferLength = Math.min(hcfg.backBufferLength, 15);
+      // (Closed captions by name: the first in the channel's own language, the third Spanish, as it is in the Americas.
+      // They were "English" on French channels too, and "Unknown CC". 3.4.0)
+      var capL = V.capLangs(this.it);
+      hcfg.captionsTextTrack1Label = V.langName(capL[0]); hcfg.captionsTextTrack1LanguageCode = capL[0];
+      hcfg.captionsTextTrack3Label = V.langName(capL[1]); hcfg.captionsTextTrack3LanguageCode = capL[1];
       var hls = new Hls(hcfg);
       this.hls = hls;
       var self = this;
@@ -1743,6 +1802,7 @@ PP._attachHls = function (a, token, url, rel, bufGoal) {
       hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, function () { self._pickLangs(); self._menuRefresh(); });
       hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, function () { self._pickLangs(); self._menuRefresh(); });
       hls.on(Hls.Events.LEVEL_SWITCHED, function () { self._menuRefresh(); });
+      if (!this.vod) hls.on(Hls.Events.FRAG_BUFFERED, function (_, d) { if (self.hls === hls) self._hlsClock(d.frag); });
       hls.loadSource(url);
       hls.attachMedia(v);
     } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
@@ -1752,6 +1812,39 @@ PP._attachHls = function (a, token, url, rel, bufGoal) {
     } else throw new Error(V.en('This browser can’t play HLS streams.'));
   }
   this._play();
+};
+/**
+ * A channel's pieces whose times start again without its list saying so (the provider's own source broke off and came back): hls.js
+ * puts the new ones where the channel had been minutes before. What's here plays out, and then the picture stood still for a quarter of
+ * a minute before it was connected to again. Seen here as the first of them comes: connected to again as soon as the old ones
+ * have been shown ("waiting", in _bindVideo). (3.4.0)
+ */
+PP._hlsClock = function (f) {
+  var was = this._clock;
+  if (!f || f.type !== 'main' || typeof f.sn !== 'number') return;
+  if (was && f.cc === was.cc && f.level === was.level && f.sn > was.sn && f.start < was.start - 3) {
+    if (!this._clockBack && V.crumb) V.crumb('player', 'the channel’s clock has started again');
+    this._clockBack = this.token;
+  }
+  this._clock = { sn: f.sn, cc: f.cc, level: f.level, start: f.start };
+};
+/**
+ * A raw channel of which nothing new has come for a while, and what was here has been shown: picked up at once. Paused for five minutes
+ * the browser's room for video is full (150 MB in Chrome, a good deal less on a TV), and mpegts.js stops fetching for good: once
+ * that had played, the picture stood still for seven seconds and more, and the provider was said to be slow. (3.4.0)
+ */
+PP._dried = function () {
+  var b = this.video.buffered;
+  return !!this.mts && !this.vod && b.length > 0 && b.end(b.length - 1) === this._bufEnd && Date.now() - this._bufAt > 25000; // (not a provider that sends in lots: tune.js rhythm)
+};
+/** Connected to again at once, the same way, for that. (Not twice in a quarter of a minute: then it's another trouble, and waits as others do.) */
+PP._clockAgain = function () {
+  var a = this.attempt, me = this;
+  if (this._clockBack !== this.token || !a || this.vod || Date.now() - (this._clockAt || 0) < 15000) return false;
+  this._clockBack = null;
+  this._clockAt = Date.now();
+  this.load(this.it, { quiet: true, only: a, alt: this.alt, onFail: function (e) { me._fatal(e, undefined, a); } });
+  return true;
 };
 PP._attachTs = function (url) {
   var v = this.video;
@@ -1911,8 +2004,18 @@ PP._hlsError = function (d) {
   if (!d.fatal && !gone410) return;
   if (gone410 && this._sessGoneAt) return;
   if (gone410) this._sessGoneAt = Date.now();
-  if (d.type === Hls.ErrorTypes.NETWORK_ERROR && this.started && !this._netRetry && !gone410) { this._netRetry = true; this.hls.startLoad(); return; }
-  if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !this._mediaRetry) { this._mediaRetry = true; this.hls.recoverMediaError(); return; }
+  // (Once, and once more when the last time is a minute ago: a channel on all evening had its second hiccup, hours after the
+  // first, end in "Reconnecting…", with what could be gone back in lost. 3.4.0)
+  var now = Date.now(), may = function (t) { return !t || now - t > 60000; };
+  if (d.type === Hls.ErrorTypes.NETWORK_ERROR && this.started && may(this._netRetry) && !gone410) { this._netRetry = now; this.hls.startLoad(); return; }
+  if (d.type === Hls.ErrorTypes.MEDIA_ERROR && may(this._mediaRetry)) { 
+    // (Emptied and filled again, it stands paused, and nobody had paused it.)
+    var held = this._held(), pl;
+    this._mediaRetry = now;
+    this.hls.recoverMediaError();
+    if (!held && this.video.paused && (pl = this.video.play()) && pl.catch) pl.catch(function () {});
+    return;
+  }
   var code = d.response && d.response.code >= 100 ? d.response.code : 0;
   var msg;
   if (code === 410 && this.sessionId) msg = V.en('The conversion session ended.');
@@ -1974,6 +2077,18 @@ PP._fatal = function (err, at, was) {
   // "loading complete", then the video's "ended" as the last of it plays out. The second used up the reconnect count,
   // and with other copies it gave up on this one at once, cancelling the reconnect.)
   if (this._reconnFor === this.token) return;
+  // (Paused, and what it comes from breaks off — a provider that hangs up on a channel nobody fetches, a line gone for a
+  // moment in the night: started again there and then, the film or the channel played by itself in an empty room, and held
+  // a connection. It's seen to when it's played again: _goOn. 3.4.0)
+  // (By somebody, that is: _held. A file the browser plays itself, whose connection is gone for good, is paused by Chrome there and then.)
+  if (at === undefined && this.started && this.video && this._held()) {
+    var asks = this.el && this.el.classList && this.el.classList.contains('asks'); // ("Are you still watching?" paused it: the question stays)
+    if (!this._brokeOff) {
+      this._brokeOff = { err: err, go: false };
+      if (V.crumb) V.crumb('player', 'broke off while paused (' + ((err && err.message) || '') + '): left until it’s played');
+    }
+    return asks ? undefined : this._msg(null);
+  }
   // This device has no connection: reconnecting, or another copy, can only fail, and used up every try within seconds.
   // It waits for it (what's on the screen stays), and only then goes on as below. (3.0.10)
   if (this._off && !this.it.offlineUrl) {
@@ -2031,7 +2146,10 @@ PP._fatal = function (err, at, was) {
       this.reconnects++;
       this._msg({ spin: true, title: V.t('Reconnecting…') });
       this._reconnFor = tok;
-      setTimeout(function () { if (tok === me.token) me.load(it, { quiet: true, only: a, alt: me.alt, startAt: pos, onFail: back }); }, 1500 * this.reconnects);
+      // (An address is good for so long — the stream relay's for 12 hours. A film paused one evening and gone on with the next was
+      // asked for three times at the old one, and then converted though it plays as it is: a new one is asked for. 3.4.0)
+      var old = !!a.url && Date.now() - (a.at || Date.now()) > 3 * 3600e3;
+      setTimeout(function () { if (tok === me.token) me.load(it, old ? { quiet: true, alt: me.alt, startAt: pos } : { quiet: true, only: a, alt: me.alt, startAt: pos, onFail: back }); }, old ? 200 : 1500 * this.reconnects);
       return;
     }
     // Not the way it was playing, then, and no other copy to go to: every other way of playing this one, once, before
@@ -2049,6 +2167,35 @@ PP._fatal = function (err, at, was) {
   }
   if (pos !== undefined && !this.started) this._loadAt = pos;
   this._failed(err);
+};
+
+/**
+ * Played again after it broke off while it was paused (_fatal): what's still here of it first, and picked up as that runs
+ * out ("waiting", or its end); at once when nothing is. (3.4.0)
+ */
+PP._goOn = function () {
+  var b = this._brokeOff, v = this.video;
+  if (!b || b.go) return;
+  // (A conversion the server has ended: none of its pieces come any more. A film is begun again at once; a channel may
+  // have minutes here still.)
+  var gone = !!(this.sessionId && this._sessGoneAt);
+  if (!v.error && !(gone && this.vod) && this._has(v.currentTime + 2)) {
+    // (hls.js goes on fetching when it's told to, and says so again if it can't.)
+    if (this.hls && !gone) { this._brokeOff = null; try { this.hls.startLoad(); } catch (e) {} } else b.go = true;
+    return;
+  }
+  this._brokeOff = null;
+  this._fatal(b.err, this.vod ? this.position : 0);
+};
+
+/**
+ * Paused, and by the viewer: a browser that can't go on with a picture or a sound (video.error) says "paused" too, and that
+ * was taken for their pause — a channel whose sound went from stereo to 5.1, or one broken piece, was picked up again and
+ * stood there paused, without a word. _stopped: their last play (false) or pause (true). (3.4.0)
+ */
+PP._held = function () {
+  var v = this.video;
+  return !!v && v.paused && !v.ended && !(v.error && this._stopped === false);
 };
 
   /**
@@ -2104,6 +2251,46 @@ PP._trickles = function () {
   try { for (var i = 0; i < v.buffered.length; i++) n += v.buffered.end(i) - v.buffered.start(i); } catch (e) {}
   return n < 2;
 };
+/**
+ * Not started 9 seconds after it was begun, and another copy's provider answered far quicker, or this one's sends too little
+ * to begin with (any: not a copy the viewer chose): to that other copy.
+ * The server converting it (a console's only way, and a TV's): it was left alone until its 30 seconds were up, as
+ * converting takes a while anyway. But a provider that sends nothing isn't converting — the server is asked, after 7
+ * seconds, whether anything has come. The same silent copy, half a minute of it, began one episode after another. (3.4.0)
+ */
+PP._stallWatch = function (tk, r, loadAt, any) {
+  var self = this, on = function () { return tk === self.token && !self.started; };
+  clearTimeout(this._stallT);
+  var look = function () {
+    if (!on()) return;
+    var since = Date.now() - loadAt;
+    if (any && self.attemptVia === 'session') {
+      var id = self._asking, quick = self._nextGood(r);
+      if (!id || !quick || quick.ms > 2500) return; // (answered: it's this device that isn't ready yet)
+      V.api('/api/play/session', { body: { state: id } }).then(function (s) {
+        if (!on() || self._asking !== id || !s || s.got !== false) return;
+        if (s.ms < 6000) { self._stallT = setTimeout(look, 6200 - s.ms); return; }
+        self._leaveFor(quick, loadAt, 'nothing');
+      }, function () {});
+      return;
+    }
+    if (since < 9000) { self._stallT = setTimeout(look, 9000 - since); return; }
+    var fast = self._fasterCopy(r) || (any && self._trickles() ? self._nextGood(r) : null);
+    if (fast) self._leaveFor(fast, loadAt, 'slow');
+    else if (any && since < 40000) self._stallT = setTimeout(look, 3000); // (its next way of being played may be the server's)
+  };
+  this._stallT = setTimeout(look, Math.max(0, 7000 - (Date.now() - loadAt)));
+};
+/** To that copy now. The one left comes back after all the others, and is then sat out: with every provider slow, it may be the one. */
+PP._leaveFor = function (fast, loadAt, why) {
+  if (V.crumb) V.crumb('player', 'copy ' + (this.alt + 2) + (why === 'nothing' ? ': nothing has come from its provider' : ' is slow to start') + ': copy ' + (fast.alt + 2) + ' answered in ' + fast.ms + ' ms — switching');
+  this._leaving(why, loadAt);
+  var again = this._again || (this._again = {}), me = this.alt;
+  this._altsLeft = [fast.alt].concat(this._altsLeft.filter(function (x) { return x !== fast.alt && x !== me; }), again[me] ? [] : [me]);
+  again[me] = 1;
+  this._raceDone = true; // (the order's settled: straight to that copy)
+  this._failed(new Error(V.en('This copy was slow to start.')));
+};
   /** The next copy, in the order they're tried, that answered when it was looked at. */
 PP._nextGood = function (r) {
   var ok = {};
@@ -2111,11 +2298,22 @@ PP._nextGood = function (r) {
   r.order.forEach(function (e) { if (e.ok) ok[e.alt] = e; });
   return (this._altsLeft || []).map(function (a) { return ok[a]; }).filter(Boolean)[0] || null;
 };
+  /**
+   * Nobody answers: no account this title's copies are on sent a word when the server asked, and this copy has been sat out
+   * too. (Every way of playing every copy was, half a minute each: two minutes of "Trying copy 4" with a provider that was
+   * simply down. 3.4.0)
+   */
+PP._nobody = function () {
+  var r = this._raced, mute = {}, left = this._altsLeft || [];
+  if (!r || this._everStarted || Date.now() - r.at > 150000) return false;
+  r.order.forEach(function (e) { if (e.mute) mute[e.alt] = true; });
+  return left.length > 0 && (!!mute[this.alt] || (this._triedAlts || []).length > 1) && left.every(function (a) { return mute[a]; });
+};
   /** The copies still to try, in the order the race found them: working ones first (quickest first), failed ones last. */
 PP._reorderAlts = function (raced) {
   if (!raced || !raced.order || !raced.order.length || !this._altsLeft) return;
   var left = this._altsLeft, pos = {};
-  raced.order.forEach(function (e, i) { pos[e.alt] = { i: i, bad: !e.ok && !e.untested && !e.busy }; });
+  raced.order.forEach(function (e, i) { pos[e.alt] = { i: i, bad: e.mute || (!e.ok && !e.untested && !e.busy) }; });
   this._altsLeft = left.slice().sort(function (x, y) {
     var a = pos[x], b = pos[y];
     var ra = a ? (a.bad ? 2 : 0) : 1, rb = b ? (b.bad ? 2 : 0) : 1;
@@ -2152,7 +2350,11 @@ PP._failed = function (err) {
     // (A film that was playing — "Try another copy", a black picture, reconnects run out: where it had got to is kept
     // now, before the video is emptied. Below, a started film's backup starts at this.position, which by then read 0, so
     // the next copy began at the start of the film.)
-    if (this.vod && this.started) { this._saveProgress(); this._loadAt = this.position; this.started = false; }
+    if (this.vod && this.started) { this._saveProgress(); this._loadAt = this.position; }
+    // (It isn't playing from here on, and emptied it's paused, which says nothing about the viewer: load took that for their pause, and a
+    // channel that broke off and was moved to another copy stood there paused.)
+    if (this.started && this._held() && !this._blocked) this._holdPause = true;
+    this.started = false;
     this._teardownMedia();
     return this._race().then(function (r) {
       if (tk !== me0.token) return;
@@ -2161,6 +2363,11 @@ PP._failed = function (err) {
     });
   }
   this._raceDone = false;
+  if (this._nobody()) {
+    if (V.crumb) V.crumb('player', 'no provider answers: the other copies left out');
+    this._altsLeft = [];
+    return this._error(V.techErr(V.en('Couldn’t reach the provider of any copy right now.'), err && err.detail));
+  }
   if (this._altsLeft && this._altsLeft.length) {
     this._healthFail(err, true);
     if ((this._triedAlts || []).indexOf(this.alt) < 0) (this._triedAlts || (this._triedAlts = [])).push(this.alt);
@@ -2227,7 +2434,18 @@ PP._brokenOff = function (at, of) {
 };
 
 PP._afterStart = function () {
+  if (V.watch) V.watch.passed = 0;
+  if (V.mostlyConverted && !this._everStarted && this.vod && this.attempt && this.it && this.it.t !== 'catchup') V.mostlyConverted(this.attempt.via === 'session');
+  if (V.seemsMissing && this.it) V.seemsMissing(this.it, false);
   this.started = true;
+  var first = !this._everStarted, on = this.video;
+  // (The sound turned off some other evening stays off on this device, and a TV has no button that shows it: a film that
+  // plays silently, for no reason anybody can see. Said once a visit, with the way out. 3.4.0)
+  if (first && on.muted && !this._autoMuted && !this._adMuted && !V._mutedSaid && !this._holdPause && this.it.t !== 'radio' && !(V.watch && V.watch.mini)) {
+    V._mutedSaid = true;
+    var meM = this;
+    V.toast(V.t('The sound is off on this device.'), { ms: 8000, action: { label: V.t('Unmute'), fn: function () { meM.toggleMute(false); } } });
+  }
   this._stoppedAt = null;
   this._playedTo = this.vod ? { v: this.video, p: this._loadAt || 0, at: Date.now() } : null; // (_heard)
   this._relayGone = false;
@@ -2235,7 +2453,7 @@ PP._afterStart = function () {
   this._relayHoldSince = 0;
   // (Playing again for half a minute: the next drop gets its full set of reconnects again.)
   var tkR = this.token, meR = this;
-  setTimeout(function () { if (meR.token === tkR && meR.started) { meR.reconnects = 0; meR._droppedWays = null; meR._earlyEnds = 0; } }, 30000);
+  setTimeout(function () { if (meR.token === tkR && meR.started) { meR.reconnects = 0; meR._droppedWays = null; meR._earlyEnds = 0; if (meR.it) meR._aired = { k: meR.it.k, n: 0 }; } }, 30000); // (_aired: see _comeBack)
   setTimeout(function () { if (meR.token === tkR && meR.started) meR._playedLong = true; }, 300000); // (see _failed)
   // (_earlyEnds, how often it stopped before its end, too: counted over the whole film, a provider that cut it off every
   // twenty minutes had the fourth time taken for the end — marked watched, its place lost, the next episode on. 3.0.9)
@@ -2255,7 +2473,7 @@ PP._afterStart = function () {
   V.emit('player-started', this);
   if (this.statsOn) this._statsTick();
   var sp = V.pref('speed');
-  if (vod && sp && sp !== 1) this.video.playbackRate = sp;
+  if (vod && sp && sp !== 1) { this.video.playbackRate = sp; if (first) this.osd(V.t('Speed') + ' ' + sp + '×', 2500); } // (the next film played fast too, and nothing said why)
   this._pickLangs();
   this._loadExtras();
   this._checkSound();
@@ -2266,6 +2484,7 @@ PP._afterStart = function () {
   this._mediaSession();
   this._wakeLock(true);
   this._statStart();
+  if (this._holdPause) { this._holdPause = false; this.video.pause(); }
 };
 
   /**
@@ -2461,16 +2680,22 @@ PP._checkSound = function () {
   // (3.0.10: the server's own files too: a recording of a channel with Dolby sound played without any.)
   if (!a || (a.via !== 'direct' && a.via !== 'local') || a.kind !== 'native' || !this.vod || v.webkitAudioDecodedByteCount === undefined || v.webkitCurrentPlaybackTargetIsWireless) return;
   if (!S.settings.ffmpeg && !(this.reachInfo && this.reachInfo.mse && V.mbSupported())) return;
-  var t0 = v.currentTime;
-  setTimeout(function () {
-    if (tok !== self.token || v.paused || v.muted || v.currentTime - t0 < 1.5) return;
+  var t0 = v.currentTime, was = !v.muted;
+  // (Paused, or started without sound because nobody had touched the page yet: looked at again, not taken for checked. Such
+  // a film played silently to its end once the sound was put on. 3.4.0)
+  var look = function () {
+    if (tok !== self.token) return;
+    var on = !v.paused && !v.muted, heard = was && on && v.currentTime - t0 >= 1.5; // (on all along, as far as can be seen: put on a moment ago, nothing has been decoded yet)
+    was = on;
+    if (!heard) { t0 = v.currentTime; setTimeout(look, 4000); return; }
     if (v.webkitAudioDecodedByteCount === 0 && !(v.audioTracks && v.audioTracks.length === 0)) {
       if (a.mkv) { V.ls.set('mkvSoundFail', (V.ls.get('mkvSoundFail', 0) || 0) + 1); V._caps = null; } // (caps.mkv comes from the count)
       var here = self.reachInfo && self.reachInfo.mse && V.mbSupported();
       self.osd(here ? V.t('No sound from this file — converting it in this browser…') : V.t('No sound from this file — converting on the server…'), 2500);
       self.load(self.it, { force: here ? 'browser' : 'remux', startAt: self.position, quiet: true, alt: self.alt });
     }
-  }, 4000);
+  };
+  setTimeout(look, 4000);
 };
 
   // ------------------------------------------------------------ statistics (Admin → Statistics)
@@ -2516,7 +2741,8 @@ PP._statStart = function () {
   this._startTimed = true;
   var ph = ms && route === 'convert' && a.via === 'session' && this._ph ? { pre: this._ph.pre + this._ph.prep, prep: this._ph.prep, look: this._ph.look, conv: this._ph.conv, first: this._ph.first, net: this._ph.net, play: Math.max(0, Date.now() - this._ph.at) } : undefined;
   this._ph = null;
-  V.api('/api/stats/play', { body: { ph: ph, k: k, alt: this.alt, route: route, reason: this._routeReason(route), host: location.host, cu: it.t === 'catchup' ? 1 : undefined, ms: ms && !away ? ms : undefined, cms: ms && !away && this._copyAt && this._copyAt > this._clickAt ? Date.now() - this._copyAt : undefined } }).then(function (r) { if (self._statSig === sig) self._statId = r.id; }).catch(function () {});
+  if (route !== 'convert') this._earlyMs = 0;
+  V.api('/api/stats/play', { body: { ph: ph, k: k, alt: this.alt, route: route, reason: this._routeReason(route), host: location.host, cu: it.t === 'catchup' ? 1 : undefined, ms: ms && !away ? ms : undefined, cms: ms && !away && this._earlyMs ? this._earlyMs : ms && !away && this._copyAt && this._copyAt > this._clickAt ? Date.now() - this._copyAt : undefined } }).then(function (r) { if (self._statSig === sig) self._statId = r.id; }).catch(function () {});
   // Over 15 seconds: an error report ("Slow to start") with what each step took, to see where the time went.
   // (Every provider that was asked, two or more, let the time run out without a word: that's the Internet where the
   // server is, or the stream relay's, and nothing about this title or how this device plays it. Said so, by a name of its
@@ -2561,13 +2787,36 @@ PP._idlePause = function (on) {
   var self = this, since = Date.now();
   clearInterval(this._idleT); this._idleT = 0;
   if (!on) { if (this._isIdle && this.started && this.it) this._watching(); return; }
+  // (A channel that may be gone back in for longer than that is kept as long: a pause in it goes on from where it was.)
+  var least = this.vod || !V.tune ? 0 : V.tune.rewindSecs() * 1000;
   this._idleT = setInterval(function () {
     if (!self.it || !self.started || !self.video.paused) { clearInterval(self._idleT); return; }
-    if (Date.now() - since < 15 * 60e3) return;
+    if (Date.now() - since < Math.max(15 * 60e3, least)) return;
     clearInterval(self._idleT);
+    if (!self.vod) self._letGo();
     self._isIdle = true;
     V.rt.presence({ k: self.it.t === 'catchup' ? self.it.catchupOf : self.it.k, n: self.it.n, pos: self.vod ? self.position : 0, alt: self.alt, idle: true, force: true });
   }, 60000);
+};
+/**
+ * A channel paused that long isn't fetched any more. A film's provider lets go by itself, nothing being read; a channel
+ * went on coming in, or being converted, all night, over the connection that was said to be free: the next person's
+ * channel was refused, or cut this one off. What's here of it stays, and plays first once it's played again. (3.4.0)
+ */
+PP._letGo = function () {
+  var sid = this.sessionId;
+  try {
+    if (this.mts) this.mts._player_engine._transmuxer.pause();
+    else if (this.hls) this.hls.stopLoad();
+    else return;
+  } catch (e) { return; }
+  if (sid && sid !== this._castSid) {
+    clearInterval(this._pinger);
+    this._sessGoneAt = Date.now();
+    V.api('/api/session/' + sid, { method: 'DELETE' }).catch(function () {});
+  }
+  if (!this._brokeOff) this._brokeOff = { err: new Error(V.en('The stream ended.')), go: false };
+  if (V.crumb) V.crumb('player', 'paused for long: the channel isn’t fetched any more');
 };
 PP._error = function (err, cut) {
   this._notWatching();
@@ -2584,24 +2833,38 @@ PP._error = function (err, cut) {
   if (!cut && this.it && (this.it.t === 'live' || this.it.t === 'radio') && V.zap) acts.push({ label: V.t('Next channel'), fn: function () { V.zap(1); } });
   // (3.1.2: an episode that can't be had: on with the next one — first, when it's this one file that's missing at its
   // provider, where trying again is no use.)
-  var nx = !cut && this.it && this.it.t === 'episode' && V.nextInOrder ? V.nextInOrder(this.it) : null;
+  var nx = !cut && !this.own && this.it && this.it.t === 'episode' && V.nextInOrder ? V.nextInOrder(this.it) : null;
+  // (gone: its provider lists it and hasn't got it. 3.4.0)
+  var gone = !cut && !this.own && this.it && (this.it.t === 'episode' || this.it.t === 'movie') && /missing or broken there|stream doesn’t exist/.test(err.message || '') &&
+    !(this._attemptLog || []).some(function (x) { return /is in use|Couldn’t reach|didn’t start in time|had a problem|is limiting/.test(x.msg || ''); }), goOn = false; // (not when another copy only couldn't be had just now)
+  if (gone && V.seemsMissing) V.seemsMissing(this.it, true);
   if (nx) {
     var skip = { label: V.t('Next episode'), fn: function () { V.play(nx, { startAt: 0 }); } };
-    if (/missing or broken there/.test(err.message || '')) { skip.primary = true; acts[0].primary = false; acts.unshift(skip); } else acts.push(skip);
-  }
+    if (gone) { skip.primary = true; acts[0].primary = false; acts.unshift(skip); } else acts.push(skip);
+    // (It began by itself after the one before, and nobody may be there to press anything: on with the next, three in a row at most.)
+    goOn = gone && V.watch && V.watch.auto > 0 && V.pref('autoplayNext') !== false && (V.watch.passed = (V.watch.passed || 0) + 1) <= 3;
+    if (goOn) { var was = this.it; clearTimeout(this._goOnT); this._goOnT = setTimeout(function () { if (me.it === was && me._failedWith === err && !me.started && V.watch.it === was) V.play(nx, { startAt: 0 }); }, 8000); }
+  } else if (gone && V.closePlayer) { acts[0].primary = false; acts.unshift({ label: V.t('Pick something else'), primary: true, fn: function () { V.closePlayer(); } }); }
   // Tell the admin about it, in the viewer's own words (problem.js).
   this._failedWith = err;
   if (!cut && V.reportProblem && this.it) acts.push({ label: V.t('Report a problem'), fn: function () { V.reportProblem(me, { failed: true }); } });
-  var sub = V.tm(err.message);
+  var sub = V.tm(err.message), title = V.t('Can’t play this right now'), again = !cut && this._comeBack ? this._comeBack(err) : 0, later = again && this._aired.n > 1;
+  // (In plain words for everybody but who looks after the server: "refused (403), but the account on … works" told a child nothing.)
+  if (gone) {
+    title = this.it.t === 'episode' && V.epLabel ? V.t('{ep} isn’t there right now', { ep: V.epLabel(this.it) }) : V.t('This film isn’t there right now');
+    if (goOn) sub = V.t('Going on with {ep} in a moment.', { ep: V.epLabel(nx) });
+    else if (!(S.profile && S.profile.admin)) sub = S.profile && S.profile.kids ? V.t('Pick something else. It may come back.') : V.t('The provider lists it, but its file is missing there. It may come back.');
+  }
   // (Nothing is playing now: the play button says so, and the channel card doesn't sit on top of the message.)
   var pb = V.$('[data-a=play]', this.host);
   if (pb) { pb.innerHTML = V.icon('play'); pb.setAttribute('aria-label', V.t('Play')); }
   this.el.classList.add('paused');
   var lc = V.$('.vp-live', this.host);
   if (lc) lc.hidden = true;
-  this._msg({ title: V.t('Can’t play this right now'), sub: sub, actions: acts });
+  this._msg({ title: title, sub: sub, hint: again ? (again > 60 ? V.t('It tries again by itself every few minutes.') : V.t('It tries again by itself in a moment.')) : undefined, actions: acts });
+  if (!cut && V.emit) V.emit('play-failed', this); // (a channel of one's own goes on with its next title: mychannels.js)
   // Every way of playing it failed: report it, with what each way said.
-  if (!cut && V.reportError && this.it) {
+  if (!cut && !later && V.reportError && this.it) { // (not each time it's tried again)
     var it2 = this.it;
     V.reportError('playback', { message: err.message }, { // (no stack: what each way said is what matters)
       item: { k: it2.k, t: it2.t, n: it2.n, g: it2.g, backups: (it2.a || []).length, offline: !!it2.offlineUrl, drm: !!it2.dr, ext: (String(it2.u || '').split('?')[0].match(/\.(\w{2,5})$/) || [])[1] || '' },
@@ -2609,14 +2872,33 @@ PP._error = function (err, cut) {
       caps: V._caps || undefined, media: V.mediaSupport(), hlsWay: this._hlsWay || undefined, reach: this.reachInfo ? Object.keys(this.reachInfo).filter(function (x) { return !/^(url|u|input|src)$/.test(x); }).reduce(function (o, x) { o[x] = this.reachInfo[x]; return o; }.bind(this), {}) : undefined,
     });
   }
-  V.announce(V.t('Playback failed: {sub}', { sub: sub }));
+  if (!later) V.announce(V.t('Playback failed: {sub}', { sub: sub }));
+};
+/**
+ * A channel that was on and has gone: its provider away for some minutes, or the line. Every copy and way was gone through in less than a
+ * minute, and then the error stood there for as long as nobody came by: a TV left on a channel for the evening was found
+ * with it hours later, the channel long back. Tried again by itself, soon at first and then every five minutes, for two hours
+ * at most; not in the place of somebody who has the connection by then (_useSources asks, as always). → in how many seconds, or 0. (3.4.0)
+ */
+PP._comeBack = function (err) {
+  var a = this._aired, it = this.it, me = this, secs;
+  if (!it || (it.t !== 'live' && it.t !== 'radio') || !a || a.k !== it.k || a.n >= 27 || this.own) return 0;
+  secs = [15, 30, 60, 120][a.n++] || 300;
+  clearTimeout(this._comeT);
+  this._comeT = setTimeout(function go() {
+    if (me.it !== it || me.started || me._failedWith !== err || (V.watch && V.watch.it !== it)) return;
+    if (document.hidden) { me._comeT = setTimeout(go, 5000); return; } // (when it's looked at again)
+    if (V.crumb) V.crumb('player', 'the channel that had gone: tried again');
+    me.load(it);
+  }, secs * 1000);
+  return secs;
 };
 
 /** A copy that wouldn't play (statistics and channel health): which one, and what the player said. */
 PP._healthFail = function (err, backup) {
   var it = this.it, d = err && err.detail;
   if (!it || it.offlineUrl) return;
-  V.api('/api/stats/play', { body: { k: it.t === 'catchup' ? it.catchupOf : it.k, alt: this.alt, failed: true, backup: backup || undefined, msg: String((err && err.message) || '').slice(0, 200), code: d && d.http ? d.http : undefined, started: this._startedAlt === this.alt || undefined, cu: it.t === 'catchup' ? 1 : undefined, n: it.t === 'catchup' ? it.n : undefined } }).catch(function () {});
+  V.api('/api/stats/play', { body: { k: it.t === 'catchup' ? it.catchupOf : it.k, alt: this.alt, failed: true, backup: backup || undefined, waited: !this._everStarted && Math.max(this._copyAt || 0, this._clickAt || 0) ? Date.now() - Math.max(this._copyAt || 0, this._clickAt || 0) : undefined, msg: String((err && err.message) || '').slice(0, 200), code: d && d.http ? d.http : undefined, started: this._startedAlt === this.alt || undefined, cu: it.t === 'catchup' ? 1 : undefined, n: it.t === 'catchup' ? it.n : undefined } }).catch(function () {});
 };
 
 /* Starting to play, step by step: what's happening now (which provider, which way, which copy), how long it's been,
@@ -2822,6 +3104,8 @@ PP._msg = function (m) {
   if (f && document.activeElement && this.el.contains(document.activeElement)) f.focus();
 };
 
+/** mpegts.js keeps the address it made its worker from: 200 KB for every channel watched, an evening of zapping on a TV (3.4.0). Before it's ended; multiview's too. */
+V.freeTs = function (m) { try { URL.revokeObjectURL(m._player_engine._transmuxer._worker.objectURL); } catch (e) {} };
 PP._teardownMedia = function () {
   V.emit('player-teardown', this);
   if (this.hls) { try { this.hls.destroy(); } catch (e) {} this.hls = null; }
@@ -2830,6 +3114,7 @@ PP._teardownMedia = function () {
   // provider connection open.
   if (this.mts) {
     var m = this.mts; this.mts = null;
+    V.freeTs(m);
     ['pause', 'unload', 'detachMediaElement', 'destroy'].forEach(function (f) { try { m[f](); } catch (e) {} });
   }
   if (this.shaka) { var sp = this.shaka; this.shaka = null; try { this._shakaGone = sp.destroy().catch(function () {}); } catch (e) { this._shakaGone = null; } }
@@ -2849,7 +3134,8 @@ PP._teardownMedia = function () {
   // (hls.js and mpegts.js turn AirPlay off on the element while they feed it on an iPhone or iPad; the next way of
   // playing may be one the TV can fetch.)
   try { if (v.disableRemotePlayback) v.disableRemotePlayback = false; } catch (e) {}
-  this._netRetry = this._mediaRetry = false;
+  this._netRetry = this._mediaRetry = 0;
+  this._clock = this._clockBack = null;
 };
 
 PP._teardown = function () {
@@ -2874,10 +3160,11 @@ PP.stop = function () {
   // The lock screen and media keys: not still showing (and working) what was closed.
   if ('mediaSession' in navigator) {
     try { navigator.mediaSession.metadata = null; } catch (e) {}
-    ['play', 'pause', 'seekbackward', 'seekforward', 'seekto', 'nexttrack'].forEach(function (a) { try { navigator.mediaSession.setActionHandler(a, null); } catch (e) {} });
+    ['play', 'pause', 'seekbackward', 'seekforward', 'seekto', 'nexttrack', 'previoustrack'].forEach(function (a) { try { navigator.mediaSession.setActionHandler(a, null); } catch (e) {} });
     this._mediaPos();
   }
   this._dropWarm(); // (a conversion got ready on the side: not left running on the server)
+  if (V.aheadDrop) V.aheadDrop();
   this._teardown();
   this.it = null;
   this.started = false;
@@ -3018,9 +3305,9 @@ PP.skip = function (d) {
  * a second, each loading the video there, and 10 seconds at a time all the way through a film.)
  */
 PP.arrow = function (dir, e) {
-  var len = V.skipLen(dir < 0 ? 'back' : 'fwd'), h = this._held, now = Date.now();
-  if (!e || !e.repeat) { this._held = null; if (this._alongEnd) this._alongEnd(true); this.skip(dir * (e && e.shiftKey ? 60 : len)); return; }
-  if (!h || h.dir !== dir || now - h.last > 800) h = this._held = { dir: dir, at: now, last: 0, step: 0 };
+  var len = V.skipLen(dir < 0 ? 'back' : 'fwd'), h = this._arrowHeld, now = Date.now();
+  if (!e || !e.repeat) { this._arrowHeld = null; if (this._alongEnd) this._alongEnd(true); this.skip(dir * (e && e.shiftKey ? 60 : len)); return; }
+  if (!h || h.dir !== dir || now - h.last > 800) h = this._arrowHeld = { dir: dir, at: now, last: 0, step: 0 };
   h.last = now;
   if (now - h.step < 95) return;
   h.step = now;
@@ -3032,24 +3319,29 @@ PP._arrowStep = function (secs, len) {
   if (secs < 0.7) return len;
   return Math.max(len, Math.round(tot / (secs < 2.2 ? 300 : 120) / 5) * 5);
 };
+/** How far before the end of what's here a raw channel is played when it's live (s): tune.js. 0 for any other. */
+PP._tsRest = function () { var c = this.mts && V.tune && V.tune.mtsConfig && V.tune.mtsConfig(this.mts); return (c && c.liveBufferLatencyMinRemain) || 0; };
 PP.goLive = function () {
   if (this.it && this.it.t === 'catchup') { if (this.onBackToLive) this.onBackToLive(this.it); return; }
   this._userBehind = false;
   var v = this.video;
   if (this.hls && this.hls.liveSyncPosition) v.currentTime = this.hls.liveSyncPosition;
   else if (this.shaka && this.shaka.isLive()) this.shaka.goToLive();
-  else if (v.seekable.length) v.currentTime = v.seekable.end(v.seekable.length - 1) - 2;
+  else if (v.seekable.length) v.currentTime = Math.max(v.currentTime, v.seekable.end(v.seekable.length - 1) - (this._tsRest() || 2));
   var pl = v.play(); if (pl && pl.catch) pl.catch(function () {}); // (older TVs: play() gives no promise)
 };
 Object.defineProperty(PP, 'behindLive', { configurable: true, get: function () {
   if (this.vod) return 0;
   var v = this.video;
-  var edge = this.hls && this.hls.liveSyncPosition ? this.hls.liveSyncPosition : (v.seekable.length ? v.seekable.end(v.seekable.length - 1) : 0);
+  var edge = this.hls && this.hls.liveSyncPosition ? this.hls.liveSyncPosition : (v.seekable.length ? v.seekable.end(v.seekable.length - 1) - this._tsRest() : 0);
   return Math.max(0, edge - v.currentTime);
 } });
 
 PP._saveProgress = function (final) {
   if (!this.it || !this.vod || !this.started || this.it.t === 'catchup' || this.it.t === 'radio' && !this.it.d) return;
+  // (On a channel of one's own: not where they are in that film or series. Tuned in for five minutes, Continue watching had a
+  // film they never chose, or a series went on from an episode of its fifth season. The channel is what's watched. 3.4.0)
+  if (this.own) return;
   if (!final) this._heard(this.video, Date.now());
   var pos = final ? this.duration : this.position;
   var dur = this.it.growAt ? Math.max(this.it.full || 0, this.duration) : this.duration; // (watched up to now isn't watched to the end)
@@ -3065,7 +3357,7 @@ PP._accountWatched = function (leaving) {
   if (!this.it || !this._watchStart) return;
   var secs = Math.round(this._watched || 0);
   if (secs < (this._inHistory ? 1 : 10)) return;
-  V.played(this.it, secs, leaving);
+  V.played(this.own ? this.own.ch : this.it, secs, leaving);
   this._inHistory = true;
   this._watched = 0;
 };
@@ -3074,10 +3366,22 @@ PP._accountWatched = function (leaving) {
 PP.togglePlay = function () {
   // (After "Can't play this right now": Play means try again.)
   if (!this.started && this._failedWith && this.it && !V.$('.vp-msg', this.host).hidden) { this.load(this.it, { startAt: this.vod ? this._lastPos || 0 : 0 }); return; }
-  if (!this.started) return;
+  // (Pressed while it's still on its way — starting, or a jump in a conversion —: it did nothing, and the film came on in
+  // the middle of the call it was paused for. Now it stands still at its first picture. Not where there's something to answer. 3.4.0)
+  if (!this.started) {
+    if (!this.it || this._failedWith || this.el.classList.contains('asks')) return;
+    this._holdPause = !this._holdPause;
+    return this.osd(this._holdPause ? V.t('Paused') : V.t('Starting…'), 1200);
+  }
   var v = this.video;
+  if (v.paused && v.error && this._brokeOff) { this.load(this.it, { quiet: true, play: true, alt: this.alt, startAt: this.vod ? this.position : undefined }); return; } // (one that failed doesn't play again by itself)
   if (v.paused) { var pl = v.play(); if (pl && pl.catch) pl.catch(function () {}); } else v.pause(); // (older TVs: play() gives no promise — the throw skipped onUserAction)
   if (this.onUserAction) this.onUserAction(v.paused ? 'pause' : 'play');
+};
+/** Paused (on) or not, whatever it's doing now: a remote's own Play and Pause keys, a phone, the lock screen. */
+PP.hold = function (on) {
+  if (!this.started && this._failedWith) { if (!on) this.togglePlay(); return; }
+  if (on !== (this.started ? this.video.paused : !!this._holdPause)) this.togglePlay();
 };
 PP.toggleMute = function (force) {
   var v = this.video;
@@ -3219,6 +3523,22 @@ PP._cueTall = function (c, W) {
   String(c.text || '').replace(/<[^>]*>/g, '').split('\n').forEach(function (l) { n += Math.max(1, Math.ceil((g ? g.measureText(l).width : 0) / (W * 0.98))); });
   return n * px * 1.25 + px * 0.4;
 };
+/**
+ * Puts a line's box at `a` px from the top of the video's (H px high); the box is `tall` px.
+ * (3.4.0: its bottom edge was given, with lineAlign 'end' to say so, which Chrome, Edge, Android and TVs don't have:
+ * they took it for the top edge. Every line stood its own height too low: two lines over the seek bar, or cut by the
+ * edge of a TV, and two people talking at once on top of each other.) Browsers without lineAlign take the percentage for
+ * the top edge; older ones — Chrome's before about 80, a PlayStation's — for the point as far down the box as that.
+ */
+PP._putCue = function (c, a, tall, H) {
+  var C = window.VTTCue, top = !!c._top, pc = top ? a : a + tall, m;
+  if (C && !('lineAlign' in C.prototype)) {
+    m = /Chrom(?:e|ium)\/(\d+)/.exec(navigator.userAgent);
+    pc = m && +m[1] >= 80 ? a : H > tall ? a * H / (H - tall) : 0;
+  } else c.lineAlign = top ? 'start' : 'end';
+  c.snapToLines = false;
+  c.line = Math.max(0, Math.min(100, Math.round(pc / H * 1000) / 10));
+};
 /** Puts the lines showing now just above the bottom of the picture (lines a subtitle file places itself, and closed
     captions, keep their own places; ones at its very top, "line:0", go to the top of the picture). */
 PP._placeCues = function () {
@@ -3262,8 +3582,7 @@ PP._placeCues = function () {
     if (a < 0 || a + tall > H) a = c._top ? 0 : Math.max(0, bottom - tall); // (no room left)
     c._stay = [a, a + tall];
     taken.push(c._stay);
-    var line = Math.max(0, Math.min(100, Math.round((c._top ? a : a + tall) / H * 1000) / 10));
-    try { c.snapToLines = false; c.lineAlign = c._top ? 'start' : 'end'; c.line = line; c._placedAt = sig; } catch (e) {}
+    try { self._putCue(c, a, tall, H); c._placedAt = sig; } catch (e) {}
   });
 };
 
@@ -3297,6 +3616,13 @@ PP.osd = function (html, ms, cls) {
   if (!html) { o.classList.remove('show'); return; }
   o.className = 'vp-osd show ' + (cls || '');
   o.innerHTML = V.esc(html);
+  // (Notes over the picture stand where this does: under them, then. "Sam: New message" came and went behind a reminder. 3.4.0)
+  o.style.top = '';
+  var notes = V.$('#toasts'), a, b;
+  if (notes && notes.firstChild && o.offsetParent) {
+    a = o.getBoundingClientRect(); b = notes.getBoundingClientRect();
+    if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) o.style.top = Math.round(b.bottom - o.offsetParent.getBoundingClientRect().top + 12) + 'px';
+  }
   if (ms !== 0) this._osdT = setTimeout(function () { o.classList.remove('show'); }, ms || 2000);
 };
 
@@ -3327,11 +3653,15 @@ V.trackName = function (t) {
   var c = String((t && t.lang) || '').toLowerCase(), title = String((t && t.title) || '').trim();
   var lang = /^(?:und|mis|mul|zxx|q[a-t][a-z])?$/.test(c) ? '' : V.langName(c);
   if (!title || !lang) return title || lang;
-  var names = [lang], says = ' ' + title.toLowerCase() + ' ';
-  try { [c, 'en'].forEach(function (x) { names.push(new Intl.DisplayNames([x], { type: 'language' }).of(c)); }); } catch (e) {}
+  // (Kept: asked for each track again at every look at the menu, and making one of these takes a TV a good part of a millisecond.)
+  var own = V.trackName.own || (V.trackName.own = {}), says = ' ' + title.toLowerCase() + ' ';
+  if (!own[c]) { own[c] = []; try { [c, 'en'].forEach(function (x) { own[c].push(new Intl.DisplayNames([x], { type: 'language' }).of(c)); }); } catch (e) {} }
+  var names = [lang].concat(own[c]);
   if (names.some(function (n) { return n && says.indexOf(n.toLowerCase()) >= 0; }) || says.replace(/[^a-z0-9]+/g, ' ').indexOf(' ' + c + ' ') >= 0) return title;
   return lang + ' · ' + title;
 };
+/** The languages of a channel's closed captions: the first ones', the third ones'. */
+V.capLangs = function (it) { var l = (it && it.lg) || [], own = l.indexOf('en') >= 0 ? 'en' : V.lang2(l[0]); if (!/^[a-z]{2}$/.test(own) || /^(mu|un)$/.test(own)) own = 'en'; return [own, own === 'es' ? 'en' : 'es']; };
 // (Commentaries and audio descriptions are never what starts by itself: as lib/media.js sideSound. 3.0.10)
 V.sideSound = function (t) { var d = (t && t.disposition) || {}; return !!t && (t.side === true || !!(d.commentary || d.visuallyImpaired) || /^(commentary|descriptions|main-desc)$/.test(t.kind || '') || /describes-video/i.test(t.characteristics || (t.attrs && t.attrs.CHARACTERISTICS) || '') || /comment|kommentar|comentari|descri|audiodes|h[öo]rfilm|visually impaired|\bAD\b|isolated score/i.test(t.title || t.name || t.label || '')); };
 /** The number of the first of these tracks in this language, one that isn't a side one; -1. live: a side one if there's no other ("English commentary" is the match). */
@@ -3350,14 +3680,18 @@ PP._subsWanted = function (audioLang) {
   var heard = String(audioLang || (this.it && this.it.lg && this.it.lg[0]) || '').toLowerCase();
   return !!heard && heard.slice(0, 2) !== 'mu' && heard.slice(0, 2) !== 'un' && !mine.some(function (x) { return sameLang(x, heard); });
 };
+/** The language subtitles are wanted in: as chosen for this title before (trackmem.js), else the profile's. */
+PP._subLang = function () {
+  var s = this._pick && this._pick.s;
+  return String((s && s !== '-' && s !== '?' && s) || V.pref('subLang') || ((S.profile && S.profile.langs) || (S.settings && S.settings.defaultLangs) || ['en'])[0] || '').toLowerCase();
+};
   /** Picks audio/subtitle tracks matching the profile's preferred languages. */
 PP._pickLangs = function () {
-  var al = (V.pref('audioLang') || '').toLowerCase(), sl = (V.pref('subLang') || '').toLowerCase();
+  var al = String((this._pick && this._pick.a !== '?' && this._pick.a) || V.pref('audioLang') || '').toLowerCase(), sl = this._subLang();
   var heard = '';
   if (this.hls && this.hls.audioTracks && this.hls.audioTracks.length && al) { var at = this.hls.audioTracks[V.soundIn(this.hls.audioTracks, function (t) { return sameLang(t.lang, al); }, !this.vod)]; heard = at ? at.lang : ''; }
   if (this.hls && !heard && this.hls.audioTracks && this.hls.audioTracks[this.hls.audioTrack]) heard = this.hls.audioTracks[this.hls.audioTrack].lang || '';
   var on = this._subsWanted(heard);
-  if (!sl) sl = ((S.profile && S.profile.langs) || S.settings.defaultLangs || ['en'])[0] || '';
   // Native video with several audio tracks (Safari, some TVs).
   var vt = this.video.audioTracks;
   if (al && vt && vt.length > 1) { var q = V.soundIn(Array.prototype.slice.call(vt), function (t) { return !!t.language && sameLang(t.language, al); }, !this.vod); if (q >= 0) for (var z = 0; z < vt.length; z++) vt[z].enabled = z === q; }
@@ -3377,11 +3711,12 @@ PP._loadExtras = function () {
   if (!it || !this.vod || it.t === 'catchup' || it.t === 'radio') return;
   var tok = this.token;
   if (this.sessionInfo) { this._fileTracks = { audio: this.sessionInfo.audio || [], subs: this.sessionInfo.subs || [] }; this._setChapters(it, this.sessionInfo.chapters); }
+  else if (it.offlineUrl && it.keptSubs && it.keptSubs.length) this._keptSubs(it); // (kept with it on this device: downloads.js)
   else if (S.settings.ffmpeg && !this.hls && !this.shaka && !this.mts) {
     var me = this;
     // (Converting in this browser: it already knows the sound tracks; the server only looks for subtitles.)
     if (this.mb) this._fileTracks = { audio: this.mb.audioTracks || [], subs: [] };
-    V.api('/api/probe/' + encodeURIComponent(it.k) + '?alt=' + this.alt).then(function (p) { if (tok === me.token) { me._setChapters(it, p.chapters); me._fileTracks = { audio: me.mb ? me.mb.audioTracks || [] : p.audio || [], subs: (p.subs || []).filter(function (s) { return s.text || (s.pic && V.picdec); }) }; me._menuRefresh(); if (!(me._extKeep && me._extKeep.k === it.k)) me._resumeSubs(); me._keptAudio(); } }).catch(function () {}); // (an online subtitle put back below: not replaced by a file track — fileSub removes every <track>)
+    V.api('/api/probe/' + encodeURIComponent(it.k) + '?alt=' + this.alt).then(function (p) { if (tok === me.token) { me._setChapters(it, p.chapters); me._fileTracks = { audio: me.mb ? me.mb.audioTracks || [] : p.audio || [], subs: (p.subs || []).filter(function (s) { return s.text || (s.pic && V.picdec); }) }; me._menuRefresh(); if (!(me._extKeep && me._extKeep.k === it.k)) me._resumeSubs(); me._keptAudio(); } }).catch(function (e) { if (tok === me.token && e && e.status === 409 && me._notInside) me._notInside(); }); // (an account of one: trackmem.js) // (an online subtitle put back below: not replaced by a file track — fileSub removes every <track>)
   } else if (this.mb) this._fileTracks = { audio: this.mb.audioTracks || [], subs: [] };
   // (Subtitles fetched online that were on: on again — a reload takes every subtitle off the video, and a conversion
   // that started somewhere else needs their times moved by the new amount.)
@@ -3391,9 +3726,28 @@ PP._loadExtras = function () {
   if (keep && keep.k === it.k && V.addExtSub) V.addExtSub(this, keep.url, keep.label, keep.lang, true);
   else if (this.sessionInfo) this._resumeSubs();
   if (it.t === 'episode' || it.t === 'movie') {
-    var me2 = this;
-    V.api('/api/markers/' + encodeURIComponent(it.k) + '?alt=' + this.alt).then(function (m) { if (tok === me2.token) { me2.markers = me2._fitMarks(m); me2._drawMarks(); } }).catch(function () {});
+    if (this._askMarks) this._askMarks(0);
   }
+};
+  /** A download's own subtitles: all of them in the menu, and the one that's wanted on. */
+PP._keptSubs = function (it) {
+  var p = this, lang = this._subLang(), all = this._subsWanted(it.heard);
+  it.keptSubs.forEach(function (x) { V.addExtSub(p, x.url, x.label, x.lang, true, true); });
+  if (this._subsOff || (this._extKeep && this._extKeep.k === it.k)) return;
+  var on = it.keptSubs.filter(function (x) { return sameLang(x.lang, lang) && (all ? V.subRank(x) < 2 : x.forced); })[0];
+  if (on) V.addExtSub(this, on.url, on.label, on.lang, true);
+};
+  /** Its intro and credits. They may only be found while it plays (soon: lib/introsound.js): asked again for some minutes, and whenever the server says so ("marks", below). 3.4.0 */
+PP._askMarks = function (n) {
+  var me = this, it = this.it, tok = this.token, d = this.duration;
+  clearTimeout(this._marksT);
+  if (it.keptMarks && !this.markers) { this.markers = it.keptMarks; this._drawMarks(); } // (a download, and no connection perhaps)
+  V.api('/api/markers/' + encodeURIComponent(it.k) + '?alt=' + this.alt + (d > 60 && isFinite(d) ? '&dur=' + Math.round(d * 10) / 10 + (this.sessionInfo ? '&said=1' : '') : '')).then(function (m) {
+    if (tok !== me.token) return;
+    if (it.keptMarks && !m.intro && !m.credits) m = Object.assign(m, it.keptMarks);
+    me.markers = me._fitMarks(m); me._drawMarks();
+    if (m.soon && n < 12) me._marksT = setTimeout(function () { if (tok === me.token) me._askMarks(n + 1); }, [4, 6, 10, 20, 40, 60][Math.min(n, 5)] * 1000);
+  }).catch(function () {});
 };
   /** Credits marked in another episode of the season: as far from the end of this one as they were from that one's. */
 PP._fitMarks = function (m) {
@@ -3408,28 +3762,36 @@ PP._resumeSubs = function () {
   // (Another copy of the film: its tracks are in another order. By language, not by the last copy's number — English
   // subtitles came back as Spanish ones when a copy failed. As for the sound: _wantAudio. 3.0.9)
   if (on >= 0 && was && was.alt !== this.alt) {
-    var here = ((this._fileTracks || {}).subs || []).filter(function (x) { return sameLang(x.lang, was.lang); });
-    var hit = here.filter(function (x) { return !!x.forced === was.forced; })[0] || here[0];
+    // (The same kind too: after an episode's whole subtitles the next one's "Signs & Songs", first in its file, or a
+    // commentary's came on. 3.4.0)
+    var unsaid = function (l) { return !l || /^(?:und|mis|mul|zxx)$/i.test(l); }, rank = was.rank || (was.forced ? 2 : 0);
+    var here = ((this._fileTracks || {}).subs || []).filter(function (x) { return was.lang === '?' ? unsaid(x.lang) : sameLang(x.lang, was.lang); });
+    var far = function (x) { var r = V.subRank(x); return r === rank ? -1 : r; };
+    here.sort(function (a, b) { return far(a) - far(b) || a.i - b.i; });
+    var hit = here.filter(function (x) { return far(x) < 0; })[was.n || 0] || here[0]; // (n: the second of two that read the same)
     on = this._fileSub = hit ? hit.i : -1;
   }
   if (on >= 0 && this._fileTracks && this._fileTracks.subs.some(function (x) { return x.i === on; })) this.fileSub(on);
   else this._autoSubs();
 };
 PP._autoSubs = function () {
-  var sl = (V.pref('subLang') || ((S.profile && S.profile.langs) || S.settings.defaultLangs || ['en'])[0] || '').toLowerCase();
+  var sl = this._subLang();
   if (!this._fileTracks) return;
   // (The viewer picked Off for this title: a reconnect's _resumeSubs used to turn them back on.)
   if (this._subsOff) return;
   var cur = (this._fileTracks.audio || [])[this.audioTrack || 0];
-  if (!this._subsWanted(cur && cur.lang)) return;
+  // (3.4.0: a film in one's own language with "When it's in another language" chosen: the few lines of it that are in
+  // another one, when the file has them apart. Nobody was told what the Russians were saying.)
+  var all = this._subsWanted(cur && cur.lang);
+  if (!all && V.pref('subsMode') !== 'foreign') return;
   var subs = this._fileTracks.subs;
-  var s = subs.filter(function (x) { return !x.bad && (!sl || sameLang(x.lang, sl)); }).sort(function (a, b) { return subRank(a) - subRank(b) || a.i - b.i; })[0]; // (3.0.10: "Signs & Songs", first in many cartoons' files, was taken for the subtitles)
+  var s = subs.filter(function (x) { return !x.bad && (!sl || sameLang(x.lang, sl)) && (all || subRank(x) === 2); }).sort(function (a, b) { return subRank(a) - subRank(b) || a.i - b.i; })[0]; // (3.0.10: "Signs & Songs", first in many cartoons' files, was taken for the subtitles)
   if (s && this._fileSub !== s.i) { this._subAuto = true; try { this.fileSub(s.i); } finally { this._subAuto = false; } }
 };
   /** Which track is on, for a copy whose tracks are in another order (_resumeSubs). */
 PP._noteSub = function (i) {
   var s = i >= 0 ? ((this._fileTracks || {}).subs || []).filter(function (x) { return x.i === i; })[0] : null;
-  this._subOn = s ? { alt: this.alt, lang: s.lang || '', forced: !!s.forced } : null;
+  this._subOn = s ? { alt: this.alt, lang: s.lang || '', forced: !!s.forced, rank: V.subRank(s), n: this._fileTracks.subs.filter(function (x) { return x.i < i && sameLang(x.lang, s.lang) && V.subRank(x) === V.subRank(s); }).length } : null;
 };
   /** Turns on a subtitle track read from the file by the server. */
 PP.fileSub = function (i) {
@@ -3534,7 +3896,7 @@ PP._tracks = function () {
     var active = sp.getVariantTracks().filter(function (t) { return t.active; })[0];
     if (vars.length > 1) out.quality = { value: abr ? V.t('Auto') + (active && active.height ? ' (' + active.height + 'p)' : '') : this._levelLabel(active), items: [{ label: V.t('Auto'), on: abr, fn: function () { sp.configure({ abr: { enabled: true } }); } }].concat(vars.map(function (t) { return { label: self._levelLabel(t), on: !abr && active && active.id === t.id, fn: function () { sp.configure({ abr: { enabled: false } }); sp.selectVariantTrack(t, true); } }; })) };
     var langs = sp.getAudioLanguagesAndRoles();
-    if (langs.length > 1) out.audio = { value: active ? V.langName(active.language) : '', items: langs.map(function (l) { return { label: l.label || V.langName(l.language) || V.t('Audio'), on: active && active.language === l.language, fn: function () { sp.selectAudioLanguage(l.language, l.role); } }; }) };
+    if (langs.length > 1) out.audio = { value: active ? V.langName(active.language) : '', items: langs.map(function (l) { return { label: l.label || V.langName(l.language) || V.t('Audio'), on: active && active.language === l.language, lang: l.language, fn: function () { sp.selectAudioLanguage(l.language, l.role); } }; }) };
     var texts = sp.getTextTracks();
     if (texts.length) {
       var vis = sp.isTextTrackVisible();
@@ -3542,26 +3904,30 @@ PP._tracks = function () {
       out.subs = { value: vis && act ? act.label || V.langName(act.language) : V.t('Off'), items: [{ label: V.t('Off'), on: !vis, fn: function () { sp.setTextTrackVisibility(false); } }].concat(texts.map(function (t) { return { label: t.label || V.langName(t.language) || V.t('Subtitles'), on: vis && t.active, lang: t.language, fn: function () { sp.selectTextTrack(t); sp.setTextTrackVisibility(true); } }; })) };
     }
   }
-  if (hls && hls.audioTracks && hls.audioTracks.length > 1) out.audio = { value: (hls.audioTracks[hls.audioTrack] || {}).name || '', items: hls.audioTracks.map(function (t, i) { return { label: t.name || V.langName(t.lang) || V.t('Track {x}', { x: (i + 1) }), on: hls.audioTrack === i, fn: function () { hls.audioTrack = i; } }; }) };
+  if (hls && hls.audioTracks && hls.audioTracks.length > 1) out.audio = { value: (hls.audioTracks[hls.audioTrack] || {}).name || '', items: hls.audioTracks.map(function (t, i) { return { label: t.name || V.langName(t.lang) || V.t('Track {x}', { x: (i + 1) }), on: hls.audioTrack === i, lang: t.lang, fn: function () { hls.audioTrack = i; } }; }) };
   var hs = hls && hls.subtitleTracks ? hls.subtitleTracks : [];
-  if (hs.length) out.subs = { value: hls.subtitleTrack >= 0 ? hs[hls.subtitleTrack].name || hs[hls.subtitleTrack].lang : V.t('Off'), items: [{ label: V.t('Off'), on: hls.subtitleTrack < 0, fn: function () { hls.subtitleTrack = -1; } }].concat(hs.map(function (t, i) { return { label: t.name || V.langName(t.lang) || V.t('Track {x}', { x: (i + 1) }), on: hls.subtitleTrack === i, lang: t.lang, fn: function () { hls.subtitleTrack = i; hls.subtitleDisplay = true; } }; })) };
+  if (hs.length) out.subs = { value: hls.subtitleTrack >= 0 ? hs[hls.subtitleTrack].name || hs[hls.subtitleTrack].lang : V.t('Off'), items: [{ label: V.t('Off'), on: hls.subtitleTrack < 0, fn: function () { hls.subtitleTrack = -1; } }].concat(hs.map(function (t, i) { return { label: t.name || V.langName(t.lang) || V.t('Track {x}', { x: (i + 1) }), on: hls.subtitleTrack === i, lang: t.lang, forced: !!(t.attrs && t.attrs.FORCED === 'YES'), fn: function () { hls.subtitleTrack = i; hls.subtitleDisplay = true; } }; })) };
   var ft = this._fileTracks;
   if (ft && ft.subs.length && !out.subs) {
-    out.subs = { value: this._fileSub >= 0 ? V.t('On') : V.t('Off'), items: [{ label: V.t('Off'), on: !(this._fileSub >= 0), fn: function () { self._subsOff = true; self.fileSub(-1); } }].concat(ft.subs.map(function (s) { return { label: (V.trackName(s) || V.t('Track {x}', { x: (s.i + 1) })) + (s.forced ? ' ' + V.t('(forced)') : ''), on: self._fileSub === s.i, lang: s.lang, forced: s.forced, fn: function () { self._subsOff = false; self.fileSub(s.i); } }; })) };
-  } else if (!out.subs && v.textTracks.length) {
-    var tt = Array.prototype.slice.call(v.textTracks);
+    var names = ft.subs.map(function (x) { return (V.trackName(x) || V.t('Track {x}', { x: (x.i + 1) })) + (x.forced ? ' ' + V.t('(forced)') : ''); });
+    out.subs = { value: this._fileSub >= 0 ? V.t('On') : V.t('Off'), items: [{ label: V.t('Off'), on: !(this._fileSub >= 0), fn: function () { self._subsOff = true; self.fileSub(-1); } }].concat(ft.subs.map(function (s, i) {
+      // (Two that read the same — whole ones and ones for the deaf, the file not saying which — are numbered: 3.4.0.)
+      var n = names.slice(0, i).filter(function (x) { return x === names[i]; }).length;
+      return { label: names[i] + (n ? ' ' + (n + 1) : ''), on: self._fileSub === s.i, lang: s.lang, forced: s.forced, twin: n, fn: function () { self._subsOff = false; self.fileSub(s.i); } }; })) };
+  } else if (!out.subs && Array.prototype.some.call(v.textTracks, function (t) { return !t._gone; })) {
+    var tt = Array.prototype.filter.call(v.textTracks, function (t) { return !t._gone; }); // (not the last channel's captions: captions.js)
     out.subs = { value: (tt.filter(function (t) { return t.mode === 'showing'; })[0] || {}).label || V.t('Off'), items: [{ label: V.t('Off'), on: tt.every(function (t) { return t.mode !== 'showing'; }), fn: function () { tt.forEach(function (t) { t.mode = 'disabled'; }); } }].concat(tt.map(function (t, i) { return { label: t.label || V.langName(t.language) || V.t('Track {x}', { x: (i + 1) }), on: t.mode === 'showing', lang: t.language, fn: function () { tt.forEach(function (x) { x.mode = x === t ? 'showing' : 'disabled'; }); } }; })) };
   }
   if (!out.audio && !(ft && ft.audio.length > 1) && v.audioTracks && v.audioTracks.length > 1) {
     var at = Array.prototype.slice.call(v.audioTracks);
-    out.audio = { value: (at.filter(function (t) { return t.enabled; })[0] || {}).label || '', items: at.map(function (t, i) { return { label: t.label || V.langName(t.language) || V.t('Track {x}', { x: (i + 1) }), on: t.enabled, fn: function () { self.fileAudio(i); } }; }) };
+    out.audio = { value: (at.filter(function (t) { return t.enabled; })[0] || {}).label || '', items: at.map(function (t, i) { return { label: t.label || V.langName(t.language) || V.t('Track {x}', { x: (i + 1) }), on: t.enabled, lang: t.language, fn: function () { self.fileAudio(i); } }; }) };
   }
   if (ft && ft.audio.length > 1 && !out.audio && (S.settings.ffmpeg || this.mb)) {
     out.audio = { value: V.trackName(ft.audio[this.audioTrack || 0]) || V.t('Track') + ' ' + ((this.audioTrack || 0) + 1), items: ft.audio.map(function (a, i, all) {
       // (Its format only where two would read the same: "English · AAC" says nothing to who only wants English.)
       var name = function (b) { return [V.trackName(b) || V.t('Track {x}', { x: (b.i + 1) }), b.channels > 5 ? (b.channels - 1) + '.1' : ''].filter(Boolean).join(' · '); };
       var twin = all.some(function (b) { return b !== a && name(b) === name(a); });
-      return { label: name(a) + (twin && a.codec ? ' · ' + a.codec.toUpperCase() : ''), on: (self.audioTrack || 0) === a.i, fn: function () { self.fileAudio(a.i); } }; }) };
+      return { label: name(a) + (twin && a.codec ? ' · ' + a.codec.toUpperCase() : ''), on: (self.audioTrack || 0) === a.i, lang: a.lang, fn: function () { self.fileAudio(a.i); } }; }) };
   }
   if (V.extSubsInto) V.extSubsInto(this, out); // (subtitles found online)
   return out;
@@ -3575,18 +3941,25 @@ PP.cycleAudio = function () {
   next.fn();
   this.osd(V.t('Audio: {label}', { label: next.label }), 1500);
 };
+/** None in it: the ones that can be found online are offered, rather than only saying so. (3.4.0) */
+PP._findOnline = function () {
+  var it = this.it;
+  if (it && (it.t === 'movie' || it.t === 'episode') && (S.settings.subtitles || S.settings.opensubtitles) && V.findSubtitles && !V.$('dialog[open]')) V.findSubtitles(this);
+};
 PP.toggleSubs = function () {
   var s = this._tracks().subs;
-  if (!s) return this.osd(V.t('No subtitles for this'), 1200);
+  if (!s && this.canLook && this.canLook()) return this.lookInside();
+  if (!s) { this.osd(V.t('No subtitles for this'), 1200); return this._findOnline(); }
   var on = s.items.findIndex(function (x) { return x.on; });
   // (On again: the ones that were on, else the viewer's language. It was always the first in the file: Arabic, for a
   // film with twenty languages in it, and the way back to English was through the menu. 3.0.10)
   var next = s.items[0], k = this.it && this.it.k, last = this._subsLast;
   if (on > 0) this._subsLast = { k: k, label: s.items[on].label };
   else {
-    var want = V.pref('subLang') || ((S.profile && S.profile.langs) || (S.settings && S.settings.defaultLangs) || [])[0] || '';
-    var all = s.items.slice(1), mine = all.filter(function (x) { return sameLang(x.lang, want); });
-    next = (last && last.k === k && all.filter(function (x) { return x.label === last.label; })[0]) || mine.filter(function (x) { return !x.forced; })[0] || mine[0] || all[0];
+    var want = this._subLang(), all = s.items.slice(1).map(function (x, i) { return { x: x, i: i, r: V.subRank(x) }; });
+    var mine = all.filter(function (e) { return sameLang(e.x.lang, want); }).sort(function (a, b) { return a.r - b.r || a.i - b.i; });
+    next = (last && last.k === k && all.filter(function (e) { return e.x.label === last.label; })[0]) || mine[0] || all[0];
+    next = next && next.x;
   }
   if (!next) return this.osd(V.t('No subtitles for this'), 1200);
   next.fn();
@@ -3730,9 +4103,11 @@ PP._openMenu = function (page, kind) {
   var head = '<div class="mh">' + back + '<span class="mh-t">' + (from && radio ? '<span class="mh-ic">' + V.icon(menuIcon(from)) + '</span>' : '') + V.esc(title) + '</span>' +
     '<button class="mh-x" data-close role="menuitem" aria-label="' + V.t('Close') + '" title="' + V.t('Close') + '">' + V.icon('x') + '</button></div>';
   // A line that does nothing when pressed (Audio sync's "Sound in sync", say) just says how things are.
-  var inert = function (it) { return it.inert ? ' data-inert' : ''; };
+  var inert = function (it) { return (it.inert ? ' data-inert' : '') + (it.wide ? ' data-wide' : ''); }; // (wide: a line of its own among pairs)
+  // (A track's language in the app's own: "English" and "French" stood in a French menu. 3.4.0)
+  var named = function (it) { var n = V.lang !== 'en' && it.lang ? V.langName(it.lang) : ''; return n && it.label.indexOf(n) === 0 ? V.langShown(it.lang) + it.label.slice(n.length) : it.label; };
   var row = function (it, i, opt) {
-    if (radio || opt === true) return '<button class="mi opt' + (it.on ? ' on' : '') + '" data-i="' + i + '"' + inert(it) + ' role="menuitemradio" aria-checked="' + !!it.on + '"><span class="dot">' + (it.on ? V.icon('check') : '') + '</span><span class="ml">' + V.esc(it.label) + '</span>' + (it.value ? '<span class="mv">' + V.esc(it.value) + '</span>' : '') + '</button>';
+    if (radio || opt === true) return '<button class="mi opt' + (it.on ? ' on' : '') + '" data-i="' + i + '"' + inert(it) + ' role="menuitemradio" aria-checked="' + !!it.on + '"><span class="dot">' + (it.on ? V.icon('check') : '') + '</span><span class="ml">' + V.esc(named(it)) + '</span>' + (it.value ? '<span class="mv">' + V.esc(it.value) + '</span>' : '') + '</button>';
     var val = it.value !== undefined && it.value !== '' ? '<span class="mv">' + V.esc(it.value) + '</span>' : '';
     return '<button class="mi tile" data-i="' + i + '"' + inert(it) + ' role="menuitem"><span class="mic">' + V.icon(menuIcon(it)) + '</span><span class="mtx"><span class="ml">' + V.esc(it.label) + '</span>' + val + '</span>' + (it.page ? V.icon('next', 'mnx') : '') + '</button>';
   };
@@ -3807,6 +4182,8 @@ PP._menuBack = function () {
 };
 PP._menuRefresh = function () { var m = V.$('.vp-menu', this.host); if (m && !m.hidden) this._openMenu(this._menuPage); this._ccButton(); };
 PP._closeMenu = function () { var m = V.$('.vp-menu', this.host); var host = this.host; ['gear', 'cc'].forEach(function (x) { var bt = V.$('[data-a=' + x + ']', host); if (bt) bt.setAttribute('aria-expanded', 'false'); }); if (this._menuOff) { var off = this._menuOff; this._menuOff = null; off(); } if (m && !m.hidden) { m.hidden = true; var b = V.$('[data-a=' + (this._menuKind === 'cc' ? 'cc' : 'gear') + ']', this.host); if (b && this.el.contains(document.activeElement)) { b.focus(); if (this._ptr) this._keysBack(); } } };
+/** A dialog opened from the menu has closed: to the menu's button, on a full-screen player. */
+PP.toMenuButton = function () { var b = V.$('[data-a=' + (this._menuKind === 'cc' ? 'cc' : 'gear') + ']', this.host); if (!b || b.hidden || this.el.closest('.mini')) return; this._wake(true); b.focus(); };
 PP._ccButton = function () { var t = this._tracks(); var b = V.$('[data-a=cc]', this.host); if (b) b.classList.toggle('dim', !t.subs && !t.audio); };
 
   // ------------------------------------------------------------ stats
@@ -3857,6 +4234,7 @@ PP._titles = function () {
     pb.hidden = !now;
     if (now) V.$('i', pb).style.width = V.clamp((Date.now() - now.s) / (now.e - now.s), 0, 1) * 100 + '%';
     this._ptAt = Date.now();
+    if (this.started && this._metaSaid) this._mediaMeta();
     if (V.drawLiveCard) V.drawLiveCard();
   }
   else { t.textContent = it.n; s.textContent = [it.y, it.d ? V.fmtLen(it.d).trim() : ''].filter(Boolean).join(' · '); }
@@ -3910,6 +4288,14 @@ PP._chapterNow = function () {
   return at;
 };
 
+/** To the next chapter (1), or back to where this one begins — from its first seconds, the one before (-1). null when there's none. */
+PP.chapterBy = function (dir) {
+  var ch = this._chapters && this.it && this._chapters.k === this.it.k && this.started ? this._chapters.list : null;
+  if (!ch) return null;
+  var i = this._chapterNow(), to = dir > 0 ? ch[i + 1] : i < 0 ? null : this.position - ch[i].start > 5 || !i ? ch[i] : ch[i - 1];
+  if (to) { this.seek(to.start); this.osd(to.title, 1500); }
+  return to || null;
+};
 // (Called on every "timeupdate" — four times a second — and once a second besides. On a slow TV each write to the
 // page, even of the same text, costs a style and layout pass: only what changed is written, and the elements are
 // looked up once. They're never replaced — playerlayout.js only moves them.)
@@ -3985,18 +4371,38 @@ PP._replaceVideo = function () {
   this._watchCueSize();
 };
 
+/**
+ * What's playing, for the lock screen, a notification or a keyboard's display. (3.4.0: on a channel the programme that's on,
+ * with the channel under it, kept up with as it changes — it was the channel's name all evening —; and an episode without
+ * a picture of its own has its series'.)
+ */
+PP._mediaMeta = function () {
+  var it = this.it, ms = navigator.mediaSession;
+  if (!ms || !it || !window.MediaMetadata) return;
+  var show = it.t === 'episode' ? V.showOf(it) || {} : {}, now = it.t === 'live' || it.t === 'radio' ? V.epg.nowNext(it).now : null;
+  if (now && now.ph) now = null;
+  var t = it.t === 'episode' ? it.et || it.n : now ? now.t : it.n, pic = it.i || show.i || '';
+  var by = it.t === 'episode' ? (show.n || '') + ' ' + V.epLabel(it) : it.t === 'catchup' ? it.channelName || '' : now ? it.n : (S.settings.brand || {}).name || '';
+  if (ms.metadata && this._metaSaid === t + '|' + by + '|' + pic) return;
+  this._metaSaid = t + '|' + by + '|' + pic;
+  try { ms.metadata = new MediaMetadata({ title: t, artist: by, artwork: pic ? [{ src: pic, sizes: '512x512' }] : [] }); } catch (e) {}
+};
 PP._mediaSession = function () {
   if (!('mediaSession' in navigator) || !this.it) return;
-  var it = this.it, self = this;
+  var self = this;
+  this._mediaMeta();
   try {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: it.t === 'episode' ? (it.et || it.n) : it.n, artist: it.t === 'episode' ? ((V.showOf(it) || {}).n || '') + ' ' + V.epLabel(it) : (S.settings.brand || {}).name || '', artwork: it.i ? [{ src: it.i, sizes: '512x512' }] : [] });
     // (As the button does: a watch party hears of it, and a title that wouldn't play is tried again. 3.0.10)
-    navigator.mediaSession.setActionHandler('play', function () { if (self.video.paused) self.togglePlay(); });
-    navigator.mediaSession.setActionHandler('pause', function () { if (!self.video.paused) self.togglePlay(); });
+    navigator.mediaSession.setActionHandler('play', function () { self.hold(false); });
+    navigator.mediaSession.setActionHandler('pause', function () { self.hold(true); });
     navigator.mediaSession.setActionHandler('seekbackward', function (d) { self.skip(-((d && d.seekOffset) || V.skipLen('back'))); });
     navigator.mediaSession.setActionHandler('seekforward', function (d) { self.skip((d && d.seekOffset) || V.skipLen('fwd')); });
-    navigator.mediaSession.setActionHandler('nexttrack', self.onNext ? function () { self.onNext(); } : null);
+    // (Only where there is a next one: a phone shows these in place of its "10 seconds" buttons, and for a film they did nothing. 3.4.0)
+    var on = !!self.onNext && (!self.hasNext || self.hasNext());
+    navigator.mediaSession.setActionHandler('nexttrack', on ? function () { self.onNext(); } : null);
+    navigator.mediaSession.setActionHandler('previoustrack', on && self.onPrev ? function () { self.onPrev(); } : null);
   } catch (e) {}
+  if (!this.vod && V.channelSession) V.channelSession(this); // (a channel or a station: what's on, and the one before or after it. watch.js)
   // Scrubbing on the lock screen, a notification or a keyboard's display: films, episodes and the archive. (On its own:
   // a browser that doesn't know it throws, and the rest above stays.) fastSeek: still being dragged — the jump is made
   // where it stops, or a film being converted started again for every step of the way. (3.0.10)
@@ -4024,10 +4430,17 @@ PP._mediaPos = function () {
   /** Keeps the screen on while playing (where the browser allows it). */
 PP._wakeLock = function (on) {
   var self = this;
+  // (Nothing to look at: a phone with the radio on, or only the sound of a channel, may darken. 3.4.0)
+  if (on && this.it && !V.tvMode && (this.it.t === 'radio' || (this.attempt && this.attempt.audioOnly))) on = false;
+  this._lockOn = on;
+  // (3.4.0: a browser only gives the lock on an https page. In the Android TV app, which mostly opens http://192.168.…, the app
+  // itself keeps the screen on, and the TV's own screensaver off a film.)
+  try { if (this._tvOn !== !!on && window.TvApp && window.TvApp.keepScreenOn) { this._tvOn = !!on; window.TvApp.keepScreenOn(!!on); } } catch (e) {}
   try {
     if (on && navigator.wakeLock && !this._lock && !this._locking) {
       this._locking = true;
-      navigator.wakeLock.request('screen').then(function (l) { self._locking = false; self._lock = l; l.addEventListener('release', function () { self._lock = null; }); }, function () { self._locking = false; });
+      // (Paused or closed by the time it's given: let go of, or the screen stayed on over a paused film.)
+      navigator.wakeLock.request('screen').then(function (l) { self._locking = false; self._lock = l; l.addEventListener('release', function () { if (self._lock === l) self._lock = null; }); if (!self._lockOn) self._wakeLock(false); }, function () { self._locking = false; });
     } else if (!on && this._lock) { this._lock.release(); this._lock = null; }
   } catch (e) {}
 };
@@ -4049,12 +4462,26 @@ PP._heard = function (v, now) {
   this._playedTo = { v: v, p: p, at: now };
 };
 
+/** A film or episode is over. */
+PP._over = function () {
+  var self = this, v = this.video;
+  // (Nothing is taken from the provider while "Finished", what's next or "Are you still watching?" stands there —
+  // all night, on a TV. Gone back in the film: watching again. 3.0.10)
+  this._notWatching();
+  v.addEventListener('playing', function () { if (self.started && self.video === v && self.it && !S.nowPlaying) self._watching(); }, { once: true });
+  this._saveProgress(true);
+  this._wakeLock(false); // (the screen may sleep again)
+  if (this.onEnded) this.onEnded(this);
+};
+
 PP._bindVideo = function (v) {
   var h = this.host, self = this;
   // AirPlay: the TV fetches the stream itself (see _toAirplay).
   v.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', function () { if (v === self.video && v.webkitCurrentPlaybackTargetIsWireless) self._toAirplay(); });
   v.addEventListener('playing', function () { if (v !== self.video) return; if (v.webkitCurrentPlaybackTargetIsWireless) self._toAirplay(); else if (self._apPick) setTimeout(function () { self._apReady(); }, 300); });
   v.addEventListener('volumechange', function () { self._volUi(); });
+  v.addEventListener('play', function () { if (v !== self.video) return; self._stopped = false; if (self.started && self._brokeOff) self._goOn(); });
+  v.addEventListener('pause', function () { if (v === self.video && !v.error) self._stopped = true; });
   v.addEventListener('play', function () {
     if (v !== self.video || self._gonePaused !== self.token) return;
     self._gonePaused = 0;
@@ -4068,7 +4495,7 @@ PP._bindVideo = function (v) {
     if (v === self.video && self.started && !self.el.classList.contains('idle')) self._idleArm(true);
   });
   // (Waiting for the connection already, and saying so: that stays.)
-  v.addEventListener('waiting', function () { if (self.started) { self._stallAt = Date.now(); if (self._sayWait && self._sayWait()) return; self._msg({ spin: true }); self._stalled(); } });
+  v.addEventListener('waiting', function () { if (self.started) { self._stallAt = Date.now(); var b = self._brokeOff; if (b && b.go && v === self.video && !v.seeking) { self._brokeOff = null; return self._fatal(b.err, self.vod ? self.position : 0); } if (v === self.video && !v.seeking && self._clockBack && self._clockAgain()) return; if (v === self.video && !v.seeking && self._dried()) { self._stallAt = 0; return self._fatal(new Error(V.en('The stream stopped.'))); } if (self._sayWait && self._sayWait()) return; self._msg({ spin: true }); self._stalled(); } });
   // (Starting: the first of the video has arrived — the last step before the picture.)
   v.addEventListener('loadedmetadata', function () { var b = V.$('.vp-msg', self.host); if (!self.started && self._stepTitle && b && b.hasAttribute('data-step')) self._step(self._stepTitle, V.t('The video is arriving, starting…')); });
   v.addEventListener('timeupdate', function () {
@@ -4108,11 +4535,7 @@ PP._bindVideo = function (v) {
       return self._fatal(new Error(V.en('The video stopped before its end.')));
     }
     if (early && again && cutShort && ce.t !== 'catchup') return self._brokenOff(pEnd, dEnd);
-    // (Over: nothing is taken from the provider while "Finished", what's next or "Are you still watching?" stands there —
-    // all night, on a TV. Gone back in the film: watching again. 3.0.10)
-    if (self.vod) { self._notWatching(); v.addEventListener('playing', function () { if (self.started && self.video === v && self.it && !S.nowPlaying) self._watching(); }, { once: true }); }
-    if (self.vod) { self._saveProgress(true); self._wakeLock(false); if (self.onEnded) self.onEnded(self); } // (it's over: the screen may sleep again)
-    else self._fatal(new Error(V.en('The stream ended.')));
+    if (self.vod) self._over(); else self._fatal(new Error(V.en('The stream ended.')));
   });
   v.addEventListener('error', function () { if (self.started && !self._failNow && self.video === v) self._fatal(V.techErr(self._mediaErr(), self._mediaDetail())); });
   v.addEventListener('enterpictureinpicture', function () { self.el.classList.add('pip'); });
@@ -4167,6 +4590,13 @@ PP._bind = function () {
     if (e.detail) self._keysBack();
     self._wake();
   });
+  // (Twice on the picture with the mouse: full screen, or out of it, as in every other player. It did nothing. 3.4.0)
+  this.el.addEventListener('dblclick', function (e) {
+    if (V.tvMode || (V.watch && V.watch.mini) || (self._touchAt && Date.now() - self._touchAt < 1000) || !self.it) return;
+    if (e.target !== self.video && e.target !== self.el && !e.target.closest('.vp-art')) return;
+    e.preventDefault();
+    self.toggleFullscreen();
+  });
   this.el.addEventListener('pointerdown', function () { self._ptr = true; }, true);
   this.el.addEventListener('keydown', function () { self._ptr = false; }, true);
   var vol = V.$('.vol', h);
@@ -4184,14 +4614,23 @@ PP._bind = function () {
     // (A raw channel: its picture comes in as it's sent, so 7 seconds with nothing new at all is a provider that has
     // stopped sending without hanging up, not a slow connection. Asked again then, not after 15.)
     var bEnd = self.mts && !self.vod && self.video.buffered.length ? self.video.buffered.end(self.video.buffered.length - 1) : -1;
+    // (Longer where it sends in lots: tune.js rhythm. 3.4.0)
+    var quiet = Math.max(7000, (self.mts && self._lot || 0) * 1000 + 4000);
     if (bEnd < 0 || bEnd !== self._bufEnd) { self._bufEnd = bEnd; self._bufAt = Date.now(); }
-    if (self._stallAt && !self.video.paused && Date.now() - self._stallAt > (bEnd >= 0 && Date.now() - self._bufAt > 7000 ? 7000 : 15000)) { self._stallAt = 0; self._fatal(new Error(V.en('The stream stopped.'))); }
+    if (self._stallAt && !self.video.paused && Date.now() - self._stallAt > (bEnd >= 0 && Date.now() - self._bufAt > quiet ? 7000 : 15000)) { self._stallAt = 0; self._fatal(new Error(V.en('The stream stopped.'))); }
     // A live channel that froze without saying so (no "waiting" from the browser — some TVs, some streams): the
     // position hasn't moved for 20 seconds while it's meant to be playing → reconnect, as for a stall.
+    // (3.4.0: a film too, after 25: it stood there, looking as if it played, until somebody closed it. In its last seconds,
+    // where a player can miss the end, that is its end: or the next episode never came.)
     var vv = self.video;
-    if (self.started && !self.vod && self.it && !vv.paused && !vv.seeking && !vv.ended && !self._stallAt && !document.hidden && !vv.webkitCurrentPlaybackTargetIsWireless && !self._blocked) {
+    if (self.started && self.it && !(vv.remote && vv.remote.state && vv.remote.state !== 'disconnected') && !vv.paused && !vv.seeking && !vv.ended && !self._stallAt && !document.hidden && !vv.webkitCurrentPlaybackTargetIsWireless && !self._blocked) {
       if (self._progCT !== vv.currentTime || self._progTok !== self.token) { self._progCT = vv.currentTime; self._progTok = self.token; self._progAt = Date.now(); }
-      else if (Date.now() - self._progAt > 20000) { self._progAt = Date.now(); if (V.crumb) V.crumb('player', 'frozen without a stall: reconnecting'); self._fatal(new Error(V.en('The stream stopped.'))); }
+      else if (Date.now() - self._progAt > (self.vod ? 25000 : 20000)) {
+        self._progAt = Date.now();
+        var toGo = self.vod ? self.duration - self.position : 99;
+        if (V.crumb) V.crumb('player', toGo < 5 ? 'standing still at its end: over' : 'frozen without a stall: reconnecting');
+        if (toGo < 5) { vv.pause(); self._over(); } else self._fatal(new Error(V.en('The stream stopped.')));
+      }
     } else self._progAt = Date.now();
   }, 1000);
   // (The browser lets go of the screen lock whenever the page is hidden — another tab, the phone's home screen. Back
@@ -4201,7 +4640,7 @@ PP._bind = function () {
   this._off = navigator.onLine === false;
   window.addEventListener('offline', function () { self._off = true; });
   window.addEventListener('online', function () { self._off = false; if (self.it && self.started && (self.video.readyState < 3 || self._stallAt)) self._fatal(new Error(V.en('Network came back'))); });
-  var fsChange = function () { var fs = (document.fullscreenElement || document.webkitFullscreenElement) === self.el; self.el.classList.toggle('fs', fs); V.$('[data-a=fs]', h).innerHTML = V.icon(fs ? 'fsx' : 'fs'); };
+  var fsChange = function () { var fs = (document.fullscreenElement || document.webkitFullscreenElement) === self.el; self.el.classList.toggle('fs', fs); var fb = V.$('[data-a=fs]', h), says = fs ? V.t('Leave full screen') : V.t('Full screen'); fb.innerHTML = V.icon(fs ? 'fsx' : 'fs'); fb.title = says; fb.setAttribute('aria-label', says); };
   document.addEventListener('fullscreenchange', fsChange);
   document.addEventListener('webkitfullscreenchange', fsChange);
 
@@ -4216,16 +4655,17 @@ PP._bind = function () {
   var tip = V.$('.tip', seek), tipImg = V.$('img', tip), tipT = V.$('span', tip);
   var frameReq = V.debounce(function (t) {
     if (!self.vod || !self.it || !S.settings.ffmpeg || self.it.t === 'catchup' || self.it.t === 'radio') return;
-    if (self._noFrames === self.it.k) return; // the server said it can't for this one (e.g. a one-connection provider)
+    var nf = self._noFrames;
+    if (nf && nf.k === self.it.k && nf.alt === self.alt && Date.now() - nf.at < 120e3) return; // the server said it can't for this one (e.g. a one-connection provider; asked again after two minutes: it may be able to by then)
     var g = self._frameStep || 10;
-    var src = '/api/frame/' + encodeURIComponent(self.it.k) + '?t=' + Math.round(t / g) * g + '&w=240';
-    var k0 = self.it.k;
+    var src = '/api/frame/' + encodeURIComponent(self.it.k) + '?t=' + Math.round(t / g) * g + '&w=240&alt=' + self.alt;
+    var k0 = self.it.k, a0 = self.alt;
     tipImg.onload = function () {
       // (A 1×1 picture: the server was busy taking others — no preview here, and it's asked for again next time.)
       if (tipImg.naturalWidth < 2) { tipImg.hidden = true; tipImg.onerror = null; tipImg.removeAttribute('src'); return; }
       tipImg.hidden = false; self._frameFails = 0;
     };
-    tipImg.onerror = function () { tipImg.hidden = true; self._frameFails = (self._frameFails || 0) + 1; if (self._frameFails >= 2) self._noFrames = k0; };
+    tipImg.onerror = function () { tipImg.hidden = true; self._frameFails = (self._frameFails || 0) + 1; if (self._frameFails >= 2) { self._frameFails = 0; self._noFrames = { k: k0, alt: a0, at: Date.now() }; } };
     if (tipImg.getAttribute('src') !== src) tipImg.src = src;
   }, 180);
   // Dragging the timeline. Where you press is where it goes; from there it follows your finger or the mouse — and the
@@ -4262,15 +4702,16 @@ PP._bind = function () {
     var t = at(e);
     tipT.textContent = self.vod ? V.fmtDur(t) : (self.liveWindow ? '−' + V.fmtDur(self.liveWindow.end - t) : '');
     tip.style.left = V.clamp(e.clientX - r.left, 60, r.width - 60) + 'px';
-    if (e.pointerType === 'mouse') frameAt(t);
+    if (e.pointerType === 'mouse') { self._barAt = Date.now(); frameAt(t); }
   });
-  seek.addEventListener('pointerleave', function () { if (!drag) tipImg.hidden = true; });
-  var endDrag = function () { drag = false; fine = 1; seek.classList.remove('drag'); seek.classList.remove('fine'); tipImg.hidden = true; };
+  seek.addEventListener('pointerleave', function () { self._barAt = 0; if (!drag) tipImg.hidden = true; });
+  var endDrag = function () { drag = false; fine = 1; seek.classList.remove('drag'); seek.classList.remove('fine'); self.el.classList.remove('scrub'); tipImg.hidden = true; };
   seek.addEventListener('pointerdown', function (e) {
     if (e.button > 0) return;
     if (wheelT) { clearTimeout(wheelT); wheelT = null; }
     drag = true; fine = 1; cur = at(e); lastX = e.clientX;
     seek.classList.add('drag');
+    self.el.classList.add('scrub'); // (what lay over the picture and the time it has got to: playerui.css)
     try { seek.setPointerCapture(e.pointerId); } catch (x) {}
     show(cur); frameAt(cur);
   });
@@ -4356,7 +4797,9 @@ PP._bind = function () {
     if (self._hiddenAt && Date.now() - self._hiddenAt > 250) self._hiddenAt = 0;
   }, { passive: true, capture: true });
   this.el.addEventListener('touchstart', wake, { passive: true });
-  this.el.addEventListener('focusin', wake);
+  // (Not when it's the picture itself that has the focus back with the window: a first tap on a player in a window that
+  // wasn't the one in use found the buttons there already, and paused it. 3.4.0)
+  this.el.addEventListener('focusin', function (e) { if (e.target !== self.el) self._wake(); });
   this.el.addEventListener('mouseleave', function () { if (!self.video.paused && V.$('.vp-menu', h).hidden && !V.$('.vp-seek.drag', h)) self.el.classList.add('idle'); });
 };
 
@@ -4410,7 +4853,9 @@ PP._idleArm = function (sticky) {
     if (self.el.classList.contains('idle') || !document.body.contains(self.el) || !self.it) return;
     if (self.video.paused && self.started) return; // (paused: they stay, until it plays again)
     var menu = V.$('.vp-menu', self.host), side = V.$('.vp-side', self.host);
-    var hold = V.$('.vp-seek.drag', self.host) || (menu && !menu.hidden) || (side && !side.hidden) || !self.started ||
+    // (The mouse resting on the bar: somebody looks at the picture there, which takes a second or two to come. The bar went
+    // before it had. 3.4.0)
+    var hold = V.$('.vp-seek.drag', self.host) || (self._barAt && Date.now() - self._barAt < 8000) || (menu && !menu.hidden) || (side && !side.hidden) || !self.started ||
       (document.activeElement && document.activeElement.classList.contains('vol'));
     if (hold) return self._idleArm(sticky);
     self._toPicture();
@@ -4421,7 +4866,15 @@ PP._idleArm = function (sticky) {
 // ---------------------------------------------------------------- sleep timer
 V._sleepAt = 0;
 V.sleepLeft = function () { return V._sleepAt === -1 ? 1 : V._sleepAt ? Math.max(0, V._sleepAt - Date.now()) : 0; };
+/** Paused, and nobody at it: closed in ten minutes, if it still is (the conversion and the provider's connection with it). */
+V.restAt = function (p) { var it = V.watch.it; clearTimeout(V._sleepT); V._sleepT = setTimeout(function () { if (p.video.paused && V.watch.it && V.watch.it === it) V.closePlayer(); }, 10 * 60000); };
+/** Nothing plays this moment, and something will in a few seconds by itself: the next episode counting down, or a stream being picked up again. */
+V.goesOn = function (p) {
+  if (!V.watch.it || p.el.classList.contains('asks')) return false;
+  return p.started ? p.video.ended : !p._holdPause && !p._failedWith;
+};
 V.setSleep = function (min) {
+  var looks = 0;
   clearTimeout(V._sleepT);
   // (Changed or turned off in the last 30 seconds, while the sound was fading: the sound back as it was, and the fade
   // stopped. It used to stay at whatever the fade had got down to — or, for "End of this video", the fade went on and
@@ -4433,8 +4886,15 @@ V.setSleep = function (min) {
   V._sleepAt = min ? Date.now() + min * 60000 : 0;
   if (min) {
     // The last 30 seconds fade out, then it pauses — and a while later stops, freeing the provider connection.
-    V._sleepT = setTimeout(function () {
+    V._sleepT = setTimeout(function fire() {
       var p = V.player; if (!p) return;
+      // (3.4.0: several channels at once — multiview.js — have players of their own: they went on all night, each with its
+      // connection to the provider, while the timer said it had paused. And with nothing playing there's nothing to say or to fade.)
+      var many = V.multiview && V.multiview.playing() ? V.multiview : null;
+      if (many) p = { video: many.heard() };
+      // (Between two episodes, or while a stream was picked up again: that was taken for paused, and it went on all night.)
+      else if (p.video.paused && V.goesOn(p) && ++looks < 25) { V._sleepAt = Date.now() + 35000; V._sleepT = setTimeout(fire, 5000); return; }
+      else if (!V.watch.it || p.video.paused) { V._sleepAt = 0; if (V.watch.it) V.restAt(p); return; }
       var v0 = p.video.volume, steps = 30;
       V._sleepVol = { p: p, v: v0 };
       // (3.2.0: somebody still awake says so with any key, a click or a tap: half an hour more. It stopped in the middle of
@@ -4453,10 +4913,16 @@ V.setSleep = function (min) {
         if (V._sleepAwake) V._sleepAwake();
         V._sleepVol = null;
         V._sleepAt = 0;
+        if (many) { many.rest(); p.video.volume = v0; return; } // (it says so itself)
+        if (V.party && V.party.rest) V.party.rest(); // (the others go on: social.js)
+        // (The film ended as it faded, and the next one was counting down; or it's only just on its way: it came on, in full.)
+        var on = p.video.paused && V.goesOn(p);
+        if (on && p.started) { V.closePlayer(); p.video.volume = v0; V.toast(V.t('Sleep timer: stopped')); return; }
+        if (on) p._holdPause = true;
         p.video.pause();
         p.video.volume = v0;
         V.toast(V.t('Sleep timer: paused'));
-        V._sleepT = setTimeout(function () { if (V.player.video.paused && V.watch.it) V.closePlayer(); }, 10 * 60000);
+        V.restAt(p);
       }, 1000);
     }, Math.max(0, min * 60000 - 30000));
     V.toast(V.t('Sleep timer: it stops at {t}', { t: V.fmtClock(V._sleepAt) }), { action: { label: V.t('Turn it off'), fn: function () { V.setSleep(0); } } });

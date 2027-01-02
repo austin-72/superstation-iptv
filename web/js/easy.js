@@ -34,21 +34,51 @@
   /** This profile's other screens, as last heard (TVs first): where something can be played, or controlled. */
   V.screens = function () { return screens.slice().sort(function (a, b) { return (b.tv ? 1 : 0) - (a.tv ? 1 : 0); }); };
   /**
+   * Is the app at work on that screen? A TV on standby, or a phone in a pocket, keeps its connection for a quarter of an hour, and
+   * takes whatever is sent without a word: the film was closed here, and nothing came on there. It says where it is when it's
+   * asked (V.remoteWatch). → true, false (no answer) or 'gone' (3.4.0)
+   */
+  V.answers = function (conn, name) {
+    if (!S.conn) return Promise.resolve(true); // (it would have nowhere to answer to)
+    return new Promise(function (ok) {
+      var done = false, T = 0, said = setTimeout(function () { V.toast(V.t('Waiting for {names}…', { names: name || V.t('the TV') }), { ms: 3500 }); }, 900);
+      var end = function (v) { if (done) return; done = true; clearTimeout(T); clearTimeout(said); off(); ok(v); };
+      var off = V.on('devstate', function (d) { if (d && d.from === conn) end(true); });
+      T = setTimeout(function () { end(false); }, 6000);
+      V.api('/api/devices/' + encodeURIComponent(conn) + '/command', { body: { cmd: 'watch' } }).catch(function (e) { end(e && e.status === 404 ? 'gone' : true); });
+    });
+  };
+  /**
    * Plays it on another screen, where it was left (or pos). What plays here is closed first: the provider sees one viewer
-   * move, not two at once. The phone then is the remote for it.
+   * move, not two at once. The phone then is the remote for it. (o: sure — without asking whether it's awake; twice — looked for already)
    */
   var sentTo = {};
-  V.playOn = function (d, it, pos) {
-    var here = V.watch && V.watch.it, same = here && (here.k === it.k || (here.t === 'catchup' && here.catchupOf === it.k)), p = V.progressOf(it.k);
-    var live = it.t === 'live' || it.t === 'radio';
-    if (pos === undefined && same && V.player.vod && here.t !== 'catchup') pos = V.player._seekFrom();
-    if (pos === undefined && !live && it.t !== 'show' && p && !p.w && p.p > 20) pos = Math.max(0, p.p - 5);
-    if (here && V.closePlayer) V.closePlayer();
-    sentTo[d.conn] = Date.now() + 40000; // (its starting there is no news here: nudge)
-    return V.api('/api/devices/' + encodeURIComponent(d.conn) + '/command', { body: { cmd: 'play', k: it.t === 'catchup' ? it.catchupOf : it.k, sk: it.sk || undefined, pos: live ? undefined : pos } }).then(function () {
-      if (V.device.touch) { V.router.go('#/remote/' + encodeURIComponent(d.conn)); return; }
-      V.toast(V.t('Playing “{n}” on {name}', { n: it.n, name: d.name }), { action: { label: V.t('Remote'), fn: function () { V.router.go('#/remote/' + encodeURIComponent(d.conn)); } } });
-    }).catch(function (e) { if (e && e.status === 404) { refresh(); V.toast(V.t('{name} isn’t open any more.', { name: d.name }), { error: true }); } else V.fail(e); });
+  V.playOn = function (d, it, pos, o) {
+    o = o || {};
+    var gone = function () { refresh(); V.toast(V.t('{name} isn’t open any more.', { name: d.name }), { error: true }); };
+    return (o.sure ? Promise.resolve(true) : V.answers(d.conn, d.name)).then(function (is) {
+      // (Its connection is another one since it was listed here — its page loaded again, its network blinked, the server restarted:
+      // the same screen by its own name. 3.4.0)
+      if (is === 'gone') return (o.twice || !d.deviceId ? Promise.resolve([]) : V.api('/api/devices').catch(function () { return []; })).then(function (l) {
+        var now = l.filter(function (x) { return x.ok !== false && x.deviceId === d.deviceId && x.conn !== S.conn && x.conn !== d.conn; })[0];
+        return now ? V.playOn(now, it, pos, { twice: true }) : gone();
+      });
+      if (!is) { V.toast(V.t('{name} isn’t answering. It may be asleep.', { name: d.name }), { error: true, ms: 9000, action: { label: V.t('Send it anyway'), fn: function () { V.playOn(d, it, pos, { sure: true }); } } }); return; }
+      var here = V.watch && V.watch.it, same = here && (here.k === it.k || (here.t === 'catchup' && here.catchupOf === it.k)), p = V.progressOf(it.k);
+      var live = it.t === 'live' || it.t === 'radio', at = pos;
+      if (same && V.player.vod && here.t !== 'catchup') at = V.player._seekFrom();
+      if (at === undefined && !live && it.t !== 'show' && V.midway(p)) at = Math.max(0, p.p - 5);
+      if (here && V.closePlayer) V.closePlayer();
+      sentTo[d.conn] = Date.now() + 40000; // (its starting there is no news here: nudge)
+      return V.api('/api/devices/' + encodeURIComponent(d.conn) + '/command', { body: { cmd: 'play', k: it.t === 'catchup' ? it.catchupOf : it.k, sk: it.sk || undefined, pos: live ? undefined : at } }).then(function () {
+        if (V.device.touch) { V.router.go('#/remote/' + encodeURIComponent(d.conn)); return; }
+        V.toast(V.t('Playing “{n}” on {name}', { n: it.n, name: d.name }), { action: { label: V.t('Remote'), fn: function () { V.router.go('#/remote/' + encodeURIComponent(d.conn)); } } });
+      }).catch(function (e) {
+        // (Not sent after all: it goes on here, where it had just been closed.)
+        if (same) V.play(here, { startAt: V.player.vod ? at : undefined, here: true });
+        if (e && e.status === 404) gone(); else V.fail(e);
+      });
+    });
   };
   /** "Play on …" for a menu: one line for each of the other screens (three at most). */
   V.playOnItems = function (it) {

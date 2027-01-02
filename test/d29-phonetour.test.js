@@ -18,7 +18,7 @@ function browser(o = {}) {
   let now = 1e6;
   const V = { device: { touch: o.touch !== false }, tvMode: !!o.tv };
   const src = read('web/js/core.js'), a = src.indexOf('V.overBack = '), code = src.slice(a, src.indexOf('\n})();', a) + 6);
-  vm.runInNewContext(code, { V, window, history, location, Date: { now: () => now }, setTimeout: (f) => timers.push(f) });
+  vm.runInNewContext(code, { V, window, history, location, navigator: { userAgent: 'x' }, Date: { now: () => now }, setTimeout: (f) => timers.push(f) });
   const run = () => { now += 100; while (timers.length) timers.shift()(); };
   return { V, run, depth: () => at, state: () => E[at].state, url: () => E[at].url, back: () => { now += 5000; history.back(); run(); }, go: (url) => { E.length = at + 1; E.push({ url, state: null }); at++; } };
 }
@@ -77,7 +77,7 @@ test('menus, dialogs, the player’s settings, its lists and the video full scre
   const core = read('web/js/core.js'), watch = read('web/js/watch.js'), player = read('web/js/player.js');
   assert.match(core, /m\._offBack = V\.overBack\(/); assert.match(core, /if \(m\._offBack\) m\._offBack\(\)/);
   assert.match(core, /offBack = V\.overBack\(function \(\) \{ finish\(null\); \}\)/); assert.match(core, /if \(offBack\) offBack\(\)/);
-  assert.match(watch, /V\.watch\.sideOff = V\.overBack\(/); assert.match(watch, /fullOff = V\.overBack\(function \(\) \{ fullOff = null; V\.setMini\(true\); \}\)/);
+  assert.match(watch, /V\.watch\.sideOff = V\.overBack\(/); assert.match(watch, /fullOff = V\.overBack\(function \(\) \{ fullOff = null; if \(V\.tvMode .*else V\.setMini\(true\); \}\)/);
   assert.match(player, /self0\._menuBack\(\)/);
 });
 

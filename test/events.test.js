@@ -12,7 +12,7 @@ const iso = (t) => (t ? new Date(t).toISOString().slice(0, 16) + 'Z' : null);
 // [name, list time zone, expected] — expected: null (not an event channel) or the fields to check.
 const CASES = [
   // The examples from the brief
-  ['USA | PPV 03: UFC 310: Pantoja vs Asakura (Sat 7 Dec 22:00 ET)', '', { chan: 'PPV 03', tag: 'USA', title: 'UFC 310: Pantoja vs Asakura', start: '2026-12-08T03:00Z' }],
+  ['USA | PPV 03: UFC 310: Pantoja vs Asakura (Sat 7 Dec 22:00 ET)', '', { chan: 'PPV 03', tag: 'USA', title: 'UFC 310: Pantoja vs Asakura', start: '2024-12-08T03:00Z' }],
   ['NFL 05 | Bills vs Chiefs @ 8:20 PM ET', '', { chan: 'NFL 05', title: 'Bills vs Chiefs', start: '2026-11-02T01:20Z' }],
   ['EVENT 12 - 2026-11-02 19:45 Arsenal v Chelsea', 'Europe/London', { chan: 'EVENT 12', title: 'Arsenal v Chelsea', start: '2026-11-02T19:45Z' }],
   ['ESPN+ 14: NCAAF | Texas vs Michigan 11/02 3:30PM EST', '', { chan: 'ESPN+ 14', comp: 'NCAAF', title: 'Texas vs Michigan', start: '2026-11-02T20:30Z' }],

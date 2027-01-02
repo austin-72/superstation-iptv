@@ -279,7 +279,7 @@ function categoriesDialog(title, mine, groups, g, hrefG, kindName) {
         // (Those that start with it first, then the biggest.)
         var hits = own.map(function (x) { return { name: x.v, label: x.l, items: { length: x.n } }; }).concat(groups).map(function (x) { var i = (' ' + V.norm(x.label)).indexOf(' ' + q); return { x: x, s: i === 0 ? 2 : i > 0 ? 1 : V.norm(x.label).indexOf(q) >= 0 ? 0 : -1 }; }).filter(function (o) { return o.s >= 0; });
         hits.sort(function (a, b) { return b.s - a.s || b.x.items.length - a.x.items.length; });
-        found.innerHTML = hits.length ? '<div class="chips">' + hits.slice(0, 80).map(function (o) { return chip(o.x.name, o.x.label, o.x.items.length); }).join('') + '</div>' : '<p class="dim">' + V.t('No category by that name.') + '</p>';
+        found.innerHTML = hits.length ? '<div class="chips">' + hits.slice(0, 80).map(function (o) { return chip(o.x.name, o.x.label, o.x.items.length); }).join('') + '</div>' : '<p class="dim">' + V.t('No category with that name.') + '</p>';
       };
       inp.addEventListener('input', V.debounce(look, 80));
       inp.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; e.preventDefault(); look(); var a = V.$('.lc-found a.chip', d); if (a) a.click(); });
@@ -949,6 +949,19 @@ V.eventEmpty = function (c) {
   var nn = V.epg.nowNext(c);
   return !nn.now && !nn.next && V.epg.earlier(c).length > 0;
 };
+/** The series a provider's "24/7" channel shows all day, when its name says so beyond doubt (lib/allday.js) and this profile has it, or null. (3.4.0) */
+V.allDay = function (c) { var it = c && c.sr ? V.entry(c.sr) : null; return it && it.t === 'show' ? it : null; };
+/** And the other way: the channel a series is on all day, of several the one that would be picked first — none that's locked. */
+V.allDayOn = (function () {
+  var of = null, by = {};
+  return function (it) {
+    if (!it || it.t !== 'show' || it.src) return null;
+    if (of !== S.live) { of = S.live; by = {}; of.forEach(function (c) { if (c.sr) (by[c.sr] = by[c.sr] || []).push(c); }); }
+    var rank = function (c) { return (V.inList('favs', c.k) ? 100 : 0) + (V.chanRank ? V.chanRank(c) : 0) - (S.down && S.down[c.k] ? 200 : 0); };
+    return (by[it.k] || []).filter(function (c) { return !c.lk || V.parental.open(c); }).map(function (c) { return { c: c, r: rank(c) }; }).sort(function (a, b) { return b.r - a.r || (a.c.no || 1e9) - (b.c.no || 1e9); }).map(function (x) { return x.c; })[0] || null;
+  };
+})();
+V.allDayLine = function (c) { var it = V.allDay(c); return it ? [it.n + (it.y ? ' (' + it.y + ')' : '')].concat((it.gn || []).slice(0, 2).map(function (g) { return V.tm(g); })).join(' · ') : ''; };
 V.channelRow = function (c) {
   var nn = V.epg.nowNext(c);
   var pct = nn.now ? V.clamp((Date.now() - nn.now.s) / (nn.now.e - nn.now.s), 0, 1) : 0;
@@ -957,7 +970,7 @@ V.channelRow = function (c) {
   return '<a class="chr' + (playing ? ' on' : '') + '" href="#/channel/' + encodeURIComponent(c.k) + '" data-k="' + V.esc(c.k) + '" aria-label="' + V.esc((c.no ? V.t('Channel {no},', { no: c.no }) + ' ' : '') + c.n + (V.isDown && V.isDown(c.k) ? ' ' + V.t('(may be down)') : '') + (nn.now ? V.t(', now: {t}', { t: nn.now.t }) : '')) + '">' +
     '<span class="chr-no num">' + (c.no || '') + '</span>' + V.art(c.i, c.n, 'art chr-logo') +
     '<span class="chr-main"><span class="dn-row"><span class="chr-name truncate">' + V.esc(c.n) + (c.cu ? ' ' + V.icon('archive', 'tiny') : '') + '</span>' + (V.downMark ? V.downMark(c) : '') + '</span>' +
-    (c.lk && !V.parental.open(c) ? '<span class="chr-now dim truncate">' + V.icon('lock', 'tiny') + ' ' + V.t('Locked') + '</span>' : nn.now && nn.now.ph ? '<span class="chr-now dim truncate">' + V.t('No information') + '</span>' : nn.now ? '<span class="chr-now truncate">' + V.esc(nn.now.t) + '</span><span class="chr-prog"><span class="bar"><i style="width:' + pct * 100 + '%"></i></span><span class="chr-left dim num">' + V.esc(V.fmtLeft((nn.now.e - Date.now()) / 1000)) + '</span></span>' : c.ev ? '<span class="chr-now truncate">' + V.eventLabel(c) + '</span>' : '<span class="chr-now dim truncate">' + V.esc(c.es === 'none' ? V.t('No event right now') : c.g) + '</span>') + '</span>' +
+    (c.lk && !V.parental.open(c) ? '<span class="chr-now dim truncate">' + V.icon('lock', 'tiny') + ' ' + V.t('Locked') + '</span>' : nn.now && nn.now.ph ? '<span class="chr-now dim truncate">' + (V.esc(V.allDayLine(c)) || V.t('No information')) + '</span>' : nn.now ? '<span class="chr-now truncate">' + V.esc(nn.now.t) + '</span><span class="chr-prog"><span class="bar"><i style="width:' + pct * 100 + '%"></i></span><span class="chr-left dim num">' + V.esc(V.fmtLeft((nn.now.e - Date.now()) / 1000)) + '</span></span>' : c.ev ? '<span class="chr-now truncate">' + V.eventLabel(c) + '</span>' : '<span class="chr-now dim truncate">' + V.esc(c.es === 'none' ? V.t('No event right now') : V.allDayLine(c) || c.g) + '</span>') + '</span>' +
     '<span class="chr-next dim truncate">' + (nn.next && !nn.next.ph ? '<span class="chr-nl">' + V.t('Next') + '</span> ' + V.fmtClock(nn.next.s) + ' ' + V.esc(nn.next.t) : '') + '</span>' +
     '<button class="icon-btn" data-fav="' + V.esc(c.k) + '" aria-pressed="' + fav + '" aria-label="' + V.t('Favourite') + '">' + V.icon(fav ? 'heartf' : 'heart') + '</button></a>';
 };
@@ -978,10 +991,16 @@ V.route('channel', function (view, r) {
   var nn = V.epg.nowNext(c);
   var canCU = V.catchup.available(c);
   view.innerHTML = '<div class="ch-page"><header class="ch-head">' + V.art(c.i, c.n, 'art ch-big') + '<div><div class="dim">' + V.esc(V.catLabel ? V.catLabel(c) : c.g) + (c.no ? ' ' + V.t('· Channel {no}', { no: c.no }) : '') + (canCU ? ' ' + V.tn((c.cu && c.cu.days) || 7, '· {icon} Catch-up {x} day', '· {icon} Catch-up {x} days', { icon: V.icon('archive', 'tiny'), x: ((c.cu && c.cu.days) || 7) }) : '') + '</div><h1>' + V.esc(c.n) + '</h1>' + (V.isDown && V.isDown(c.k) ? '<p class="dn-note"><span class="dn-badge">' + V.icon('pulse', 'tiny') + ' ' + V.t('May be down') + '</span> ' + V.t('It hasn’t played the last few times anyone tried.') + '</p>' : '') +
-    (nn.now ? '<p><b>' + V.t('Now:') + '</b> ' + V.esc(nn.now.t) + ' <span class="dim">' + V.fmtClock(nn.now.s) + '–' + V.fmtClock(nn.now.e) + '</span></p>' : '') +
+    (nn.now && !nn.now.ph ? '<p><b>' + V.t('Now:') + '</b> ' + V.esc(nn.now.t) + ' <span class="dim">' + V.fmtClock(nn.now.s) + '–' + V.fmtClock(nn.now.e) + '</span></p>' : '') +
     '<div class="acts"><button class="btn primary lg" data-a="play">' + V.icon('play') + ' ' + V.t('Watch') + '</button>' + (canCU && nn.now ? '<button class="btn lg" data-a="start">' + V.icon('restart') + ' ' + V.t('Start over') + '</button>' : '') +
-    '<button class="icon-btn lg" data-a="fav" aria-pressed="' + fav + '" aria-label="' + V.t('Favourite') + '">' + V.icon(fav ? 'heartf' : 'heart') + '</button><button class="icon-btn lg" data-a="mylist" aria-label="' + V.t('Add to one of your lists') + '">' + V.icon('list') + '</button><button class="icon-btn lg" data-a="share" aria-label="' + V.t('Send to someone') + '">' + V.icon('send') + '</button>' + (S.settings.allowParties ? '<button class="icon-btn lg" data-a="party" aria-label="' + V.t('Watch together') + '">' + V.icon('party') + '</button>' : '') + '</div></div></header>' +
-    '<div class="sched"><div class="spinner"></div></div></div>';
+    '<button class="icon-btn lg" data-a="fav" aria-pressed="' + fav + '" aria-label="' + V.t('Favourite') + '">' + V.icon(fav ? 'heartf' : 'heart') + '</button><button class="icon-btn lg" data-a="mylist" aria-label="' + V.t('Add to one of your lists') + '">' + V.icon('list') + '</button>' + (V.areaOff('messages') ? '' : '<button class="icon-btn lg" data-a="share" aria-label="' + V.t('Send to someone') + '">' + V.icon('send') + '</button>') + (V.canParty() ? '<button class="icon-btn lg" data-a="party" aria-label="' + V.t('Watch together') + '">' + V.icon('party') + '</button>' : '') + '</div></div></header>' +
+    '<div class="ch-sr"></div><div class="sched"><div class="spinner"></div></div></div>';
+  var shown = V.allDay(c);
+  if (shown) {
+    var srBox = V.$('.ch-sr', view), line = [shown.y || '', (shown.gn || []).slice(0, 3).map(function (g) { return V.tm(g); }).join(', '), shown.r ? '★ ' + shown.r : ''].filter(Boolean).join(' · ');
+    srBox.innerHTML = (V.tvMode ? '<span class="ch-sr-p">' : '<a class="ch-sr-p" href="' + V.hrefOf(shown) + '" tabindex="-1" aria-hidden="true">') + V.art(shown.i, shown.n, 'art') + (V.tvMode ? '</span>' : '</a>') + '<div><h2>' + V.t('{n}, all day', { n: V.esc(shown.n) }) + '</h2>' + (line ? '<p class="dim">' + V.esc(line) + '</p>' : '') + '<p data-plot></p><p class="dim small">' + V.t('This channel shows one episode after another. To choose one, or start at the beginning, open the series.') + '</p><a class="btn" href="' + V.hrefOf(shown) + '">' + V.icon('info') + ' ' + V.t('Open the series') + '</a></div>';
+    V.api('/api/item/' + encodeURIComponent(shown.k)).then(function (d) { var p = V.$('[data-plot]', srBox); if (p && d) p.textContent = (d.item || d).plot || ''; }, function () {});
+  }
   var acts = function (e) {
     var b = e.target.closest('[data-a]');
     if (!b) return;
@@ -996,6 +1015,7 @@ V.route('channel', function (view, r) {
   view.addEventListener('click', acts);
   var sched = V.$('.sched', view);
   sched.addEventListener('click', function (e) { if (e.target.closest('[data-why]') && V.guideWhy) V.guideWhy(c); });
+  if (!c.E && shown) { sched.innerHTML = ''; return; }
   if (!c.E) { sched.innerHTML = '<p class="dim">' + (c.es === 'none' ? V.t('No event right now.') : c.ev ? V.eventLabel(c) + ' ' + V.t('· the channel’s name doesn’t say when it starts.') : V.t('No guide information for this channel.') + ' <button class="link" data-why>' + V.t('Why?') + '</button>') + '</p>'; return; }
   var now = Date.now();
   var from = now - (canCU ? Math.min(7, (c.cu && c.cu.days) || 7) : 0.25) * 86400e3;
@@ -1096,7 +1116,8 @@ V.checkReminders = function () {
   due.forEach(function (r) {
     r.done = true;
     fired[r.k + '|' + r.s] = r.e || r.s + 3 * 3600e3;
-    var c = V.entry(r.k);
+    var c = V.entry(r.k), on = V.watch && V.watch.it;
+    if (c && on && on.k === r.k && on.t !== 'catchup' && !V.watch.mini) return; // (it's what they're watching: "… is starting on Channel 4 — Watch". 3.4.0)
     if (c) shown.push({ r: r, c: c });
   });
   var changed = due.length > 0;
@@ -1110,7 +1131,7 @@ V.checkReminders = function () {
     var rest = shown.filter(function (x) { return x !== sw; });
     // Several at once: one message, not a stack of them over the page.
     if (rest.length === 1) V.toast(msgOf(rest[0]), { action: { label: V.t('Watch'), fn: function () { V.play(rest[0].c); } }, ms: 20000 });
-    else if (rest.length > 1) V.toast(msgOf(rest[0]) + V.tn(rest.length - 1, ', and {n} more you asked about', ', and {n} more you asked about'), { action: { label: V.t('TV guide'), fn: function () { V.router.go('#/live'); } }, ms: 20000 });
+    else if (rest.length > 1) V.toast(msgOf(rest[0]) + V.tn(rest.length - 1, ', and {n} more you asked about', ', and {n} more you asked about'), { action: { label: V.t('TV guide'), fn: function () { V.router.go('#/guide'); } }, ms: 20000 });
     shown.forEach(function (x) { V.systemNote(msgOf(x), { tag: 'reminder:' + x.r.k + '|' + x.r.s }, '#/channel/' + encodeURIComponent(x.r.k)); });
   }
   var keep = S.data.reminders.filter(function (r) { return r.e > now; });

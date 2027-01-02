@@ -107,7 +107,7 @@
     var sub = (x.lg ? V.tm(x.lg) + ' · ' : '') + c.n + (x.also ? ' ' + V.t('· also on {count}', { count: V.plural(x.also, 'channel') }) : '');
     var label = (x.live ? V.t('Watch') + ' ' : '') + x.t + ', ' + V.t('{a} on {b}', { a: (x.live ? V.t('live now') : when(x)), b: c.n });
     return '<button class="ol-card k-sport ev-card' + (x.live ? ' live' : '') + '" data-ev="' + i + '" aria-label="' + V.esc(label) + '">' +
-      '<span class="ol-when">' + (x.live ? '<b class="ev-live">' + V.t('Live') + '</b>' : V.esc(when(x))) + '</span><b class="clamp2">' + V.esc(short(x)) + '</b>' +
+      '<span class="ol-when">' + (x.live ? '<b class="ev-live">' + (x.old ? V.t('On now') : V.t('Live')) + '</b>' : V.esc(when(x))) + '</span><b class="clamp2">' + V.esc(short(x)) + '</b>' +
       '<span class="ol-ch">' + V.art(c.i, c.n, 'art sm') + '<small class="truncate">' + V.esc(sub) + '</small></span>' +
       (x.live ? '<span class="ev-go">' + V.icon('play') + ' ' + V.t('Watch') + '</span>' : '') + '</button>';
   };
@@ -178,7 +178,7 @@
         var rem = V.hasReminder(c, x);
         var name = short(x), about = x.lg && nk(x.lg) !== nk(name) ? V.tm(x.lg) : '';
         return '<li class="ol-i' + (x.live ? ' ev-on' : '') + '"><button class="ol-b" data-ev="' + i + '">' + V.art(c.i, c.n, 'art sm') +
-          '<span class="ol-main"><b class="truncate">' + V.esc(name) + '</b><small class="dim truncate">' + (x.live ? '<b class="ev-live">' + V.t('Live') + '</b> ' : '<span class="ol-t num">' + V.esc(when(x)) + '</span> ') + V.esc(c.n) + (x.also ? ' <span class="ol-also">' + V.t('+{n}', { n: x.also }) + '</span>' : '') + '</small>' +
+          '<span class="ol-main"><b class="truncate">' + V.esc(name) + '</b><small class="dim truncate">' + (x.live ? '<b class="ev-live">' + (x.old ? V.t('On now') : V.t('Live')) + '</b> ' : '<span class="ol-t num">' + V.esc(when(x)) + '</span> ') + V.esc(c.n) + (x.also ? ' <span class="ol-also">' + V.t('+{n}', { n: x.also }) + '</span>' : '') + '</small>' +
           (about || (x.why && nk(x.why) !== nk(x.lg)) ? '<small class="dim truncate">' + V.esc(about) + (x.why && nk(x.why) !== nk(x.lg) ? (about ? ' · ' : '') + V.icon('starf', 'tiny') + ' ' + V.esc(x.why) : '') + '</small>' : '') + '</span></button>' +
           (V.tvMode ? '' : x.live ? '<button class="btn sm primary" data-watch="' + i + '">' + V.icon('play') + ' ' + V.t('Watch') + '</button>' : '<button class="icon-btn" data-evrem="' + i + '" aria-pressed="' + rem + '" aria-label="' + V.t('Remind me about {t}', { t: V.esc(x.t) }) + '">' + V.icon(rem ? 'bellf' : 'bell') + '</button>') + '</li>';
       };
@@ -240,9 +240,11 @@
     };
     var ask = function () {
       var q = input.value.trim();
-      V.api('/api/follow/suggest?q=' + encodeURIComponent(q) + '&n=' + (q ? 12 : 20)).then(function (r) { if (input.value.trim() !== q) return; sug = r; drawSug(); }).catch(function () {});
+      V.api('/api/follow/suggest?q=' + encodeURIComponent(q) + '&n=' + (q ? 12 : 20)).then(function (r) { if (input.value.trim() !== q) return; sug = r; drawSug(); }).catch(function () { if (!sug.length) sugBox.innerHTML = ''; });
     };
-    getConf(true).then(function () { drawMine(); ask(); }).catch(function (e) { mine.innerHTML = V.failed(e); });
+    // (3.4.0: room for them while they're looked for. They pushed what's followed, and its switches, off the screen from under a finger.)
+    sugBox.innerHTML = new Array(19).join('<span class="chip sk fol-sk" aria-hidden="true">&nbsp;</span>');
+    getConf(true).then(function () { drawMine(); ask(); }).catch(function (e) { sugBox.innerHTML = ''; mine.innerHTML = V.failed(e); });
     input.addEventListener('input', V.debounce(ask, 200));
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var f = V.$('.fol-chip', sugBox); if (f) f.focus(); } });
     var busy = false; // (one change at a time: a double click doesn't follow and unfollow again)

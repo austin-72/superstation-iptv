@@ -11,7 +11,7 @@ const net = require('net');
 const { spawn } = require('child_process');
 const js = (f) => fs.readFileSync(path.join(__dirname, '..', 'web', 'js', f), 'utf8');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const freePort = () => require('./free-port')();
 
 // ---------------------------------------------------------------- what comes first
 function withPages(env, fn) {

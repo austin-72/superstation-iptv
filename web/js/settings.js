@@ -18,7 +18,7 @@
   };
   var langsNow = function () {
     var pr = S.profile || {}, l = Array.isArray(pr.langs) ? pr.langs : null;
-    return (l || S.settings.defaultLangs || []).map(V.langName).join(', ') || V.t('All languages');
+    return (l || S.settings.defaultLangs || []).map(V.langShown).join(', ') || V.t('All languages');
   };
 
   // ------------------------------------------------------------ the list
@@ -40,7 +40,7 @@
 
     // ---- You
     add('you', 'profile', 'html', V.t('Name and picture'), { off: guest, w: V.t('rename avatar photo | change my name picture profile face icon'), html: profileHtml, foc: '[data-name]' });
-    add('you', 'pin', 'act', V.t('PIN'), { off: guest, a: 'pin', v: pr.hasPin ? V.t('On') : V.t('None'), d: V.t('Asked for before this profile opens'), w: V.t('pin password | lock code protect security forgot remove change') });
+    add('you', 'pin', 'act', V.t('PIN'), { off: guest, a: 'pin', v: pr.hasPin ? V.t('On') : V.tc('a PIN', 'None'), d: V.t('Asked for before this profile opens'), w: V.t('pin password | lock code protect security forgot remove change') });
     add('you', 'langs', 'fold', V.t('Languages you watch in'), { off: guest, open: langsHtml, v: langsNow(), w: V.t('language languages | movies channels in english french spanish foreign hide other not in my') });
     add('you', 'likes', 'fold', V.t('What you like'), { off: guest, open: likesHtml, v: (pr.interests || []).map(function (g) { return V.t(g); }).join(', ') || V.t('Nothing chosen'), w: V.t('| genres kinds taste interests suggestions recommendations comedy action') });
     add('you', 'follow', 'go', V.t('Teams you follow'), { off: guest || off('follow') || !(V.routes && V.routes.follow), href: '#/follow', d: V.t('Their games on Home, with reminders'), w: V.t('teams | sport sports football game match league competition') });
@@ -97,9 +97,12 @@
     sw('notifications', 'newEpisodeAlerts', V.t('New episodes'), { off: guest, d: V.t('Of series you watch, in My List, or with the bell on'), w: V.t('notifications alerts | bell tell me new episode') });
     sw('notifications', 'wishlistAlerts', V.t('Wishlist arrivals'), { off: guest || off('wishlist'), w: V.t('| wishlist arrives added wanted alert') });
     pick('notifications', 'reminderAction', V.t('When a reminder starts'), [['note', V.t('Show a note')], ['switch', V.t('Switch to the channel')]], p.reminderAction || 'note', { off: guest, w: V.t('reminder | remind programme starts change channel') });
-    add('notifications', 'notif', 'act', V.t('Also when the app isn’t open'), { off: guest || !window.Notification, a: 'notif', d: V.t('On this device'), v: !window.Notification ? '' : Notification.permission === 'granted' ? V.t('On') : Notification.permission === 'denied' ? V.t('Blocked by the browser') : V.t('Off'), w: V.t('| push phone browser allow popup') });
+    // (3.4.0: it said "Also when the app isn't open", and none comes then: it's the open app that shows them, from behind. And on a
+    // plain-http address the browser was blamed, which has no such switch there.)
+    var noNotes = !window.isSecureContext && !!window.Notification && Notification.permission !== 'granted';
+    add('notifications', 'notif', 'act', V.t('While another app or tab is in front'), { off: guest || !window.Notification, a: 'notif', d: noNotes ? V.t('Needs a secure (https) address') : V.t('On this device, as long as the app is open behind it'), v: !window.Notification ? '' : noNotes ? V.t('Not here') : Notification.permission === 'granted' ? V.t('On') : Notification.permission === 'denied' ? V.t('Blocked by the browser') : V.t('Off'), w: V.t('| push phone browser allow popup') });
     var due = ((S.data && S.data.reminders) || []).filter(function (x) { return x.s > Date.now(); }).length;
-    add('notifications', 'reminders', 'go', V.t('Your reminders'), { off: guest || !(V.routes && V.routes.onlater), href: '#/onlater', v: due ? V.num(due) : V.t('None'), w: V.t('reminders | remind me set programme match later') });
+    add('notifications', 'reminders', 'go', V.t('Your reminders'), { off: guest || !(V.routes && V.routes.onlater), href: '#/onlater', v: due ? V.num(due) : V.tc('reminders', 'None'), w: V.t('reminders | remind me set programme match later') });
     add('notifications', 'alerts', 'go', V.t('New for you'), { off: guest, href: '#/messages/alerts', d: V.t('What has come in so far'), w: V.t('| messages updates seen list') });
 
     // ---- TV and remote
@@ -114,7 +117,10 @@
     var ui = boot().uiLangs || [];
     pick('device', 'uilang', V.t('Language of the app'), [['', V.t('Automatic')]].concat(ui.map(function (l) { return [l.code, l.name]; })), V.langChosen(), { off: ui.length < 2, attr: 'data-uilang', d: V.t('The app opens again in it'), w: V.t('app language | french english menus buttons words translate français') });
     add('device', 'devname', 'text', V.t('Name of this device'), { attr: 'data-devname', cur: V.device.name, max: 40, d: V.t('Shown when you use “Play on…”'), w: V.t('device name | rename tv phone computer') });
-    add('device', 'install', 'act', V.t('Install as an app'), { off: !V.installPrompt, a: 'install', w: V.t('install app | home screen icon download desktop') });
+    // (An iPhone or iPad has no button for it a page could press: how it's done there. 3.4.0)
+    var byHand = V.device.ios && !navigator.standalone;
+    add('device', 'install', 'act', V.t('Install as an app'), { off: !V.installPrompt && !byHand, a: 'install', d: byHand ? V.t('An icon on the home screen, and the whole screen for the app') : '', w: V.t('install app | home screen icon download desktop') });
+    add('device', 'tvserver', 'act', V.t('The server this app opens'), { off: !(window.TvApp && window.TvApp.changeServer), a: 'tvserver', v: location.host, d: V.t('Another address: here, or by holding Back on the remote'), w: V.t('| change server address tv app') });
     add('device', 'litecat', 'sw', V.t('Load the light catalogue'), { more: true, attr: 'data-litecat', on: V.liteCatalog(), d: V.t('Loads quicker and uses less memory. On by itself on TVs and games consoles.'), w: V.t('| slow memory crash faster old tv console') });
     add('device', 'devices', 'go', V.t('Devices signed in'), { off: !pr.admin, href: '#/admin/security', d: V.t('See them all, and sign one out'), w: V.t('devices | lost phone old tv log out sign out others who is signed in') });
     add('device', 'signout', 'act', V.t('Sign out of this device'), { last: true, a: 'signout', d: V.t('You’ll need the site password to come back'), w: V.t('sign out log out | logout leave') });
@@ -143,7 +149,7 @@
   }
   function langsHtml() {
     var pr = S.profile, langs = Array.isArray(pr.langs) ? pr.langs : null, unknown = typeof pr.unknownLang === 'boolean' ? pr.unknownLang : S.settings.showUnknownLang;
-    var def = (S.settings.defaultLangs || []).map(V.langName).join(', ') || V.t('all languages');
+    var def = (S.settings.defaultLangs || []).map(V.langShown).join(', ') || V.t('all languages');
     return '<p class="dim">' + V.t('Only movies, series and channels in these languages are shown.') + '</p>' +
       '<label class="check"><input type="radio" name="lmode" value="default"' + (!langs ? ' checked' : '') + '><span>' + V.t('The same as everyone here: {languages}', { languages: V.esc(def) }) + '</span></label><label class="check"><input type="radio" name="lmode" value="own"' + (langs ? ' checked' : '') + '><span>' + V.t('Choose my own') + '</span></label>' +
       '<div class="lang-pick lp-short"' + (langs ? '' : ' hidden') + '>' + V.langChecks(langs || S.settings.defaultLangs) + '</div>' +
@@ -326,7 +332,10 @@
         look({ size: 100, color: '#ffffff', bg: 'rgba(0,0,0,0.6)', edge: 'shadow', font: 'sans', pos: 0 });
         V.toast(V.t('Subtitles look as they did at first'), { action: { label: V.t('Undo'), fn: function () { look(was); } } });
       }
+      else if (a === 'notif' && !window.isSecureContext && Notification.permission !== 'granted') V.toast(V.t('Needs a secure (https) address'), { error: true });
       else if (a === 'notif') { var asked = false, done = function () { if (asked) return; asked = true; page.redraw('notif'); if (Notification.permission === 'denied') V.toast(V.t('Notifications are blocked in this browser'), { error: true }); }; /* (a browser can answer both ways: drawn once) */ try { var rp = Notification.requestPermission(done); if (rp && rp.then) rp.then(done, done); } catch (e1) { done(); } }
+      else if (a === 'tvserver') { try { window.TvApp.changeServer(); } catch (e2) {} }
+      else if (a === 'install' && !V.installPrompt) V.dialog({ title: V.t('Install as an app'), body: '<ol class="steps"><li>' + V.t('Press <b>Share</b> in the browser’s bar (in newer versions it’s behind <b>…</b>).') + '</li><li>' + V.t('Choose <b>Add to Home Screen</b>.') + '</li><li>' + V.t('Open it from there: the site password may be asked for once more.') + '</li></ol>', actions: [{ label: V.t('Close'), primary: true }] });
       else if (a === 'install' && V.installPrompt) { V.installPrompt.prompt(); V.installPrompt = null; page.all('devname'); } // (its prompt can be used only once: the button went on doing nothing)
       else if (a === 'keys') V.shortcutsHelp();
       else if (a === 'pair') V.pairDialog();
@@ -335,7 +344,12 @@
       else if (a === 'report') V.reportProblem();
       else if (a === 'signout') V.signOut();
       else if (a === 'mixedhelp') V.mixedHelp();
-      else if (a === 'delete') V.prompt(V.t('Remove your profile? Enter your PIN (or leave empty if you have none) to confirm.'), { type: 'password', ok: V.t('Remove') }).then(function (pin) { if (pin === null) return; V.del('/api/me', { pin: pin }).then(function () { V.leaveProfile(); }).catch(V.fail); });
+      else if (a === 'delete') {
+        // (3.4.0: the PIN on the number pad, as everywhere: a TV's remote can't type in a box.)
+        var gone = function (pin) { return V.del('/api/me', { pin: pin }).then(function () { V.leaveProfile(); }); };
+        var sure = function (error) { return V.pinPad(S.profile, error, { title: V.t('Your PIN, to remove your profile') }).then(function (pin) { return pin ? gone(pin).catch(function (e) { if (e.status === 403 || e.status === 429) return sure(e.message); V.fail(e); }) : null; }); };
+        if (S.profile.hasPin) sure(); else V.confirm(V.t('Remove your profile? Your history, lists and settings are deleted.'), { ok: V.t('Remove'), danger: true }).then(function (ok) { if (ok) gone('').catch(V.fail); });
+      }
     });
     view.addEventListener('input', function (e) {
       if (!e.target.hasAttribute || !e.target.hasAttribute('data-lp-q')) return;
@@ -429,6 +443,7 @@ V.applyLook = function () {
   r.style.fontSize = size + 'px';
   // (Text half as big again and more: what stands side by side goes under each other — html.big in web/css/p29.css.)
   r.classList.toggle('big', !tv && size >= 22);
+  r.classList.toggle('tv-large', tv && (+pf.uiScale || 1) > 1.2); // (3.4.0: the player's buttons: web/css/playerui.css)
   r.classList.toggle('reduce-motion', !!pf.reduceMotion);
   r.classList.toggle('bg-still', !V.movingBg()); // (Settings → Look → Moving background: web/css/p27.css)
   // Lite: a device that's slow to draw (V.lite) — no poster animations (web/js/motion.js).
@@ -451,7 +466,7 @@ V.directHelperBody = function () {
   if (V.directHelper()) return '<p>' + V.icon('check') + ' ' + V.t('The direct-streams helper is on. On this computer every channel plays straight from the provider.') + '</p>';
   var where = /Edg\//.test(ua) ? 'edge://extensions' : /OPR\//.test(ua) ? 'opera://extensions' : /Brave/.test(ua) ? 'brave://extensions' : 'chrome://extensions';
   return '<p class="dim">' + V.t('Most channels already play straight from the provider. A few providers block web players; on this computer those go through the server instead. A tiny browser helper makes those direct too. It only lets this site read the streams it asks for, and doesn’t touch any other website.') + '</p>' +
-    (chromium ? '<ol class="steps"><li><a class="btn sm" href="/api/direct-helper.zip" download>' + V.icon('download') + ' ' + V.t('Download the helper') + '</a> ' + V.t('and unzip it.') + '</li><li>' + V.t('Open <code>{address}</code> and turn on <b>Developer mode</b>.', { address: where }) + '</li><li>' + V.t('Click <b>Load unpacked</b> and choose the unzipped folder.') + '</li><li>' + V.t('Reload this page.') + '</li></ol>'
+    (chromium ? '<ol class="steps"><li><a class="btn sm" href="/api/direct-helper.zip" download>' + V.icon('download') + ' ' + V.t('Download the helper') + '</a> ' + V.t('and unzip it.') + '</li><li>' + V.t('Open <code>{address}</code> and turn on <b>Developer mode</b>.', { address: where }) + '</li><li>' + V.t('Click <b>Load unpacked</b> and choose the unzipped folder.') + '</li><li>' + V.t('Reload this page.') + '</li></ol><p class="dim small">' + V.t('Leave the folder where it is and Developer mode on: the browser runs the helper from there, and switches it off without either.') + '</p>'
       : '<p class="dim small">' + V.t('Firefox can only load it until the next restart: <a href="/api/direct-helper.zip" download>download it</a>, unzip, then open <code>about:debugging</code> → This Firefox → Load Temporary Add-on → pick <code>manifest.json</code>. Chrome and Edge keep it permanently.') + '</p>');
 };
 

@@ -150,7 +150,7 @@ test('continue watching: the next episode not seen yet, though the one after was
   const src = js('store.js'), eps = [1, 2, 3, 4].map((e) => ({ k: 'e' + e, t: 'episode', sk: 's', s: 1, e }));
   const all = new Map(eps.map((e) => [e.k, e]));
   const S = { epsByShow: new Map([['s', eps]]), data: { progress: { e1: { w: 1, at: 9, sk: 's' }, e2: { w: 1, at: 5, sk: 's' }, e3: { w: 1, at: 6, sk: 's' } } } };
-  const V = { entry: (k) => all.get(k), inList: () => false, showOf: () => null, episodesOf: (k) => S.epsByShow.get(k) || [] };
+  const V = { midway: () => false, entry: (k) => all.get(k), inList: () => false, showOf: () => null, episodesOf: (k) => S.epsByShow.get(k) || [] };
   const cut = (name) => new RegExp('V\\.' + name + ' = function[\\s\\S]*?\\n\\};').exec(src)[0];
   vm.runInContext(cut('continueWatching') + '\n' + cut('nextEpisode'), vm.createContext({ V, S, Set, Object }));
   assert.deepStrictEqual(Array.from(V.continueWatching(), (x) => [x.it.k, x.next]), [['e4', true]], 'the first one watched again');
@@ -296,8 +296,9 @@ test('several guides: one that has run out gives way, and "No information" to an
 test('the API’s search looks through the whole catalogue, the best first, accents and punctuation aside', async () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'routes-p5.js'), 'utf8');
   const body = /pathname === '\/api\/v1\/search'\) \{([\s\S]*?)\n    \}\n/.exec(src)[1];
+  const how = /  const fold = [\s\S]*?(?=  \/\*\* The one meant by a name)/.exec(src)[0]; // (shared with "play …": 3.4.0)
   const items = Array.from({ length: 600 }, (_, i) => ({ k: 'x' + i, t: 'movie', n: 'My Friendship ' + i })).concat([{ k: 'f', t: 'show', n: 'Friends', pop: 9 }, { k: 'g', t: 'movie', n: 'The Godfather' }, { k: 'gg', t: 'movie', n: 'Godfather of Harlem', pop: 50 }, { k: 'a', t: 'movie', n: 'Amélie' }, { k: 's', t: 'movie', n: 'Spider-Man' }]);
-  const ask = (q) => new Function('need', 'q', 'prof', 'cat', 'send', `return (async () => {${body}})();`)(() => {}, new URLSearchParams({ q }), null, { items }, (x) => x.map((y) => y.k));
+  const ask = (q) => new Function('need', 'q', 'prof', 'cat', 'send', 'turns', `${how} return (async () => {${body}})();`)(() => {}, new URLSearchParams({ q }), null, { items }, (x) => x.map((y) => y.k), require('../lib/turns'));
   assert.strictEqual((await ask('friends'))[0], 'f');
   assert.strictEqual((await ask('friends')).length, 25);
   assert.deepStrictEqual(await ask('the godfather'), ['g', 'gg']);

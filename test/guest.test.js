@@ -10,7 +10,7 @@ const http = require('http');
 const { spawn } = require('child_process');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const freePort = () => require('./free-port')();
 
 test('a guest: offered when allowed, watches without anything kept or shared', { timeout: 240000 }, async () => {
   const m3u = '#EXTM3U\n#EXTINF:-1 group-title="Movies",Big Film (2020)\nhttp://127.0.0.1:1/movie/u/p/1.mp4\n#EXTINF:-1 group-title="News",Daily News\nhttp://127.0.0.1:1/news.m3u8\n';

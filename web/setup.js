@@ -1,7 +1,7 @@
 // The setup page's script (a new install: the site password and the admin profile). ES5, like login.js.
 (function () {
   var f = document.getElementById('f'), pw = document.getElementById('pw'), name = document.getElementById('name'), pin = document.getElementById('pin');
-  var go = document.getElementById('go'), err = document.getElementById('err'), eye = document.getElementById('eye');
+  var go = document.getElementById('go'), err = document.getElementById('err'), eye = document.getElementById('eye'), pinEye = document.getElementById('pineye');
   // The page's texts in its language: /lang/<code>.js put them in V.LANGS (in English there is none). See lib/i18n.js.
   function t(s, vars) {
     var T = (window.V && window.V.LANGS && window.V.LANGS[document.documentElement.lang]) || {};
@@ -9,7 +9,9 @@
     if (typeof x !== 'string') x = x[0];
     return x.replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? vars[k] : m; });
   }
-  eye.onclick = function () { var show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; eye.setAttribute('aria-pressed', show); eye.setAttribute('aria-label', show ? t('Hide password') : t('Show password')); pw.focus(); };
+  var eyeOf = function (b, el, on, off) { b.onclick = function () { var show = el.type === 'password'; el.type = show ? 'text' : 'password'; b.setAttribute('aria-pressed', show); b.setAttribute('aria-label', show ? t(off) : t(on)); el.focus(); }; };
+  eyeOf(eye, pw, 'Show password', 'Hide password');
+  eyeOf(pinEye, pin, 'Show PIN', 'Hide PIN'); // (3.4.0: a slip in it, typed once and unseen, shut its owner out of the new server)
   pin.addEventListener('input', function () { pin.value = pin.value.replace(/\D/g, '').slice(0, 8); });
   var say = function (msg, el) { err.textContent = t(msg); if (el) el.focus(); }; // (the server's own words too: they're English)
   f.onsubmit = function (e) {

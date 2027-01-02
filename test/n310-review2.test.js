@@ -79,7 +79,7 @@ test('a connection several share (a channel converted once for them, a watch par
 const net = require('net'), { spawn } = require('child_process');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 60000) => { for (const t = Date.now(); Date.now() - t < ms;) { const v = await fn(); if (v) return v; await wait(20); } return null; };
-const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+const freePort = () => require('./free-port')();
 /** The real server on its own data folder. */
 async function server(data, { env = {}, args = [] } = {}) {
   const port = await freePort(), s = { out: '', cookie: '', base: `http://127.0.0.1:${port}` };

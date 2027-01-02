@@ -69,6 +69,7 @@
   function fits(g) {
     var re = ABOUT[g] || (g === 'g:sports' || g.indexOf('s:') === 0 ? ABOUT.s : null), land = g.indexOf('c:') === 0 && 'c:' + ((S.settings && S.settings.smart && S.settings.smart.region) || '') !== g ? g.slice(2).toLowerCase() + ':' : '';
     if (re) return function (c) { return re.test(c.n) ? 0 : -25; };
+    if (g === 'g:247') return function (c) { var it = V.allDay && V.allDay(c); return it ? 12 + (it.fm || 0) * 0.6 : 0; }; // (the series people know first: "Paramount" and "24" were. 3.4.0)
     if (g === 'g:kids') return function (c) { return c.fk && FOR_KIDS.test(c.fk) ? 25 : 0; };
     if (land) return function (c) { return c.fk && c.fk.indexOf(land) === 0 ? 30 : 0; };
     return null;
@@ -286,14 +287,17 @@
     var setKeys = function (keys) {
       if (sel === '__fav') {
         // Favourites: the order is a setting; adding or removing is the heart.
-        V.setPref('favOrder', keys);
+        // (3.4.0: one that isn't in the catalogue just now — its list couldn't be had — keeps its place, after the one it followed.)
+        var old = V.pref('favOrder') || [], all2 = keys.slice();
+        old.forEach(function (k, i) { if (all2.indexOf(k) < 0 && !V.entry(k) && S.data.favs.indexOf(k) >= 0) all2.splice(i ? all2.indexOf(old[i - 1]) + 1 : 0, 0, k); });
+        V.setPref('favOrder', all2);
         return;
       }
       var all = V.myLists().map(function (l) { return { id: l.id, name: l.name, keys: '__my:' + l.id === sel ? keys.slice(0, MAX_CH) : l.keys }; });
       save(all);
     };
     var row = function (k) { return V.$('[data-k="' + (window.CSS && CSS.escape ? CSS.escape(k) : k) + '"]', view); };
-    var move = function (k, d) { var keys = keysOf(); var i = keys.indexOf(k), j = i + d; if (i < 0 || j < 0 || j >= keys.length) return; keys.splice(j, 0, keys.splice(i, 1)[0]); setKeys(keys); draw(); var li = row(k), b = li && V.$('[data-' + (d < 0 ? 'up' : 'down') + ']', li); if (b && !b.disabled) b.focus(); else { b = li && V.$('[data-' + (d < 0 ? 'down' : 'up') + ']', li); if (b) b.focus(); } };
+    var move = function (k, d) { var keys = keysOf(); var i = keys.indexOf(k), j = i + d; while (keys[j] && !V.entry(keys[j])) j += d; /* (past one that isn't shown) */ if (i < 0 || j < 0 || j >= keys.length) return; keys.splice(j, 0, keys.splice(i, 1)[0]); setKeys(keys); draw(); var li = row(k), b = li && V.$('[data-' + (d < 0 ? 'up' : 'down') + ']', li); if (b && !b.disabled) b.focus(); else { b = li && V.$('[data-' + (d < 0 ? 'down' : 'up') + ']', li); if (b) b.focus(); } };
     // Channels matching the search box (not ones already in the list).
     var find = function () {
       var qi = V.$('[data-q]', view), box = V.$('.mych-found', view);

@@ -16,7 +16,7 @@ const js = (f) => read('web', 'js', f);
 const slice = (s, a, b) => { const i = s.indexOf(a); assert.ok(i >= 0, a); const j = s.indexOf(b, i); assert.ok(j > i, b); return s.slice(i, j); };
 const FR = JSON.parse(read('web', 'lang', 'fr.json')).text;
 const plain = (s) => String(s).replace(/[\u00a0\u202f]/g, ' ');
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+const freePort = () => require('./free-port')();
 const until = async (fn, ms = 60000) => { for (const t = Date.now(); Date.now() - t < ms;) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 30)); } return null; };
 const ask = (port, p, headers = {}) => new Promise((ok) => { http.get({ host: '127.0.0.1', port, path: p, headers }, (r) => { let t = ''; r.on('data', (d) => { t += d; }); r.on('end', () => ok({ status: r.statusCode, text: t })); }).on('error', () => ok(null)); });
 

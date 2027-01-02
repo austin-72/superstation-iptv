@@ -137,7 +137,7 @@ V.rightNow = (function () {
       var chans = nowChannels(strip ? 8 : out.length ? 2 : 3); // (three when they're all there is to show; a row on Home: eight)
       if (chans.length) {
         out.push({ id: 'now', sum: '', html: (strip ? '' : '<div class="rn-h"><h3>' + V.t('On now') + '</h3><a href="#/guide">' + V.t('Guide') + '</a></div>') + chans.map(function (c) {
-          var nn = V.epg.nowNext(c); if (nn.now && nn.now.ph) nn = { now: null, next: null }; var left = nn.now ? V.fmtLeft((nn.now.e - now) / 1000) : '';
+          var nn = V.epg.nowNext(c); if (nn.now && nn.now.ph) nn = { now: null, next: null }; var soon = V.soonOn ? V.soonOn(nn) : null; if (soon) nn = { now: soon, next: null }; var left = soon ? when(soon.s) : nn.now ? V.fmtLeft((nn.now.e - now) / 1000) : '';
           // (In the row: how far through the programme is, as a bar.)
           var pct = nn.now && nn.now.e > nn.now.s ? Math.max(0, Math.min(100, Math.round((now - nn.now.s) / (nn.now.e - nn.now.s) * 100))) : 0;
           return '<button class="rn-row rn-ch" data-rn-play="' + V.esc(c.k) + '"><span class="rn-logo">' + (c.i ? '<img src="' + V.esc(c.i) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="' + V.esc(V.initials(c.n)) + '">' : V.icon('tv')) + '</span><span class="rn-tx"><b>' + V.esc(nn.now ? nn.now.t : c.n) + '</b><small>' + V.esc(nn.now ? c.n : c.g || '') + '</small></span>' + (left ? '<span class="rn-left">' + V.esc(left) + '</span>' : '') + (strip && pct ? '<span class="rn-pg"><i style="width:' + pct + '%"></i></span>' : '') + '</button>';
@@ -189,7 +189,7 @@ V.rightNow = (function () {
     var offs = ['message', 'read', 'unsend'].map(function (ev) { return V.on(ev, V.debounce(function () { show(true); }, 600)); });
     offs.push(V.on('party', V.debounce(function () { show(false); }, 2000))); // (a party says something every few seconds: no more than one look in twenty)
     offs.push(V.on('who', V.debounce(function () { if (!document.hidden) show(true); }, 2500)));
-    offs.push(V.on('reminders', function () { if (soc) draw(el, soc); }), V.on('dvr-state', function () { if (soc) draw(el, soc); }));
+    offs.push(V.on('epg', function () { if (soc && !document.hidden) draw(el, soc); }), V.on('reminders', function () { if (soc) draw(el, soc); }), V.on('dvr-state', function () { if (soc) draw(el, soc); }));
     // The minutes move on by themselves; who's watching is asked again every other minute (it's announced — 'who' — but
     // a page that was asleep then has missed it).
     timer = setInterval(function () { if (document.hidden) return; n++; if (n % 2 === 0) show(true); else if (soc) draw(el, soc); }, 60e3);

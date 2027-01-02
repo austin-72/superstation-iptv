@@ -9,7 +9,8 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: calc(var(--top) + 12px); }
-body { margin: 0; background: var(--bg); color: var(--text); font: 400 1rem/1.45 var(--font); min-height: 100vh; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 1rem/1.45 var(--font); min-height: 100vh; -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  overflow-wrap: break-word; } /* (3.4.0: a word longer than its line goes on in the next: an episode's name without a space made the page of a phone wider than its screen) */
 img { max-width: 100%; }
 a { color: inherit; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -155,7 +156,7 @@ dialog.dlg::backdrop { background: rgba(0,0,0,.6); }
 .pm-i { display: flex; width: 100%; align-items: center; gap: .7rem; padding: .6rem .8rem; border: 0; border-radius: 8px; background: none; text-align: left; flex-wrap: wrap; }
 .pm-i:hover, .pm-i:focus { background: var(--card2); }
 .pm-i.danger { color: var(--danger); }
-.pm-i span { flex: 1; }
+.pm-i span { flex: 1; min-width: 0; }
 .pm-i small { width: 100%; padding-left: 1.95rem; color: var(--dim); }
 .pm-i .pm-c { color: var(--accent); }
 .pm-h { padding: .5rem .8rem .3rem; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--dim); font-weight: 700; }
@@ -169,9 +170,11 @@ dialog.dlg::backdrop { background: rgba(0,0,0,.6); }
 @keyframes nbPulse { 50% { opacity: .35; } }
 body.has-netbar #toasts { bottom: calc(68px + var(--tab) + env(safe-area-inset-bottom)); }
 body.mini-playing #netbar { bottom: auto; top: calc(var(--top) + 12px); }
+/* (3.4.0: at the top right of a video that fills the screen: it lay over Pause and the other buttons, for as long as the server was away.) */
+body.watching #netbar { left: auto; right: max(16px, env(safe-area-inset-right)); bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 3.9rem); }
 #toasts { position: fixed; left: 50%; bottom: calc(20px + var(--tab) + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 400; display: flex; flex-direction: column; gap: .5rem; align-items: center; width: min(560px, calc(100vw - 24px)); pointer-events: none; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: .6rem; background: var(--text); color: var(--bg); padding: .65rem .65rem .65rem 1rem; border-radius: 10px; box-shadow: var(--shadow); font-weight: 500; animation: toastIn .2s ease-out; max-width: 100%; }
-.toast span { flex: 1; }
+.toast span { flex: 1; min-width: 0; }
 .toast.error { background: var(--danger); color: #fff; }
 .toast.out { opacity: 0; transform: translateY(8px); transition: .25s; }
 .toast-act { border: 0; background: none; color: var(--bg); text-decoration: underline; text-underline-offset: 3px; font-weight: 800; text-transform: uppercase; font-size: .85rem; padding: .3rem .5rem; }

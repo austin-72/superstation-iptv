@@ -4,6 +4,9 @@
    card's Start over or Skip intro at the bottom. */
 body.watching #toasts { top: calc(max(12px, env(safe-area-inset-top)) + 3.9rem); bottom: auto; }
 html.tv body.watching #toasts { top: 6.5rem; }
+/* (3.4.0: beside or below "Can't reach the server", which is there too on a small screen: base.css.) */
+@media (max-width: 1100px) { html:not(.tv) body.watching.has-netbar #toasts { left: max(1rem, env(safe-area-inset-left)); transform: none; width: calc(50vw - 2rem); } }
+@media (max-width: 700px) { html:not(.tv) body.watching.has-netbar #toasts { width: calc(100vw - 2rem); top: calc(max(12px, env(safe-area-inset-top)) + 7rem); } }
 
 /* Phones: a setting's choices (Audio sync, Speed…) don't keep an empty space for the tick unless picked, so the
    names fit, and the values (+250 ms) aren't cut short. */

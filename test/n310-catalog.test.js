@@ -387,3 +387,27 @@ test('TMDB’s matches move to the new keys a few at a time, requests answered i
   map.delete('o7');
   assert.deepStrictEqual([...moved], [...map]);
 });
+
+test('two series of one name: a copy without a number goes by its year, and doesn’t take the other’s copies along (3.4.0)', () => {
+  const of = (ls) => catalogOf(ls).items.map((it) => `${it.n} ${it.y || ''} ${it.tmdb || '-'} ${(it.xts || [it.xt]).length}`).sort();
+  const a = show('EN - Silver Coast', { year: 2023, tmdb: 900 }), b = show('EN - Silver Coast', { year: 1999 }), b1 = show('EN - Silver Coast', { year: 1999, tmdb: 300 }), b2 = show('EN - Silver Coast', { year: 1999, tmdb: 300 });
+  for (const ls of [[[a], [b], [b1], [b2]], [[b], [a], [b1], [b2]], [[b1], [b], [a], [b2]], [[a], [b1], [b2], [b]]]) assert.deepStrictEqual(of(ls), ['Silver Coast 1999 300 3', 'Silver Coast 2023 900 1']);
+  assert.deepStrictEqual(of([[a], [b]]).length, 1, 'nobody says that there are two: one, as ever');
+  // A number of 0 is none: the next list's is taken.
+  assert.deepStrictEqual(of([[show('EN - Harbor', { year: 2019, tmdb: '0' })], [show('EN - Harbor', { year: 2019, tmdb: 55 })]]), ['Harbor 2019 55 2']);
+});
+
+test('“Beast” and “The Beast” of one year, with numbers of their own, are two films; the same name with another number isn’t (3.4.0)', () => {
+  const of = (c) => c.items.map((it) => `${it.n} ${it.y} ${it.tmdb || '-'} ${1 + (it.alts || []).length}`).sort();
+  const a = () => film('EN - Beast (2026)', { tmdb: 11 }), b = () => film('EN - The Beast (2026)', { tmdb: 22 });
+  const c = catalogOf([[a()], [b()], [a(), b()], [film('EN - Beast (2026)')]]);
+  assert.deepStrictEqual(of(c), ['Beast 2026 11 3', 'The Beast 2026 22 2']);
+  const key = Object.fromEntries(c.items.map((x) => [x.n, x.k]));
+  c.again([[b()], [a()], [a(), b()]]); // (the lists the other way round: each keeps its key, and what was watched of it)
+  assert.deepStrictEqual(Object.fromEntries(c.items.map((x) => [x.n, x.k])), key);
+  assert.deepStrictEqual(of(catalogOf([[a()], [film('EN - Beast (2026)', { tmdb: 33 })]])), ['Beast 2026 11 2'], 'some numbers are wrong');
+  assert.deepStrictEqual(of(catalogOf([[a()], [film('EN - The Beast (2026)')]])), ['Beast 2026 11 2']);
+  // (A copy without a year: with the one that's called the same.)
+  assert.deepStrictEqual(of(catalogOf([[a()], [b()], [film('EN - The Beast')]])), ['Beast 2026 11 1', 'The Beast 2026 22 2']);
+  assert.deepStrictEqual(of(catalogOf([[b()], [a()], [film('EN - Beast')]])), ['Beast 2026 11 2', 'The Beast 2026 22 1']);
+});

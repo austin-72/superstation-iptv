@@ -25,11 +25,16 @@
       if ((m[k] || 0) === s) return;
       delete m[k];
       if (s) m[k] = s;
+      // (For its series too: what the next episode is offered. 3.4.0)
+      if (it.t === 'episode' && it.sk) { delete m['s:' + it.sk]; if (s) m['s:' + it.sk] = s; }
       var keys = Object.keys(m);
       while (keys.length > 300) delete m[keys.shift()];
       V.setPref('subDelay', m);
     },
   };
+
+  /** How far the last episode of this series that was moved was moved: its next ones are off by as much, as often as not. */
+  store.last = function (it) { var v = it && it.t === 'episode' && it.sk ? (V.pref('subDelay') || {})['s:' + it.sk] : 0; return typeof v === 'number' && isFinite(v) ? v : 0; };
 
   /** Moves the cues of every text track by p.subDelay (only what's new since last time, unless `all`). */
   var shiftCues = PP._shiftCues = function (all) {
@@ -93,9 +98,10 @@
     var adj = function (d) { return function () { p.nudgeSubs(d); }; };
     // (Subtitles fetched online can be lined up with the sound by the server: integrations.js.)
     var byEar = S.settings.subListen && V.subsListen && p._extOn && /\/api\/opensubs\/file\//.test(p._extOn) && !(S.profile && S.profile.guest);
+    var last = round(store.last(p.it));
     pages.subdelay = [
       { label: describe(cur), on: false, inert: true, fn: function () {}, back: 'subdelay' },
-    ].concat(byEar ? [{ label: V.t('Fix by listening'), value: V.t('Automatic'), fn: function () { V.subsListen(p); } }] : []).concat([
+    ].concat(last && last !== cur ? [{ label: V.t('As in the last episode'), value: label(last), wide: true, fn: function () { p.setSubDelay(last); }, back: 'subdelay' }] : []).concat(byEar ? [{ label: V.t('Fix by listening'), value: V.t('Automatic'), wide: true, fn: function () { V.subsListen(p); } }] : []).concat([
       { label: V.t('Earlier'), value: '−0.1 s', fn: adj(-0.1), back: 'subdelay' },
       { label: V.t('Later'), value: '+0.1 s', fn: adj(0.1), back: 'subdelay' },
       { label: V.t('Much earlier'), value: '−0.5 s', fn: adj(-0.5), back: 'subdelay' },

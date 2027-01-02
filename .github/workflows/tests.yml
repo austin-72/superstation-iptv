@@ -17,11 +17,16 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # (22 is what the Docker image has; 24 what it goes to before 22 reaches its end in April 2027.)
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       # (One file at a time, as they're run before every release: several of them start a server and time things.)

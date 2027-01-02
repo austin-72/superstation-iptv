@@ -12,8 +12,8 @@ function app(P = {}, o = {}) {
   const calls = [], said = [], played = [];
   const S = { data: { progress: P, prefs: {} }, settings: {}, profile: {} };
   const words = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? v[k] : m));
-  const V = { tvMode: !!o.tv, device: {}, t: words, tn: (n, one, many) => words(n === 1 ? one : many, { n }), plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, esc: String, icon: () => '', tint: () => '', en: (s) => s, emit() {}, on: (n, f) => { V.heard = f; return () => {}; }, fail(e) { throw e; }, areaOff: () => false,
-    progressOf: (k) => P[k] || null, pctOf: (k) => (!P[k] ? 0 : P[k].w ? 1 : P[k].p / P[k].d), epLabel: (e) => `S${e.s}:E${e.e}`, fmtLeft: (s) => Math.round(s / 60) + ' min left', fmtLen: (s) => s / 60 + ' min', epAirDate: (d) => d, airsOn: (d) => 'Airs ' + d, isNewEpisode: () => false, toast: (m, x) => said.push([m, x]), play: (e, x) => played.push([e.k, x]), menu: (b, items) => { V.items = items.filter(Boolean); },
+  const V = { canParty: () => true, tvMode: !!o.tv, device: {}, t: words, tn: (n, one, many) => words(n === 1 ? one : many, { n }), plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, esc: String, icon: () => '', tint: () => '', en: (s) => s, emit() {}, on: (n, f) => { V.heard = f; return () => {}; }, fail(e) { throw e; }, areaOff: () => false,
+    midway: (p) => !!p && p.p > 20 && !p.w, progressOf: (k) => P[k] || null, pctOf: (k) => (!P[k] ? 0 : P[k].w ? 1 : P[k].p / P[k].d), epLabel: (e) => `S${e.s}:E${e.e}`, fmtLeft: (s) => Math.round(s / 60) + ' min left', fmtLen: (s) => s / 60 + ' min', epAirDate: (d) => d, airsOn: (d) => 'Airs ' + d, isNewEpisode: () => false, toast: (m, x) => said.push([m, x]), play: (e, x) => played.push([e.k, x]), menu: (b, items) => { V.items = items.filter(Boolean); },
     on: (n, f) => { V._on[n] = f; return () => { delete V._on[n]; }; }, _on: {}, showOf: () => null,
     api: async (u, x) => { calls.push([u, x.body]); return {}; } };
   const store = read('web/js/store.js');

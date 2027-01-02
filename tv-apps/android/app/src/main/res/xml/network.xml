@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a browser on the same device accepts: plain http (a server on the home network usually is), and the certificates
+     its owner has installed (a household with its own certificate authority). Without this, Android lets an app trust only
+     the built-in ones. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

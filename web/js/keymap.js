@@ -85,11 +85,11 @@
     B('play', V.t('Play'), ['MediaPlay'], [415, 250], { vk: 'VK_PLAY', tizen: 'MediaPlay', group: 'media', usual: V.t('play') }),
     B('pause', V.t('Pause'), ['MediaPause'], [19], { vk: 'VK_PAUSE', tizen: 'MediaPause', group: 'media', usual: V.t('pause') }),
     B('rec', V.t('Record'), ['MediaRecord'], [416], { vk: 'VK_RECORD', tizen: 'MediaRecord', group: 'media', usual: V.t('record, in the guide and on a channel') }),
-    B('stop', V.t('Stop'), ['MediaStop'], [413, 178], { vk: 'VK_STOP', tizen: 'MediaStop', group: 'media' }),
+    B('stop', V.t('Stop'), ['MediaStop'], [413, 178], { vk: 'VK_STOP', tizen: 'MediaStop', group: 'media', usual: V.t('stop, and close the player') }),
     B('rewind', V.t('Rewind'), ['MediaRewind'], [412, 227], { vk: 'VK_REWIND', tizen: 'MediaRewind', group: 'media', usual: V.t('back a few seconds') }),
     B('ffwd', V.t('Fast forward'), ['MediaFastForward'], [417, 228], { vk: 'VK_FAST_FWD', tizen: 'MediaFastForward', group: 'media', usual: V.t('forward a few seconds') }),
-    B('next', V.t('Next track'), ['MediaTrackNext'], [176, 10233, 425], { vk: 'VK_TRACK_NEXT', tizen: 'MediaTrackNext', group: 'media' }),
-    B('prev', V.t('Previous track'), ['MediaTrackPrevious'], [177, 10232, 424], { vk: 'VK_TRACK_PREV', tizen: 'MediaTrackPrevious', group: 'media' }),
+    B('next', V.t('Next track'), ['MediaTrackNext'], [176, 10233, 425], { vk: 'VK_TRACK_NEXT', tizen: 'MediaTrackNext', group: 'media', usual: V.t('next episode, chapter or channel') }),
+    B('prev', V.t('Previous track'), ['MediaTrackPrevious'], [177, 10232, 424], { vk: 'VK_TRACK_PREV', tizen: 'MediaTrackPrevious', group: 'media', usual: V.t('previous episode, chapter or channel') }),
   ];
   for (var d = 0; d <= 9; d++) BUTTONS.push(B(String(d), String(d), [String(d)], [48 + d, 96 + d], { tizen: String(d), group: 'number', usual: V.t('channel number on live TV') }));
   [['F2', 113], ['F4', 115], ['F8', 119], ['F9', 120]].forEach(function (f) { BUTTONS.push(B(f[0], f[0], [f[0]], [f[1]], { group: 'spare' })); });
@@ -140,7 +140,7 @@
   };
   V.remoteMapping = mapping;
 
-  var inLivePlayer = function () { var l = V.$('#player-layer'); return !!(l && !l.hidden && !(V.watch && V.watch.mini) && liveNow()); };
+  var inLivePlayer = function () { var l = V.$('#player-layer'); return !!(l && !l.hidden && !(V.watch && V.watch.mini) && (liveNow() || V.watch && V.watch.mych)); }; // (one of the household's own channels too: 3.4.0)
   window.addEventListener('keydown', function (e) {
     if (!S.profile || e.ctrlKey || e.metaKey || e.altKey) return;
     var b = buttonOf(e);

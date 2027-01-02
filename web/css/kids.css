@@ -71,12 +71,15 @@ html:not(.tv) .kid .ep-art { width: clamp(9rem, 22vw, 15rem); }
 /* ---- "Children": each child's day, for a parent. */
 .children { max-width: 62rem; }
 .ch-note { display: flex; gap: .8rem; align-items: flex-start; }
+.ch-note > div { min-width: 0; }
 .ch-note > .icon { flex: 0 0 auto; width: 1.4em; height: 1.4em; color: var(--accent); }
 .ch-note p { margin: 0 0 .4rem; }
 .ch-note p:last-child { margin: 0; }
 .ch-kid header { display: flex; align-items: center; gap: 1rem; }
 .ch-kid header h2 { margin: 0; }
 .ch-now { margin: .1rem 0 0; font-size: 1.05rem; }
+.ch-live { margin: .25rem 0 0; }
+.ch-live .i { width: 1em; height: 1em; vertical-align: -.1em; color: var(--ok, #3ccf7a); }
 .ch-kid h3 { margin: 1.1rem 0 .5rem; }
 .ch-kid .btn-row { margin-top: .7rem; }
 .ch-ask { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .8rem; padding: .7rem .9rem; border-radius: 12px; background: var(--card2, rgba(127, 127, 127, .16)); }

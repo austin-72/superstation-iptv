@@ -14,7 +14,7 @@ const hasFfmpeg = spawnSync(cfg.ffmpeg, ['-version']).status === 0;
 const skip = !hasFfmpeg && 'no ffmpeg';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), `hunt3-${n}-`));
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 const until = async (fn, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms;) { if (await fn()) return true; await wait(25); } return false; };
 const within = (p, ms) => Promise.race([p, wait(ms).then(() => 'too late')]);
 /** In time at least once in three goes: a busy computer is late now and then, code that waits for too much always is. */

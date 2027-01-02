@@ -35,40 +35,43 @@
     var anyData = ps.some(function (p) { return p.mins; });
     var html = '<section class="card-sec cc"><div class="st-head"><h2>' + V.t('Watching at once') + '</h2></div>';
     // (3.2.0: the answer first — was anybody ever short of a connection? — and how it's counted below the table.)
+    // (3.4.0: an account of one connection is "at its limit" whenever somebody watches: 60 hours of that, in orange, were
+    // only 60 hours watched. Short is when somebody was turned away, when no account had one left, or a bigger one was full.)
     if (anyData) {
-      var short = ps.filter(function (p) { return p.away || (p.limit && p.fullMins); });
-      html += '<p>' + (short.length ? short.map(function (p) { return '<b>' + esc(p.name) + '</b>: ' + (p.fullMins ? V.t('every connection in use for {dur}', { dur: dur(p.fullMins) }) : '') + (p.fullMins && p.away ? ', ' : '') + (p.away ? V.tn(p.away, '{n} person turned away', '{n} people turned away') : ''); }).join('<br>') : V.icon('check', 'tiny ok') + ' ' + V.t('There was always a free connection.')) + '</p>';
+      var short = ps.filter(function (p) { return p.away || (p.limit > 1 && p.fullMins); });
+      html += '<p>' + (d.short ? V.t('No account had a connection left for {dur}.', { dur: '<b>' + dur(d.short) + '</b>' }) + (short.length ? '<br>' : '') : '') +
+        (short.length ? short.map(function (p) { return '<b>' + esc(p.name) + '</b>: ' + (p.limit > 1 && p.fullMins ? V.t('every connection in use for {dur}', { dur: dur(p.fullMins) }) : '') + (p.limit > 1 && p.fullMins && p.away ? ', ' : '') + (p.away ? V.tn(p.away, '{n} person turned away', '{n} people turned away') : ''); }).join('<br>') : d.short ? '' : V.icon('check', 'tiny ok') + ' ' + V.t('There was always a free connection.')) + '</p>';
     }
     if (!anyData) html += '<p class="dim">' + V.t('Counting started {esc} — check back after people have watched for a while.', { esc: esc(new Date(d.since).toLocaleString(V.locale)) }) + '</p>';
     // The table: every provider.
     html += '<div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table cc-table"><thead><tr><th>' + V.t('Provider') + '</th><th class="r">' + V.t('Now') + '</th><th class="r hide-sm">' + V.t('Limit') + '</th><th class="r">' + V.t('Busiest') + '</th><th class="r hide-sm">' + V.t('On average') + '</th><th class="r">' + V.t('At the limit') + '</th><th class="r">' + V.t('Turned away') + '</th></tr></thead><tbody>' +
       ps.map(function (p) {
-        var full = p.limit && p.fullMins;
+        var full = p.limit && p.fullMins, one = p.limit === 1;
         var pctFull = p.mins ? p.fullMins / p.mins : 0;
-        var bar = p.limit ? '<span class="cc-bar" aria-hidden="true"><i style="width:' + Math.min(100, p.peak / p.limit * 100) + '%"' + (p.peak >= p.limit ? ' class="full"' : '') + '></i></span>' : '';
-        return '<tr class="' + (p.id === cur.id ? 'on' : '') + '" data-p="' + esc(p.id) + '"><td class="truncate"><button class="linkish" data-p="' + esc(p.id) + '">' + esc(p.name) + '</button>' + (p.gone ? ' <small class="dim">' + V.t('(removed)') + '</small>' : '') + '</td>' +
+        var bar = p.limit ? '<span class="cc-bar" aria-hidden="true"><i style="width:' + Math.min(100, p.peak / p.limit * 100) + '%"' + (p.peak >= p.limit && !one ? ' class="full"' : '') + '></i></span>' : '';
+        return '<tr class="' + (p.id === cur.id ? 'on' : '') + '" data-p="' + esc(p.id) + '"><td class="truncate"><button class="linkish" data-p="' + esc(p.id) + '">' + esc(V.tm(p.name)) + '</button>' + (p.gone ? ' <small class="dim">' + V.t('(removed)') + '</small>' : '') + '</td>' +
           '<td class="r num">' + p.now + '</td>' +
           '<td class="r num hide-sm">' + (p.limit || '<span class="dim" title="' + V.t('Not known: run the connection test on the list (Admin → Lists)') + '">?</span>') + '</td>' +
           '<td class="r num">' + p.peak + (p.limit ? ' ' + V.t('of {limit}', { limit: p.limit }) : '') + bar + (p.peakAt ? '<br><small class="dim">' + esc(when(p.peakAt).replace(/:\d\d/, '')) + '</small>' : '') + '</td>' +
           '<td class="r num hide-sm">' + avg(p.avg) + '</td>' +
-          '<td class="r num' + (full ? ' warn' : '') + '">' + (p.limit ? (full ? dur(p.fullMins) + '<br><small class="dim">' + Math.max(1, Math.round(pctFull * 100)) + V.t('% of the time') + '</small>' : V.t('Never')) : '–') + '</td>' +
+          '<td class="r num' + (full && !one ? ' warn' : '') + '">' + (p.limit ? (full ? dur(p.fullMins) + '<br><small class="dim">' + Math.max(1, Math.round(pctFull * 100)) + V.t('% of the time') + '</small>' : V.t('Never')) : '–') + '</td>' +
           '<td class="r num' + (p.away ? ' warn' : '') + '">' + (p.away || 0) + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="dim small">' + V.t('Streams each provider served at the same time, counted every minute (each device and multiview tile, a watch party once, recordings too). Compare it with each account’s connection limit to see when you’re running out.') + ' ' + V.t('“At the limit”: every connection the account allows was in use. “Turned away”: someone pressed play and every copy was busy. Pick a provider to see when.') + '</p>';
+      '<p class="dim small">' + V.t('Streams each provider served at the same time, counted every minute (each device and multiview tile, a watch party once, recordings too). Compare it with each account’s connection limit to see when you’re running out.') + ' ' + V.t('“At the limit”: every connection the account allows was in use, which for an account of one is whenever somebody watches from it. “Turned away”: someone pressed play and every copy was busy. Pick a provider to see when.') + '</p>';
     // The stream relay: the times it couldn't keep up with the films being watched (relay 5).
     if (d.strain && d.strain.length) {
       var mbit = function (b) { return b > 0 ? V.num(Math.round(b * 8 / 1e5) / 10) + ' Mbit/s' : '?'; };
       html += '<h3>' + V.t('When the stream relay couldn’t keep up') + '</h3><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><table class="st-table cc-strain"><thead><tr><th>' + V.t('When') + '</th><th>' + V.t('Provider') + '</th><th class="r">' + V.t('Watching') + '</th><th class="r">' + V.t('Connections') + '</th><th class="r hide-sm">' + V.t('Least ready') + '</th><th class="r hide-sm">' + V.t('Needed / got') + '</th></tr></thead><tbody>' +
         d.strain.map(function (e) {
-          return '<tr><td>' + esc(when(e.t)) + '</td><td class="truncate">' + esc(e.name) + '</td><td class="r num">' + e.viewers + (e.stalled ? '<br><small class="dim">' + V.t('{stalled} waiting to start', { stalled: e.stalled }) + '</small>' : '') + '</td>' +
+          return '<tr><td>' + esc(when(e.t)) + '</td><td class="truncate">' + esc(V.tm(e.name)) + '</td><td class="r num">' + e.viewers + (e.stalled ? '<br><small class="dim">' + V.t('{stalled} waiting to start', { stalled: e.stalled }) + '</small>' : '') + '</td>' +
             '<td class="r num">' + e.runs + (e.budget ? ' ' + V.t('of {budget}', { budget: e.budget }) : '') + '</td><td class="r num hide-sm">' + (e.least >= 0 ? (e.least < 60 ? e.least + ' s' : Math.round(e.least / 60) + ' min') : '–') + '</td>' +
             '<td class="r num hide-sm">' + (e.need > 0 ? mbit(e.need) + ' / ' + mbit(e.rate) : '–') + '</td></tr>';
         }).join('') + '</tbody></table></div>' +
         '<p class="dim small">' + V.t('The relay shares each provider account’s connections between the films being watched, aiming to have 10 minutes ready for everyone. These are the times it couldn’t: more was being watched at once than the provider sends (“Needed / got”), or someone waited to start because every connection was busy. More connections on the account (or fewer films at once) helps.') + '</p>';
     }
     // The chart and the week grid for one provider.
-    html += '<div class="cc-one"><h3>' + esc(cur.name) + '</h3>' +
-      '<div class="st-legend" aria-hidden="true"><span><i class="sw s1"></i>' + V.t('Most at once') + '</span><span><i class="sw cc-full"></i>' + V.t('At the limit') + '</span>' + (cur.limit ? '<span><i class="cc-lim-key"></i>' + V.t('Limit ({limit})', { limit: cur.limit }) + '</span>' : '') + '<span><i class="cc-avg-key"></i>' + V.t('On average') + '</span></div>' +
+    html += '<div class="cc-one"><h3>' + esc(V.tm(cur.name)) + '</h3>' +
+      '<div class="st-legend" aria-hidden="true"><span><i class="sw s1"></i>' + V.t('Most at once') + '</span>' + (cur.limit === 1 ? '' : '<span><i class="sw cc-full"></i>' + V.t('At the limit') + '</span>') + (cur.limit ? '<span><i class="cc-lim-key"></i>' + V.t('Limit ({limit})', { limit: cur.limit }) + '</span>' : '') + '<span><i class="cc-avg-key"></i>' + V.t('On average') + '</span></div>' +
       '<div class="cc-chart" role="img" aria-label="' + V.t('Streams at once from {name} over the period: the most at once in each {x}, the average, and the limit.', { name: esc(cur.name), x: (d.days > 14 ? V.t('day') : V.t('hour')) }) + '"></div><div class="st-tip cc-tip" hidden></div>' +
       grid(cur) + '</div></section>';
     box.innerHTML = html;
@@ -86,7 +89,8 @@
       box._resize = true;
       var rt;
       var onResize = function () { if (!document.documentElement.contains(box)) { window.removeEventListener('resize', onResize); return; } clearTimeout(rt); rt = setTimeout(function () { if (cache.data) draw(box, cache.data); }, 150); };
-      window.addEventListener('resize', onResize);
+      if (V._concResize) window.removeEventListener('resize', V._concResize);
+      window.addEventListener('resize', V._concResize = onResize);
     }
   }
 
@@ -98,7 +102,7 @@
       var day = dd % 7; // (Monday first)
       cells += '<div class="cc-gd">' + DAYS[day] + '</div>';
       for (var h = 0; h < 24; h++) {
-        var g = p.grid[day][h], peak = g[0], av = g[1], full = g[2];
+        var g = p.grid[day][h], peak = g[0], av = g[1], full = p.limit === 1 ? 0 : g[2];
         var a = peak ? 0.18 + 0.82 * Math.min(1, peak / top) : 0;
         var tip = DAYS[day] + ' ' + hourName(h) + ': ' + (peak ? V.t('up to {peak} at once, {avg} on average', { peak: peak, avg: avg(av) }) + (full ? V.t(', at the limit for') + ' ' + dur(full) : '') : V.t('nobody'));
         cells += '<div class="cc-c' + (full ? ' full' : '') + '" style="' + (peak ? '--a:' + a.toFixed(2) : '') + '" title="' + esc(tip) + '" role="img" aria-label="' + esc(tip) + '"></div>';
@@ -106,7 +110,7 @@
     }
     var hours = '<div></div>';
     for (var hh = 0; hh < 24; hh++) hours += '<div class="cc-gh">' + (hh % 6 === 0 ? esc(hourName(hh)) : '') + '</div>';
-    return '<h4 class="cc-sub">' + V.t('When it’s busiest') + ' <span class="dim">' + V.t('(your time; outlined: at the limit)') + '</span></h4><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><div class="cc-grid">' + hours + cells + '</div></div>';
+    return '<h4 class="cc-sub">' + V.t('When it’s busiest') + ' <span class="dim">' + (p.limit === 1 ? V.t('(your time)') : V.t('(your time; outlined: at the limit)')) + '</span></h4><div class="tbl-wrap" tabindex="0" role="group" aria-label="' + V.t('Table (scrolls sideways when it doesn’t fit)') + '"><div class="cc-grid">' + hours + cells + '</div></div>';
   }
 
   /** Bars: the most at once per hour (or per day for long periods); a line for the average; the limit dashed. */
@@ -129,7 +133,8 @@
       if (!s) return;
       s.peak = Math.max(s.peak, e.peak); s.sum += e.avg; s.n++; s.full += e.full; s.away += e.away;
     });
-    slots.forEach(function (s) { s.avg = byDay ? s.sum / 24 : s.sum; });
+    // (Today isn't over: by the hours there have been.)
+    slots.forEach(function (s) { s.avg = byDay ? s.sum / Math.max(1, Math.min(24, (d.now - s.t) / HOUR)) : s.sum; });
     var W = Math.max(280, el.clientWidth), H = 190, padL = 30, padR = 8, padT = 12, padB = 24;
     var max = Math.max(p.limit || 0, Math.max.apply(null, slots.map(function (s) { return s.peak; }).concat([1])));
     var top = Math.max(1, Math.ceil(max));
@@ -145,7 +150,7 @@
     slots.forEach(function (s, i) {
       if (!s.peak) return;
       var x = padL + i * slot + gap / 2, y1 = y(s.peak), hgt = Math.max(1, y(0) - y1), r = Math.min(4, bw / 2, hgt);
-      var cls = p.limit && s.peak >= p.limit ? 'cc-full' : 's1';
+      var cls = p.limit > 1 && s.peak >= p.limit ? 'cc-full' : 's1';
       svg += r >= 1 ? '<path class="' + cls + '" d="M' + x + ',' + (y1 + hgt) + 'V' + (y1 + r) + 'Q' + x + ',' + y1 + ' ' + (x + r) + ',' + y1 + 'H' + (x + bw - r) + 'Q' + (x + bw) + ',' + y1 + ' ' + (x + bw) + ',' + (y1 + r) + 'V' + (y1 + hgt) + 'Z"/>'
         : '<rect class="' + cls + '" x="' + x + '" y="' + y1 + '" width="' + bw + '" height="' + hgt + '"/>';
     });

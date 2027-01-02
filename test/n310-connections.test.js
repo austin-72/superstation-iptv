@@ -13,11 +13,11 @@ const ROOT = process.env.APP_ROOT || path.join(__dirname, '..'); // (another cop
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 6000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) return v; await wait(40); } };
-const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const freePort = () => require('./free-port')();
 
 /** max: { account: connections allowed }; how: 'refuse' (HTTP 458), or 'cut' (the oldest is cut off). */
 async function provider(files, max, how = 'refuse') {
-  let lag = 0; // (how long a connection that ended still counts, ms)
+  let lag = 0, slow = 3000; // (how long a connection that ended still counts, ms; how much of a film comes each tenth of a second)
   const gone = new Set(), acc = {}, of = (u) => acc[u] || (acc[u] = { open: new Set(), peak: 0, refused: 0, cut: 0, log: [] });
   const srv = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
@@ -51,14 +51,14 @@ async function provider(files, max, how = 'refuse') {
     res.writeHead(film && r ? 206 : 200, { 'Content-Type': film ? 'video/x-matroska' : 'video/mp2t', ...(film ? { 'Accept-Ranges': 'bytes', 'Content-Length': buf.length - o, ...(r ? { 'Content-Range': `bytes ${o}-${buf.length - 1}/${buf.length}` } : {}) } : {}) });
     if (req.method === 'HEAD') return res.end();
     // (A film's beginning at once, then slowly: reading all of it takes minutes, as a real one does.)
-    const first = 200000, step = film ? 3000 : 60000;
+    const first = 200000, step = () => (film ? slow : 60000);
     const push = (n) => { const e = Math.min(buf.length, o + n); res.write(buf.subarray(o, e)); o = e; if (o >= buf.length) { if (film) { res.end(); return false; } o = 0; } return true; };
     if (!push(first)) return;
-    const t = setInterval(() => { if (res.destroyed || !push(step)) clearInterval(t); }, 100);
+    const t = setInterval(() => { if (res.destroyed || !push(step())) clearInterval(t); }, 100);
     res.on('close', () => clearInterval(t));
   }).listen(0, '127.0.0.1');
   await new Promise((r) => srv.once('listening', r));
-  return { of, gone, port: srv.address().port, how: (h) => { how = h; }, lag: (ms) => { lag = ms; }, url: `http://127.0.0.1:${srv.address().port}`, close: () => { srv.closeAllConnections(); srv.close(); } };
+  return { of, gone, port: srv.address().port, how: (h) => { how = h; }, lag: (ms) => { lag = ms; }, slow: (n) => { slow = n; }, url: `http://127.0.0.1:${srv.address().port}`, close: () => { srv.closeAllConnections(); srv.close(); } };
 }
 
 function makeFiles(dir) {
@@ -179,7 +179,7 @@ test('the household’s evening: never more connections than each account allows
       assert.ok(await until(async () => (await free()).free, 8000));
       const dl = h.a.api('GET', `/api/download/${film.k}`).then(() => 'whole', () => 'broken off');
       assert.ok(await until(() => u2.open.size === 2));
-      assert.strictEqual((await free()).free, false);
+      assert.strictEqual((await h.a.api('GET', `/api/downloads/active?k=${h.film('u2', 'A').k}`)).body.free, false); // (another one; this one's being made already, and a second device shares it. 3.4.0)
       assert.ok(await h.b.play(h.chan('u2', 3)), u2.log.join(', '));
       assert.strictEqual(h.a.ended, false);
       assert.strictEqual(await dl, 'broken off');
@@ -510,7 +510,7 @@ test('a screen that shows "is using the connection" or an error isn’t counted 
   // A film that is over ("Are you still watching?" all night on a TV) neither; gone back in it, it is again.
   const ended = /  v\.addEventListener\('ended', function \(\) \{[\s\S]*?\n  \}\);/.exec(src)[0], on = {};
   ctx.v = { addEventListener: (n, f) => { on[n] = f; } }; ctx.self = Object.assign(p, { started: true, vod: true, duration: 100, position: 99, video: ctx.v, alt: 2, _heard() {}, _saveProgress() {}, _wakeLock() {} });
-  vm.runInContext(fn('PP._watching') + '\nself._watching = PP._watching;\n' + ended, ctx);
+  vm.runInContext(fn('PP._watching') + '\n' + fn('PP._over') + '\nself._watching = PP._watching; self._over = PP._over;\n' + ended, ctx);
   told.length = 0; on.ended();
   assert.deepStrictEqual(told, [null]);
   on.playing();

@@ -13,7 +13,7 @@ const { Dvr } = require('../lib/dvr');
 
 const hasFfmpeg = spawnSync(cfg.ffmpeg, ['-version']).status === 0;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(100); } return false; };
 
 /** A pretend provider: /live/1.ts sends an MPEG-TS stream at about real speed; ?drop=1 cuts it after a moment. */

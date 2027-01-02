@@ -5,6 +5,9 @@
 'use strict';
 (function () {
   var st = null, gotAt = 0, pid = '', warned = {}, endShown = null;
+  var cut = null, here = false; // (what was playing, or to be played, when time was up: { it, pid, at }; and a grown-up's PIN is being typed on this screen)
+  var wasOn = function () { return cut && S.profile && cut.pid === S.profile.id && Date.now() - cut.at < 30 * 60e3 && !(V.watch && V.watch.it) ? cut.it : null; };
+  var goOn = function () { var it = wasOn(); cut = null; if (it) V.play(it); };
 
   var fmtMin = function (m) {
     m = Math.max(0, Math.round(m));
@@ -33,28 +36,43 @@
     // (The limit taken away — the rule switched off while "That's all for today" was up: that screen goes too.)
     if (!limited()) { warned = {}; closeEnd(); draw(); return st; }
     // Warnings: 5 and 1 minute(s) left (again after more time was given).
-    if (s.left !== null && !s.blocked) {
+    if (s.left !== null && !s.blocked && !lastBit()) {
       if (s.left > 5) warned = {};
       [5, 1].forEach(function (n) {
         if (s.left <= n && !warned[n] && (V.watch && V.watch.it || n === 5)) {
           warned[n] = true;
-          V.toast((n === 1 ? V.t('1 minute') : V.t('5 minutes')) + (s.reason === 'bedtime' ? ' ' + V.t('until bedtime.') : ' ' + V.t('of TV left today.')) + (n === 1 ? ' ' + V.t('Time to say goodbye!') : ''), { ms: 9000, action: !s.asked ? { label: V.t('Ask for more time'), fn: V.screenTime.ask } : null });
+          V.toast((n === 1 ? V.t('1 minute') : V.tn(Math.max(1, Math.ceil(s.left)), '{n} minute', '{n} minutes')) + (s.reason === 'bedtime' ? ' ' + V.t('until bedtime.') : ' ' + V.t('of TV left today.')) + (n === 1 ? ' ' + V.t('Time to say goodbye!') : ''), { ms: 9000, action: !s.asked ? { label: V.t('Ask for more time'), fn: V.screenTime.ask } : null });
         }
         if (s.left <= n) warned[n] = true;
       });
     }
-    if (s.granted) { V.toast(V.t('You’ve got {fmtMin} more today.', { fmtMin: fmtMin(s.granted) }), { ms: 8000 }); closeEnd(); }
+    // (3.4.0: and on with what was cut off, in a press.)
+    if (s.granted) { V.toast(V.t('You’ve got {fmtMin} more today.', { fmtMin: fmtMin(s.granted) }), { ms: here || !wasOn() ? 8000 : 20000, action: !here && wasOn() ? { label: V.t('Resume'), fn: goOn } : null }); closeEnd(); }
     if (s.declined) V.toast(V.t('Not today, sorry — no more time.'), { ms: 8000 });
     if (s.blocked) {
-      var watching = V.watch && V.watch.it || V.multiview && V.multiview.active;
+      var casting = V.castBar && V.castBar(); // (on a Chromecast, sent there from here)
+      var watching = V.watch && V.watch.it || V.multiview && V.multiview.active || casting;
       if (s.stop || watching || !was || !was.blocked) {
-        if (V.watch && V.watch.it) V.closePlayer();
+        if (casting) V.castStop();
+        if (V.watch && V.watch.it) { cut = { it: V.watch.it, pid: S.profile.id, at: Date.now() }; V.closePlayer(); }
         if (V.multiview && V.multiview.active && /^#\/multiview/.test(location.hash)) V.router.go('#/home');
         if (s.stop || watching || (was && was.limited && !was.blocked)) showEnd();
       }
     } else closeEnd();
     draw();
     return st;
+  }
+
+  /** Nearly up, and the film or the episode ends soon after: seen to its end, when the parent allows that (Admin → Profiles: once a day). 3.4.0 */
+  var bit = false;
+  function lastBit() {
+    var w = V.watch && V.watch.it, p = V.player;
+    if (bit || !limited() || !st.finish || st.blocked || st.left === null || st.left > 2 || !w || (w.t !== 'movie' && w.t !== 'episode') || !p || !p.vod || !(p.duration > 0)) return false;
+    var need = Math.ceil((p.duration - p.position) / 60 / (p.video && p.video.playbackRate || 1));
+    if (!(need > st.left) || need - st.left > st.finish) return false;
+    bit = true;
+    V.api('/api/screentime/finish', { body: { minutes: need } }).then(function (s) { bit = false; apply(s); if (s.given) V.toast(V.t('You can watch this one to the end.'), { ms: 8000 }); }, function () { bit = false; });
+    return true;
   }
 
   // ------------------------------------------------------------ notes on Home and in the player
@@ -150,21 +168,43 @@
     return V.dialog({
       title: V.t('Ask for more time'),
       body: '<p class="dim">' + V.t('The admin sees it straight away and can say yes from any device.') + '</p>' +
-        '<div class="chips st-ask-m" role="group" aria-label="' + V.t('How much more') + '">' + [15, 30, 60].map(function (m, i) { return '<label class="chip-check"><input type="radio" name="stm" value="' + m + '"' + (i === 1 ? ' checked' : '') + '><span>' + fmtMin(m) + '</span></label>'; }).join('') + '</div>' +
+        '<div class="chips st-ask-m" role="group" aria-label="' + V.t('How much more') + '">' + [15, 30, 60].map(function (m, i) { return '<label class="chip-check"><input type="radio" name="stm" value="' + m + '"' + (i === 1 ? ' checked autofocus' : '') + '><span>' + fmtMin(m) + '</span></label>'; }).join('') + '</div>' +
         '<label class="field"' + (kid() ? ' hidden' : '') + '><span>' + V.t('Why? (optional)') + '</span><input class="input" data-note maxlength="200" placeholder="' + V.t('Just the end of this episode') + '"></label>',
-      actions: [{ label: V.t('Cancel'), value: false }, { label: V.t('Ask'), primary: true, fn: function (d) {
-        var m = V.$('[name=stm]:checked', d);
-        return V.api('/api/screentime/ask', { body: { minutes: m ? +m.value : 30, note: V.$('[data-note]', d).value } }).then(function (s) { apply(s); V.toast(V.t('Asked. You’ll see the answer here.')); return true; });
+      // (3.4.0: the grown-up beside them says yes right here, with their PIN: their phone was needed for it, or the whole of Admin.)
+      actions: [{ label: V.t('Cancel'), value: false }, { label: V.t('A grown-up is here'), fn: function (d, finish) { finish({ pin: minutes(d) }); return false; } }, { label: V.t('Ask'), primary: true, fn: function (d) {
+        return V.api('/api/screentime/ask', { body: { minutes: minutes(d), note: V.$('[data-note]', d).value } }).then(function (s) { apply(s); V.toast(V.t('Asked. You’ll see the answer here.')); return true; });
       } }],
-    }).then(function (v) { return !!v; });
+    }).then(function (v) { return v && v.pin ? withPin(v.pin) : !!v; });
+  }
+  var minutes = function (d) { var m = V.$('[name=stm]:checked', d); return m ? +m.value : 30; };
+  /** More time with a grown-up's PIN, on this screen: what was cut off goes on by itself. → true once it's given. */
+  function withPin(m, error) {
+    var g = ((S.boot || {}).profiles || []).filter(function (p) { return p.admin; })[0] || S.profile;
+    return V.pinPad(g, error, { title: V.t('A grown-up’s PIN for {fmtMin} more', { fmtMin: fmtMin(m) }) }).then(function (pin) {
+      if (!pin) return false;
+      here = true;
+      return V.api('/api/screentime/ask', { body: { minutes: m, pin: pin } }).then(function (s) { apply(s); setTimeout(function () { here = false; }, 3000); goOn(); return true; }, function (e) {
+        here = false;
+        if (e.status === 403 || e.status === 429) return withPin(m, e.message);
+        V.fail(e);
+        return false;
+      });
+    });
   }
 
   // ------------------------------------------------------------ playing while time is up: the screen instead
   var origPlay = V.play;
   V.play = function (it) {
-    if (limited() && st.blocked && it) { showEnd(); return; }
+    var self = this, args = arguments;
+    // (3.4.0: known since a while ago — the tablet slept, and it's tomorrow: asked first. "That's all for today" at breakfast.)
+    if (limited() && st.blocked && it && Date.now() - gotAt > 20e3) { gotAt = Date.now(); load().then(function () { V.play.apply(self, args); }); return; }
+    if (limited() && st.blocked && it) { cut = { it: it, pid: S.profile.id, at: Date.now() }; showEnd(); return; }
     return origPlay.apply(this, arguments);
   };
+  // (3.4.0: trailers too: a child went on with those.)
+  var origTrailer = V.playTrailer, origTrailers = V.routes.trailers, over = function () { if (!(limited() && st.blocked)) return false; showEnd(); return true; };
+  V.playTrailer = function () { if (!over()) return origTrailer.apply(this, arguments); };
+  V.routes.trailers = function () { if (over()) { V.router.go('#/home', true); return; } return origTrailers.apply(this, arguments); };
   V.on('screentime', function (d) {
     if (d && d.ask) return askedAdmin(d.ask);
     if (d && d.answered) return closeAsk(d.answered);
@@ -184,6 +224,7 @@
     if (V.canManage()) V.api('/api/admin/screentime/pending').then(function (list) { list.forEach(askedAdmin); }).catch(function () {});
   });
   setInterval(function () { if (limited() && document.visibilityState !== 'hidden') load(); }, 60e3);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && limited() && Date.now() - gotAt > 20e3) load(); });
   // (A playback refusal from the server says why: show the screen.)
   V.on('stopped', function () { draw(); });
   V.on('playing', function () { setTimeout(draw, 50); });
@@ -202,6 +243,7 @@
     t.innerHTML = '<span>' + V.icon('clock') + ' <b>' + V.esc(a.name) + '</b> ' + V.t('asks for {fmtMin} more', { fmtMin: V.esc(fmtMin(a.minutes)) }) + (a.note ? ': “' + V.esc(a.note) + '”' : '') + '</span>' +
       '<button class="toast-act" data-give>' + V.t('Give {fmtMin}', { fmtMin: V.esc(fmtMin(a.minutes)) }) + '</button><button class="toast-act" data-no>' + V.t('Not today') + '</button><button class="toast-x" aria-label="' + V.t('Answer later') + '">' + V.icon('x') + '</button>';
     asks[a.id] = t;
+    if (V.systemNote) V.systemNote(V.t('{name} asks for {fmtMin} more', { name: a.name, fmtMin: fmtMin(a.minutes) }), { body: a.note || '', tag: 'screentime:' + a.id }, S.profile.admin ? '#/children' : '#/admin');
     var busy = false;
     var go = function (ok) {
       if (busy) return;
@@ -282,6 +324,7 @@
       '<label class="field"><span>' + V.t('Rules for') + '</span><select class="input" data-st-mode><option value="same"' + (r.mode === 'same' ? ' selected' : '') + '>' + V.t('Every day the same') + '</option><option value="week"' + (r.mode === 'week' ? ' selected' : '') + '>' + V.t('School days and weekends') + '</option><option value="each"' + (r.mode === 'each' ? ' selected' : '') + '>' + V.t('Each day of the week') + '</option></select></label>' +
       '<div class="st-days">' + groupsHtml(r.mode, r.days) + '</div>' +
       '<p class="dim small">' + V.t('Leave the times empty for no bedtime. Bedtime lasts until the “allowed from” time (06:00 if empty).') + '</p>' +
+      '<label class="field"><span>' + V.t('When time is up in the middle of a film or an episode (once a day)') + '</span><select class="input" data-st-fin>' + [0, 5, 10, 15, 30].map(function (n) { return '<option value="' + n + '"' + (n === (r.finish || 0) ? ' selected' : '') + '>' + (n ? V.t('Up to {n} min more to finish it', { n: n }) : V.t('It stops there')) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>' + V.t('Time zone') + '</span>' + tzField(r.tz || '', tz) + '</label>' +
       '<p class="dim small">' + V.t('Saved with the profile’s other limits (<b>Save changes</b> below).') + '</p>' +
       (s.limited ? '<div class="st-today"><h4>' + V.t('Today') + '</h4><p>' + V.esc(V.t('{len} watched', { len: fmtMin(s.used) }) + (s.extra ? ' ' + V.t('(with {fmtMin} extra)', { fmtMin: fmtMin(s.extra) }) : '') + ' · ' + leftText(Object.assign({}, s, { nextAtText: s.nextAtText }))) + '</p>' +
@@ -292,7 +335,7 @@
   var readRule = function (box) {
     var mode = V.$('[data-st-mode]', box).value;
     var day = function (key) { var el = V.$('[data-day="' + key + '"]', box); if (!el) return null; var lim = V.$('[data-f=limit]', el).value; return { limit: lim === '' ? null : +lim, from: V.$('[data-f=from]', el).value, to: V.$('[data-f=to]', el).value }; };
-    var r = { on: V.$('[data-st-on]', box).checked, mode: mode, tz: V.$('[data-st-tz]', box).value.trim() };
+    var r = { on: V.$('[data-st-on]', box).checked, mode: mode, tz: V.$('[data-st-tz]', box).value.trim(), finish: +V.$('[data-st-fin]', box).value };
     if (mode === 'same') r.same = day('same');
     else if (mode === 'week') { r.school = day('school'); r.weekend = day('weekend'); }
     else r.days = DAYS.map(function (n, i) { return day(String(i)); });
@@ -372,5 +415,12 @@
     }).catch(function () {});
   }
 
-  V.screenTime = { state: function () { return st; }, load: load, ask: ask, limited: limited, showEnd: showEnd, fmt: fmtMin };
+  /** Something has ended, with a minute left at most: that's all for today, now. (3.4.0) */
+  function thatsIt() {
+    if (!limited() || st.blocked || st.left === null || st.left > 1) return false;
+    V.closePlayer(); showEnd();
+    return true;
+  }
+
+  V.screenTime = { thatsIt: thatsIt, state: function () { return st; }, load: load, ask: ask, limited: limited, over: function () { return limited() && !!st.blocked; }, showEnd: showEnd, fmt: fmtMin };
 })();

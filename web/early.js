@@ -3,6 +3,11 @@
 /* (3.1.1) The font in one file for each weight, where the one that holds them all is drawn wrong: Chrome before 79 (TVs up to
    2020 or so), a PlayStation, and any other that was found to (compat.js): web/css/p28.css. */
 (function(){try{var u=navigator.userAgent,m=/Chrom(?:e|ium)\/(\d+)/.exec(u);if(/PlayStation/.test(u)||m&&+m[1]<79||localStorage.getItem('ip.font')==='plain')document.documentElement.className+=' plain-font'}catch(e){}})();
+/* (3.4.0) The look this device had last (themes.js), on before anything is drawn: the page began dark, and a light look came with
+   the app's script, seconds later on a phone that had been away: a flash at every start. ("Match my device": only when it fits.) */
+(function(){try{var p=JSON.parse(localStorage.getItem('ip.paint')||'null'),r=document.documentElement,k,m;if(!p||!p.c||p.auto&&matchMedia('(prefers-color-scheme: light)').matches===!!p.dark)return;
+for(k in p.c)r.style.setProperty('--'+k,p.c[k]);r.style.colorScheme=p.dark?'dark':'light';if(!p.dark)r.className+=' theme-light';m=document.querySelector('meta[name=theme-color]');if(m)m.content=p.c.bg}catch(e){}})();
+if(navigator.standalone)document.documentElement.className+=' ios-app'; /* (installed on an iPhone or iPad: p29.css) */
 /* (3.0.10) A device that goes straight back into its profile (main.js: "again"): what the app asks the server first is asked
    now, side by side, while the app itself is still being fetched and read (seconds on a TV) — it was one thing after
    another: who's here, then their data, then the catalogue. Taken by the app when it gets there: core.js V.askedAhead. */

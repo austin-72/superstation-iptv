@@ -84,7 +84,7 @@ function person(h, pid, o = {}) {
     },
   };
   const S = { profile: { id: pid }, settings: {}, boot: { profiles: h.profiles } };
-  const w = { V, S, Math, Date, JSON, Promise, Object, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, navigator: {}, location: { hash: '' }, innerWidth: 390, document: { body, createElement: node, querySelector: () => null, addEventListener() {}, documentElement: node() } };
+  const w = { V, S, Math, Date, JSON, Promise, Object, setTimeout: (f, ms) => { const t = setTimeout(f, ms); if (ms > 30000) t.unref(); return t; }, clearTimeout, setInterval: () => 0, clearInterval() {}, navigator: {}, location: { hash: '' }, innerWidth: 390, document: { body, createElement: node, querySelector: () => null, addEventListener() {}, documentElement: node() } };
   w.window = w; vm.createContext(w); vm.runInContext(read('web/js/social.js'), w, { filename: 'social.js' });
   const page = { pid, V, S, pl, video, toasts, boxes, body, vp, emit: (n, d) => (on[n] || []).forEach((f) => f(d)), ask: () => body.children.concat(vp.children).find((x) => /^ask/.test(x.className || '')), press: (box, what) => box.onclick({ stopPropagation() {}, target: { closest: (s) => (s === what ? {} : null) } }) };
   h.pages.push(page);

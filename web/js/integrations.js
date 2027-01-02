@@ -14,7 +14,7 @@
     var list = ext(p).filter(function (x) { return x.el && x.el.parentNode === v; }); // (a reload took the old ones off)
     p._extSubs = list;
     // (Kept, so a reload — a jump in a converted stream, a new quality — puts it back with the times moved right.)
-    if (!hidden) p._extKeep = { k: p.it && p.it.k, url: url, label: label, lang: lang };
+    if (!hidden) { p._extKeep = { k: p.it && p.it.k, url: url, label: label, lang: lang }; if (V.foundSub && !/^blob:/.test(url)) V.foundSub.note(p.it, { u: url, l: label, s: lang }); } // (and the next time: trackmem.js. Not one kept with a download: it has that itself)
     // (The same file at a new address — its timing was corrected — takes the old one's place.)
     var fileOf = function (u) { return String(u).split('?')[0]; };
     var have = list.filter(function (x) { return fileOf(x.url) === fileOf(url); })[0];
@@ -27,6 +27,8 @@
       tr.src = subUrl(p, url);
       tr.setAttribute('data-ext', '1');
       v.appendChild(tr);
+      // (Cleared away on the server since: others may be looked for.)
+      if (tr.addEventListener) tr.addEventListener('error', function () { if (tr.parentNode === v && have && have.el === tr) { dropExt(p, have); if (V.foundSub) V.foundSub.note(p.it, null); } });
       have = { url: url, label: label, lang: lang, el: tr, k: p.it && p.it.k };
       list.push(have);
     }
@@ -45,10 +47,10 @@
     p._extSubs = list;
     if (!list.length) return;
     var v = p.video;
-    var hideExt = function () { list.forEach(function (x) { if (x.el.track) x.el.track.mode = 'disabled'; }); p._extOn = null; p._extKeep = null; };
-    var items = out.subs ? out.subs.items.filter(function (x) { return !list.some(function (e) { return e.label === x.label; }); }).map(function (x) { var fn = x.fn; return { label: x.label, on: x.on && !p._extOn, fn: function () { hideExt(); fn(); } }; }) : [{ label: V.t('Off'), on: !p._extOn, fn: hideExt }];
+    var hideExt = function () { list.forEach(function (x) { if (x.el.track) x.el.track.mode = 'disabled'; }); p._extOn = null; p._extKeep = null; if (V.foundSub) V.foundSub.note(p.it, null); };
+    var items = out.subs ? out.subs.items.filter(function (x) { return !list.some(function (e) { return e.label === x.label; }); }).map(function (x) { var fn = x.fn; return Object.assign({}, x, { on: x.on && !p._extOn, fn: function () { hideExt(); fn(); } }); }) : [{ label: V.t('Off'), on: !p._extOn, fn: hideExt }];
     list.forEach(function (e) {
-      items.push({ label: e.label, on: p._extOn === e.url, fn: function () { for (var j = 0; j < v.textTracks.length; j++) v.textTracks[j].mode = (e.el.track ? v.textTracks[j] === e.el.track : v.textTracks[j].label === e.label) ? 'showing' : 'disabled'; p._extOn = e.url; p._extKeep = { k: p.it && p.it.k, url: e.url, label: e.label, lang: e.lang }; } });
+      items.push({ label: e.label, on: p._extOn === e.url, lang: e.lang, ext: true, fn: function () { for (var j = 0; j < v.textTracks.length; j++) v.textTracks[j].mode = (e.el.track ? v.textTracks[j] === e.el.track : v.textTracks[j].label === e.label) ? 'showing' : 'disabled'; p._extOn = e.url; p._extKeep = { k: p.it && p.it.k, url: e.url, label: e.label, lang: e.lang }; if (V.foundSub) V.foundSub.note(p.it, { u: e.url, l: e.label, s: e.lang }); } });
     });
     out.subs = { value: p._extOn ? (list.filter(function (e) { return e.url === p._extOn; })[0] || {}).label : out.subs ? out.subs.value : V.t('Off'), items: items };
   };
@@ -129,6 +131,8 @@
         b.disabled = true;
         V.api('/api/opensubs/get', { body: { id: b.dataset.f, fileId: b.dataset.f, k: it.k, dur: dur, alt: p.alt } }).then(function (g) {
           V.addExtSub(p, g.url, subLabel(b.dataset.l, b.dataset.s), b.dataset.l);
+          var what = b.parentNode && b.parentNode.dataset && b.parentNode.dataset.kind;
+          if (p._notePick) p._notePick('subs', { title: what === 'sdh' ? 'SDH' : '', label: subLabel(b.dataset.l, b.dataset.s), lang: b.dataset.l, forced: what === 'foreign', ext: true }); // (the next episode's are looked for too: trackmem.js)
           p._extAuto = null; // (picked by hand: never swapped for another automatically)
           var d = body.closest('dialog'); if (d && d._finish) d._finish(null);
           if (g.warn) V.toast(V.t('These may be the wrong subtitles.') + ' ' + V.tm(g.warn), { ms: 9000 });
@@ -148,6 +152,11 @@
 
   // ------------------------------------------------------------ subtitles made from the film's sound (lib/subgen.js)
   var genLabel = function (lang) { return (lang ? V.langName(lang) || lang : V.t('Spoken language')) + ' ' + V.t('(made here)'); };
+  /** How far a job is, in words; '' when there's none going on. */
+  var genWords = function (r) {
+    var mins = function (s) { var m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }; // (rounded first: 7170 s said "1 h 60 min")
+    return { queued: r.ahead ? V.t('Waiting for {count} to be done first.', { count: V.plural(r.ahead, 'other title') }) : V.t('About to start.'), waiting: V.t('Waiting for a free connection to the provider.'), audio: V.t('Listening to it…') + ' ' + (r.secs ? mins(r.secs) + ' ' + V.t('heard so far.') : ''), writing: V.t('Writing the subtitles…') + ' ' + (r.pct ? r.pct + '%' : '') }[r.state] || '';
+  };
   /**
    * In "Find subtitles": have the server write subtitles from the sound, when it has a speech-to-text program and
    * the admin lets this profile ask. Returns what stops its checking (the dialog closed).
@@ -155,12 +164,10 @@
   V.subGenPanel = function (p, box) {
     var it = p.it, timer = null, gone = false;
     if (!S.settings.subGen || !it || (it.t !== 'movie' && it.t !== 'episode')) return null;
-    var mins = function (s) { var m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }; // (rounded first: 7170 s said "1 h 60 min")
     var draw = function (r) {
       if (gone) return;
       clearTimeout(timer);
-      var busy = r.state === 'queued' || r.state === 'waiting' || r.state === 'audio' || r.state === 'writing';
-      var what = { queued: r.ahead ? V.t('Waiting for {count} to be done first.', { count: V.plural(r.ahead, 'other title') }) : V.t('About to start.'), waiting: V.t('Waiting for a free connection to the provider.'), audio: V.t('Listening to it…') + ' ' + (r.secs ? mins(r.secs) + ' ' + V.t('heard so far.') : ''), writing: V.t('Writing the subtitles…') + ' ' + (r.pct ? r.pct + '%' : '') }[r.state] || '';
+      var what = genWords(r), busy = !!what;
       box.innerHTML = '<h3 class="os-gen-h">' + V.t('Made from the sound') + '</h3>' +
         (r.state === 'done' ? '<button class="btn ghost block os-pick" data-gen-show><b>' + V.esc(genLabel(r.lang)) + '</b> <span class="dim small">' + V.t('written by this server from what’s said · timing and words won’t be perfect') + '</span></button>' + (S.profile.admin ? '<button class="linkish small" data-gen-del>' + V.t('Delete these and start over') + '</button>' : '')
           : busy ? '<p class="os-gen-st" role="status"><span class="spinner sm"></span> ' + V.esc(what) + ' <span class="dim small">' + V.t('You can close this and keep watching: a note arrives when they’re ready.') + '</span></p>' + (r.mine || S.profile.admin ? '<button class="linkish small" data-gen-del>' + V.t('Stop') + '</button>' : '')
@@ -194,6 +201,26 @@
       if (r.state === 'done' && p.it === it && V.watch.it === it) V.addExtSub(p, r.url, genLabel(r.lang), r.lang || 'und', false, true);
     }).catch(function () {});
   });
+  // While they're being made, how far along is in the Subtitles menu too: it was behind "Find subtitles" only. (3.4.0)
+  V.ccMenuExtras = (function (prev) {
+    return function (p, main, pages) {
+      if (prev) prev(p, main, pages);
+      var it = p.it;
+      if (!S.settings.subGen || !it || (it.t !== 'movie' && it.t !== 'episode')) return;
+      var g = p._gen && p._gen.k === it.k ? p._gen : (p._gen = { k: it.k, at: 0, what: '' });
+      if (Date.now() - g.at > 4000) {
+        g.at = Date.now();
+        V.api('/api/subgen?k=' + encodeURIComponent(it.k)).then(function (r) {
+          var was = g.what;
+          g.what = genWords(r);
+          if (p._gen !== g || (!was && !g.what)) return;
+          if (was !== g.what) p._menuRefresh();
+          if (g.what) { clearTimeout(g.t); g.t = setTimeout(function () { if (p._gen === g) p._menuRefresh(); }, 5000); } // (only while the menu is open)
+        }, function () {});
+      }
+      if (g.what) main.push({ label: g.what.replace(/ ?\d+%$/, ''), value: (/\d+%$/.exec(g.what) || [''])[0], icon: 'cc', fn: function () { V.findSubtitles(p); } });
+    };
+  })(V.ccMenuExtras);
   // (Just finished, while it's playing: there straight away.)
   V.on('subgen', function (d) {
     var p = V.player;
@@ -227,19 +254,20 @@
   V.on('playing', function (it) {
     // (A new title: the at-most-two swaps, the auto-fetched mark and the retry are this title's, not the last one's.)
     if (V.player) { V.player._extSwaps = 0; V.player._extAuto = null; V.player._subsAgain = null; }
-    if (!it || (it.t !== 'movie' && it.t !== 'episode') || !(S.settings.subtitles || S.settings.opensubtitles) || !V.pref('autoFetchSubs')) return;
+    if (!it || (it.t !== 'movie' && it.t !== 'episode') || !(S.settings.subtitles || S.settings.opensubtitles)) return;
     // (While this title plays, however often it's loaded again: by the player's own count, a first copy that didn't
     // start, or one jump in a converted film, and subtitles were never looked for. 3.0.9)
     var p = V.player, run = p._subsRun = {};
     var still = function () { return p._subsRun === run && V.watch.it === it; };
-    var lang = function () { return (V.pref('subLang') || ((S.profile && S.profile.langs) || S.settings.defaultLangs || ['en'])[0] || 'en').slice(0, 2); };
+    var lang = function () { return (V.lang2 && p._subLang && V.lang2(p._subLang())) || 'en'; };
     var wanted = function () {
       var cur = p._fileTracks && (p._fileTracks.audio || [])[p.audioTrack || 0];
       if (p._subsWanted && !p._subsWanted(cur && cur.lang)) return false;
       return !hasSubsIn(p, lang());
     };
     var tryFetch = function (costly) {
-      return V.api('/api/opensubs/auto', { body: { k: it.k, lang: lang(), costly: costly, dur: durOf(p), alt: p.alt } }).then(function (r) {
+      var m = p._pick || {}; // (the kind picked for the last episode, when that was picked)
+      return V.api('/api/opensubs/auto', { body: { k: it.k, lang: lang(), costly: costly, dur: durOf(p), alt: p.alt, hi: m.r === 1 || undefined, kind: m.x && m.r === 2 ? 'foreign' : undefined } }).then(function (r) {
         if (r && r.url && still() && wanted()) {
           V.addExtSub(p, r.url, subLabel(r.lang, r.from), r.lang);
           p._extAuto = r.id || tokenOf(r.url); // (fetched without being asked: swapped for another if it turns out not to match)
@@ -254,9 +282,12 @@
     setTimeout(function first() {
       if (!still()) return;
       if (!p.started) { setTimeout(first, 5000); return; } // (not known yet what the file itself has)
-      if (!wanted()) return;
+      // (3.4.0: or the last episode's were found online, by hand or not: this one's are too. Each had to be looked for again.)
+      var asked = !!(p._pick && p._pick.x);
+      if (!(asked || V.pref('autoFetchSubs')) || !wanted()) return;
       tryFetch(false).then(function (got) {
         if (got) return;
+        if (asked && p.osd && still()) p.osd(V.t('No subtitles found that match this video'), 3000);
         var waited = 0;
         var tick = setInterval(function () {
           if (!still()) { clearInterval(tick); return; }
@@ -273,7 +304,7 @@
 
   // ------------------------------------------------------------ wrong or mistimed subtitles
   var shownExt = function (p) { var l = (p._extSubs || []).filter(function (x) { return x.url === p._extOn && tokenOf(x.url); })[0]; return l || null; };
-  var dropExt = function (p, e) { if (e.el) e.el.remove(); p._extSubs = (p._extSubs || []).filter(function (x) { return x !== e; }); if (p._extOn === e.url) p._extOn = null; if (p._extKeep && p._extKeep.url === e.url) p._extKeep = null; if (p._menuRefresh) p._menuRefresh(); };
+  var dropExt = function (p, e) { if (e.el) e.el.remove(); p._extSubs = (p._extSubs || []).filter(function (x) { return x !== e; }); if (p._extOn === e.url) p._extOn = null; if (p._extKeep && p._extKeep.url === e.url) { p._extKeep = null; if (V.foundSub) V.foundSub.note(p.it, null); } if (p._menuRefresh) p._menuRefresh(); };
   /** "These are the wrong subtitles": told to the server (never fetched for this title again), and the next best tried. */
   V.subsWrong = function (p) {
     var e = shownExt(p), it = p.it;
@@ -420,7 +451,8 @@
     V.api('/api/speedtest/targets').then(function (t) {
       targets = t;
       var sel = V.$('[data-list]', body);
-      sel.innerHTML = t.length ? t.map(function (x) { return '<option value="' + V.esc(x.id) + '">' + V.esc(x.name) + (x.busy ? ' ' + V.t('(all connections in use)') : '') + '</option>'; }).join('') : '<option value="">' + V.t('No lists to test') + '</option>';
+      sel.innerHTML = t.length ? t.map(function (x) { return '<option value="' + V.esc(x.id) + '">' + V.esc(x.name) + (x.busy ? ' ' + V.t('(all connections in use)') : '') + '</option>'; }).join('') + (t.length > 1 ? '<option value="*">' + V.t('All of them, one after another') + '</option>' : '') : '<option value="">' + V.t('No lists to test') + '</option>';
+      if (opts.all && t.length > 1) sel.value = '*';
       var cur = V.watch && V.watch.it ? V.watch.it.src : '';
       if (cur && t.some(function (x) { return x.id === cur; })) sel.value = cur;
     }).catch(function () {});
@@ -452,27 +484,40 @@
       }).then(function () {
         var id = V.$('[data-list]', body).value;
         var t = targets.filter(function (x) { return x.id === id; })[0];
-        if (!t) return;
-        row('prov', V.t('From {name}', { name: t.name }), spin);
-        if (t.busy) { row('prov', V.t('From {name}', { name: t.name }), V.t('not tested — every connection is in use right now')); return; }
-        // (A list behind the stream relay: this device mustn't contact the provider itself — the server measures.)
-        return ((S.settings.relayLists || []).indexOf(t.id) >= 0 ? Promise.reject(new Error('relay')) : directProbe(t)).then(function (x) {
-          out.prov = mbps(x.bytes, x.ms);
-          row('prov', V.t('From {name} (straight to this device)', { name: t.name }), V.num(out.prov) + ' ' + V.t('Mbit/s · first byte after {ttfb} ms', { ttfb: x.ttfb }));
-        }, function () {
-          return V.api('/api/speedtest/provider', { body: { list: id } }).then(function (r) {
-            if (!r.ok) { row('prov', V.t('From {name}', { name: t.name }), V.esc(V.tm(r.error) || V.t('failed'))); return; }
-            out.prov = r.mbps;
-            out.provByServer = true;
-            row('prov', V.t('From {name} (measured by the server)', { name: t.name }), V.num(r.mbps) + ' ' + V.t('Mbit/s · first byte after {ttfb} ms', { ttfb: r.ttfb }));
+        if (id !== '*') return t ? one(t, 'prov') : null;
+        // (3.4.0: which of several is the slow one took opening this once for each. One at a time: each account has its own connection, this device one line.)
+        out.all = [];
+        return targets.reduce(function (p, x, n) {
+          var t0;
+          return p.then(function () { out.prov = undefined; t0 = Date.now(); return one(x, 'prov' + n); }).then(function () {
+            if (out.prov !== undefined) out.all.push({ name: x.name, n: out.prov });
+            return new Promise(function (ok) { setTimeout(ok, n < targets.length - 1 ? Math.max(0, 4200 - (Date.now() - t0)) : 0); }); // (the server takes one test every four seconds)
           });
-        });
+        }, Promise.resolve()).then(function () { out.all.sort(function (a, b) { return b.n - a.n; }); out.prov = out.all.length ? out.all[0].n : undefined; });
       }).then(function () {
         var limit = Math.min(out.down || 0, out.prov === undefined ? Infinity : out.prov);
         var vd = verdict(limit === Infinity ? out.down : limit);
-        V.$('.st-verdict', body).innerHTML = '<b class="' + vd.c + '">' + V.esc(vd.t) + '</b>' + (out.prov === undefined ? '<br><small class="dim">' + V.t('That’s from this server; the provider couldn’t be tested, so it may still be the slow part.') + '</small>' : '') + (out.provByServer ? '<br><small class="dim">' + V.t('This provider doesn’t let web pages read its streams directly, so the server measured it. Streams from it may go through the server on this device.') + '</small>' : '') +
+        var best = out.all && out.all.length > 1 ? out.all[0] : null, worst = best && out.all[out.all.length - 1];
+        V.$('.st-verdict', body).innerHTML = '<b class="' + vd.c + '">' + V.esc(vd.t) + '</b>' + (best ? '<br><small>' + V.esc(V.t('The quickest is {best} ({x} Mbit/s), the slowest {worst} ({y} Mbit/s).', { best: best.name, x: V.num(best.n), worst: worst.name, y: V.num(worst.n) })) + '</small>' : '') + (out.prov === undefined ? '<br><small class="dim">' + V.t('That’s from this server; the provider couldn’t be tested, so it may still be the slow part.') + '</small>' : '') + (out.provByServer && !out.all ? '<br><small class="dim">' + V.t('This provider doesn’t let web pages read its streams directly, so the server measured it. Streams from it may go through the server on this device.') + '</small>' : '') +
           (out.prov !== undefined && out.prov < out.down / 2 ? '<br><small class="dim">' + V.t('The provider is the slow part, not your network.') + '</small>' : out.down < 8 && out.ping > 150 ? '<br><small class="dim">' + V.t('This device is a long way from the server (or on a slow network).') + '</small>' : '');
       }).catch(function (e) { V.$('.st-verdict', body).innerHTML = '<span class="err">' + V.esc(V.tm(e.message)) + '</span>'; }).then(function () { running = false; return false; });
+      // One provider: straight to this device when it can, else by the server.
+      function one(t, k) {
+        row(k, V.t('From {name}', { name: t.name }), spin);
+        if (t.busy) { row(k, V.t('From {name}', { name: t.name }), V.t('not tested — every connection is in use right now')); return; }
+        // (A list behind the stream relay: this device mustn't contact the provider itself — the server measures.)
+        return ((S.settings.relayLists || []).indexOf(t.id) >= 0 ? Promise.reject(new Error('relay')) : directProbe(t)).then(function (x) {
+          out.prov = mbps(x.bytes, x.ms);
+          row(k, V.t('From {name} (straight to this device)', { name: t.name }), V.num(out.prov) + ' ' + V.t('Mbit/s · first byte after {ttfb} ms', { ttfb: x.ttfb }));
+        }, function () {
+          return V.api('/api/speedtest/provider', { body: { list: t.id } }).then(function (r) {
+            if (!r.ok) { row(k, V.t('From {name}', { name: t.name }), V.esc(V.tm(r.error) || V.t('failed'))); return; }
+            out.prov = r.mbps;
+            out.provByServer = true;
+            row(k, V.t('From {name} (measured by the server)', { name: t.name }), V.num(r.mbps) + ' ' + V.t('Mbit/s · first byte after {ttfb} ms', { ttfb: r.ttfb }));
+          }, function (e) { if (k === 'prov') throw e; row(k, V.t('From {name}', { name: t.name }), V.esc(V.tm(e.message))); }); // (one of several that can't be asked: the others all the same)
+        });
+      }
     };
     V.dialog({ title: V.t('Test the connection'), body: body, wide: true, actions: [{ label: V.t('Close') }, { label: V.t('Start'), primary: true, fn: run }] });
   };
@@ -727,23 +772,27 @@
   };
 
   // ------------------------------------------------------------ Admin → API & automations
-  var SCOPE = { read: V.t('Read only — what’s playing, devices, search, channels'), control: V.t('Control devices — also play, pause, stop, change channel, volume'), admin: V.t('Admin — everything, including list refreshes') };
+  var SCOPE = { read: V.t('Read only — what’s playing, devices, search, channels'), control: V.t('Control devices — also play, pause, stop, change channel, volume'), admin: V.t('Admin — everything, including list refreshes and screen time') };
   V.adminTabs.api = function (body, A, refocus) {
     if (!refocus) body.innerHTML = '<div class="spinner"></div>';
     var reload = function (sel) { V.adminTabs.api(body, A, sel || '[data-a=newkey]'); };
     V.api('/api/admin/integrations').then(function (I) {
       var base = location.origin + '/api/v1';
+      var nameOf = function (id) { var p = ((A && A.profiles) || []).filter(function (x) { return x.id === id; })[0]; return p ? p.name : V.t('a profile that’s gone'); };
+      // (What a webhook is told of: in the form for a new one, and in an existing one's.)
+      var evChips = function (on) { return '<div class="chips">' + Object.keys(I.events).map(function (e) { return '<label class="chip-check"><input type="checkbox" data-ev="' + e + '"' + (on(e) ? ' checked' : '') + '><span>' + V.esc(V.t(I.events[e])) + '</span></label>'; }).join('') + '</div>'; };
+      var ticked = function (box) { return V.$$('[data-ev]', box).filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.ev; }); };
       var profOpts = '<option value="">' + V.t('Any profile (sees everything)') + '</option>' + ((A && A.profiles) || []).map(function (p) { return '<option value="' + p.id + '">' + V.t('Only {name}’s devices and titles', { name: V.esc(p.name) }) + '</option>'; }).join('');
       body.innerHTML = '<section class="card-sec"><h2>' + V.t('API keys') + '</h2><p class="dim">' + V.t('For Home Assistant, scripts and other automations. Send the key as <code>Authorization: Bearer &lt;key&gt;</code> to <code>{base}</code>. A key is shown once, when it’s made.', { base: V.esc(base) }) + '</p>' +
-        (I.apiKeys.length ? '<ul class="simple">' + I.apiKeys.map(function (k) { return '<li class="row-between"><span><b>' + V.esc(k.name) + '</b> <span class="dim">· ' + V.esc(k.scope) + ' · <code>' + V.esc(k.hint) + '</code> · ' + (k.lastUsed ? V.t('used {lastUsed}', { lastUsed: V.fmtAgo(k.lastUsed) }) : V.t('never used')) + '</span></span><button class="btn sm danger" data-revoke="' + V.esc(k.id) + '">' + V.t('Revoke') + '</button></li>'; }).join('') + '</ul>' : '<p class="dim">' + V.t('No keys yet.') + '</p>') +
+        (I.apiKeys.length ? '<ul class="simple">' + I.apiKeys.map(function (k) { return '<li class="row-between"><span><b>' + V.esc(k.name) + '</b> <span class="dim">· ' + V.esc(String(SCOPE[k.scope] || k.scope).split(' — ')[0]) + (k.profile ? ' · ' + V.esc(nameOf(k.profile)) : '') + ' · <code>' + V.esc(k.hint) + '</code> · ' + (k.lastUsed ? V.t('used {lastUsed}', { lastUsed: V.fmtAgo(k.lastUsed) }) : V.t('never used')) + '</span></span><button class="btn sm danger" data-revoke="' + V.esc(k.id) + '">' + V.t('Revoke') + '</button></li>'; }).join('') + '</ul>' : '<p class="dim">' + V.t('No keys yet.') + '</p>') +
         '<div class="grid2"><label class="field"><span>' + V.t('Name') + '</span><input class="input" data-k="name" placeholder="' + V.t('Home Assistant') + '" maxlength="60"></label><label class="field"><span>' + V.t('It may') + '</span><select class="input" data-k="scope">' + I.scopes.map(function (s) { return '<option value="' + s + '"' + (s === 'control' ? ' selected' : '') + '>' + V.esc(SCOPE[s]) + '</option>'; }).join('') + '</select></label>' +
         '<label class="field"><span>' + V.t('Profile') + '</span><select class="input" data-k="profile">' + profOpts + '</select></label></div><button class="btn primary" data-a="newkey">' + V.icon('plus') + ' ' + V.t('Make a key') + '</button>' +
         '<details class="api-ref"><summary>' + V.t('What the API can do') + '</summary><ul class="small">' +
         [V.t('GET /now — what each device is playing'), V.t('GET /devices — signed-in devices (the id is used below)'), 'POST /devices/{id}/play — {"k": "…"} or {"channel": 101} or {"title": "…"}', 'POST /devices/{id}/command — {"cmd": "pause" | "resume" | "toggle" | "stop" | "zap" (+ "dir": 1 or -1) | "channel" (+ "n") | "volume" (+ "v": 0–1) | "mute" | "seek" (+ "pos") | "sleep" (+ "min")}', V.t('GET /search?q=… — titles and channels'), V.t('GET /channels — every channel with its number'), 'GET /items/{k} — one title', V.t('GET /status — lists, accounts (admin keys)'), 'POST /lists/{id}/refresh — refresh a list (admin keys)'].map(function (x) { return '<li><code>' + V.esc(x) + '</code></li>'; }).join('') + '</ul></details></section>' +
-        '<section class="card-sec"><h2>' + V.t('Webhooks') + '</h2><p class="dim">' + V.t('The server sends a short JSON message to these addresses when something happens. Each is signed: <code>X-Signature: sha256=…</code> (HMAC-SHA256 of the body with the webhook’s secret). Failed deliveries are tried again three times.') + '</p>' +
-        (I.webhooks.length ? '<ul class="simple">' + I.webhooks.map(function (h) { return '<li><div class="row-between"><span><b>' + V.esc(h.name) + '</b> <span class="dim">· ' + V.esc(h.url) + '</span>' + (h.enabled ? '' : ' <span class="chip sm">' + V.t('off') + '</span>') + '</span><span class="btn-row"><button class="btn sm" data-htest="' + V.esc(h.id) + '">' + V.t('Send a test') + '</button><button class="btn sm" data-hsecret="' + V.esc(h.id) + '">' + V.t('Secret') + '</button><button class="btn sm danger" data-hdel="' + V.esc(h.id) + '">' + V.t('Delete') + '</button></span></div><div class="dim small">' + h.events.map(function (e) { return V.esc(V.t(I.events[e] || e)); }).join(' · ') + '</div></li>'; }).join('') + '</ul>' : '<p class="dim">' + V.t('No webhooks yet.') + '</p>') +
+        '<section class="card-sec"><h2>' + V.t('Webhooks') + '</h2><p class="dim">' + V.t('The server sends a short JSON message to these addresses when something happens. Each is signed: <code>X-Signature: sha256=…</code> (HMAC-SHA256 of the body with the webhook’s secret). Failed deliveries are tried again three times.') + ' ' + V.t('An address of Discord, Slack or ntfy (messages on your phones) gets it in words.') + '</p>' +
+        (I.webhooks.length ? '<ul class="simple">' + I.webhooks.map(function (h) { return '<li><div class="row-between"><span><b>' + V.esc(h.name) + '</b> <span class="dim">· ' + V.esc(h.url) + '</span>' + (h.enabled ? '' : ' <span class="chip sm">' + V.t('off') + '</span>') + '</span><span class="btn-row"><button class="btn sm" data-htest="' + V.esc(h.id) + '">' + V.t('Send a test') + '</button><button class="btn sm" data-hedit="' + V.esc(h.id) + '">' + V.t('Edit') + '</button><button class="btn sm" data-hsecret="' + V.esc(h.id) + '">' + V.t('Secret') + '</button><button class="btn sm danger" data-hdel="' + V.esc(h.id) + '">' + V.t('Delete') + '</button></span></div><div class="dim small">' + h.events.map(function (e) { return V.esc(V.t(I.events[e] || e)); }).join(' · ') + '</div></li>'; }).join('') + '</ul>' : '<p class="dim">' + V.t('No webhooks yet.') + '</p>') +
         '<div class="grid2"><label class="field"><span>' + V.t('Address') + '</span><input class="input" data-h="url" placeholder="http://homeassistant.local:8123/api/webhook/iptv" spellcheck="false"></label><label class="field"><span>' + V.t('Name') + '</span><input class="input" data-h="name" placeholder="' + V.t('Home Assistant') + '" maxlength="60"></label></div>' +
-        '<div class="chips">' + Object.keys(I.events).map(function (e) { return '<label class="chip-check"><input type="checkbox" data-ev="' + e + '"' + (/^playback/.test(e) ? ' checked' : '') + '><span>' + V.esc(V.t(I.events[e])) + '</span></label>'; }).join('') + '</div>' +
+        evChips(function (e) { return /^playback/.test(e); }) +
         '<button class="btn primary" data-a="newhook">' + V.icon('plus') + ' ' + V.t('Add webhook') + '</button>' +
         '<h3>' + V.t('Recent deliveries') + '</h3>' + (I.deliveries.length ? '<ul class="simple small">' + I.deliveries.map(function (d) { return '<li>' + (d.ok ? V.icon('check', 'tiny ok') : V.icon('x', 'tiny err')) + ' <b>' + V.esc(d.event) + '</b> → ' + V.esc(d.name) + ' <span class="dim">· ' + V.fmtAgo(d.at) + ' · ' + (d.status ? 'HTTP ' + d.status : V.esc(V.tm(d.error) || V.t('no answer'))) + (d.attempt > 1 ? ' ' + V.t('· try {attempt}', { attempt: d.attempt }) : '') + '</span></li>'; }).join('') + '</ul>' : '<p class="dim small">' + V.t('None yet.') + '</p>') + '</section>';
       focusBack(body, refocus);
@@ -764,11 +813,23 @@
         } else if ((b = e.target.closest('[data-revoke]'))) {
           V.confirm(V.t('Revoke this key? Anything using it stops working.'), { ok: V.t('Revoke'), danger: true }).then(function (ok) { if (ok) V.del('/api/admin/apikeys/' + encodeURIComponent(b.dataset.revoke)).then(function () { V.toast(V.t('Key revoked')); reload(); }).catch(V.fail); });
         } else if ((b = e.target.closest('[data-a=newhook]'))) {
-          var evs = V.$$('[data-ev]', body).filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.ev; });
+          var evs = ticked(body);
           once(b, function () {
             return V.api('/api/admin/webhooks', { body: { url: V.$('[data-h=url]', body).value, name: V.$('[data-h=name]', body).value, events: evs } }).then(function (h) {
               showSecret(V.t('Webhook added'), V.t('Its signing secret (also under “Secret” later):'), h.secret).then(function () { reload('[data-a=newhook]'); });
             });
+          });
+        } else if ((b = e.target.closest('[data-hedit]'))) {
+          var h = I.webhooks.filter(function (x) { return x.id === b.dataset.hedit; })[0], again = '[data-hedit="' + b.dataset.hedit + '"]';
+          if (h) V.dialog({
+            title: V.t('Change this webhook'), wide: true,
+            body: '<label class="field"><span>' + V.t('Address') + '</span><input class="input" data-e="url" value="' + V.esc(h.url) + '" spellcheck="false"></label><label class="field"><span>' + V.t('Name') + '</span><input class="input" data-e="name" value="' + V.esc(h.name) + '" maxlength="60"></label>' +
+              evChips(function (x) { return h.events.indexOf(x) >= 0; }) + '<label class="check"><input type="checkbox" data-e="on"' + (h.enabled ? ' checked' : '') + '><span>' + V.t('Send to this address') + '</span></label><p class="err" role="alert" hidden></p>',
+            actions: [{ label: V.t('Cancel') }, { label: V.t('Save'), primary: true, fn: function (d, finish) {
+              var f = function (k) { return V.$('[data-e=' + k + ']', d); }, msg = V.$('.err', d);
+              V.put('/api/admin/webhooks/' + encodeURIComponent(h.id), { url: f('url').value, name: f('name').value, events: ticked(d), enabled: f('on').checked }).then(function () { finish(null); V.toast(V.t('Saved')); reload(again); }, function (x) { msg.textContent = V.tm(x.message); msg.hidden = false; });
+              return false;
+            } }]
           });
         } else if ((b = e.target.closest('[data-hdel]'))) {
           V.confirm(V.t('Delete this webhook?'), { ok: V.t('Delete'), danger: true }).then(function (ok) { if (ok) V.del('/api/admin/webhooks/' + encodeURIComponent(b.dataset.hdel)).then(function () { V.toast(V.t('Webhook deleted')); reload('[data-a=newhook]'); }).catch(V.fail); });

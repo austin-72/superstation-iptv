@@ -117,7 +117,7 @@ function client(over = {}) {
   const V = {
     t: (s, o) => String(s).replace(/\{(\w+)\}/g, (m, k) => (o && o[k] !== undefined ? o[k] : m)), tn: (n, a, b, o) => String(n === 1 ? a : b).replace(/\{(\w+)\}/g, (m, k) => (k === 'n' ? n : o && o[k])), tm: (x) => x, en: (x) => x,
     norm: (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), on: () => () => {}, emit() {}, route() {}, adminExtraTabs: [], adminTabs: {}, esc: (s) => String(s), icon: (n) => `<i-${n}>`,
-    progressOf: (k) => progress[k] || null, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), fmtClock: (ms) => new Date(ms).toISOString().slice(11, 16), fmtDay: () => 'Today', entry: () => null, plural: (n, one) => `${n} ${one}`, ...over.V,
+    progressOf: (k) => progress[k] || null, midway: (p) => !!p && p.p > 20 && !p.w, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), fmtClock: (ms) => new Date(ms).toISOString().slice(11, 16), fmtDay: () => 'Today', entry: () => null, plural: (n, one) => `${n} ${one}`, ...over.V,
   };
   const w = vm.createContext({ V, S: { profile: { id: 'p1' }, items: [] }, document: { addEventListener() {}, querySelectorAll: () => [], querySelector: () => null }, window: {}, console, setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, Promise, encodeURIComponent });
   vm.runInContext(read('web/js/dvr.js'), w);

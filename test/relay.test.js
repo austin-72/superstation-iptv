@@ -13,7 +13,7 @@ const { relayUrl, testRelay } = require('../lib/streamrelay');
 
 const SECRET = 'test-secret-0123456789abcdef';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 const FILM = Buffer.from(Array.from({ length: 5000 }, (_, i) => i % 251));
 
 /** A pretend provider: HLS that needs a User-Agent, a key, segments, a film with ranges, a playlist without a name, a redirect. */
@@ -632,7 +632,7 @@ test('relay 5: films of one account share its connections (everyone kept ahead),
     assert.ok(ra.got >= SIZE / 60 * 8 && rb.got >= SIZE / 60 * 6, `both kept playing (${(ra.got / MB).toFixed(1)} MB and ${(rb.got / MB).toFixed(1)} MB)`);
     assert.ok(ra.longest < 2500 && rb.longest < 2500, `no long waits (${ra.longest} ms, ${rb.longest} ms)`);
     let d = await downloads();
-    assert.strictEqual(d.version, '9');
+    assert.strictEqual(d.version, '10');
     assert.strictEqual(d.accounts.acc1.budget, 1);
     assert.ok(!d.strain.some((e) => e.a === 'acc1'), 'it kept up: ' + JSON.stringify(d.strain));
 

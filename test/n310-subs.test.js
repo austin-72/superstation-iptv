@@ -274,8 +274,8 @@ test('the server’s conversion takes the viewer’s language, not its commentar
 
 test('teletext on a phone held upright is on the picture, as big as other subtitles', () => {
   const src = web('captions.js');
-  const el = { style: {}, appendChild() {} };
-  const show = vm.runInNewContext('(' + slice(src, 'function showText(p, text) {', '  /** Teletext tracks are shown') + ')', { V: { pref: () => null }, Math, ttxBox: () => el, document: { createElement: () => ({}) } });
+  const el = { classList: { toggle() {} }, style: {}, appendChild() {} };
+  const show = vm.runInNewContext('(' + slice(src, 'function showText(p, text, top) {', '  /** Teletext tracks are shown') + ')', { V: { pref: () => null }, Math, ttxBox: () => el, document: { createElement: () => ({}) } });
   const PP = {};
   vm.runInNewContext(slice(web('player.js'), 'PP._cueBox = function', 'PP._watchCueSize = function'), { PP, Math, window: {} });
   const p = Object.assign(Object.create(PP), { fit: 'contain', el: { getBoundingClientRect: () => ({ width: 390, height: 760 }) }, video: { clientWidth: 390, clientHeight: 760, videoWidth: 1280, videoHeight: 720 } });

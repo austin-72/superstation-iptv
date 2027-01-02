@@ -16,7 +16,7 @@ const { parseSource } = require('../lib/homelists');
 const N = require('../lib/subnames');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+const freePort = () => require('./free-port')();
 
 // A film's details as TMDB answers /movie/{id}?append_to_response=credits,release_dates,images,external_ids,reviews,alternative_titles
 const FILM = {

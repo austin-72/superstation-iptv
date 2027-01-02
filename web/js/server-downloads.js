@@ -63,9 +63,9 @@
         '<div class="sv-s"><h2>' + V.t('Server downloads') + '</h2>' +
         (a.jobs.length ? '<ul class="sv-g">' + a.jobs.map(function (j) {
           var pos = pending.indexOf(j), active = pos >= 0 || j.state === 'running';
-          var info = [names[j.destination], j.height ? j.height + 'p' : V.t('Original'), j.audioLang, states[j.state], j.bytes ? V.fmtSize(j.bytes) : ''].filter(Boolean).join(' · ');
+          var info = [names[j.destination], j.height ? j.height + 'p' : V.t('Original'), j.audioLang, j.again ? V.t('Trying again at {t}', { t: V.fmtClock(j.again) }) : states[j.state], j.part ? Math.round(j.part * 100) + '%' : '', j.bytes ? V.fmtSize(j.bytes) : '', j.left ? V.fmtLeft(j.left) : ''].filter(Boolean).join(' · ');
           return '<li class="sv-t' + (j.state === 'failed' ? ' s-failed' : '') + '" data-job="' + V.esc(j.id) + '"><span class="sv-tb"><span class="sv-m"><b class="truncate">' + V.esc(j.title) + '</b><span class="dim">' + V.esc(info) + '</span>' +
-            (j.error ? '<span class="sv-err">' + V.esc(V.tm(j.error)) + '</span>' : '') + (j.state === 'running' ? '<span class="bar"><i style="width:30%" class="indet"></i></span>' : '') + '</span></span>' +
+            (j.error ? '<span class="sv-err">' + V.esc(V.tm(j.error)) + '</span>' : '') + (j.state === 'running' ? '<span class="bar"><i style="width:' + (j.part ? Math.round(j.part * 1000) / 10 + '%"' : '30%" class="indet"') + '></i></span>' : '') + '</span></span>' +
             (pos > 0 ? button('up', V.t('Move up'), 'up') : '') +
             (pos >= 0 && pos < pending.length - 1 ? button('down', V.t('Move down'), 'down') : '') +
             (j.state === 'failed' || j.state === 'cancelled' ? button('retry', V.t('Retry')) : '') +

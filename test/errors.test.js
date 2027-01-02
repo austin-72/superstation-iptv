@@ -91,7 +91,7 @@ test('reports are grouped, kept small, and come back after "fixed" on a newer ve
   assert.ok(r.allowed('5.6.7.8'));
 });
 
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 
 test('the real server: devices report, the admin sees them mapped to web/js, server errors are kept', { timeout: 240000 }, async () => {
   const port = await freePort();

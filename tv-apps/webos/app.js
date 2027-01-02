@@ -9,6 +9,19 @@
   var saved = function () { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
   var save = function (v) { try { localStorage.setItem(KEY, v); } catch (e) {} };
 
+  // In French on a TV set to French. (The pages it opens have the languages the app has: this one only knows these few words.)
+  var FR = {
+    'ask-h': 'Où est votre serveur\u00a0?', 'ask-p': 'L’adresse à laquelle vous l’ouvrez dans un navigateur, par exemple <b>http://192.168.1.20:8080</b> ou <b>https://tv.example.com</b>',
+    go: 'Ouvrir', 'wait-h': 'Ouverture de', 'wait-p': 'Pour changer l’adresse, appuyez maintenant sur <b>Haut</b> sur la télécommande.',
+    'Looking for it…': 'Recherche…',
+    'Nothing answered at {a}. It’s looked for again every few seconds, and opens by itself once it answers. If it doesn’t: check the address, and that this TV is on the same network as the server (or that the address works from outside).': 'Rien ne répond à {a}. L’appli réessaie toutes les quelques secondes et s’ouvrira dès que le serveur répondra. Sinon, vérifiez l’adresse, et que ce téléviseur est sur le même réseau que le serveur (ou que l’adresse fonctionne de l’extérieur).',
+    'Nothing answered at {a}. Check the address, and that this TV is on the same network as the server (or that the address works from outside).': 'Rien ne répond à {a}. Vérifiez l’adresse, et que ce téléviseur est sur le même réseau que le serveur (ou que l’adresse fonctionne de l’extérieur).',
+    'That doesn’t look like an address. It starts with http:// or https://': 'Cela ne ressemble pas à une adresse. Elle commence par http:// ou https://'
+  };
+  var fr = typeof navigator !== 'undefined' && /^fr/i.test(navigator.language || navigator.userLanguage || '');
+  var t = function (s) { return fr && FR[s] || s; };
+  if (fr) { document.documentElement.lang = 'fr'; ['ask-h', 'ask-p', 'go', 'wait-h', 'wait-p'].forEach(function (id) { $(id).innerHTML = FR[id]; }); }
+
   /** "192.168.1.20:8080" → "http://192.168.1.20:8080"; '' when it isn't an address. */
   function tidy(v) {
     // (What's after ? or # is dropped: an address copied from a browser's bar ends in #/home, and the server's icon is
@@ -48,16 +61,17 @@
     // can't open the address the person just corrected).
     var mine = ++tries;
     going = true;
-    err.textContent = 'Looking for it…';
+    err.textContent = t('Looking for it…');
     reachable(url, function () { if (mine !== tries) return; save(url); location.replace(url + '/'); }, function () {
       if (mine !== tries) return;
-      showAsk('Nothing answered at ' + url + '. Check the address, and that this TV is on the same network as the server (or that the address works from outside).');
-      if (url === saved()) lookAgain(url);
+      var known = url === saved();
+      showAsk(t(known ? 'Nothing answered at {a}. It’s looked for again every few seconds, and opens by itself once it answers. If it doesn’t: check the address, and that this TV is on the same network as the server (or that the address works from outside).' : 'Nothing answered at {a}. Check the address, and that this TV is on the same network as the server (or that the address works from outside).').replace('{a}', url));
+      if (known) lookAgain(url);
     });
   }
   function submit() {
     var url = tidy(addr.value);
-    if (!url) { err.textContent = 'That doesn’t look like an address. It starts with http:// or https://'; return; }
+    if (!url) { err.textContent = t('That doesn’t look like an address. It starts with http:// or https://'); return; }
     open(url);
   }
   go.onclick = submit;
@@ -77,11 +91,17 @@
     }
   });
 
+  // (3.4.0: the server is asked for at once, while this still says "Opening…", and that for two seconds: it was three, every
+  // time the TV's app was opened, and only then a look whether it's there.)
   var url = saved();
   if (!url) showAsk('');
   else {
     $('where').textContent = url.replace(/^https?:\/\//, '');
     wait.hidden = false;
-    timer = setTimeout(function () { wait.hidden = true; ask.hidden = false; addr.value = url; open(url); }, 3000);
+    var mine = ++tries, there = false, up = false;
+    var enter = function () { if (there && up && mine === tries) location.replace(url + '/'); };
+    reachable(url, function () { there = true; enter(); }, function () { there = null; if (up && mine === tries) retry(); });
+    var retry = function () { wait.hidden = true; ask.hidden = false; addr.value = url; open(url); };
+    timer = setTimeout(function () { up = true; if (there === null) retry(); else enter(); }, 2000);
   }
 })();

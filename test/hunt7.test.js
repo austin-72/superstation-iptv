@@ -12,7 +12,7 @@ const { spawn } = require('child_process');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await wait(20); } return null; };
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+const freePort = () => require('./free-port')();
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), `hunt7-${n}-`));
 const root = path.join(__dirname, '..');
 
@@ -400,7 +400,7 @@ test('two programmes one after the other on one connection: the first one’s pa
   dvr.now = () => now;
   try {
     const M = 60e3, t0 = now + 10 * M;
-    const a = dvr.add('p1', { k: 'c1', s: t0, e: t0 + 30 * M, t: 'First' }), b = dvr.add('p1', { k: 'c1', s: t0 + 30 * M, e: t0 + 60 * M, t: 'Second' });
+    const a = dvr.add('p1', { k: 'c1', s: t0, e: t0 + 30 * M, t: 'First' }), b = dvr.add('p1', { k: 'c2', s: t0 + 30 * M, e: t0 + 60 * M, t: 'Second' }); // (on another channel: two on the same one share its stream since 3.4.0)
     now = t0; await dvr.tick();
     assert.strictEqual(a.state, 'recording');
     assert.ok(await until(() => { try { return fs.statSync(path.join(dir, 'recordings', `${a.id}.0.ts`)).size === 4000; } catch { return false; } }, 3000));
@@ -701,14 +701,18 @@ test('two entries that become one title keep the place watched last', () => {
 });
 
 test('new episodes are announced only of series the profile may still see', async () => {
-  const fn = /async function checkNewEpisodes\(\) \{[\s\S]*?\n\}\n/.exec(fs.readFileSync(path.join(root, 'server.js'), 'utf8'))[0];
+  const fn = /function seriesFollowers\(\) \{[\s\S]*?\n\}\n/.exec(fs.readFileSync(path.join(root, 'server.js'), 'utf8'))[0];
   const shows = { ok: { k: 'ok', t: 'show', n: 'Fine' }, blocked: { k: 'blocked', t: 'show', n: 'Blocked' }, locked: { k: 'locked', t: 'show', n: 'Locked' } };
   const cat = { get: (k) => shows[k] || { k, s: 1, e: 2 }, filterFor: (p) => ({ test: (it) => !(p.kids && it.k === 'blocked') }), shows: new Map(Object.keys(shows).map((k) => [k, [k + '1', k + '2']])) };
   const told = [];
-  const run = new Function('accounts', 'userdata', 'catalog', 'followsOf', 'showsSeen', 'hub', 'overrides', `let checkingEps = false; ${fn} return checkNewEpisodes;`)(
+  const followers = new Function('accounts', 'userdata', 'catalog', 'followsOf', 'overrides', `${fn} return seriesFollowers;`)(
     { profiles: [{ id: 'kid', kids: true }, { id: 'sam' }] },
-    { prefs: () => ({}), of: () => ({ data: { list: Object.keys(shows), history: [], progress: {} } }), addNewEpisodes: (pid, sk) => { told.push(pid + ':' + sk); return true; } },
-    cat, () => [], { data: { m: Object.fromEntries(Object.keys(shows).map((k) => [k, { eps: [k + '1'], at: 1 }])) }, save() {} }, { toProfile() {} }, { hasLocks: true, isLocked: (it) => it.k === 'locked' });
+    { prefs: () => ({}), of: () => ({ data: { list: Object.keys(shows), history: [], progress: {} } }) },
+    cat, () => [], { hasLocks: true, isLocked: (it) => it.k === 'locked' });
+  const look = new (require('../lib/newepisodes').NewEpisodes)({
+    store: { data: { m: Object.fromEntries(Object.keys(shows).map((k) => [k, { eps: [k + '1'], at: 1 }])) }, save() {} },
+    catalog: () => cat, followers, has: () => false, log() {}, tell: (pid, show) => told.push(pid + ':' + show.k) });
+  const run = () => look.check();
   await run();
   assert.deepStrictEqual(told.sort(), ['kid:ok', 'sam:blocked', 'sam:locked', 'sam:ok']);
 });

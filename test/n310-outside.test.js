@@ -369,7 +369,7 @@ test('Webhooks: a list that fails is told once, over restarts too; Retry-After i
   const slow = got.filter((x) => /slow/.test(x.u));
   assert.ok(slow[1].at - slow[0].at >= 950, 'not before the time asked for');
   assert.strictEqual(slow[0].body.data.title, 'A Film');
-  assert.deepStrictEqual(got.find((x) => /discord/.test(x.u)).body, { content: 'Playback started: A Film — Dad (TV)' });
+  assert.deepStrictEqual(got.find((x) => /discord/.test(x.u)).body, { content: 'Playback started: A Film — Dad (TV)', allowed_mentions: { parse: [] } });
   got.length = 0;
   h.emit('account.expiring', { list: 'My list', id: 'L', days: -2 });
   await until(() => got.length);
@@ -422,7 +422,7 @@ test('A save is on the disk itself before it takes the old one’s place; a fold
 });
 
 const { spawn } = require('child_process');
-const freePort = () => new Promise((ok) => { const s = http.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+const freePort = () => require('./free-port')();
 async function server(dataDir, env = {}) {
   const port = await freePort();
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dataDir, NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });

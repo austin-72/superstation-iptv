@@ -38,7 +38,11 @@
     for (var i = 0; i < l.length; i++) {
       var q = l[i];
       if (it && (q.k === it.k || (q.t === 'show' && q.k === it.sk))) continue;
-      return Object.assign({}, entryOf(q), { queued: true, qk: q.k });
+      var e = entryOf(q);
+      // (One that isn't here any more is passed over: it was "up next", and nothing came after it. It stays in the list: a provider
+      // that leaves a film out one day often has it back the next. 3.4.0)
+      if (e.missing && !(q.sk && V.entry(q.sk)) && !S.catalogLoading) continue;
+      return Object.assign({}, e, { queued: true, qk: q.k });
     }
     return null;
   };
@@ -93,6 +97,7 @@
     var it = V.entry(q.k);
     if (it) return V.play(it);
     var show = q.sk ? V.entry(q.sk) : null;
+    if (!show && S.catalogLoading && !x.asked) return V.wantItems([q.k, q.sk]).then(function () { Q.play(Object.assign({}, x, { asked: true })); }); // (still on its way here: it was "not available any more", and taken out)
     if (!show) { V.toast(V.t('“{x}” isn’t available any more', { x: (q.n || V.t('That')) }), { error: true }); Q.remove(q.k); return; }
     V.loadEpisodes(show).then(function () {
       var ep = V.entry(q.k);
@@ -149,6 +154,7 @@
     V.router.go('#/mine/queue');
   };
   var subOf = function (it, q) {
+    if (it.missing && !(q.sk && V.entry(q.sk)) && !S.catalogLoading) return V.t('No longer available');
     if (it.missing) return it.t === 'episode' ? V.t('Episode') : V.TYPE_NAMES[it.t] || '';
     if (it.t === 'episode') return [V.epLabel(it), it.et].filter(Boolean).join(' · ');
     if (it.t === 'show') return V.t('Series · carries on where you left off');
@@ -177,7 +183,7 @@
   /** How long it all is, and when it's over: '' unless each says how long it is. */
   var lengthOf = function (l) {
     var secs = 0, ok = l.length > 0;
-    l.forEach(function (q) { var it = entryOf(q), pr = V.progressOf(it.k); if (!it.d || it.t === 'show') ok = false; else secs += it.d - (pr && !pr.w && pr.p > 0 && pr.p < it.d ? pr.p : 0); });
+    l.forEach(function (q) { var it = entryOf(q), pr = V.progressOf(it.k); if (!it.d || it.t === 'show') ok = false; else secs += it.d - (V.midway(pr) && pr.p < it.d ? pr.p : 0); });
     return ok ? ' · ' + V.fmtLen(secs) + ' · ' + V.t('ends at {t}', { t: V.fmtClock(Date.now() + secs * 1000) }) : '';
   };
   var EMPTY_TEXT = V.t('Choose <b>Play next</b> or <b>Add to queue</b> on a film, series or episode (on its page or in its {icon} menu). They play one after another, on any of your devices.', { icon: V.icon('dots', 'tiny') });
@@ -208,7 +214,7 @@
     var a = b.dataset.q;
     var row = b.closest('[data-k]');
     var k = row && row.dataset.k;
-    if (a === 'start') { var first = list()[0]; if (first) Q.play(first); }
+    if (a === 'start') { var first = Q.after(null) || list()[0]; if (first) Q.play(first); }
     else if (a === 'clear') clearAll();
     else if (a === 'play') Q.play(find(k) || { k: k });
     else if (a === 'grip') {

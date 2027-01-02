@@ -80,7 +80,7 @@ test('the index: one game on several channels, nicknames joined, suggestions, ma
 });
 
 // ---------------------------------------------------------------- the real server
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('Events, suggestions, automatic reminders and event channels on the real server', { timeout: 240000 }, async () => {

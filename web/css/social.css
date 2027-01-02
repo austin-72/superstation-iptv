@@ -188,6 +188,7 @@ html.tv .face:focus small { color: #333; }
 @keyframes askIn { from { transform: translate(-50%, -120%); } }
 .ask-t { flex: 1 1 9rem; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .ask-t small { color: var(--dim); }
+.ask:not(.quiet) .ask-t b { white-space: normal; } /* (who asks, whole: on a tablet, and in French on a phone, it was cut off. 3.4.0) */
 .ask-x { display: flex; gap: .4rem; }
 .ask-x .btn { min-height: 2.6rem; }
 @media (max-width: 460px) { .ask-x { flex: 1 0 100%; } .ask-x .btn { flex: 1; justify-content: center; } }

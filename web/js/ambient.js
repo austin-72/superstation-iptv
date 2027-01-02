@@ -120,14 +120,25 @@
     return V.tvMode ? 10 : 0;
   };
   var idleT = null, idle = null; // idle: { el, timer, pool, i, shown }
+  /** What was playing is over, and nothing comes by itself. */
+  var over = function () {
+    var p = V.player, e = p && p.host && !V.watch.mini && V.$('.vp-end', p.host);
+    return !!(e && !e.hidden && p.video && (p.video.ended || p.video.paused));
+  };
   var busy = function () {
     if (document.hidden || !S.profile || !S.data) return true;
-    if (V.watch && V.watch.it) return true; // (a player is open, even paused or small: it has its own screen)
+    // (A player is open, even paused or small: it has its own screen. But what stands there once a film is over — "More like
+    // this", with nothing playing — stood there all night. 3.4.0)
+    if (V.watch && V.watch.it && !over()) return true;
     if (V.$('dialog[open]')) return true;
+    if (V.multiview && V.multiview.playing && V.multiview.playing()) return true; // (3.4.0: four games on, and after ten minutes its pictures came over them, with the sound going on)
     var pg = document.body.dataset.page || '';
-    // (The Trailers page plays trailers with their sound: an idle screen over it left one playing underneath.)
-    return /^(setup|login|profiles|admin|trailers)$/.test(pg);
+    // (The Trailers page plays trailers with their sound: an idle screen over it left one playing underneath. 3.4.0:
+    // nor over a phone that's the remote for something.)
+    return /^(setup|login|profiles|admin|trailers|remote)$/.test(pg);
   };
+  /** Not for a screen anybody in the room looks at: behind the parental lock, or for adults. (3.4.0) */
+  V.keptBack = function (x) { return !!x.lk || !!(x.sc && x.sc.indexOf('g:adult') >= 0) || /(^|[^a-z])(xxx|adults?|adultos?|adultes?|adulti|erwachsene|18\s*\+|\+\s*18|porn\w*|eroti[ck]\w*)([^a-z]|$)/i.test(x.g || ''); };
   // The pictures: the films and series here that are popular worldwide and not hidden or finished, a few dozen,
   // in a shuffled order. On the light catalogue (TVs) titles come without their big picture: fetched one ahead.
   var poolOf = function () {
@@ -139,7 +150,7 @@
     var consider = function (x) {
       var n = top.length;
       if (n >= 80 && cmp(x, top[n - 1]) >= 0) return;
-      if (!(!hidden[x.k] && (x.bd || x.i) && !(S.data.progress && S.data.progress[x.k] && S.data.progress[x.k].w))) return;
+      if (!(!hidden[x.k] && !V.keptBack(x) && (x.bd || x.i) && !(S.data.progress && S.data.progress[x.k] && S.data.progress[x.k].w))) return;
       var p = n;
       while (p > 0 && cmp(x, top[p - 1]) < 0) p--;
       top.splice(p, 0, x);
@@ -159,6 +170,9 @@
   var showNext = function () {
     var s = idle;
     if (!s) return;
+    if (V.$('dialog[open]')) { closeIdle(false); arm(); return; } // (something is being asked: a reminder, a child's time that's up)
+    // (Another app in front, or the screen off: nothing is fetched for nobody.)
+    if (document.hidden) { s.timer = setTimeout(showNext, SLIDE); return; }
     var tries = 0;
     var step = function () {
       if (s !== idle) return;
@@ -184,9 +198,11 @@
           s.shown = it;
           var cap = V.$('.idle-cap', s.el);
           cap.classList.remove('on');
+          place(s);
           setTimeout(function () {
             if (s !== idle) return;
-            cap.innerHTML = '<div class="idle-kind">' + V.esc(it.t === 'show' ? V.t('Series') : V.t('Movie')) + '</div><div class="idle-t">' + V.esc(it.n) + '</div><div class="idle-m">' + V.esc([it.y, (it.gn || []).slice(0, 2).join(' · ')].filter(Boolean).join(' · ')) + '</div>';
+            place(s, true);
+            cap.innerHTML = '<div class="idle-kind">' + V.esc(it.t === 'show' ? V.t('Series') : V.t('Movie')) + '</div><div class="idle-t">' + V.esc(it.n) + '</div><div class="idle-m">' + V.esc([it.y, (it.gn || []).slice(0, 2).map(function (g) { return V.t(g); }).join(' · ')].filter(Boolean).join(' · ')) + '</div>';
             cap.classList.add('on');
           }, 600);
           s.timer = setTimeout(showNext, SLIDE);
@@ -196,6 +212,18 @@
       });
     };
     step();
+  };
+  // (The clock, and where the titles stand, move to another side every minute. They stayed where they were for as long as it
+  // was up, which on an OLED screen leaves a mark: what this is there to prevent. 3.4.0)
+  var place = function (s, now) {
+    var at = Math.floor(s.n / 5) % 4, c = V.$('.idle-clock', s.el), h = V.$('.idle-hint', s.el);
+    if (!now) { if (at !== s.at) c.style.opacity = h.style.opacity = '0'; return; }
+    s.n++;
+    if (at === s.at) return;
+    s.at = at;
+    s.el.classList.toggle('alt', at % 2 === 1);
+    s.el.classList.toggle('in', at > 1);
+    c.style.opacity = h.style.opacity = '';
   };
   var tickClock = function () {
     if (!idle) return;
@@ -207,14 +235,15 @@
     var pool = poolOf();
     if (!pool.length) return;
     if (V.stopBannerTrailer) V.stopBannerTrailer();
+    V.closeMenus(); // (one left open lay over it on a TV)
     var el = document.createElement('div');
     el.className = 'idle-screen';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', V.t('Idle screen: press any button to go back'));
     el.innerHTML = '<div class="idle-stage"></div><div class="idle-shade"></div><div class="idle-clock num"></div><div class="idle-cap"></div>' +
-      '<div class="idle-hint">' + (V.tvMode ? V.t('OK: open this title · Any other button: back') : V.t('Click or press any key to go back')) + '</div>';
+      '<div class="idle-hint">' + (V.tvMode ? V.t('OK: open this title · Any other button: back') : V.device && V.device.touch ? V.t('Tap the screen to go back') : V.t('Click or press any key to go back')) + '</div>';
     document.body.appendChild(el);
-    idle = { el: el, pool: pool, i: 0, timer: null, clock: setInterval(tickClock, 15000), shown: null };
+    idle = { el: el, pool: pool, i: 0, n: 0, at: 0, page: location.hash, timer: null, clock: setInterval(tickClock, 15000), shown: null };
     tickClock();
     setTimeout(function () { el.classList.add('on'); }, 30);
     showNext();
@@ -227,7 +256,9 @@
     clearTimeout(s.timer); clearInterval(s.clock);
     s.el.classList.remove('on');
     setTimeout(function () { if (s.el.parentNode) s.el.parentNode.removeChild(s.el); }, 500);
-    if (open && s.shown && V.hrefOf) V.router.go(V.hrefOf(s.shown));
+    if (!open || !s.shown || !V.hrefOf) return;
+    if (V.watch && V.watch.it) V.closePlayer(); // (what stood under it was a film that's over)
+    V.router.go(V.hrefOf(s.shown));
   };
   V.closeIdleScreen = function () { closeIdle(false); };
   var armedAt = 0;
@@ -236,7 +267,16 @@
     clearTimeout(idleT);
     var m = V.idleMinutes();
     if (!m) return;
-    idleT = setTimeout(function () { if (busy()) arm(); else openIdle(); }, m * 60000);
+    idleT = setTimeout(look, m * 60000);
+  };
+  // (Something was on: it comes that long after its end. 3.4.0: the minutes went round and round while a film played, and
+  // it came over the page a film had just gone back to, sometimes within seconds.)
+  var busyAt = 0;
+  var look = function () {
+    var now = Date.now(), m = V.idleMinutes() * 60000;
+    if (!m) return;
+    if (busy()) busyAt = now;
+    if (now - Math.max(busyAt, armedAt) >= m - 1000) openIdle(); else idleT = setTimeout(look, Math.min(60000, m));
   };
   // Anything pressed, moved or touched: the timer starts again — and an idle screen that's up goes, the press doing
   // nothing else (OK on a TV opens the title shown).
@@ -254,5 +294,8 @@
   window.addEventListener('click', function (e) { if (V._idleClosedAt && Date.now() - V._idleClosedAt < 400) { e.preventDefault(); e.stopPropagation(); } }, true);
   V.on('prefs', function (k) { if (k === 'idleScreen') arm(); });
   V.on('playing', function () { closeIdle(false); arm(); });
+  // (Gone back a page with a button the page doesn't hear of — a PlayStation's — or sent to one from a phone. Not when the
+  // page is only drawn again under it.)
+  V.on('route', function () { if (idle && location.hash !== idle.page) { closeIdle(false); arm(); } });
   setTimeout(arm, 3000);
 })();

@@ -198,7 +198,7 @@
       if (a && a.dataset.ve === 'x') { hide(); return; }
       if (a && a.dataset.ve === 'close') { hide(); V.closePlayer(); return; }
       if (a && a.dataset.ve === 'again') { hide(); V.play(it, { startAt: 0 }); return; }
-      if (c) { var x = V.entry(c.dataset.k); if (x) { hide(); V.play(x, { startAt: V.progressOf(x.k) && !V.progressOf(x.k).w ? V.progressOf(x.k).p : 0 }); } }
+      if (c) { var x = V.entry(c.dataset.k); if (x) { hide(); V.play(x, { startAt: V.midway(V.progressOf(x.k)) ? V.progressOf(x.k).p : 0 }); } }
     };
     draw(o.next, o.name);
     // (Skipped to the end before they were here: drawn again when they are.)

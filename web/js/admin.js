@@ -48,6 +48,7 @@ V.route('admin', function (view, r) {
     if (!document.documentElement.contains(body)) return;
     (V.adminTabs[tab] || (mgr ? V.adminTabs.manage : V.adminTabs.overview))(body, A);
     if (V.adminFold) V.adminFold(tab, body); // (long pages: one line for each section, with what it's set to — adminnav.js)
+    if (V.adminGuard) V.adminGuard(tab, body); // (what's changed there and has to be saved: adminnav.js)
     if (V.adminFocus) V.adminFocus(body);
     if (V.adminArrive) V.adminArrive(tab, body); // (from a search: at the setting itself — adminfind.js)
     // "Add a list" from an empty home page: straight to the form.
@@ -116,7 +117,9 @@ V.adminTabs.manage = function (body, A) {
     if (b.hasAttribute('data-refresh')) {
       b.disabled = true;
       V.api('/api/admin/' + li.dataset.kind + '/' + encodeURIComponent(li.dataset.id) + '/refresh', { method: 'POST' }).then(function (x) {
-        V.toast(x && x.running ? V.t('Still fetching — it carries on by itself.') : V.t('Fetched again'));
+        // (3.4.0: one that couldn't be was "Fetched again" too.)
+        var no = x && x.ok === false;
+        V.toast(x && x.running ? V.t('Still fetching — it carries on by itself.') : no ? V.t('Couldn’t refresh: {x} — the saved copy is still used.', { x: V.tm(x.error) || V.t('unknown error') }) : V.t('Fetched again'), no ? { error: true, ms: 9000 } : {});
         if (!(x && x.running)) V.router.refresh(); else b.disabled = false;
       }).catch(function (er) { b.disabled = false; V.fail(er); });
     } else if (b.hasAttribute('data-give') || b.hasAttribute('data-no')) {
@@ -159,6 +162,13 @@ V.listFetched = function (r, l) {
   var bad = r && !r.running && r.status && r.status.ok === false;
   V.toast(r && r.running ? V.t('Still refreshing in the background — this list shows the result when it’s done') : bad ? V.t('Couldn’t refresh: {x} — the saved copy is still used.', { x: V.listTrouble(r.status) || V.t('unknown error') }) : l ? V.t('{name} was fetched again', { name: l.name }) : V.t('Refreshed'), { ms: r && r.running ? 6000 : bad ? 9000 : 3000, error: !!bad });
 };
+/** A list or a guide switched on or off: said, with a way back. (3.4.0: a thumb scrolling past on a phone took a whole provider away without a word.) */
+function onOff(path, on, name, gone, after) {
+  return V.put(path, { enabled: on }).then(function () {
+    V.toast(on ? V.t('{name} is on', { name: name }) : V.t('{name} is off.', { name: name }) + ' ' + gone, on ? {} : { action: { label: V.t('Undo'), fn: function () { onOff(path, true, name, gone, after); } }, ms: 9000 });
+    return after();
+  }).catch(function (x) { V.fail(x); return after(); });
+}
 V.adminTabs.lists = function (body, A) {
   var TYPE = function (l) { return { url: V.t('Playlist'), file: V.t('File'), xtream: 'Xtream', folder: V.t('Folder'), stalker: V.t('Portal'), mediaserver: ({ jellyfin: 'Jellyfin', emby: 'Emby', plex: 'Plex' })[l.kind] || V.t('Library') }[l.type]; };
   var fact = function (name, val, more) { return val ? '<div class="ls-f"><dt>' + name + '</dt><dd>' + val + (more ? ' <span class="dim">' + more + '</span>' : '') + '</dd></div>' : ''; };
@@ -233,7 +243,11 @@ V.adminTabs.lists = function (body, A) {
     ]);
   };
   // (A failed switch is put back: reload draws what the server has.)
-  body.onchange = function (e) { if (e.target.hasAttribute('data-en')) { var id = e.target.closest('[data-id]').dataset.id; V.put('/api/admin/lists/' + id, { enabled: e.target.checked }).then(reload).catch(function (x) { V.fail(x); reload(); }); } };
+  body.onchange = function (e) {
+    if (!e.target.hasAttribute('data-en')) return;
+    var id = e.target.closest('[data-id]').dataset.id, l = A.lists.filter(function (x) { return x.id === id; })[0] || {};
+    onOff('/api/admin/lists/' + id, e.target.checked, l.name, V.t('What only this list has is gone for everyone.'), reload);
+  };
   var t = setInterval(function () {
     if (!document.documentElement.contains(body)) { clearInterval(t); return; } // (the page is gone)
     if (A.lists.some(function (l) { return l.refreshing || l.testing; }) && !V.$('dialog[open]')) reload().catch(function () {});
@@ -381,6 +395,16 @@ function enterDoes(d) {
     if (b && !b.disabled) b.click();
   });
 }
+/** What was asked was answered with "are you sure": the dialog's main button says so, until something in it is changed. */
+function anyway(d, label, was) {
+  var b = V.$('.dlg-f .primary', d);
+  d._anyway = true; b.textContent = label;
+  if (d._anywayOn) return;
+  d._anywayOn = true;
+  d.addEventListener('input', function () { if (d._anyway) { d._anyway = false; b.textContent = was; } });
+}
+/** What went wrong, in a form's own line for it: on a phone that's below what shows of a long form. */
+function wrong(el, text) { el.className = 'err'; el.textContent = text; if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
 V.addListDialog = function () {
   return V.dialog({
     title: V.t('Add a list'), wide: true,
@@ -415,9 +439,10 @@ V.addListDialog = function () {
         if (mode === 'xtream') { b.server = fd.get('server'); b.username = fd.get('username'); b.password = fd.get('password'); }
         if (mode === 'folder') b.folders = [fd.get('folder')];
         if (V.addListBody) V.addListBody(mode, fd, b, d);
+        if (!d._anyway) b.check = true; // (already here: said, and added all the same when that's wanted)
         p = V.api('/api/admin/lists', { body: b });
       }
-      return p.then(function (l) { V.toast(l.running ? V.t('Still fetching — it carries on by itself.') : V.t('Added “{name}” ·', { name: l.name }) + ' ' + V.plural((l.status && l.status.count) || 0, 'item') + (l.status && l.status.partial ? ' · ' + V.listTrouble(l.status) : ''), l.status && l.status.partial ? { ms: 12000 } : {}); return true; }, function (e) { said.className = 'err'; said.textContent = V.tm(e.message); return false; });
+      return p.then(function (l) { V.toast(l.running ? V.t('Still fetching — it carries on by itself.') : V.t('Added “{name}” ·', { name: l.name }) + ' ' + V.plural((l.status && l.status.count) || 0, 'item') + (l.status && l.status.partial ? ' · ' + V.listTrouble(l.status) : ''), l.status && l.status.partial ? { ms: 12000 } : {}); return true; }, function (e) { wrong(said, V.tm(e.message)); if (e.status === 409) anyway(d, V.t('Add it anyway'), V.t('Add list')); return false; });
     } }],
     onOpen: function (d) {
       enterDoes(d);
@@ -443,7 +468,7 @@ V.editListDialog = function (l) {
       '<div class="grid2"><label class="field"><span>' + V.t('Language of everything in it') + '</span>' + V.langSelect(l.lang) + '</label><label class="field"><span>' + V.t('Refresh every (hours, 0 = never)') + '</span><input class="input" name="refreshHours" type="number" min="0" max="168" value="' + l.refreshHours + '"></label></div>' +
       (l.type !== 'folder' ? '<label class="field"><span>' + V.t('User-Agent (optional)') + '</span><input class="input" name="ua" value="' + V.esc(l.ua || '') + '"></label><label class="check"><input type="checkbox" name="useGuide"' + (l.useGuide !== false ? ' checked' : '') + '><span>' + V.t('Use the TV guide this list points to') + '</span></label>' + (V.evTzField ? V.evTzField(l) : '') +
         '<label class="field"><span>' + V.t('Proxy for this list') + '</span><select class="input" name="proxy"><option value="">' + V.t('The default ({name})', { name: V.esc(((S.admin.settings.proxies || []).filter(function (x) { return x.id === S.admin.settings.proxy; })[0] || { name: 'none' }).name) }) + '</option><option value="none"' + (l.proxy === 'none' ? ' selected' : '') + '>' + V.t('No proxy') + '</option>' + (S.admin.settings.proxies || []).map(function (x) { return '<option value="' + x.id + '"' + (l.proxy === x.id ? ' selected' : '') + '>' + V.esc(x.name) + '</option>'; }).join('') + '</select><small class="dim">' + V.t('Set up proxies in Admin → Network & proxies.') + '</small></label>' : '') +
-        (S.admin.settings.relay && S.admin.settings.relay.url ? '<label class="field"><span>' + V.t('Viewers’ direct streams') + '</span><select class="input" name="relay"><option value="">' + V.t('The default ({x})', { x: (S.admin.settings.relay.all ? V.t('through the stream relay') : V.t('straight from the provider')) }) + '</option><option value="on"' + (l.relay === 'on' ? ' selected' : '') + '>' + V.t('Through the stream relay') + '</option><option value="off"' + (l.relay === 'off' ? ' selected' : '') + '>' + V.t('Straight from the provider') + '</option></select><small class="dim">' + V.t('The stream relay is set up in Admin → Network &amp; proxies.') + '</small></label>' : '') + '</form>',
+        (S.admin.settings.relay && S.admin.settings.relay.url ? '<label class="field"><span>' + V.t('Viewers’ direct streams') + '</span><select class="input" name="relay"><option value="">' + V.t('The default ({x})', { x: (S.admin.settings.relay.all ? V.t('through the stream relay') : V.t('straight from the provider')) }) + '</option><option value="on"' + (l.relay === 'on' ? ' selected' : '') + '>' + V.t('Through the stream relay') + '</option><option value="off"' + (l.relay === 'off' ? ' selected' : '') + '>' + V.t('Straight from the provider') + '</option></select><small class="dim">' + V.t('The stream relay is set up in Admin → Network &amp; proxies.') + '</small></label>' : '') + '<div class="err" role="alert"></div></form>',
     actions: [{ label: V.t('Cancel'), value: false }, { label: V.t('Save'), primary: true, fn: function (d) {
       var fd = new FormData(V.$('form', d));
       var patch = {};
@@ -455,10 +480,17 @@ V.editListDialog = function (l) {
       if (patch.proxy === (l.proxy || '')) delete patch.proxy;
       if (patch.relay === (l.relay || '')) delete patch.relay;
       if (V.$('[name=useGuide]', d)) patch.useGuide = !!fd.get('useGuide');
-      var file = fd.get('file');
-      return V.put('/api/admin/lists/' + l.id, patch).then(function () {
+      var file = fd.get('file'), said = V.$('.err', d);
+      if (!d._anyway) patch.check = true; // (a new sign-in is tried before it takes the place of the one there)
+      said.className = 'err busy'; said.innerHTML = '<span class="spinner sm"></span> ' + V.t('Saving…');
+      return V.put('/api/admin/lists/' + l.id, patch).then(function (r) {
         if (file && file.size) return V.api('/api/admin/lists/' + l.id + '/file', { method: 'PUT', body: file });
-      }).then(function () { V.toast(V.t('Saved')); return true; });
+        return r;
+      }).then(function (r) { V.toast(r && r.refreshing ? V.t('Saved. It’s fetched again with that.') : V.t('Saved')); return true; }, function (e) {
+        wrong(said, V.tm(e.message) + (e.status === 409 ? ' ' + V.t('Nothing was changed.') : ''));
+        if (e.status === 409) anyway(d, V.t('Save it anyway'), V.t('Save'));
+        return false;
+      });
     } }],
     onOpen: enterDoes,
   });
@@ -497,10 +529,10 @@ V.adminTabs.guides = function (body, A) {
   };
   // (3.2.0: the guides themselves first, as the lists are; how often and how far ahead below them, a line each.)
   var card = function (g) {
-    var s = g.status || {}, bad = s.ok === false && s.error, st = g.enabled === false ? ['', V.t('Off')] : bad ? [(s.fails || 0) >= 3 ? 'bad' : 'warn', (s.fails || 0) >= 3 ? V.t('Can’t be fetched') : V.t('Trying again')] : s.ok ? ['ok', V.t('Works')] : ['', V.t('Not loaded yet')];
+    var s = g.status || {}, bad = s.ok === false && s.error, st = g.enabled === false ? ['', V.t('Off')] : bad ? [(s.fails || 0) >= 3 ? 'bad' : 'warn', (s.fails || 0) >= 3 ? V.t('Can’t be fetched') : V.t('Trying again')] : s.ok && s.cut ? ['warn', V.t('Not all of it')] : s.ok ? ['ok', V.t('Works')] : ['', V.t('Not loaded yet')];
     return '<li class="ls' + (g.enabled ? '' : ' off') + '" data-id="' + g.id + '"><div class="ls-h"><b class="ls-n">' + V.esc(g.name) + '</b><span class="pv-st ' + st[0] + '">' + st[1] + '</span><span class="sp"></span>' +
       '<label class="switch sm"><input type="checkbox" data-en aria-label="' + V.t('Use {name}', { name: V.esc(g.name) }) + '"' + (g.enabled ? ' checked' : '') + '><span class="sw"></span></label></div>' +
-      (bad ? '<p class="ls-e">' + V.icon('info', 'tiny') + ' ' + V.esc(V.tm(s.error)) + (s.programmes ? ' <span class="dim">' + V.t('(using the saved copy)') + '</span>' : '') + '</p>' : '') +
+      (bad ? '<p class="ls-e">' + V.icon('info', 'tiny') + ' ' + V.esc(V.tm(s.error)) + (s.programmes ? ' <span class="dim">' + V.t('(using the saved copy)') + '</span>' : '') + '</p>' : s.cut && g.enabled ? '<p class="ls-e">' + V.icon('info', 'tiny') + ' ' + (g.sd ? V.t('Some listings aren’t ready at Schedules Direct yet: they’re asked for again soon.') : V.t('The file stopped part way, after {n} programmes. The channels after that keep the listings they had, and it’s fetched again soon.', { n: V.num(s.came || 0) })) + '</p>' : '') +
       '<p class="ls-u">' + (s.channels ? V.plural(s.channels, 'channel') + ' · ' + V.tn(s.programmes || 0, '{n} programme', '{n} programmes') : V.t('Nothing from it yet')) + (s.at ? ' <span class="dim small">· ' + V.t('fetched {at}', { at: V.fmtAgo(s.at) }) + '</span>' : '') + '</p>' +
       '<p class="ls-w dim small">' + V.esc(g.sd ? V.t('Schedules Direct · lineup {url} · account {user}', { url: g.url.slice(3), user: g.sd.user }) : g.url.replace(/(password=)[^&]+/, '$1•••')) + (g.auto ? ' · ' + V.t('from a list') : '') + '</p>' +
       '<div class="btn-row"><button class="btn sm" data-ref>' + V.icon('refresh') + ' ' + V.t('Fetch again') + '</button>' + (g.auto ? '' : '<button class="btn sm" data-del>' + V.icon('trash') + ' ' + V.t('Remove') + '</button>') + '</div></li>';
@@ -512,7 +544,7 @@ V.adminTabs.guides = function (body, A) {
     '<section class="card-sec" data-now="' + V.esc(V.t('every {h} h, {d} days ahead', { h: A.settings.epgRefreshHours, d: A.settings.epgDays })) + '"><h2>' + V.t('How often, and how many days') + '</h2><div class="grid2 small-grid">' + num('epgDays', V.t('Days of listings to keep ahead'), 21, 1) + num('epgPastDays', V.t('Days to keep in the past (for catch-up)'), 14, 0) + num('epgRefreshHours', V.t('Refresh every (hours)'), 168, 1) + '</div></section>';
   body.onchange = function (e) {
     if (e.target.dataset.s) { var k = e.target.dataset.s, n = V.adminNum(e.target, S.admin.settings[k]); if (n === null) return; var p = {}; p[k] = n; var inp = e.target; V.adminSave(p).then(function (s) { if (s && s[k] !== undefined) inp.value = s[k]; var sec = inp.closest('[data-now]'); if (sec && s) sec.setAttribute('data-now', V.t('every {h} h, {d} days ahead', { h: s.epgRefreshHours, d: s.epgDays })); }).catch(function () {}); } // (the value the server kept: it holds a number to its range, so 50 days ahead is saved as 21)
-    if (e.target.hasAttribute('data-en')) V.put('/api/admin/guides/' + e.target.closest('[data-id]').dataset.id, { enabled: e.target.checked }).then(function () { V.router.refresh(); }).catch(function (x) { V.fail(x); V.router.refresh(); });
+    if (e.target.hasAttribute('data-en')) { var gid = e.target.closest('[data-id]').dataset.id; onOff('/api/admin/guides/' + gid, e.target.checked, (A.guides.filter(function (x) { return x.id === gid; })[0] || {}).name, V.t('Its channels have no listings until another guide covers them.'), function () { V.router.refresh(); }); }
   };
   body.onclick = function (e) {
     var ad = e.target.closest('[data-add]');
@@ -523,7 +555,12 @@ V.adminTabs.guides = function (body, A) {
     var li = e.target.closest('[data-id]');
     if (!li) return;
     var rb = e.target.closest('[data-ref]');
-    if (rb) { rb.disabled = true; V.toast(V.t('Refreshing…')); V.api('/api/admin/guides/' + li.dataset.id + '/refresh', { method: 'POST' }).then(function () { V.router.refresh(); }).catch(function (x) { rb.disabled = false; V.fail(x); }); }
+    if (rb) { rb.disabled = true; V.toast(V.t('Refreshing…')); V.api('/api/admin/guides/' + li.dataset.id + '/refresh', { method: 'POST' }).then(function (g) {
+      // (3.4.0: how it went is said, as for a list; it only said "Refreshing…", and the page was drawn again.)
+      var gs = (g && g.status) || {}, bad = !g.running && gs.ok === false;
+      V.toast(g.running ? V.t('Still fetching — it carries on by itself.') : bad ? V.t('{name} couldn’t be fetched: {why}', { name: g.name, why: V.tm(gs.error || '') }) : V.t('{name} was fetched again', { name: g.name }), { error: bad, ms: bad ? 9000 : 3000 });
+      V.router.refresh();
+    }).catch(function (x) { rb.disabled = false; V.fail(x); }); }
     if (e.target.closest('[data-del]')) V.confirm(V.t('Remove this TV guide? Channels that get their listings from it will show none until another guide covers them.'), { ok: V.t('Remove'), danger: true }).then(function (yes) { if (yes) V.del('/api/admin/guides/' + li.dataset.id).then(function () { V.router.refresh(); }).catch(V.fail); });
   };
 };
@@ -541,6 +578,7 @@ function profLimits(p, A) {
   if (p.kids) bits.push(V.t('Kids’ titles and channels only'));
   var c = PROF_CERTS.filter(function (x) { return x[0] !== '' && x[0] === String(r.maxCert); })[0];
   if (c) bits.push(V.t('Age limit:') + ' ' + c[1].replace(/\s*\(.*$/, ''));
+  if (c && r.onlyRated && !p.kids && Number(r.maxCert) < 3) bits.push(V.t('Only titles with a rating'));
   if (r.types && r.types.length && r.types.length < PROF_TYPES.length) bits.push(V.t('Only {map}', { map: PROF_TYPES.filter(function (t) { return r.types.indexOf(t[0]) >= 0; }).map(function (t) { return t[1]; }).join(', ') }));
   if (r.adult && !p.kids && !A.settings.noAdult) bits.push(V.t('Adult (18+) allowed'));
   var nb = (r.blockedGroups || []).length;
@@ -566,8 +604,11 @@ V.adminTabs.profiles = function (body, A) {
           '<label class="check"><input type="checkbox" data-r="kids"' + (p.kids ? ' checked' : '') + '><span>' + V.t('Kids profile') + ' <small class="dim">' + V.t('— only kids’ titles and channels') + '</small></span></label>' +
           '<div class="grid2"><label class="field"><span>' + V.t('Age limit') + '</span><select class="input" data-r="maxCert">' + opts(PROF_CERTS, r.maxCert) + '</select></label>' +
           '<div class="field"><span>' + V.t('Can watch') + '</span><div class="chips">' + PROF_TYPES.map(function (t) { var on = !r.types || !r.types.length || r.types.indexOf(t[0]) >= 0; return '<label class="chip-check"><input type="checkbox" data-type="' + t[0] + '"' + (on ? ' checked' : '') + '><span>' + t[1] + '</span></label>'; }).join('') + '</div></div></div>' +
+          // (A child's profile goes by what's known of a title: lib/forkids.js.)
+          '<label class="check" data-rated' + (p.kids || !/^[012]$/.test(String(r.maxCert)) ? ' hidden' : '') + '><input type="checkbox" data-r="onlyRated"' + (r.onlyRated ? ' checked' : '') + '><span>' + V.t('Leave out films and series with no age rating') + ' <small class="dim">' + V.t('— otherwise they’re shown, except what’s plainly not for that age, such as horror. Channels never have a rating.') + '</small></span></label>' +
           '<label class="check"><input type="checkbox" data-r="adult"' + (r.adult && !p.kids ? ' checked' : '') + (p.kids ? ' disabled' : '') + '><span>' + V.t('Allow adult (18+) groups') + (s.noAdult ? ' <small class="dim">' + V.t('— off for everyone (Languages & content → Adult content)') + '</small>' : ' <small class="dim">' + V.t('— not for a kids profile') + '</small>') + '</span></label>' +
-          '<label class="field"><span>' + V.t('Blocked categories (one per line)') + '</span><textarea class="input" rows="2" data-r="blockedGroups">' + V.esc((r.blockedGroups || []).join('\n')) + '</textarea></label></section>') +
+          '<label class="field"><span>' + V.t('Blocked categories (one per line)') + '</span><textarea class="input" rows="2" data-r="blockedGroups">' + V.esc((r.blockedGroups || []).join('\n')) + '</textarea></label>' +
+            '<button type="button" class="btn sm" data-pickg>' + V.icon('list') + ' ' + V.t('Choose from the list…') + '</button><p class="err small" data-nog role="status" hidden></p></section>') +
         // (The admin: no limits, but adult groups can be turned off for itself — saved straight away.)
         (p.admin ? '<section class="ap-sec"><h4>' + V.t('What you see') + '</h4><label class="check"><input type="checkbox" data-adm-adult' + (!r.adultOff && !s.noAdult ? ' checked' : '') + (s.noAdult ? ' disabled' : '') + '><span>' + V.t('Show adult (18+) groups') + (s.noAdult ? ' <small class="dim">' + V.t('— off for everyone (Admin → Languages & content)') + '</small>' : ' <small class="dim">' + V.t('— on your profile; other profiles have their own setting') + '</small>') + '</span></label></section>' : '') +
         '<div data-st-slot></div>' +
@@ -586,6 +627,17 @@ V.adminTabs.profiles = function (body, A) {
     '<div class="adm-guest"' + (s.guestProfile ? '' : ' hidden') + '><div class="grid2"><div><label class="check"><input type="checkbox" data-guest="guestKids"' + (s.guestKids ? ' checked' : '') + '><span>' + V.t('Kids’ titles and channels only') + '</span></label>' +
     '<label class="check"><input type="checkbox" data-guest="guestAdult"' + (s.guestAdult ? ' checked' : '') + '><span>' + V.t('Allow adult (18+) groups') + ' <small class="dim">' + V.t('— not with kids’ titles only') + (s.noAdult ? V.t('; off for everyone now (Languages & content → Adult content)') : '') + '</small></span></label></div>' +
     '<label class="field"><span>' + V.t('Age limit for guests') + '</span><select class="input" data-guest="guestMaxCert">' + opts(PROF_CERTS, s.guestMaxCert || '') + '</select></label></div></div></section>';
+  // (A name that's no category here blocks nothing, and nothing said so: a letter wrong was enough. 3.4.0)
+  var noSuch = function (li, names) {
+    var el = V.$('[data-nog]', li);
+    if (!names.length) { el.hidden = true; return; }
+    V.api('/api/admin/groups').then(function (g) {
+      var has = {}; g.groups.forEach(function (x) { has[V.norm(x.name)] = 1; });
+      var no = names.filter(function (n) { return !has[V.norm(n)]; });
+      el.hidden = !no.length;
+      el.textContent = no.length ? V.tn(no.length, 'No list has a category called {names} now: it blocks nothing.', 'No list has categories called {names} now: they block nothing.', { names: no.map(function (n) { return '“' + n + '”'; }).join(', ') }) : '';
+    }).catch(function () {});
+  };
   var byId = function (id) { return A.profiles.filter(function (x) { return x.id === id; })[0]; };
   // (With a kids profile in the house, the page says what leaving "Only the admin can add profiles" off means.)
   var aopNote = function () { V.$('[data-aopnote]', body).hidden = V.$('[data-aop]', body).checked || !A.profiles.some(function (x) { return x.kids; }); };
@@ -631,19 +683,26 @@ V.adminTabs.profiles = function (body, A) {
       }).catch(function (err) { t.checked = !aOn; V.fail(err); });
     } else if (li && t.closest('.ap-limits, .st-box')) {
       // (A kids profile never gets the adult groups.)
+      if (/^(kids|maxCert)$/.test(t.getAttribute('data-r'))) V.$('[data-rated]', li).hidden = V.$('[data-r=kids]', li).checked || !/^[012]$/.test(V.$('[data-r=maxCert]', li).value);
       if (t.getAttribute('data-r') === 'kids') { var ad = V.$('[data-r=adult]', li); ad.disabled = t.checked; if (t.checked) ad.checked = false; }
       dirty(li, true);
     }
   };
   body.onclick = function (e) {
-    if (e.target.closest('[data-add]')) { S.boot.firstRun = false; return V.addProfileDialog(); }
+    if (e.target.closest('[data-add]')) { S.boot.firstRun = false; return V.addProfileDialog(function (p) { profOpen[p.id] = true; V.toast(V.t('{name} has a profile now', { name: p.name })); V.router.refresh(); }); }
     var li = e.target.closest('[data-id]');
     if (!li) return;
     var id = li.dataset.id, p = byId(id);
+    if (e.target.closest('[data-pickg]')) {
+      var ta = V.$('[data-r=blockedGroups]', li);
+      V.categoryPicker(V.t('What {name} doesn’t see', { name: p.name }), ta.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean)).then(function (l) { if (l) { ta.value = l.join('\n'); ta.rows = Math.min(8, Math.max(2, l.length)); dirty(li, true); } });
+      return;
+    }
     if (e.target.closest('[data-save]')) {
       var types = V.$$('[data-type]', li).filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.type; });
+      if (!types.length) return V.toast(V.t('Tick at least one thing they can watch.'), { error: true }); // (3.4.0: none ticked was saved as all of them)
       var kids = V.$('[data-r=kids]', li).checked;
-      var rs = { maxCert: V.$('[data-r=maxCert]', li).value, types: types.length === 4 ? [] : types, adult: V.$('[data-r=adult]', li).checked, blockedGroups: V.$('[data-r=blockedGroups]', li).value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean) };
+      var rs = { maxCert: V.$('[data-r=maxCert]', li).value, types: types.length === 4 ? [] : types, adult: V.$('[data-r=adult]', li).checked, blockedGroups: V.$('[data-r=blockedGroups]', li).value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean), onlyRated: V.$('[data-r=onlyRated]', li).checked };
       V.put('/api/admin/profiles/' + id, { kids: kids, restrictions: rs }).then(function () {
         // (The row says what was saved.)
         p.kids = kids; p.restrictions = rs;
@@ -651,14 +710,52 @@ V.adminTabs.profiles = function (body, A) {
         V.$('[data-chips]', li).innerHTML = profChips(p);
         V.$('[data-lim]', li).textContent = profLimits(p, A);
         dirty(li, false);
+        noSuch(li, rs.blockedGroups);
         V.toast(V.t('Saved'));
       }).catch(V.fail);
-    } else if (e.target.closest('[data-pin]')) V.prompt(V.t('New PIN for {name} (4–8 digits{x})', { name: p.name, x: (p.admin ? '' : V.t(', empty to remove')) }), { type: 'password' }).then(function (pin) { if (pin === null) return; V.put('/api/admin/profiles/' + id, { pin: pin }).then(function () { V.toast(V.t('Saved')); V.router.refresh(); }).catch(V.fail); });
+    } else if (e.target.closest('[data-pin]')) {
+      // (3.4.0: on the number pad, and twice: typed once, unseen, a slip shut everyone out — the admin too.)
+      var pinFor = function (error) {
+        return V.pinPad(p, error, { title: V.t('New PIN for {name} (4–8 digits)', { name: p.name }) }).then(function (n) {
+          return n === null ? null : V.pinPad(p, '', { title: V.t('The new PIN again') }).then(function (r) { return r === null ? null : r !== n ? pinFor(V.t('The two PINs don’t match')) : savePin(n); });
+        });
+      };
+      var savePin = function (n) { return V.put('/api/admin/profiles/' + id, { pin: n }).then(function () { V.toast(n ? V.t('PIN saved') : V.t('PIN removed')); V.router.refresh(); }).catch(V.fail); };
+      if (p.hasPin && !p.admin && !p.manager) V.menu(e.target.closest('[data-pin]'), [{ label: V.t('Change PIN'), icon: 'lock', fn: function () { pinFor(); } }, { label: V.t('Remove PIN'), icon: 'unlock', fn: function () { savePin(''); } }]);
+      else pinFor();
+    }
     else if (e.target.closest('[data-make]')) V.confirm(V.t('Make {name} the admin? You’ll stop being the admin. (There’s only ever one.)', { name: p.name }), { ok: V.t('Make admin'), danger: true }).then(function (ok) { if (ok) V.api('/api/admin/profiles/' + id + '/make-admin', { method: 'POST' }).then(function () { location.reload(); }).catch(V.fail); });
     else if (e.target.closest('[data-del]')) V.confirm(V.t('Delete {name}? Their history, lists and messages are removed.', { name: p.name }), { ok: V.t('Delete'), danger: true }).then(function (ok) { if (ok) V.del('/api/admin/profiles/' + id).then(function () { delete profOpen[id]; V.router.refresh(); }).catch(V.fail); });
   };
 };
 
+
+/** Categories to tick, in a window: those ticked first, the others by name, with a box to find one. → their names, or null. */
+V.categoryPicker = function (title, now) {
+  var on = new Set(now), all = null, norm = {};
+  now.forEach(function (n) { norm[V.norm(n)] = n; });
+  return V.dialog({
+    title: title, wide: true, cls: 'gpick',
+    body: '<input class="input" type="search" data-gq placeholder="' + V.t('Filter categories') + '" aria-label="' + V.t('Filter categories') + '"><div class="groups-adm" data-gl><div class="spinner"></div></div>',
+    actions: [{ label: V.t('Cancel'), value: null }, { label: V.t('Done'), primary: true, fn: function () { return Array.from(on); } }],
+    onOpen: function (d) {
+      var box = V.$('[data-gl]', d), draw = function (q) {
+        q = V.norm(q);
+        box.innerHTML = all.filter(function (x) { return !q || V.norm(x.name).indexOf(q) >= 0; }).slice(0, 600).map(function (x) {
+          return '<label class="check"><input type="checkbox" value="' + V.esc(x.name) + '"' + (on.has(x.name) ? ' checked' : '') + '><span>' + V.esc(x.name) + ' <small class="dim">' + V.esc(Object.keys(x.types).map(function (k) { return V.typeCount(k, x.types[k]); }).join(', ')) + '</small></span></label>';
+        }).join('') || '<p class="dim">' + V.t('No category with that name.') + '</p>';
+      };
+      V.api('/api/admin/groups').then(function (g) {
+        // (Typed by hand before, in other capitals: the same one.)
+        g.groups.forEach(function (x) { var had = norm[V.norm(x.name)]; if (had && had !== x.name) { on.delete(had); on.add(x.name); } });
+        all = g.groups.filter(function (x) { return on.has(x.name); }).concat(g.groups.filter(function (x) { return !on.has(x.name); }));
+        draw(V.$('[data-gq]', d).value);
+      }).catch(function (e) { box.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
+      V.$('[data-gq]', d).addEventListener('input', V.debounce(function (e) { if (all) draw(e.target.value); }, 150));
+      box.addEventListener('change', function (e) { if (e.target.checked) on.add(e.target.value); else on.delete(e.target.value); });
+    }
+  });
+};
 
 V.adminTabs.content = function (body, A) {
   var s = A.settings;
@@ -722,9 +819,12 @@ V.adminTabs.content = function (body, A) {
     var hidden = new Set(s.hiddenGroups || []);
     var langs = Object.keys(g.langs).sort(function (a, b) { return g.langs[b] - g.langs[a]; });
     V.$('.lang-stats', body).innerHTML = V.t('In your lists: {map}', { map: langs.slice(0, 20).map(function (l) { return (l === '?' ? V.t('unknown') : V.esc(V.langName(l))) + ' ' + g.langs[l].toLocaleString(V.locale); }).join(' · ') });
+    // (3.4.0: those hidden first: to show one again it had to be found among hundreds.)
+    var all = g.groups, was = new Set(hidden);
+    all = all.filter(function (x) { return was.has(x.name); }).concat(all.filter(function (x) { return !was.has(x.name); }));
     var draw = function (q) {
       var nq = V.norm(q);
-      V.$('.groups-adm', body).innerHTML = g.groups.filter(function (x) { return !nq || V.norm(x.name).indexOf(nq) >= 0; }).slice(0, 800).map(function (x) {
+      V.$('.groups-adm', body).innerHTML = all.filter(function (x) { return !nq || V.norm(x.name).indexOf(nq) >= 0; }).slice(0, 800).map(function (x) {
         var t = Object.keys(x.types).map(function (k) { return V.typeCount(k, x.types[k]); }).join(', ');
         var l = Object.keys(x.langs).sort(function (a, b) { return x.langs[b] - x.langs[a]; }).slice(0, 2).map(function (c) { return c === '?' ? '?' : c.toUpperCase(); }).join('/');
         return '<label class="check"><input type="checkbox" value="' + V.esc(x.name) + '"' + (hidden.has(x.name) ? ' checked' : '') + '><span>' + V.esc(x.name) + ' <small class="dim">' + V.esc(t || V.t('hidden')) + (l ? ' · ' + l : '') + '</small></span></label>';
@@ -746,13 +846,79 @@ function adminPin(what) {
   return V.prompt(V.t('Enter the admin PIN to {what}', { what: what }), { type: 'password' }).then(function (pin) { return pin ? String(pin).trim() : null; });
 }
 
+/** "Wed 30 Dec 2026, 03:04" and how it came to be, from a backup's file name and its time. ("2026-12-30-manual-1504" says it to nobody.) */
+V.backupName = function (b) {
+  var m = /^backup-(\d{4})-(\d\d)-(\d\d)(?:-(manual|before)-(\d\d)(\d\d))?\.json\.gz$/.exec(b.name);
+  if (!m) return { n: b.name.replace(/^backup-|\.json\.gz$/g, ''), how: '' };
+  // (Made at night: its file's time, where that's of the same day — copied from another computer, it's the day it was copied.)
+  var d = new Date(+m[1], m[2] - 1, +m[3], m[5] ? +m[5] : 0, m[6] ? +m[6] : 0), f = new Date(b.at || 0), day = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }, time = !!m[4];
+  if (!time && f.getFullYear() === d.getFullYear() && f.getMonth() === d.getMonth() && f.getDate() === d.getDate()) { d = f; time = true; }
+  return { n: d.toLocaleDateString(V.locale, day) + (time ? ', ' + V.fmtClock(d.getTime()) : ''), how: m[4] === 'manual' ? V.t('made by hand') : m[4] ? V.t('made before another was put back') : V.t('made at night') };
+};
+/** The second folder the nights' backups are copied to (lib/backupcopy.js, 3.4.0): offered, or how it's going. c: what the server says of it, days: how many nights are kept, no: why the folder just chosen can't be it. */
+V.backupCopySay = function (c, days, no) {
+  var btn = function (a, t, cls) { return '<button class="btn sm' + (cls || '') + '" ' + a + '>' + t + '</button>'; };
+  no = no ? '<p class="bk-bad" role="alert">' + V.icon('info', 'tiny') + ' ' + V.esc(no) + '</p>' : '';
+  if (!c) return '<p>' + btn('data-bcopy', V.icon('folder') + ' ' + V.t('Keep them in another folder too')) + '</p>' + no + '<p class="dim small">' + V.t('They’re on the same disk as everything else: if it breaks, they’re gone with it. Choose a folder on another disk, or one of another computer that’s connected to this one, and each night’s backup is copied there as well. Or download one now and then.') + '</p>';
+  var how = c.failed ? '<p class="bk-bad">' + V.icon('info', 'tiny') + ' ' + V.t('The last copy couldn’t be made ({ago}): {error}', { ago: V.fmtAgo(c.failed.at), error: V.esc(V.tm(c.failed.error)) }) + ' <span class="dim">' + V.t('It’s tried again every hour.') + '</span></p>' :
+    '<p class="dim small">' + (c.busy ? V.t('Copying…') : c.n ? V.tn(c.n, '{n} night is there, the last one from {ago}.', '{n} nights are there, the last one from {ago}.', { ago: V.fmtAgo(c.at) }) : days === 0 ? V.t('No nightly backups are kept, so there’s nothing to copy.') : V.t('The first copy is made tonight.')) + ' ' + V.t('Keep that folder private: the sign-ins to your providers are in the backups.') + '</p>' +
+    (c.same ? '<p class="bk-bad">' + V.icon('info', 'tiny') + ' ' + V.t('That folder is on the same disk as the app’s data: if it breaks, both are gone. One on another disk is safer.') + '</p>' : '');
+  return '<p><b>' + V.t('Each night’s is also kept in') + '</b> <span class="bk-dir">' + V.esc(c.dir) + '</span></p>' + how + '<div class="btn-row">' + (c.failed ? btn('data-bcopy-now', V.t('Try now')) : '') + btn('data-bcopy', V.t('Another folder')) + btn('data-bcopy-off', V.t('Stop copying')) + '</div>' + no;
+};
+/**
+ * Putting a backup back (3.4.0), in one window: what it replaces, a backup of how things are now first, the PIN, how far it is, and the
+ * page again once the server is back — not after a few seconds, server or no server. what: its day in words, or the
+ * file's name; send(pin): asks the server to put it back.
+ */
+V.restoreDialog = function (what, send) {
+  var wait = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
+  return V.dialog({
+    title: V.t('Put this backup back?'), cls: 'bk-dlg',
+    body: '<p><b>' + V.esc(what) + '</b></p><p>' + V.t('Everything goes back to how it was then: settings, lists, profiles, the site password and PINs, what everybody watched. What has changed since is gone. Recordings and films stay as they are.') + '</p>' +
+      '<label class="check"><input type="checkbox" data-bk-first checked><span>' + V.t('Make a backup of how things are now first') + ' <small class="dim">' + V.t('— to come back to, should this be the wrong one. It can take a few minutes.') + '</small></span></label>' +
+      '<label class="field"><span>' + V.t('Admin PIN') + '</span><input class="input" type="password" inputmode="numeric" autocomplete="off" data-bk-pin style="max-width:12rem"></label>' +
+      '<p class="err" role="alert" aria-live="polite" data-bk-say></p>',
+    actions: [{ label: V.t('Cancel'), value: false }, { label: V.t('Put it back'), primary: true, danger: true, fn: function (d) {
+      var say = V.$('[data-bk-say]', d), pin = V.$('[data-bk-pin]', d).value.trim(), first = V.$('[data-bk-first]', d).checked, was = 0;
+      var busy = function (t) { say.className = 'err busy'; say.innerHTML = '<span class="spinner sm"></span> ' + t; };
+      var no = function (t) { say.className = 'err'; say.textContent = t; return false; };
+      if (!pin) { no(V.t('Enter the admin PIN.')); V.$('[data-bk-pin]', d).focus(); return false; }
+      var H = { 'X-Admin-Pin': pin }, began = Date.now();
+      var made = function () {
+        return V.api('/api/admin/backups').then(function (r) { return r.making ? wait(3000).then(made) : r.failed && r.failed.at > r.now - (Date.now() - began) - 1000 ? Promise.reject(new Error(r.failed.error)) : true; });
+      };
+      busy(first ? V.t('Making a backup of how things are now…') : V.t('Putting it back…'));
+      var ready = first ? V.api('/api/admin/backups?before=1', { method: 'POST', headers: H }).then(function (r) { return r.making ? made() : true; }).then(null, function (e) {
+        // (A wrong PIN says so itself; anything else is about that backup.)
+        if (e && e.status === 403) throw e;
+        throw new Error(V.t('How things are now couldn’t be backed up: {why} Untick the box to put this one back without that.', { why: V.tm(e.message) }));
+      }) : Promise.resolve(true);
+      return ready.then(function () { return V.api('/api/ping'); }).then(function (p) { was = p.up; busy(V.t('Putting it back…')); return send(H); }).then(function () {
+        busy(V.t('Done. The server is starting again…'));
+        // (Until it says it began later than it did; or turns this device away, signed out as of that day: back as well.)
+        var until = Date.now() + 180e3, look = function () {
+          return wait(1500).then(function () { return V.api('/api/ping', { noWait: true, allow401: true }); }).then(function (p) { return p.up !== was; }, function (e) { return e && (e.status === 401 || e.status === 403); }).then(function (up) {
+            if (up) { location.reload(); return wait(60e3); }
+            if (Date.now() > until) return no(V.t('It’s put back, but the server hasn’t started again. Start it on the computer it runs on, then load this page again.'));
+            return look();
+          });
+        };
+        return look();
+      }).then(null, function (e) { return no(V.tm(e.message)); });
+    } }],
+    onOpen: function (d) { enterDoes(d); }
+  });
+};
+
 /** Whether the chosen hardware encoder works (the server tries it when it starts and when the choice changes). */
 function hwNote(s, st) {
   var c = st && st.hwCheck;
-  if (!s.hwaccel) return '<p class="note small" data-hwnote hidden></p>';
-  if (!c || c.want !== s.hwaccel) return '<p class="note small" data-hwnote>' + V.t('Checking whether it works…') + '</p>';
-  return c.ok ? '<p class="note small" data-hwnote>' + V.t('Working: conversions use the graphics chip.') + '</p>'
-    : '<p class="note warn small" data-hwnote><b>' + V.t('Not working, so conversions use software.') + '</b> ' + V.esc(V.tm(c.why)) + '</p>';
+  // (3.4.0: chosen with HWACCEL where the server is started: the menu said "None", and the chip was used, or wasn't, without a word.)
+  var env = !s.hwaccel && c && c.want ? V.t('HWACCEL, set where the server is started, asks for {name}.', { name: V.esc(c.want) }) + ' ' : '';
+  if (!s.hwaccel && !env) return '<p class="note small" data-hwnote hidden></p>';
+  if (!c || !env && c.want !== s.hwaccel) return '<p class="note small" data-hwnote>' + V.t('Checking whether it works…') + '</p>';
+  return c.ok ? '<p class="note small" data-hwnote>' + env + V.t('Working: conversions use the graphics chip.') + '</p>'
+    : '<p class="note warn small" data-hwnote>' + env + '<b>' + V.t('Not working, so conversions use software.') + '</b> ' + V.esc(V.tm(c.why)) + '</p>';
 }
 
 V.adminTabs.playback = function (body, A) {
@@ -766,19 +932,20 @@ V.adminTabs.playback = function (body, A) {
     '<label class="switch"><input type="checkbox" data-b="smartFailover"' + (s.smartFailover !== false ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Switch to a working copy quickly') + '</b><small>' + V.t('When a channel or film has copies from several lists and the one playing fails (or is slow to start), the server tries the others all at once — through the stream relay when it’s on, one per provider account, never on an account with no free connection — and the player goes straight to the quickest one that works, instead of trying them one by one. Off: one after another, as before.') + '</small></span></label>' +
     '<label class="switch"><input type="checkbox" data-b="phoneDock"' + (s.phoneDock !== false ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Phones held upright: the video on top, its page below') + '</b><small>' + V.t('As on YouTube: a film, episode or channel plays in a strip across the top of a phone or tablet held upright, with its page — episodes, details, more like this — scrolling below. Turned sideways, or with Full screen, it fills the screen. Off: the player always fills the screen. Each profile can change this for itself in Settings.') + '</small></span></label>' +
     '<label class="switch"><input type="checkbox" data-b="sourceFilter"' + (s.sourceFilter === true ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Movies and Series by list, for everyone') + '</b><small>' + V.t('The Source menu on the Movies and Series pages shows one list, or only your own files. Off: only admins have it, because it names your lists.') + '</small></span></label>' +
-    '<label class="switch"><input type="checkbox" data-b="warmStart"' + (s.warmStart !== false ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Get ready when a title’s page opens') + '</b><small>' + V.t('The server looks inside the film or episode the Play button would start as soon as its page is open — when the account has a connection to spare — so pressing Play doesn’t wait for that. One short extra connection to the provider per page opened.') + '</small></span></label>' +
+    '<label class="switch"><input type="checkbox" data-b="warmStart"' + (s.warmStart !== false ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Get ready when a title’s page opens') + '</b><small>' + V.t('The server looks inside the film or episode the Play button would start as soon as its page is open — when the account has a connection to spare — so pressing Play doesn’t wait for that. One short extra connection to the provider per page opened. On a PlayStation, a TV, or any device where most things are converted, its first 20 seconds are made too. And what plays next is got ready in the last minute of what’s playing, where there’s room, so it starts at once.') + '</small></span></label>' +
     '<label class="switch"><input type="checkbox" data-b="quickStart"' + (s.quickStart !== false ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Start conversions quickly') + '</b><small>' + V.t('When the provider has said what a film or episode is (or for a live channel), the server starts converting straight away and looks inside the stream at the same time, instead of one after the other — a few seconds sooner. This briefly uses two connections, so only when the account has room for two. If the look finds something else is needed, the conversion starts again that way.') + '</small></span></label></section>' +
     '<section class="card-sec"><h2>' + V.t('Conversion (ffmpeg)') + '</h2>' + (st.ffmpeg ? '' : '<p class="note warn">' + V.t('ffmpeg isn’t installed.') + '</p>') +
     // (What's converted and what's passed on: lib/media.js needsVideoTranscode; tonemap: whether this ffmpeg can.)
     (st.ffmpeg ? '<p class="dim small">' + V.t('Each device says what it can decode, and only what it can’t is converted. A picture it decodes (H.264 everywhere; HEVC, AV1 or VP9 where the device has them) is passed on as it is, with the sound made AAC; anything else — Xvid, MPEG-2, WMV, 10-bit H.264, a film taller than the device decodes — is re-encoded to H.264. Interlaced pictures are deinterlaced on the way, and an HDR film converted for a screen that can’t show it is brought down to ordinary colours') + (st.tonemap ? '.' : ' ' + V.t('— <b>not with this ffmpeg</b> (it lacks the <i>zscale</i> filter), so those come out grey.')) + '</p>' : '') +
-    '<div class="grid2"><label class="field"><span>' + V.t('Hardware encoder') + '</span><select class="input" data-s="hwaccel">' + opt(s.hwaccel, [['', V.t('None (software)')], ['vaapi', V.t('Intel/AMD (VAAPI)')], ['qsv', V.t('Intel Quick Sync')], ['nvenc', V.t('NVIDIA (NVENC)')], ['videotoolbox', V.t('Apple (VideoToolbox)')]]) + '</select><small class="dim">' + V.t('Available: {x}. Falls back to software if it fails.', { x: (st.encoders.length ? st.encoders.join(', ') : V.t('none detected')) }) + '</small>' + hwNote(s, st) + '</label>' +
+    '<div class="grid2"><label class="field"><span>' + V.t('Hardware encoder') + '</span><select class="input" data-s="hwaccel">' + opt(s.hwaccel, [['', V.t('None (software)')], ['vaapi', V.t('Intel/AMD (VAAPI)')], ['qsv', V.t('Intel Quick Sync')], ['nvenc', V.t('NVIDIA (NVENC)')], ['videotoolbox', V.t('Apple (VideoToolbox)')]]) + '</select><small class="dim">' + V.t('A graphics chip converts quicker than software, where the computer has one that can. Software takes over when it can’t.') + '</small>' + hwNote(s, st) + '</label>' +
+    (st.encoders.length ? '<div class="field"><span>' + V.t('Not sure?') + '</span><div class="btn-row" style="margin:0"><button type="button" class="btn" data-hwfind>' + V.icon('pulse') + ' ' + V.t('Find out which works here') + '</button></div><div class="small" data-hwfound aria-live="polite"></div></div>' : '') +
     '<label class="field"><span>' + V.t('Software speed') + '</span><select class="input" data-s="transcodePreset">' + opt(s.transcodePreset, [['ultrafast', V.t('Fastest (bigger)')], ['superfast', V.t('Very fast')], ['veryfast', V.t('Fast (recommended)')], ['faster', V.t('Balanced')], ['fast', V.t('Better quality')], ['medium', V.t('Best quality (slow)')]]) + '</select></label>' +
     '<label class="field"><span>' + V.t('Highest resolution when converting') + '</span><select class="input" data-s="transcodeMaxHeight">' + opt(s.transcodeMaxHeight, [[2160, '4K'], [1440, '1440p'], [1080, '1080p'], [720, '720p'], [480, '480p']]) + '</select></label>' +
     '<label class="field"><span>' + V.t('Quality (CRF, lower = better)') + '</span><input class="input" type="number" min="16" max="35" data-s="transcodeCrf" value="' + s.transcodeCrf + '"></label>' +
     '<label class="field"><span>' + V.t('Most conversions at once (0 = no limit)') + '</span><input class="input" type="number" min="0" max="32" data-s="maxTranscodes" value="' + s.maxTranscodes + '"></label>' +
     '<label class="field"><span>' + V.t('Most server streams at once') + '</span><input class="input" type="number" min="1" max="64" data-s="maxSessions" value="' + s.maxSessions + '"></label></div></section>' +
     areasHtml(s) +
-    '<section class="card-sec"><h2>' + V.t('Features') + '</h2>' + [['introDetection', V.t('Detect intros and end credits automatically (compares episodes’ audio on the server)')]].map(function (x) { return '<label class="switch"><input type="checkbox" data-b="' + x[0] + '"' + (s[x[0]] ? ' checked' : '') + '><span class="sw"></span><span>' + x[1] + '</span></label>'; }).join('') + '</section>';
+    '<section class="card-sec"><h2>' + V.t('Features') + '</h2>' + [['introDetection', V.t('Find intros and end credits by themselves (from the episodes’ sound, mostly while they’re watched)')]].map(function (x) { return '<label class="switch"><input type="checkbox" data-b="' + x[0] + '"' + (s[x[0]] ? ' checked' : '') + '><span class="sw"></span><span>' + x[1] + '</span></label>'; }).join('') + '</section>';
   // What's switched on: one press for "just watching", or each part by itself.
   var areasSave = function (off, extra, msg) {
     var p = Object.assign({ off: off }, extra || {});
@@ -789,6 +956,20 @@ V.adminTabs.playback = function (body, A) {
       if (sec) { var f = document.activeElement && document.activeElement.getAttribute && (document.activeElement.getAttribute('data-area-sw') || document.activeElement.getAttribute('data-areas')); sec.outerHTML = areasHtml(saved); var back = f && V.$('.adm-areas [data-area-sw="' + f + '"], .adm-areas [data-areas="' + f + '"]', body); if (back) back.focus(); }
     });
   };
+  // (Each tried in turn on a half-second picture: what this ffmpeg was built with says nothing of the chip in the computer. 3.4.0)
+  body.addEventListener('click', function (e) {
+    var fb = e.target.closest('[data-hwfind]'), use = e.target.closest('[data-hwuse]'), sel = V.$('[data-s=hwaccel]', body), box = V.$('[data-hwfound]', body);
+    if (use) { sel.value = use.getAttribute('data-hwuse'); sel.dispatchEvent(new Event('change', { bubbles: true })); box.innerHTML = ''; return; }
+    if (!fb || fb.disabled) return;
+    var nameOf = function (id) { var o = V.$$('option', sel).filter(function (x) { return x.value === id; })[0]; return o ? o.textContent : id; };
+    fb.disabled = true;
+    box.innerHTML = '<p class="dim"><span class="spinner sm"></span> ' + V.t('Trying each of them…') + '</p>';
+    V.api('/api/admin/hwtest', { method: 'POST' }).then(function (r) {
+      var ok = r.list.filter(function (x) { return x.ok; }), no = r.list.filter(function (x) { return !x.ok; });
+      box.innerHTML = (ok.length ? ok.map(function (x) { return '<p>' + V.icon('check', 'tiny ok') + ' ' + V.t('{name} works here.', { name: '<b>' + V.esc(nameOf(x.id)) + '</b>' }) + (sel.value === x.id ? '' : ' <button type="button" class="btn sm" data-hwuse="' + V.esc(x.id) + '">' + V.t('Use it') + '</button>') + '</p>'; }).join('') : '<p>' + V.t('None of them works on this computer, so conversions stay in software.') + '</p>') +
+        (no.length ? '<details><summary class="dim">' + V.t('Why not the others') + '</summary>' + no.map(function (x) { return '<p class="dim"><b>' + V.esc(nameOf(x.id)) + '</b>: ' + V.esc(V.tm(x.why)) + '</p>'; }).join('') + '</details>' : '');
+    }).catch(function (er) { box.innerHTML = '<p class="err">' + V.esc(V.tm(er.message)) + '</p>'; }).then(function () { fb.disabled = false; });
+  });
   body.addEventListener('click', function (e) {
     var pb = e.target.closest('[data-areas]');
     if (!pb) return;
@@ -862,7 +1043,7 @@ V.adminTabs.recs = function (body, A) {
   body.innerHTML = '<section class="card-sec"><h2>' + V.t('The Movie Database (TMDB)') + '</h2><p class="dim small">' + V.t('Data and images from {TMDB_LOGO}. This product uses the TMDB API but is not endorsed or certified by TMDB.', { TMDB_LOGO: V.TMDB_LOGO }) + '</p><p>' + V.t('With a free TMDB key, recommendations use TMDB’s “people who liked this also liked…” lists for everything each profile watches, blended with what they’ve watched here. TMDB also fills in posters, plots, cast, genres and age ratings for titles your lists don’t describe. (IMDb has no public API, so TMDB is used instead.)') + '</p>' +
     '<ol class="small dim"><li>' + V.t('Create a free account at themoviedb.org.') + '</li><li>' + V.t('Settings → API → request an API key (choose “Developer”, any app name).') + '</li><li>' + V.t('Paste the “API Key” or “API Read Access Token” below.') + '</li></ol>' +
     '<label class="field"><span>' + V.t('TMDB key') + '</span><div class="inline"><input class="input" data-key value="' + V.esc(s.tmdbKey || '') + '" placeholder="' + V.t('Paste the key') + '"><button class="btn" data-save>' + V.t('Save') + '</button><button class="btn" data-test>' + V.t('Test') + '</button></div></label>' +
-    '<p class="dim small">' + V.t('Status:') + ' ' + (A.status.tmdb.enabled ? V.t('on · {matched} titles have details', { matched: A.status.tmdb.matched }) + (A.status.tmdb.error ? ' · <span class="err">' + V.esc(V.tm(A.status.tmdb.error)) + '</span>' : '') : V.t('off')) + '</p>' +
+    '<p class="dim small">' + V.t('Status:') + ' ' + (A.status.tmdb.enabled ? V.t('on') + (A.status.tmdb.error ? ' · <span class="err">' + V.esc(V.tm(A.status.tmdb.error)) + '</span>' : '') : V.t('off')) + '</p>' +
     '<div class="tmdb-fetch"></div></section>' +
     V.mdblistHtml(s, A) +
     (A.status.tmdb.enabled ? V.tmdbOptionsHtml(s) + '<section class="card-sec"><h2>' + V.t('Episode details') + '</h2><p class="dim">' + V.t('Each episode’s own title, plot, picture and first air date from TMDB, for series your lists describe only as “Episode 3” or with no plots and pictures. Shown on each series’ page; the provider’s own titles and plots stay where they’re good.') + '</p><div class="tmdb-eps"></div></section>' +
@@ -1372,15 +1553,23 @@ V.adminTabs.security = function (body, A) {
   body.innerHTML = '<section class="card-sec"><h2>' + V.t('Site password') + '</h2><p class="dim">' + V.t('Everyone needs this before they see anything. Changing it signs out every other device.') + '</p>' +
     '<div class="grid2"><label class="field"><span>' + V.t('New password') + '</span><input class="input" type="password" data-pw autocomplete="new-password"></label><label class="field"><span>' + V.t('Repeat it') + '</span><input class="input" type="password" data-pw2 autocomplete="new-password"></label></div><button class="btn primary" data-a="pw">' + V.t('Change password') + '</button></section>' +
     '<section class="card-sec"><div class="sec-h"><h2>' + V.t('Signed-in devices') + ' <span class="dim num">(' + A.devices.length + ')</span></h2>' + (idle ? '<button class="btn sm" data-a="prune">' + V.icon('logout') + ' ' + V.tn(idle, 'Sign out {count} unused for 30+ days', 'Sign out {count} unused for 30+ days', { count: V.plural(idle, 'device') }) + '</button>' : '') + '</div><ul class="simple devs">' + A.devices.sort(function (a, b) { return (b.id === A.me) - (a.id === A.me) || b.seen - a.seen; }).map(function (d, i, all) { var p = A.profiles.filter(function (x) { return x.id === d.profile; })[0]; var me = d.id === A.me; return '<li><b>' + V.esc(d.name) + '</b>' + (me ? ' <span class="badge">' + V.t('This device') + '</span>' : '') + ' <span class="dim">· ' + V.esc(d.ip || '') + (me ? '' : ' ' + V.t('· last seen {seen}', { seen: V.fmtAgo(d.seen) })) + (p ? ' · ' + V.esc(p.name) : '') + '</span>' + (me ? '' : ' <button class="btn sm" data-end="' + d.id + '">' + V.t('Sign out') + '</button>') + '</li>' + (i === 19 && all.length > 20 ? '</ul><details class="more-devs"><summary>' + V.t('Show {n} more', { n: (all.length - 20) }) + '</summary><ul class="simple devs">' : ''); }).join('') + '</ul>' + (A.devices.length > 20 ? '</details>' : '') + '</section>' +
+    // (3.4.0: where a wrong site password was typed lately: somebody guessing was slowed down, and nobody was told.)
+    '<section class="card-sec" data-now="' + V.esc((A.tried || []).length ? V.num(A.tried.reduce(function (n, x) { return n + x.n; }, 0)) : V.t('None')) + '"><h2>' + V.t('Wrong site passwords') + '</h2><p class="dim">' + V.t('Typed in the last month, by address. One or two are a slip of somebody’s here; many are somebody guessing, who has to wait longer after each few.') + '</p>' + ((A.tried || []).length ? '<ul class="simple devs">' + A.tried.map(function (x) {
+      return '<li><b>' + V.esc(x.ip) + '</b> <span class="dim">· ' + V.tn(x.n, '{n} wrong one', '{n} wrong ones') + (x.device ? ' · ' + V.esc(V.tm(x.device)) : '') + ' · ' + V.t('last {ago}', { ago: V.fmtAgo(x.last) }) + '</span>' + (x.out ? ' <span class="chip sm">' + V.t('Kept out') + '</span>' : ' <button class="btn sm" data-keepout="' + V.esc(x.ip) + '" data-dev="' + V.esc(x.device || '') + '">' + V.t('Keep out') + '</button>') + '</li>';
+    }).join('') + '</ul>' : '<p class="dim">' + V.t('None.') + '</p>') + '</section>' +
     '<section class="card-sec"><h2>' + V.t('Addresses this server answers to') + '</h2><p class="dim">' + V.t('IP addresses, localhost and local names (.local/.lan) always work. While the site password is the default, other names (like a domain behind a reverse proxy) must be listed here or in the ALLOWED_HOSTS setting — this blocks “DNS rebinding” attacks.') + '</p><label class="field"><span>' + V.t('Extra host names (one per line)') + '</span><textarea class="input" rows="3" data-hosts>' + V.esc((A.settings.allowedHosts || []).join('\n')) + '</textarea></label><button class="btn" data-a="hosts">' + V.t('Save') + '</button></section>' +
     // The time zone (when TZ isn't set where the server starts), and the setup guide again.
     '<section class="card-sec"><h2>' + V.t('Time zone') + '</h2><p class="dim">' + V.t('The TV guide’s days, recordings and screen-time limits follow it. Now: <b>{esc}</b>.', { esc: V.esc((A.status.tz || {}).now || '?') }) + '</p>' +
     ((A.status.tz || {}).env ? '<p class="dim small">' + V.t('Set by TZ where the server is started (docker-compose.yml): change it there and restart the server.') + '</p>' :
       '<div class="inline"><input class="input" data-tz list="tz-list" value="' + V.esc(A.settings.timeZone || '') + '" placeholder="' + 'Europe/London' + '" aria-label="' + V.t('Time zone') + '" style="max-width:18rem"><button class="btn" data-a="tz">' + V.t('Save') + '</button>' + (V.browserTz && V.browserTz() !== (A.status.tz || {}).now ? '<button class="btn" data-a="tzmine">' + V.t('Use this device’s ({browserTz})', { browserTz: V.esc(V.browserTz()) }) + '</button>' : '') + '</div>' +
       '<datalist id="tz-list">' + (Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone').map(function (z) { return '<option value="' + z + '">'; }).join('') : '') + '</datalist>') + '</section>' +
-    '<section class="card-sec"><h2>' + V.t('Setting up') + '</h2><p class="dim">' + V.t('The steps for getting going — playlists, the TV guide, languages, TMDB, other devices — whenever you want to go through them again.') + '</p><a class="btn" href="#/setup">' + V.icon('sparkle') + ' ' + V.t('Open the setup guide') + '</a></section>';
+    '<section class="card-sec"><h2>' + V.t('Setting up') + '</h2><p class="dim">' + V.t('The steps for getting going — playlists, the TV guide, languages, TMDB, profiles, other devices — whenever you want to go through them again.') + '</p><a class="btn" href="#/setup">' + V.icon('sparkle') + ' ' + V.t('Open the setup guide') + '</a></section>';
   body.onclick = function (e) {
-    var b = e.target.closest('[data-a]'), end = e.target.closest('[data-end]');
+    var b = e.target.closest('[data-a]'), end = e.target.closest('[data-end]'), ko = e.target.closest('[data-keepout]');
+    if (ko) {
+      var keep = function (m) { return function () { V.api('/api/admin/bans', { body: { ip: ko.dataset.keepout, device: ko.dataset.dev, minutes: m } }).then(function () { V.toast(V.t('{ip} is kept out. Overview has a button to let it back in.', { ip: ko.dataset.keepout })); V.router.refresh(); }).catch(V.fail); }; };
+      return V.menu(ko, [{ label: V.t('For a day'), icon: 'clock', fn: keep(1440) }, { label: V.t('For a month'), icon: 'clock', fn: keep(43200) }, { label: V.t('Until I let them back in'), icon: 'lock', fn: keep(0) }]);
+    }
     if (end) { end.disabled = true; return V.del('/api/admin/devices/' + end.dataset.end).then(function () { V.router.refresh(); }).catch(function (x) { end.disabled = false; V.fail(x); }); }
     if (!b) return;
     if (b.dataset.a === 'prune') return V.api('/api/admin/devices/prune', { body: { days: 30 } }).then(function (r) { V.toast(V.tn(r.removed, 'Signed out {count}', 'Signed out {count}', { count: V.plural(r.removed, 'device') })); V.router.refresh(); }).catch(V.fail);
@@ -1401,15 +1590,28 @@ V.adminTabs.apps = function (body, A) {
     '<label class="field"><span>' + V.t('TV guide (XMLTV)') + '</span><div class="inline"><input class="input" readonly value="' + V.esc(base + '/epg.xml') + '"><button class="btn" data-copy="' + V.esc(base + '/epg.xml') + '">' + V.t('Copy') + '</button></div></label>' +
     '<label class="switch"><input type="checkbox" data-nolocked' + (A.settings.exportNoLocked ? ' checked' : '') + '><span class="sw"></span><span><b>' + V.t('Leave out what’s behind the parental lock') + '</b><small>' + V.t('Other apps can’t ask for the PIN: as it is, locked channels and films (Admin → Channels) are in this playlist and play there without it. Adult (18+) ones are never in it.') + '</small></span></label>' +
     '<button class="btn" data-newkey>' + V.t('Make a new key (old addresses stop working)') + '</button></section>' +
-    '<section class="card-sec"><h2>' + V.t('Backups') + '</h2><p class="dim">' + V.t('Everything: settings, lists, profiles, history, messages, recommendations (providers’ channel lists are downloaded again after a restore). A backup is made every night and kept in the data folder’s <code>backups</code> folder. Restoring replaces it all and restarts the server (Docker restarts it automatically).') + '</p>' +
+    '<section class="card-sec"><h2>' + V.t('Backups') + '</h2><p class="dim">' + V.t('Settings, lists, profiles, history and messages: all that only this server has. Recordings and films aren’t in it; what the providers sent is fetched again. One is made every night, in the data folder’s <code>backups</code> folder.') + '</p>' +
+    '<p class="dim">' + V.t('To move to another computer, download one here, set the app up there, and put it back on this page of that one.') + '</p>' +
     '<label class="field narrow"><span>' + V.t('Nightly backups to keep (0 = none)') + '</span><input class="input" type="number" min="0" max="60" data-bdays value="' + (A.settings.backupDays === undefined ? 7 : A.settings.backupDays) + '"></label>' +
+    '<div class="bk-copy" data-bk-copy></div>' +
     '<ul class="simple backups"><li class="dim">' + V.t('Loading…') + '</li></ul>' +
-    '<div class="btn-row"><button class="btn primary" data-bnow>' + V.icon('plus') + ' ' + V.t('Make a backup now') + '</button><a class="btn" href="/api/admin/backup">' + V.icon('download') + ' ' + V.t('Download a fresh backup') + '</a><label class="btn">' + V.icon('upload') + ' ' + V.t('Restore from a file') + '<input type="file" accept=".gz,.json" data-restore hidden></label></div></section>' +
+    '<div class="btn-row"><button class="btn primary" data-bnow>' + V.icon('plus') + ' ' + V.t('Make a backup now') + '</button><a class="btn" href="/api/admin/backup">' + V.icon('download') + ' ' + V.t('Download a fresh backup') + '</a><label class="btn">' + V.icon('upload') + ' ' + V.t('Put one back from a file') + '<input type="file" accept=".gz,.json" data-restore hidden></label></div></section>' +
     '<section class="card-sec"><h2>' + V.t('Updates') + '</h2><div class="upd dim">' + V.t('Loading…') + '</div>' +
     '<div data-upd-zip><p class="dim small">' + V.t('Upload the app’s .zip (the GitHub copy) and it replaces the program files only — your settings (defaults.json, docker-compose.yml) and data are never touched.') + '</p><label class="btn">' + V.icon('upload') + ' ' + V.t('Update from a .zip') + '<input type="file" accept=".zip" data-update hidden></label></div></section>';
+  var copying = 0;
+  var copyNow = null, showCopy = function (r, no) {
+    var el = V.$('[data-bk-copy]', body);
+    if (!el || !document.body.contains(el)) return;
+    copyNow = r.copy;
+    el.innerHTML = V.backupCopySay(r.copy, r.days, no);
+    // (Under way: looked at again until it's there.)
+    clearTimeout(copying);
+    if (r.copy && r.copy.busy) copying = setTimeout(function () { if (document.body.contains(el)) V.api('/api/admin/backups').then(function (x) { showCopy(x); }, function () {}); }, 3000);
+  };
   var loadBackups = function () {
     V.api('/api/admin/backups').then(function (r) {
-      V.$('.backups', body).innerHTML = (r.making ? '<li class="dim">' + V.icon('archive', 'tiny') + ' <b>' + V.esc(r.making.replace(/^backup-|\.json\.gz$/g, '').replace(/-manual-(\d\d)(\d\d)/, function (m, h, mi) { return ' ' + V.t('(made by hand at {time})', { time: h + ':' + mi }); })) + '</b> ' + V.t('· being made…') + '</li>' : '') + (r.list.length ? r.list.map(function (b) { return '<li>' + V.icon('archive', 'tiny') + ' <b>' + V.esc(b.name.replace(/^backup-|\.json\.gz$/g, '').replace(/-manual-(\d\d)(\d\d)/, function (m, h, mi) { return ' ' + V.t('(made by hand at {time})', { time: h + ':' + mi }); })) + '</b> <span class="dim">· ' + V.fmtSize(b.size) + '</span> <a class="btn sm" href="/api/admin/backups/' + encodeURIComponent(b.name) + '">' + V.t('Download') + '</a> <button class="btn sm" data-brestore="' + V.esc(b.name) + '">' + V.t('Restore') + '</button> <button class="icon-btn sm" data-bdel="' + V.esc(b.name) + '" aria-label="' + V.t('Delete') + '">' + V.icon('trash') + '</button></li>'; }).join('') : (r.making ? '' : '<li class="dim">' + V.t('No backups yet — the first nightly one is made after 3 am.') + '</li>'));
+      showCopy(r);
+      V.$('.backups', body).innerHTML = (r.making ? '<li class="dim">' + V.icon('archive', 'tiny') + ' <b>' + V.esc(V.backupName({ name: r.making }).n) + '</b> ' + V.t('· being made…') + '</li>' : '') + (r.list.length ? r.list.map(function (b) { var x = V.backupName(b); return '<li class="bk"><div><b>' + V.esc(x.n) + '</b><div class="dim small">' + (x.how ? x.how + ' · ' : '') + V.fmtSize(b.size) + '</div></div><span class="bk-b"><a class="btn sm" href="/api/admin/backups/' + encodeURIComponent(b.name) + '">' + V.t('Download') + '</a> <button class="btn sm" data-brestore="' + V.esc(b.name) + '" data-what="' + V.esc(x.n) + '">' + V.t('Put back') + '</button> <button class="icon-btn sm" data-bdel="' + V.esc(b.name) + '" data-what="' + V.esc(x.n) + '" aria-label="' + V.t('Delete') + ' — ' + V.esc(x.n) + '">' + V.icon('trash') + '</button></span></li>'; }).join('') : (r.making ? '' : '<li class="dim">' + V.t('No backups yet — the first nightly one is made after 3 am.') + '</li>'));
       // (Those made by hand are never deleted by themselves: how much they've come to is said, once there are a few.)
       var own = r.list.filter(function (b) { return !/^backup-\d{4}-\d\d-\d\d\.json\.gz$/.test(b.name); });
       if (own.length > 2) V.$('.backups', body).insertAdjacentHTML('beforeend', '<li class="dim small">' + V.t('{n} of them weren’t made at night ({size}): these stay until you delete them.', { n: own.length, size: V.fmtSize(own.reduce(function (n, b) { return n + b.size; }, 0)) }) + '</li>');
@@ -1422,7 +1624,7 @@ V.adminTabs.apps = function (body, A) {
         (u.pending ? '<p class="note">' + V.icon('refresh') + ' ' + V.t('New code found — restarting as soon as nobody is watching through the server.') + '</p>' : u.needsRestart ? '<p class="note warn">' + V.icon('refresh') + ' ' + V.t('New server code is on disk. It takes effect when you restart the server{x}.', { x: (u.docker ? ' ' + V.t('(<code>docker compose restart</code>)') : '') }) + (u.canRestart ? ' <button class="btn sm" data-restart>' + V.t('Restart now') + '</button>' : '') + '</p>' : '') +
         '<p class="small">' + (u.autoRestart ? V.t('New program files dropped into the app folder are picked up automatically: the web app reloads on its own, and the server restarts itself when nobody is watching through it.') : V.t('New web-app files are picked up automatically. New server files wait until you restart the server — it never restarts on its own.')) + '</p>' +
         // (The server can't write its own program folder — the Docker image's belongs to root — so a zip would only fail.)
-        (u.writable === false ? '<p class="note">' + V.icon('info') + ' ' + (u.docker ? V.t('In Docker, update by pulling the new image (<code>docker compose pull</code>, then <code>docker compose up -d</code>).') : V.t('This server can’t write to its own program folder, so it can’t be updated from a .zip here.')) + '</p>' : '');
+        (u.writable === false ? '<p class="note">' + V.icon('info') + ' ' + (u.docker ? V.t('In Docker, update by pulling the new image (<code>docker compose pull</code>, then <code>docker compose up -d</code>). Started with <code>docker run</code>? <a href="https://github.com/austin-72/superstation-iptv#with-docker-recommended" target="_blank" rel="noopener noreferrer">How to update that</a>.') : V.t('This server can’t write to its own program folder, so it can’t be updated from a .zip here.')) + '</p>' : '');
       var zip = V.$('[data-upd-zip]', body);
       if (zip) zip.hidden = u.writable === false;
     }).catch(function () {});
@@ -1445,12 +1647,24 @@ V.adminTabs.apps = function (body, A) {
         setTimeout(look, 15000);
       }).catch(V.fail).then(function () { bn.disabled = false; });
     }
+    if (e.target.closest('[data-bcopy]')) {
+      V.folderPicker().then(function (p) {
+        if (!p) return;
+        return V.put('/api/admin/backups/copy', { dir: p }).then(function (r) { V.toast(V.t('Each night’s backup is copied there too')); showCopy({ copy: r.copy, days: S.admin.settings.backupDays }); });
+      }).catch(function (x) { showCopy({ copy: copyNow, days: S.admin.settings.backupDays }, V.tm(x.message)); });
+    }
+    if (e.target.closest('[data-bcopy-off]')) V.put('/api/admin/backups/copy', { dir: '' }).then(function () { V.toast(V.t('No more copies are made. Those already there stay.')); loadBackups(); }).catch(V.fail);
+    var ba = e.target.closest('[data-bcopy-now]');
+    if (ba) {
+      ba.disabled = true;
+      V.api('/api/admin/backups/copy', { method: 'POST' }).then(function (r) { if (r.copy && !r.copy.busy && !r.copy.failed) V.toast(V.t('Copied')); loadBackups(); }).catch(function (x) { ba.disabled = false; V.fail(x); });
+    }
     var rs = e.target.closest('[data-restart]');
     if (rs) V.confirm(V.t('Restart the server now? Anything playing or being recorded through it stops for a minute or two.'), { ok: V.t('Restart now') }).then(function (ok) { return ok ? adminPin(V.t('restart the server')) : null; }).then(function (pin) { if (pin) return V.api('/api/admin/update/restart', { method: 'POST', headers: { 'X-Admin-Pin': pin } }).then(function () { rs.disabled = true; setTimeout(loadUpdate, 4000); }); }).catch(V.fail);
     var br = e.target.closest('[data-brestore]');
-    if (br) V.confirm(V.t('Replace everything on this server with the backup from {brestore}?', { brestore: br.dataset.brestore }), { ok: V.t('Restore'), danger: true }).then(function (ok) { return ok ? adminPin(V.t('restore this backup')) : null; }).then(function (pin) { if (pin) V.api('/api/admin/backups/' + encodeURIComponent(br.dataset.brestore) + '/restore', { method: 'POST', headers: { 'X-Admin-Pin': pin } }).then(function () { V.toast(V.t('Restored. The server is restarting…')); setTimeout(function () { location.reload(); }, 6000); }).catch(V.fail); });
+    if (br) V.restoreDialog(br.dataset.what, function (H) { return V.api('/api/admin/backups/' + encodeURIComponent(br.dataset.brestore) + '/restore', { method: 'POST', headers: H }); });
     var bd = e.target.closest('[data-bdel]');
-    if (bd) V.confirm(V.t('Delete the backup {bdel}?', { bdel: bd.dataset.bdel }), { ok: V.t('Delete'), danger: true }).then(function (ok) { if (ok) V.del('/api/admin/backups/' + encodeURIComponent(bd.dataset.bdel)).then(loadBackups).catch(V.fail); });
+    if (bd) V.confirm(V.t('Delete the backup of {bdel}?', { bdel: bd.dataset.what }), { ok: V.t('Delete'), danger: true }).then(function (ok) { if (ok) V.del('/api/admin/backups/' + encodeURIComponent(bd.dataset.bdel)).then(loadBackups).catch(V.fail); });
     if (e.target.closest('[data-newkey]')) V.confirm(V.t('Make a new key? Apps using the old addresses stop working.'), { ok: V.t('New key'), danger: true }).then(function (ok) { if (ok) V.adminSave({ newExportKey: true }).then(function () { V.router.refresh(); }).catch(function () {}); });
   };
   body.onchange = function (e) {
@@ -1472,12 +1686,6 @@ V.adminTabs.apps = function (body, A) {
     var f = e.target.files[0];
     if (!f) return;
     e.target.value = ''; // (else picking the same file again, after saying no, does nothing)
-    V.confirm(V.t('Replace everything on this server with “{name}”?', { name: f.name }), { ok: V.t('Restore'), danger: true }).then(function (ok) {
-      if (!ok) return;
-      adminPin(V.t('restore this backup')).then(function (pin) {
-      if (!pin) return;
-      V.api('/api/admin/restore', { headers: { 'X-Admin-Pin': pin }, body: f }).then(function () { V.toast(V.t('Restored. The server is restarting…')); setTimeout(function () { location.reload(); }, 5000); }).catch(V.fail);
-      });
-    });
+    V.restoreDialog(f.name, function (H) { return V.api('/api/admin/restore', { headers: H, body: f }); });
   };
 };

@@ -121,6 +121,7 @@ html.tv .view-settings .page-h { margin-bottom: .6rem; }
 
 /* The profile menu: the others here side by side. */
 .popmenu.pm-me { min-width: 19rem; max-width: 24rem; max-height: calc(100vh - 6rem); }
+@media (max-width: 440px) { .popmenu.pm-me { max-width: calc(100vw - 16px); } } /* (3.4.0: with five people in it, it was wider than a small phone) */
 .pm-row { display: flex; padding: .3rem .3rem .5rem; overflow-x: auto; scrollbar-width: none; }
 .pm-row::-webkit-scrollbar { display: none; }
 .pm-p { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; width: 4.6rem; padding: .5rem .2rem; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: .85rem; cursor: pointer; }

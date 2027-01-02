@@ -48,6 +48,9 @@ V.applyTheme = function (id) {
   r.classList.toggle('theme-light', !t.dark);
   var meta = V.$('meta[name=theme-color]');
   if (meta) meta.content = t.c.bg;
+  // (For the next start: early.js puts these on before anything is drawn.)
+  var keep = { auto: id === 'auto' ? 1 : 0, dark: t.dark ? 1 : 0, c: t.c };
+  if (JSON.stringify(V.ls.get('paint', null)) !== JSON.stringify(keep)) V.ls.set('paint', keep);
 };
 
 // "Match my device": follow the device when it switches between light and dark (at sunset, say) without a reload.

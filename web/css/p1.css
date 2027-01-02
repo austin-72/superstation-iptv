@@ -1,7 +1,7 @@
 /* Player extras: audio sync (picture held back), sound only, open in another app, reminder countdown. */
 .vp .av-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; pointer-events: none; }
 .vp .av-cues { position: absolute; left: 5%; right: 5%; bottom: 9%; display: flex; flex-direction: column; align-items: center; gap: .15em; pointer-events: none; line-height: 1.25; text-align: center; }
-.vp .av-cues span { padding: .05em .35em; border-radius: 3px; white-space: pre-line; }
+.vp .av-cues span { padding: .05em .35em; border-radius: 3px; white-space: pre-line; unicode-bidi: plaintext; }
 .vp:not(.idle) .av-cues { bottom: calc(9% + 4.5rem); }
 
 /* Sound only: the picture is off, a "listening" card shows the channel and what's on. */

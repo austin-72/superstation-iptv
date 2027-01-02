@@ -7,8 +7,50 @@ V.downloads = (function () {
   var queue = [];
   var active = null;
   var items = new Map(); // k -> record
-  var canStore = function () { return window.isSecureContext && navigator.storage && navigator.storage.getDirectory && window.FileSystemFileHandle && 'createWritable' in FileSystemFileHandle.prototype; };
+  // (3.4.0: or through a worker: iPhones and iPads before iOS 26 can only write there, and had their downloads as files.)
+  var canStore = function () { return !!(window.isSecureContext && navigator.storage && navigator.storage.getDirectory && window.FileSystemFileHandle && ('createWritable' in FileSystemFileHandle.prototype || (window.Worker && window.Blob && window.URL))); };
   var fileName = function (k) { return 'dl-' + k.replace(/[^\w-]/g, '_'); };
+  /**
+   * The file being written, in the app's own storage (3.4.0). In a worker it's written in place: what's there stays there when the app
+   * is closed or the phone locks, and the download goes on from it. (A "writable" keeps nothing until it's closed: a film cut off at
+   * 90 % began again from nothing, three times, and was then given up.) Where there's no worker for it, as before.
+   * → { size: what's there already, keeps, write(bytes, or { position, data }), flush(), close(), abort() }
+   */
+  var WRITER = 'var h;function no(id,e){postMessage({id:id,no:{name:e&&e.name||"Error",message:String(e&&e.message||e)}})}onmessage=function(m){m=m.data;var ok=function(v){postMessage({id:m.id,ok:v})};try{' +
+    'if(m.a==="open")navigator.storage.getDirectory().then(function(d){return d.getFileHandle(m.f,{create:true})}).then(function(f){if(!f.createSyncAccessHandle)throw new Error("none");return f.createSyncAccessHandle()}).then(function(x){h=x;return m.n<0?h.getSize():Promise.resolve(h.getSize()).then(function(s){if(s<=m.n)return s;return Promise.resolve(h.truncate(m.n)).then(function(){return m.n})})}).then(ok).catch(function(e){no(m.id,e)});' +
+    'else if(m.a==="write"){var b=new Uint8Array(m.b),n=h.write(b,{at:m.at});if(n<b.length)throw{name:"QuotaExceededError",message:"quota"};ok(n)}' +
+    'else if(m.a==="cut")Promise.resolve(h.truncate(m.n)).then(ok,function(e){no(m.id,e)});else if(m.a==="flush")Promise.resolve(h.flush()).then(ok,function(e){no(m.id,e)});' +
+    'else Promise.resolve(h&&h.flush()).then(function(){return h&&h.close()}).then(ok,function(e){no(m.id,e)})}catch(e){no(m.id,e)}};';
+  /** keep: how much of what's there is good; the rest goes. */
+  function writer(name, keep) {
+    var w = null, asked = {}, n = 0;
+    var end = function () { if (w) { try { w.terminate(); } catch (e) {} w = null; } Object.keys(asked).forEach(function (i) { asked[i].no(new Error('closed')); }); asked = {}; };
+    var ask = function (o, tr) { return new Promise(function (ok, no) { if (!w) return no(new Error('closed')); o.id = ++n; asked[n] = { ok: ok, no: no }; w.postMessage(o, tr || []); }); };
+    var plain = function () {
+      end();
+      return navigator.storage.getDirectory().then(function (dir) { return dir.getFileHandle(name, { create: true }); }).then(function (fh) { return fh.createWritable(); }).then(function (x) {
+        return { size: 0, keeps: false, write: function (d) { return x.write(d.data ? { type: 'write', position: d.position, data: d.data } : d); }, cut: function () { return Promise.resolve(); }, flush: function () { return Promise.resolve(); }, close: function () { return x.close(); }, abort: function () { return x.abort().catch(function () {}); } };
+      });
+    };
+    try {
+      var at = URL.createObjectURL(new Blob([WRITER], { type: 'text/javascript' }));
+      w = new Worker(at);
+      w.onmessage = function (e) { var a = asked[e.data.id]; URL.revokeObjectURL(at); if (!a) return; delete asked[e.data.id]; if (e.data.no) { var x = new Error(e.data.no.message); x.name = e.data.no.name; a.no(x); } else a.ok(e.data.ok); };
+      w.onerror = end;
+    } catch (e) { end(); }
+    return ask({ a: 'open', f: name, n: keep || 0 }).then(function (size) {
+      var pos = size, shut = function () { return ask({ a: 'close' }).then(end, function (e) { end(); throw e; }); };
+      return { size: size, keeps: true,
+        write: function (d) {
+          var b = d.data || d, p = d.data ? d.position : pos;
+          if (b.byteOffset || b.byteLength !== b.buffer.byteLength || d.data) b = b.slice(0); // (the whole of it is handed over: not what it's only a part of)
+          if (!d.data) pos += b.byteLength;
+          return ask({ a: 'write', b: b.buffer || b, at: p }, [b.buffer || b]);
+        },
+        cut: function (to) { pos = to; return ask({ a: 'cut', n: to }); },
+        flush: function () { return ask({ a: 'flush' }); }, close: shut, abort: function () { return shut().catch(function () {}); } };
+    }, function (e) { if (e && e.name === 'NoModificationAllowedError') { end(); throw e; } return plain(); }); // (open in another window; or there's no worker that can)
+  }
   /** The provider's own address for a download straight from it ('' when it can't be: special headers, http on https…). */
   var directUrl = function (it) {
     var u = it.u || '';
@@ -29,21 +71,32 @@ V.downloads = (function () {
     tick = tick || save;
     var g = V.guessKind(url, {});
     if (g === 'native') {
-      return fetch(url, { signal: ac.signal, credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (res) {
+      var ask = function (from) { return fetch(url, { signal: ac.signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: from ? { Range: 'bytes=' + from + '-' } : {} }); };
+      // (From where it broke off, when it's the same file by its length. A provider whose server won't have that asked from a page: all of it.)
+      var had = w.keeps && r.tag ? w.size : 0;
+      return (had ? ask(had).then(function (res) {
+        var left = Number(res.headers.get('Content-Length')) || 0;
+        if (res.status === 206 && 'd' + (had + left) === r.tag) return res;
+        if (res.body) res.body.cancel().catch(function () {});
+        return null;
+      }, function (e) { if (ac.signal.aborted) throw e; return null; }).then(function (res) { if (res) return res; had = 0; r.bytes = r.beganAt = r.kept = 0; return w.cut(0).then(function () { return ask(0); }); }) : ask(0)).then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         var ct = res.headers.get('Content-Type') || '';
         if (/text\/|json|mpegurl/i.test(ct)) throw new Error('not a video file');
         r.size = Number(res.headers.get('Content-Length')) || 0;
+        if (r.size) r.size += had;
+        r.tag = w.keeps && r.size ? 'd' + r.size : '';
         r.type = /^(video|audio)\//.test(ct) ? ct : 'video/mp4';
         var reader = res.body.getReader(), last = 0;
         var copy = function () {
           return reader.read().then(function (chunk) {
             if (chunk.done) return;
+            var len = chunk.value.length; // (handed over as it's written)
             return w.write(chunk.value).then(function () {
-              r.bytes += chunk.value.length;
+              r.bytes += len;
               if (Date.now() - last > 700) { last = Date.now(); tick(r); }
-              return copy();
-            });
+              return settle(w, r);
+            }).then(copy);
           });
         };
         return copy();
@@ -84,7 +137,17 @@ V.downloads = (function () {
   function unbeat() { var b = V.ls.get('dlBeat', null); if (b && b.tab === TAB) V.ls.del('dlBeat'); }
   if (window.addEventListener) window.addEventListener('pagehide', unbeat);
   if (window.setInterval) window.setInterval(beat, 20000); // (also while a conversion takes its time to start)
+  /** What an app opened without a connection goes by (main.js offlineMode): the settings of whoever used it last, but for the long ones. */
+  function keepPrefs() {
+    if (!S.profile || !S.profile.id || S.profile.guest || !S.data || !S.data.prefs) return;
+    var to = {};
+    Object.keys(S.data.prefs).forEach(function (k) { var v = S.data.prefs[k], s = JSON.stringify(v); if (s && s.length < 400) to[k] = v; });
+    V.ls.set('offlinePrefs', to);
+    V.ls.set('offlineWho', { id: S.profile.id, kids: !!S.profile.kids, langs: S.profile.langs || [] });
+  }
+  V.on('prefs', function () { keepPrefs(); });
   function load() {
+    keepPrefs();
     return V.idb.all('dl').then(function (list) {
       items.clear();
       // An interrupted download starts over; waiting ones go back in the queue (they'd otherwise wait forever).
@@ -98,8 +161,10 @@ V.downloads = (function () {
         if (r.gone) { if (!going[r.k]) remove(r.k, true); return; } // (taken away, and the app closed before its file was)
         if (active && active.r.k === r.k) { items.set(r.k, active.r); return; }
         if (r.status === 'downloading' && r.k === other) { items.set(r.k, r); return; }
-        // (Cut off — the app closed, the phone locked: it goes on by itself, from its beginning; three times, then it says so. 3.2.0)
-        if (r.status === 'downloading' && (r.cut || 0) < 3 && pid && mine(r)) { r.status = 'queued'; r.cut = (r.cut || 0) + 1; r.bytes = 0; r.progress = undefined; V.idb.set(r.k, r, 'dl'); }
+        // (Cut off — the app closed, the phone locked: it goes on by itself, from where it was: r.kept. Three times without
+        // getting any further, then it says so. 3.2.0, 3.4.0)
+        if (r.status === 'downloading' && (r.cut || 0) < 3 && pid && mine(r)) { r.status = 'queued'; r.cut = (r.cut || 0) + 1; r.bytes = r.kept || 0; r.progress = undefined; V.idb.set(r.k, r, 'dl'); }
+        if (r.status === 'downloading' && !pid) r.status = 'queued'; // (opened without a connection: it goes on with one. It said "Interrupted", with a Retry that couldn't. 3.4.0)
         if (r.status === 'downloading') { r.status = 'failed'; r.error = V.en('Interrupted'); /* (kept in English like the other errors: shown through V.tm in the app's language) */ }
         items.set(r.k, r);
         place(r, pid, mine(r));
@@ -108,6 +173,8 @@ V.downloads = (function () {
           if (i >= 0) queue[i] = r; else queue.push(r);
         }
       });
+      // (In the order they were asked for, the one that's half here first: by their names in the store until 3.4.0, so a season went on anyhow once the app had been closed.)
+      queue.sort(function (a, b) { return (b.kept > 0) - (a.kept > 0) || Math.abs(a.at - b.at) > 2000 && a.at - b.at || (a.s || 0) - (b.s || 0) || (a.e || 0) - (b.e || 0) || a.at - b.at; });
       V.emit('downloads');
       setTimeout(keepPics, 4000);
       if (queue.length && S.profile && S.profile.id) pump();
@@ -243,7 +310,7 @@ V.downloads = (function () {
   }
 
   function downloadUrl(it, opts) {
-    var q = (opts.quality ? '&height=' + opts.quality : '') + (opts.audio != null ? '&audio=' + encodeURIComponent(opts.audio) : opts.audioLang ? '&audioLang=' + encodeURIComponent(opts.audioLang) : '') + sourceArgs(it, opts.source);
+    var q = (opts.quality ? '&height=' + opts.quality : '') + (opts.audio != null ? '&audio=' + encodeURIComponent(opts.audio) : opts.audioLang ? '&audioLang=' + encodeURIComponent(opts.audioLang) : V.pref && V.pref('audioLang') ? '&prefer=' + encodeURIComponent(V.pref('audioLang')) : '') + sourceArgs(it, opts.source);
     return '/api/download/' + encodeURIComponent(it.k) + (q ? '?' + q.slice(1) : '');
   }
 
@@ -253,7 +320,8 @@ V.downloads = (function () {
     if (it.t === 'live' || it.t === 'show') return V.toast(V.t('Only movies, episodes and audio can be downloaded.'), { error: true });
     if (opts.quality === undefined) return chooser(it);
     var url = downloadUrl(it, opts);
-    var du = opts.quality || opts.source || opts.audio != null || opts.audioLang ? '' : directUrl(it);
+    // (In several languages, and this profile watches in one: the server picks its sound track, the browser would take the first.)
+    var du = opts.quality || opts.source || opts.audio != null || opts.audioLang || (V.pref && V.pref('audioLang') && (it.lg && (it.lg.length > 1 || it.lg[0] === 'mul'))) ? '' : directUrl(it);
     // Saving it as a file, in the original quality, in Chrome/Edge: straight from the provider into the file.
     if ((!canStore() || opts.asFile) && du && window.showSaveFilePicker && !opts.quiet) {
       // (A file browsers play is copied as it is: an MP3, WebM, FLAC… keeps its own extension, not ".mp4" on
@@ -288,6 +356,7 @@ V.downloads = (function () {
     if (opts.audio != null) r.audio = opts.audio;
     if (opts.audioLang) r.audioLang = opts.audioLang;
     if (going[r.k]) { clearTimeout(going[r.k]); delete going[r.k]; } // (taken away a moment ago: wanted after all)
+    V.ls.del('dlPaused'); // (another one wanted: on with all of them)
     save(r);
     // (Asked again while it still waits: this choice replaces the waiting one, rather than both going in the queue —
     // the first would download, then the second all over again into the same file.)
@@ -507,7 +576,7 @@ V.downloads = (function () {
   function pump() {
     setTimeout(awake, 0);
     if (!active) unbeat();
-    if (active || !queue.length) return;
+    if (active || !queue.length || V.ls.get('dlPaused', 0)) return;
     if (elsewhere()) { clearTimeout(waitT); waitT = setTimeout(pump, 10000); return; } // (one at a time, whichever window it's in)
     // (One waiting for a free connection is asked for again every 20 seconds; the others, of other providers, go first.)
     var now = Date.now(), n = 0;
@@ -516,22 +585,23 @@ V.downloads = (function () {
     if (n === queue.length) { waitT = setTimeout(pump, 5000); return; }
     var r = queue.splice(n, 1)[0];
     active = { r: r, ac: new AbortController() };
-    r.status = 'downloading'; r.began = Date.now(); r.bytes = 0; save(r);
+    r.status = 'downloading'; r.began = Date.now(); r.bytes = r.beganAt = r.kept || 0; save(r);
     keepPic(r);
     if (r.u && !r.viaServer) {
       var ac = active.ac, wd = null, cur0 = active;
       r.direct = true;
-      navigator.storage.getDirectory().then(function (dir) { return dir.getFileHandle(fileName(r.k), { create: true }); })
-        .then(function (fh) { return fh.createWritable(); })
-        .then(function (w) { wd = w; return directTo(r.u, w, r, ac); })
+      writer(fileName(r.k), r.tag ? r.kept : 0)
+        .then(function (w) { wd = w; r.bytes = r.beganAt = w.size; return directTo(r.u, w, r, ac); })
         .then(function () { return wd.close(); })
         .then(function () {
-          r.status = 'done'; r.doneAt = Date.now();
+          r.status = 'done'; r.doneAt = Date.now(); over(r);
           return navigator.storage.getDirectory().then(function (dir) { return dir.getFileHandle(fileName(r.k)); }).then(function (fh) { return fh.getFile(); }).then(function (f) { r.size = r.bytes = f.size; });
         })
         .then(function () { save(r); landed(r); active = null; if (cur0.done) cur0.done(); pump(); }, function (e) {
           var stop = function () { if (active === cur0) active = null; if (cur0.done) cur0.done(); };
           (wd ? wd.abort().catch(function () {}) : Promise.resolve()).then(function () {
+            if (wd && wd.keeps && r.tag) r.kept = r.bytes;
+            if (held(cur0, r)) { stop(); return; }
             if (e && e.name === 'AbortError' || ac.signal.aborted) { r.status = 'cancelled'; stop(); if (!cur0.removing) remove(r.k, true); pump(); return; }
             // No room left: fetching it again through the server wouldn't help.
             if (full(e)) {
@@ -540,8 +610,10 @@ V.downloads = (function () {
               navigator.storage.getDirectory().then(function (dir) { return dir.removeEntry(fileName(r.k)); }).catch(function () {}).then(pump);
               return;
             }
+            // (Its line went half-way: on from there, in a moment.)
+            if (r.kept > 0 && again(r)) { stop(); pump(); return; }
             // The provider doesn't let web pages read it (or the file is something else): the server does it.
-            r.viaServer = true; r.direct = false; r.bytes = 0; r.progress = 0; stop();
+            r.viaServer = true; r.direct = false; r.bytes = r.kept = 0; r.tag = ''; r.progress = 0; stop();
             queue.unshift(r); pump();
           });
         });
@@ -552,48 +624,118 @@ V.downloads = (function () {
     var copy = function () {
       return reader.read().then(function (chunk) {
         if (chunk.done) return;
+        var len = chunk.value.length; // (handed over as it's written)
         return w.write(chunk.value).then(function () {
-          r.bytes += chunk.value.length;
+          r.bytes += len;
           if (Date.now() - last > 700) { last = Date.now(); save(r); }
-          return copy();
-        });
+          return settle(w, r);
+        }).then(copy);
       });
     };
     room(r, r.source).then(function (a) {
       if (a.free === false) throw WAIT;
       r.wait = false;
-      return fetch(downloadUrl(r, r), { signal: cur.ac.signal, credentials: 'same-origin' });
+      return r.tag && r.kept ? writer(fileName(r.k), r.kept) : null; // (something of it is here)
+    }).then(function (x) {
+      w = x; r.bytes = r.beganAt = r.kept = w ? w.size : 0;
+      var u = downloadUrl(r, r);
+      return fetch(u + (r.kept ? (u.indexOf('?') < 0 ? '?' : '&') + 'at=' + r.kept + '&tag=' + encodeURIComponent(r.tag) : ''), { signal: cur.ac.signal, credentials: 'same-origin' });
     }).then(function (x) {
       res = x;
       if (!res.ok) return res.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || 'HTTP ' + res.status); });
-      r.size = Number(res.headers.get('Content-Length')) || 0;
-      r.dur = Number(res.headers.get('X-Duration')) || r.d || 0;
+      // (From where it broke off, when it's still the same file; else all of it.)
+      var from = res.status === 206 ? Number((/^bytes (\d+)-/.exec(res.headers.get('Content-Range') || '') || [])[1]) : Number(res.headers.get('X-From')) || 0, left = Number(res.headers.get('Content-Length')) || 0;
+      if (from !== r.kept) from = 0;
+      r.size = left ? from + left : 0;
+      r.dur = Number(res.headers.get('X-Duration')) || r.dur || r.d || 0;
       r.type = res.headers.get('Content-Type') || 'video/mp4';
-      return navigator.storage.getDirectory();
-    }).then(function (dir) { return dir.getFileHandle(fileName(r.k), { create: true }); })
-      .then(function (fh) { return fh.createWritable(); })
-      .then(function (writable) { w = writable; reader = res.body.getReader(); return copy(); })
+      if (w && from === r.kept) return w;
+      r.bytes = r.beganAt = r.kept = 0;
+      return w ? w.cut(0).then(function () { return w; }) : writer(fileName(r.k), 0);
+    }).then(function (x) { w = x; r.tag = (w.keeps && res.headers.get('X-Tag')) || ''; reader = res.body.getReader(); cur.ask = r.size ? 0 : setInterval(function () { making(r); }, 4000); return copy(); })
       .then(function () { return w.close(); })
       .then(function () {
-        r.status = 'done'; r.size = r.bytes; r.doneAt = Date.now();
+        r.status = 'done'; r.size = r.bytes; r.doneAt = Date.now(); over(r);
         save(r);
         landed(r);
       }, function (e) {
         // Close the half-written file first (an open one can't be deleted, and its part would stay and use space).
         if (reader) reader.cancel().catch(function () {});
         return (w ? w.abort().catch(function () {}) : Promise.resolve()).then(function () {
+          if (w && w.keeps && r.tag) r.kept = r.bytes;
+          if (held(cur, r)) return;
           if (e && e.name === 'AbortError' || cur.ac.signal.aborted) { r.status = 'cancelled'; if (active === cur) active = null; if (!cur.removing) return remove(r.k, true); return; }
+          // (Its line went, the phone slept: what's here stays, and it goes on from there. 3.4.0)
+          if (r.kept > 0 && e !== WAIT && !full(e) && !(res && !res.ok) && again(r)) return;
           // (Its connection was needed by somebody watching: it waits for one, and begins again. 3.0.10)
           return (e === WAIT ? Promise.resolve({ gave: true }) : room(r, r.source)).then(function (a) {
-          if (a.gave && !cur.ac.signal.aborted) { r.status = 'queued'; r.wait = true; r.bytes = 0; r.till = Date.now() + 20000; queue.push(r); save(r); return; }
+          if (a.gave && !cur.ac.signal.aborted) { r.status = 'queued'; r.wait = true; r.bytes = r.kept || 0; r.till = Date.now() + 20000; queue.push(r); save(r); return; }
           r.status = 'failed'; r.error = full(e) ? FULL_MSG : e && e.name === 'TypeError' ? V.en('Can’t reach the server.') : (e && e.message) || V.t('unknown error'); // (a connection cut half-way: the browser's own words for it — "network error", "Load failed" — are English, whatever the app's language)
           save(r); // (3.0.10: this stood behind the note above, on its line: a failed download went on showing as downloading, and as "Interrupted" the next day)
           V.toast(V.t('Download failed: {error}', { error: V.tm(r.error) }), { error: true });
+          if (r.kept > 0 && !full(e)) return null; // (Retry goes on from there)
+          r.kept = 0; r.tag = ''; V.idb.set(r.k, r, 'dl');
           return navigator.storage.getDirectory().then(function (dir) { return dir.removeEntry(fileName(r.k)); }).catch(function () {});
           });
         });
-      }).then(function () { if (active === cur) active = null; if (cur.done) cur.done(); pump(); });
+      }).then(function () { clearInterval(cur.ask); if (active === cur) active = null; if (cur.done) cur.done(); pump(); });
   }
+  /** Pause, and on from there (3.4.0: there was only ×, which took it away): all of them, as one at a time is on its way. */
+  function pause(on) {
+    if (on) V.ls.set('dlPaused', 1); else V.ls.del('dlPaused');
+    if (on && active) { active.pausing = true; active.ac.abort(); } else { queue.forEach(function (r) { r.till = 0; }); pump(); }
+    V.emit('downloads');
+  }
+  function held(a, r) {
+    if (!a.pausing || a.removing) return false;
+    r.status = 'queued'; r.bytes = r.kept || 0; queue.unshift(r); save(r);
+    return true;
+  }
+  /** What's on the disk for sure is noted every 2 MB: a download that's cut off goes on from there. */
+  function settle(w, r) {
+    if (!w.keeps || !r.tag || r.bytes - (r.kept || 0) < 2e6) return null;
+    var n = r.bytes;
+    return w.flush().then(function () { r.kept = n; r.cut = r.tries = 0; save(r); });
+  }
+  /** Broken off half-way: once more in a few seconds, then after longer, as long as it gets any further in between. → whether it is. */
+  function again(r) {
+    if ((r.tries || 0) >= 5) { r.tries = 0; return false; }
+    r.tries = (r.tries || 0) + 1;
+    r.status = 'queued'; r.bytes = r.kept; r.till = Date.now() + [2, 8, 20, 45, 90][r.tries - 1] * 1000;
+    queue.unshift(r); save(r);
+    return true;
+  }
+  /** One that's converted for this device first: how big it will be, by how far that is (there's nothing else to tell how long it takes). */
+  function making(r) {
+    V.api('/api/downloads/active?tag=' + encodeURIComponent(r.tag || '-')).then(function (a) {
+      var m = a.making, n = m && (m.done ? m.size : m.secs > 20 && m.dur ? m.size / m.secs * m.dur : 0);
+      if (!n || r.status !== 'downloading') return;
+      r.size = Math.max(n, r.bytes); r.about = !m.done;
+      save(r);
+    }).catch(function () {});
+  }
+  /**
+   * What goes with it (3.4.0): its subtitles in this profile's languages — its own, else ones found online when this profile wants
+   * any — and where its intro and credits are. On the plane there were none of them.
+   */
+  var vtt = function (u) { return fetch(u, { credentials: 'same-origin' }).then(function (x) { if (!x.ok) throw new Error('HTTP ' + x.status); return x.text(); }); };
+  function extras(r, tag) {
+    if (!S.profile || !S.profile.id || !V.pref || (r.t !== 'movie' && r.t !== 'episode')) return Promise.resolve();
+    var want = [V.pref('subLang') || ''].concat(S.profile.langs || [], (S.settings && S.settings.defaultLangs) || []).map(function (l) { return l && V.lang2(l); }).filter(function (l, i, a) { return l && a.indexOf(l) === i; }).slice(0, 4);
+    var u = downloadUrl(r, r).replace('/api/download/', '/api/downloads/extras/');
+    return V.api(u + (u.indexOf('?') < 0 ? '?' : '&') + 'langs=' + (want.join(',') || 'en') + '&dur=' + (r.dur || 0) + (tag ? '&tag=' + encodeURIComponent(tag) : '')).then(function (x) {
+      if (x.marks) r.marks = x.marks;
+      r.subs = (x.subs || []).map(function (s) { return { lang: s.lang, title: s.title, forced: s.forced, label: V.trackName ? V.trackName(s) : '', vtt: s.vtt }; });
+      var first = want[0] || 'en', mode = V.pref('subsMode') || (V.pref('subsDefault') ? 'always' : 'off');
+      if (r.subs.some(function (s) { return V.lang2(s.lang) === first && V.subRank(s) < 2; }) || (mode === 'off' && !V.pref('autoFetchSubs')) || !(S.settings.subtitles || S.settings.opensubtitles)) return null;
+      return V.api('/api/opensubs/auto', { body: { k: r.k, lang: first, dur: r.dur || 0 } }).then(function (o) { return o && o.url && vtt(o.url).then(function (t) { r.subs.push({ lang: o.lang, from: o.from, label: V.langName(o.lang) + (o.from ? ' · ' + o.from : ''), tok: o.id, vtt: t }); }); }).catch(function () {});
+    }).then(function () { if (items.get(r.k) === r) { V.idb.set(r.k, r, 'dl'); V.emit('downloads'); } }).catch(function () {});
+  }
+  // (Found a moment later: where its intro is, and that the subtitles were some seconds out.)
+  V.on('marks', function (d) { var r = d && items.get(d.k); if (r && r.status === 'done') V.api('/api/markers/' + encodeURIComponent(d.k) + '?dur=' + (r.dur || 0)).then(function (m) { if (m.intro || m.credits) { r.marks = { intro: m.intro, credits: m.credits, src: m.src }; V.idb.set(r.k, r, 'dl'); } }).catch(function () {}); });
+  V.on('subsync', function (d) { var r = d && items.get(d.k), s = r && (r.subs || []).filter(function (x) { return x.tok && x.tok === d.id; })[0]; if (s && d.state === 'ok' && d.url) vtt(d.url).then(function (t) { s.vtt = t; V.idb.set(r.k, r, 'dl'); }).catch(function () {}); });
+  /** It's here. */
+  function over(r) { extras(r, r.tag); ['tag', 'kept', 'cut', 'tries', 'about', 'beganAt'].forEach(function (x) { delete r[x]; }); }
 
   // (Several one after another: said once, when the last of them is here. And not on the page that shows it.)
   function landed(r) {
@@ -608,6 +750,7 @@ V.downloads = (function () {
     if (active && active.r.k === k) {
       var a = active;
       a.removing = true;
+      if (a.r.tag && !a.r.direct) V.del('/api/download/' + encodeURIComponent(k) + '?tag=' + encodeURIComponent(a.r.tag)).catch(function () {}); // (nobody else's: not made any further)
       stopped = new Promise(function (res) { a.done = res; setTimeout(res, 5000); }); // (not forever, whatever happens)
       a.ac.abort();
     }
@@ -624,21 +767,28 @@ V.downloads = (function () {
     });
   }
 
-  function play(k, o) {
+  /** Is this played from here, wherever Play is pressed? Not a small copy, made for the journey, on a big screen. */
+  function instead(it) {
+    var r = (it.t === 'movie' || it.t === 'episode') && here(it.k) && items.get(it.k), s = window.screen;
+    return !!r && (!r.quality || r.quality >= 720 || !!(s && Math.min(s.width, s.height) < 600));
+  }
+  /** gone: what to do when its file isn't there any more (said, when there's nothing). */
+  function play(k, o, gone) {
     var r = items.get(k);
     if (!r) return Promise.resolve();
     return navigator.storage.getDirectory().then(function (dir) { return dir.getFileHandle(fileName(k)); })
       .then(function (fh) { return fh.getFile(); })
       .then(function (file) {
         var url = URL.createObjectURL(file);
+        var kept = (r.subs || []).map(function (s) { return { url: URL.createObjectURL(new Blob([s.vtt], { type: 'text/vtt' })), lang: s.lang, forced: s.forced, title: s.title, label: s.label || (s.from ? V.langName(s.lang) + ' · ' + s.from : V.trackName(s) || V.langName(s.lang)) }; });
         // Let the file go once the player has moved on (checked just after a teardown: a retry or "Watch again" loads
         // this same file again; closing the player or playing something else doesn't).
         var off = V.on('player-teardown', function (p) {
-          setTimeout(function () { if (!p.it || p.it.offlineUrl !== url) { off(); URL.revokeObjectURL(url); } }, 0);
+          setTimeout(function () { if (!p.it || p.it.offlineUrl !== url) { off(); URL.revokeObjectURL(url); kept.forEach(function (s) { URL.revokeObjectURL(s.url); }); } }, 0);
         });
         var base = V.entry(k) || { k: r.k, n: r.n, t: r.t, i: pic(r), sk: r.sk, s: r.s, e: r.e, et: r.et, show: r.show, d: r.dur || r.d };
-        V.play(Object.assign({}, base, { offlineUrl: url, d: r.dur || base.d }), o);
-      }).catch(function () { V.toast(V.t('That download is missing. Download it again.'), { error: true }); });
+        V.play(Object.assign({}, base, { offlineUrl: url, d: r.dur || base.d, keptSubs: kept, keptMarks: r.marks || null, heard: r.audioLang || '' }), o);
+      }).catch(function () { if (gone) return gone(); V.toast(V.t('That download is missing. Download it again.'), { error: true }); });
   }
 
   // Remove downloads you've finished watching (if the profile wants that).
@@ -659,7 +809,7 @@ V.downloads = (function () {
     setTimeout(function () { Object.keys(laterDel).forEach(function (k) { if (!playingCopy(k)) { delete laterDel[k]; autoDel(k); } }); }, 0);
   });
 
-  return { busy: function () { return !!(active || queue.length); }, start: start, startMany: startMany, chooseSeries: chooseSeries, remove: remove, trash: trash, here: here, menuItem: menuItem, pic: pic, after: after, play: play, load: load, list: function () { return Array.from(items.values()).sort(function (a, b) { return b.at - a.at; }); }, canStore: canStore, retry: function (k) { var r = items.get(k); if (r) { r.status = 'queued'; r.bytes = 0; r.viaServer = false; save(r); queue.push(r); pump(); } } };
+  return { pause: pause, paused: function () { return !!V.ls.get('dlPaused', 0); }, busy: function () { return !!(active || queue.length && !V.ls.get('dlPaused', 0)); }, start: start, startMany: startMany, chooseSeries: chooseSeries, remove: remove, trash: trash, here: here, instead: instead, menuItem: menuItem, pic: pic, after: after, play: play, load: load, list: function () { return Array.from(items.values()).sort(function (a, b) { return b.at - a.at; }); }, canStore: canStore, retry: function (k) { var r = items.get(k); if (r) { V.ls.del('dlPaused'); r.status = 'queued'; r.bytes = r.kept || 0; r.tries = r.cut = r.till = 0; if (!r.kept) r.viaServer = false; save(r); queue.push(r); pump(); } } };
 })();
 
 /** The way back from a series' or a programme's own page to where it was chosen (a phone without a connection has no other; a remote has Back). */
@@ -677,9 +827,12 @@ V.route('downloads', function (view, rt) {
   var edit = false, last = '', first = true, t0 = Date.now(), space = null, bodies = {};
   view.innerHTML = '<div class="dl"></div>';
   var root = V.$('.dl', view);
-  var mine = function () { return V.downloads.list().filter(function (r) { return !r.gone && (offline || r.pid === S.profile.id || !r.pid); }); };
+  // (3.4.0: without the server nobody is asked who's watching, and a child had the grown-ups' films here too: a tablet last
+  // used on a kids profile shows that child's own, and the others' after a sum — main.js says whose it was.)
+  var child = offline ? V.ls.get('kidHere', '') : '', hidden = function () { return child && !V.downloads.everyone ? V.downloads.list().filter(function (r) { return !r.gone && r.pid !== child; }).length : 0; };
+  var mine = function () { return V.downloads.list().filter(function (r) { return !r.gone && (offline ? !child || V.downloads.everyone || r.pid === child : r.pid === S.profile.id || !r.pid); }); };
   var seen = function (r) { var p = V.progressOf(r.k); return !!(p && p.w); };
-  var part = function (r) { var p = V.progressOf(r.k); return p && !p.w && p.d && p.p > 20 ? V.clamp(p.p / p.d, 0, 1) : 0; };
+  var part = function (r) { var p = V.progressOf(r.k); return V.midway(p) && p.d ? V.clamp(p.p / p.d, 0, 1) : 0; };
   var nameOf = function (r) { return r.show ? r.show + ' · S' + r.s + ':E' + r.e : r.n; };
   var lenOf = function (r) { return r.dur || r.d || 0; };
   var art = function (r) { return V.art(V.downloads.pic(r), r.show || r.n, 'art' + (r.t === 'movie' ? ' sv-up' : '')); };
@@ -697,10 +850,10 @@ V.route('downloads', function (view, rt) {
   var nextOf = function (g) { return g.items.filter(part)[0] || g.items.filter(function (r) { return !seen(r); })[0] || g.items[0]; };
   /** One that's on its way: what it says changes every moment. */
   var going = function (r) {
-    var pct = r.size ? r.bytes / r.size : r.progress !== undefined && r.direct ? r.progress : 0, rate = r.began && r.bytes ? r.bytes / Math.max(1, (Date.now() - r.began) / 1000) : 0;
+    var pct = r.size ? r.bytes / r.size : r.progress !== undefined && r.direct ? r.progress : 0, rate = r.began && r.bytes > (r.beganAt || 0) ? (r.bytes - (r.beganAt || 0)) / Math.max(1, (Date.now() - r.began) / 1000) : 0;
     var left = rate && r.size > r.bytes ? V.fmtLeft((r.size - r.bytes) / rate) : pct > 0.02 && r.began ? V.fmtLeft((Date.now() - r.began) / 1000 * (1 - pct) / pct) : '';
-    var text = r.status === 'downloading' ? (r.progress !== undefined && r.direct && !r.size ? V.t('Converting in this browser · {n}%', { n: Math.round(r.progress * 100) }) : V.fmtSize(r.bytes) + (r.size ? ' ' + V.t('of {size}', { size: V.fmtSize(r.size) }) : '')) + (left ? ' · ' + left : '')
-      : r.status === 'failed' ? V.t('Failed: {esc}', { esc: V.tm(r.error) || '' }) : r.wait ? V.t('Waiting for a free connection') : V.t('Waiting…');
+    var text = r.status === 'downloading' ? (r.progress !== undefined && r.direct && !r.size ? V.t('Converting in this browser · {n}%', { n: Math.round(r.progress * 100) }) : V.fmtSize(r.bytes) + (r.size ? ' ' + (r.about ? V.t('of about {size}', { size: V.fmtSize(r.size) }) : V.t('of {size}', { size: V.fmtSize(r.size) })) : '')) + (left ? ' · ' + left : '')
+      : r.status === 'failed' ? V.t('Failed: {esc}', { esc: V.tm(r.error) || '' }) : offline ? V.t('Goes on when there’s a connection') : V.downloads.paused() ? V.t('Paused') + (r.bytes ? ' · ' + V.fmtSize(r.bytes) + (r.size ? ' ' + V.t('of {size}', { size: V.fmtSize(r.size) }) : '') : '') : r.wait ? V.t('Waiting for a free connection') : V.t('Waiting…');
     return '<b class="truncate">' + V.esc(nameOf(r)) + '</b><span class="' + (r.status === 'failed' ? 'sv-err' : 'dim') + '">' + V.esc(text) + '</span>' +
       (r.status === 'downloading' ? '<span class="bar"><i style="width:' + (pct ? Math.round(pct * 1000) / 10 : 30) + '%"' + (pct ? '' : ' class="indet"') + '></i></span>' : '');
   };
@@ -734,7 +887,8 @@ V.route('downloads', function (view, rt) {
     if (of && !list.length) { V.router.go('#/downloads', true); return; }
     var watched = list.filter(function (r) { return r.status === 'done' && seen(r); }), room = roomLine(all), title = of ? list[0].show || list[0].n : V.t('Downloads');
     // (While something downloads this runs every half second or so: only what the ones on their way say is written again.)
-    var sig = JSON.stringify([edit, room.text.replace(/[\d.,]+ \S+ \S+$/, ''), list.map(function (r) { return [r.k, r.status, r.status === 'done' && [seen(r), Math.round(part(r) * 20)], !!r.pic]; })]);
+    var others = of ? 0 : hidden();
+    var sig = JSON.stringify([edit, others, V.downloads.paused(), room.text.replace(/[\d.,]+ \S+ \S+$/, ''), list.map(function (r) { return [r.k, r.status, r.status === 'done' && [seen(r), Math.round(part(r) * 20)], !!r.pic]; })]);
     if (sig === last) {
       V.$$('.dl-way > li', root).forEach(function (li) { var r = way.filter(function (x) { return x.k === li.dataset.k; })[0], b = r && going(r), el = V.$('.sv-m', li); if (el && b !== bodies[r.k]) { el.innerHTML = b; bodies[r.k] = b; } });
       return;
@@ -750,9 +904,10 @@ V.route('downloads', function (view, rt) {
       (offline && !of ? '<p class="note dl-off">' + V.icon('info') + ' <span>' + (navigator.onLine === false ? V.t('No connection.') : V.t('Can’t reach the server.')) + ' ' + V.t('These play without it. The rest comes back by itself.') + '</span></p>' : '') +
       (V.downloads.canStore() ? '' : '<p class="note">' + V.icon('info') + ' <span>' + V.t('This address isn’t secure (https), so downloads are saved as MP4 files instead of inside the app. See the README to turn on https.') + '</span></p>') +
       '<div class="dl-server"></div>' +
-      (way.length ? '<section class="sv-s"><h2>' + V.t('On their way') + (way.length > 1 ? ' <span class="dim num">' + way.length + '</span>' : '') + '</h2><ul class="sv-g dl-way">' + way.map(goingRow).join('') + '</ul>' + (V.device.touch && !V.tvMode && way.some(function (r) { return r.status !== 'failed'; }) ? '<p class="dim small dl-open">' + V.t('Keep the app open until they’re here.') + '</p>' : '') + '</section>' : '') +
+      (way.length ? '<section class="sv-s"><div class="sv-sh"><h2>' + V.t('On their way') + (way.length > 1 ? ' <span class="dim num">' + way.length + '</span>' : '') + '</h2>' + (offline ? '' : V.downloads.paused() || way.some(function (r) { return r.status !== 'failed'; }) ? '<button class="btn sm" data-d="pause">' + (V.downloads.paused() ? V.icon('play') + ' ' + V.t('Continue') : V.icon('pause') + ' ' + V.t('Pause')) + '</button>' : '') + '</div><ul class="sv-g dl-way">' + way.map(goingRow).join('') + '</ul>' + (V.device.touch && !V.tvMode && !offline && !V.downloads.paused() && way.some(function (r) { return r.status !== 'failed'; }) ? '<p class="dim small dl-open">' + V.t('Keep the app open until they’re here.') + '</p>' : '') + '</section>' : '') +
       (g ? '<ul class="sv-list">' + g.items.map(row).join('') + '</ul>' : gs.length ? '<section class="sv-s">' + (way.length || server ? '<h2>' + V.t('Ready to watch') + '</h2>' : '') + '<ul class="sv-grid' + (edit ? ' edit' : '') + '">' + gs.map(card).join('') + '</ul></section>' : '') +
       (list.length ? '' : V.empty(V.t('No downloads'), offline ? V.t('Nothing was downloaded on this device.') : V.t('Use {icon} on a film, an episode or a series (a season, or all of it) to watch it without a connection.', { icon: V.icon('download', 'tiny') }), offline ? '' : '<div class="btn-row empty-acts"><a class="btn" href="#/movies">' + V.t('Browse movies') + '</a><a class="btn" href="#/series">' + V.t('Browse series') + '</a></div>', 'download')) +
+      (others ? '<p><button class="btn" data-d="others">' + V.icon('users') + ' ' + V.t('Downloads of the other profiles') + ' (' + others + ')</button></p>' : '') +
       (of || offline ? '' : '<label class="check dl-auto"><input type="checkbox" data-auto' + (V.pref('autoDeleteWatched') ? ' checked' : '') + '><span>' + V.t('Delete downloads automatically once watched') + '</span></label>');
     if (server) V.$('.dl-server', root).appendChild(server.el);
     var auto = V.$('[data-auto]', root);
@@ -773,11 +928,13 @@ V.route('downloads', function (view, rt) {
     if (a === 'play') V.downloads.play(k);
     else if (a === 'open') V.router.go('#/downloads?of=' + encodeURIComponent(b.dataset.g));
     else if (a === 'retry') V.downloads.retry(k);
+    else if (a === 'pause') V.downloads.pause(!V.downloads.paused());
     else if (a === 'edit') { edit = !edit; draw(); }
     else if (a === 'rm' && g) V.downloads.trash(g.items.map(function (r) { return r.k; }));
     else if (a === 'del') V.downloads.trash([k]);
     else if (a === 'seen') V.downloads.trash(mine().filter(function (r) { return r.status === 'done' && seen(r) && (!of || r.sk === of); }).map(function (r) { return r.k; }));
     else if (a === 'stop') V.downloads.remove(k);
+    else if (a === 'others') V.grownUps().then(function (ok) { if (ok) { V.downloads.everyone = true; draw(); } });
   });
   // (Back on a remote, or Escape: Edit closes, and not the page.)
   root.addEventListener('keydown', function (e) { if (edit && (e.key === 'Escape' || e.key === 'Esc' || e.key === 'GoBack' || e.key === 'BrowserBack' || e.keyCode === 10009 || e.keyCode === 461)) { edit = false; draw(); e.preventDefault(); e.stopPropagation(); } });

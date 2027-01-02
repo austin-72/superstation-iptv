@@ -7,22 +7,22 @@
 'use strict';
 (function () {
   var INDEX = [
-    ['overview', 'Watching now', V.t('who is watching now using online viewer stream kick remove stop somebody')],
+    ['overview', 'Watching now', V.t('who is watching now using online viewer stream kick remove stop somebody ban banned blocked address')],
     ['overview', 'Providers', V.t('account expires expiry ends subscription renew connections in use status')],
-    ['overview', 'Test the connection', V.t('speed test slow buffering stutter internet fast')],
+    ['overview', 'Test the connection', V.t('speed test slow buffering stutter internet fast stuttering freezes picture stops')],
     ['overview', 'Server', V.t('version memory uptime ffmpeg node address running')],
-    ['stats', 'Watching at once', V.t('too many streams limit busiest connections turned away full')],
+    ['stats', 'Watching at once', V.t('too many streams limit busiest connections turned away full all in use connection')],
     ['stats', 'How streams reached viewers', V.t('direct converted through server statistics plays hours')],
-    ['stats', 'Time to start', V.t('slow start loading long wait how long')],
+    ['stats', 'Time to start', V.t('slow start loading long wait how long starts slowly slower faster quicker forever spinner')],
     ['stats', 'Data sent by this server', V.t('bandwidth upload traffic gigabytes')],
-    ['errors', 'Error reports', V.t('did not play failed why problem crash broken bug complaint reported froze film movie episode last night')],
+    ['errors', 'Error reports', V.t('did not play failed why problem crash broken bug complaint reported froze film movie episode last night went wrong error freezes frozen no sound black screen')],
     ['health', 'Failing', V.t('channel does not work down dead black screen failing')],
     ['health', 'Providers', V.t('check channels scan again test every channel provider down')],
     ['health', 'Background checks and settings', V.t('scan night check automatically may be down mark skip')],
-    ['lists', 'Lists', V.t('playlist m3u xtream provider portal account sign-in password username address refresh fetch order')],
+    ['lists', 'Lists', V.t('playlist m3u xtream provider portal account sign-in password username address refresh fetch order delete remove first again login which')],
     ['lists', 'Add a list', V.t('new playlist provider m3u xtream portal jellyfin plex folder')],
     ['channels', 'Channels', V.t('missing channel rename number logo hide move order merge wrong name find')],
-    ['channels', 'Parental lock', V.t('lock channel pin category adults children')],
+    ['channels', 'Parental lock', V.t('lock channel pin category adults children block forgot change')],
     ['guides', 'TV guides', V.t('epg xmltv listings programme schedule wrong empty guide')],
     ['guides', 'Add a guide', V.t('new epg address listings xmltv schedules direct')],
     ['findguides', 'Find guides and logos', V.t('missing guide no listings logo picture channel')],
@@ -33,14 +33,18 @@
     ['categories', 'Use smarter categories', V.t('group genre netflix sort tidy')],
     ['categories', 'Keep the providers’ categories too', V.t('original groups')],
     ['categories', 'Your rules', V.t('rename merge hide category group combine')],
+    ['categories', 'Tidy category names', V.t('clean capitals category names ugly')],
     ['categories', 'Holidays', V.t('christmas halloween season')],
     ['mychannels', 'Your own 24/7 channels', V.t('make a channel marathon own station loop')],
     ['playback', 'How streams reach the viewer', V.t('direct through server vpn address route')],
     ['playback', 'Switch to a working copy quickly', V.t('slow start other copy backup fails faster')],
+    ['playback', 'Get ready when a title’s page opens', V.t('start faster slow wait ahead prepare')],
     ['playback', 'Phones held upright: the video on top, its page below', V.t('phone portrait upright')],
     ['playback', 'Movies and Series by list, for everyone', V.t('filter source provider')],
     ['playback', 'Conversion (ffmpeg)', V.t('transcode convert mkv hevc processor cpu')],
     ['playback', 'Hardware encoder', V.t('gpu graphics card nvidia intel quick sync transcode')],
+    ['playback', 'Start conversions quickly', V.t('start faster slow wait convert console tv')],
+    ['playback', 'Software speed', V.t('convert faster processor picture quality')],
     ['playback', 'Highest resolution when converting', V.t('quality 1080p 720p 4k transcode')],
     ['playback', 'Most conversions at once (0 = no limit)', V.t('transcode limit busy processor')],
     ['playback', 'What’s switched on', V.t('turn off feature hide menu simple switch')],
@@ -49,15 +53,16 @@
     ['playback', 'Downloads', V.t('offline save turn off')],
     ['playback', 'Trailers', V.t('turn off')],
     ['playback', 'Multiview', V.t('several channels at once turn off')],
-    ['playback', 'Detect intros and end credits automatically (compares episodes’ audio on the server)', V.t('skip intro credits')],
+    ['playback', 'Find intros and end credits by themselves (from the episodes’ sound, mostly while they’re watched)', V.t('skip intro credits')],
     ['player', 'Player layout', V.t('buttons player controls arrange move tap to pause')],
     ['dvr', 'Who can record', V.t('recording record dvr allow')],
     ['dvr', 'Storage', V.t('recordings disk space folder full')],
     ['dvr', 'Keep recordings for', V.t('delete old recordings')],
     ['server-downloads', 'Server downloads', V.t('save film to disk library folder download')],
-    ['content', 'Default languages', V.t('wrong language english french foreign titles missing')],
+    ['content', 'Default languages', V.t('wrong language english french foreign titles missing spanish german italian portuguese dutch arabic only')],
     ['content', 'Adult content', V.t('porn 18+ adult hide block')],
     ['content', 'Hidden categories', V.t('hide group category missing show again')],
+    ['content', 'Copies that play something else', V.t('wrong film plays another copy hidden show again')],
     ['recs', 'TMDB key', V.t('posters plots api key movie database')],
     ['recs', 'Use TMDB’s titles', V.t('names of films rename')],
     ['recs', 'Language of titles and plots', V.t('translate description language')],
@@ -65,11 +70,12 @@
     ['recs', 'Corrected matches', V.t('wrong film poster wrong details match')],
     ['recs', 'Episode details', V.t('episode titles plot missing')],
     ['recs', 'Page extras', V.t('cast photos reviews fetch ahead')],
-    ['profiles', 'Profiles', V.t('person family add remove who child kids pin limits age')],
+    ['profiles', 'Profiles', V.t('person family add remove who child kids pin limits age forgot change block')],
     ['profiles', 'Add a profile', V.t('new person family child')],
     ['profiles', 'Guest', V.t('visitor friend')],
     ['profiles', 'Only the admin can add profiles', V.t('children make profile')],
     ['security', 'Site password', V.t('change password sign in login')],
+    ['security', 'Wrong site passwords', V.t('guess guessing hack break in attempts tried failed sign in block address')],
     ['security', 'Signed-in devices', V.t('sign out phone tv lost device log out')],
     ['security', 'Addresses this server answers to', V.t('domain host name not allowed')],
     ['security', 'Time zone', V.t('clock wrong time hour guide')],
@@ -83,9 +89,9 @@
     ['integrations', 'Backup: OpenSubtitles.com', V.t('opensubtitles subtitles key')],
     ['integrations', 'Subtitles made from the sound', V.t('whisper captions speech')],
     ['api', 'API keys', V.t('home assistant automation key')],
-    ['api', 'Webhooks', V.t('home assistant automation notify')],
-    ['brand', 'Brand', V.t('name logo colour title icon')],
-    ['apps', 'Backups', V.t('back up restore save everything copy download')],
+    ['api', 'Webhooks', V.t('home assistant automation notify notification notifications email message')],
+    ['brand', 'Brand', V.t('name logo colour title icon app called')],
+    ['apps', 'Backups', V.t('back up restore save everything copy download put back undo export import move moving another new computer folder disk nas usb external')],
     ['apps', 'Updates', V.t('update version upgrade restart server new')],
     ['apps', 'Use the combined list in other apps', V.t('vlc kodi m3u playlist address export')]
   ];
@@ -93,7 +99,7 @@
 
   // ---------------------------------------------------------------- what matches
   var SMALL = {};
-  ('the a an my is are how do does did i to for of what why in on it not and or can cant t s le la les l un une des de du d mon ma mes est comment pourquoi je pas ne et ou au aux en sur dans ce cette il elle').split(' ').forEach(function (w) { SMALL[w] = 1; });
+  ('the a an so this that very too me we any there takes take want si trop très tout my is are how do does did i to for of what why in on it not and or can cant t s le la les l un une des de du d mon ma mes est comment pourquoi je pas ne et ou au aux en sur dans ce cette il elle').split(' ').forEach(function (w) { SMALL[w] = 1; });
   /** A letter wrong, missing, too many or two swapped, in the start of a word. */
   var near = function (w, q) {
     if (q.length < 4 || w.charAt(0) !== q.charAt(0)) return false;
@@ -144,6 +150,7 @@
     if (S.profile && S.profile.admin) {
       (A.lists || []).forEach(function (l) { add(l.name, V.t('list provider'), V.t('List') + ' · ' + V.adminListState(l).label, 'list', go('lists', '@' + l.id), 2); });
       (A.profiles || []).forEach(function (p) { add(p.name, V.t('profile person'), V.t('Profile'), 'user', go('profiles', '@' + p.id), 2); });
+      if (V.routes.viewing) add(V.t('Who watched how much'), V.t('who watched what watch time hours history statistics how long viewing household'), V.t('The household, by week, month or year'), 'chart', function () { V.router.go('#/viewing/week?who=house'); });
       if (V.routes.children && (A.profiles || []).some(function (p) { return p.kids; })) add(V.t('Children'), V.t('screen time bedtime limit how long watched block child kids'), V.t('What they watch, how long, and what to block'), 'smile', function () { V.router.go('#/children'); });
     }
     out.sort(function (a, b) { return b.sc - a.sc; });

@@ -7,6 +7,16 @@ V.on('data', function (f) {
   clearTimeout(savedT);
   savedT = setTimeout(function () { if (V.savedDraw && document.body.dataset.page === 'mine') V.savedDraw(); }, 0);
 });
+// (Shared lists: somebody has made one, or put something on it or taken it off. Nobody listened: it was there once the app was opened again. 3.4.0)
+V.on('shared-lists', V.debounce(function () {
+  if (!S.profile) return;
+  var had = JSON.stringify(V.sharedLists());
+  V.loadSharedLists().then(function () { if (JSON.stringify(V.sharedLists()) !== had) V.emit('shared-lists-in'); }).catch(function () {});
+}, 1200));
+V.on('shared-lists-in', function () {
+  var h = location.hash;
+  if (h.indexOf('#/mine/shared') === 0 || document.body.dataset.page === 'home') V.redraw(); else if (V.savedDraw && document.body.dataset.page === 'mine') V.savedDraw();
+});
 V.route('mine', function (view, r) {
   var tab = r.args[0] || 'list';
   if ((tab === 'queue' && V.areaOff('queue')) || (tab === 'week' && V.areaOff('viewing'))) tab = 'list'; // (switched off by the admin)
@@ -49,24 +59,39 @@ V.route('mine', function (view, r) {
     }).catch(function (e) { body.innerHTML = V.failed(e); });
   } else if (tab === 'bookmarks') {
     var bms = S.data.bookmarks;
+    // (An episode is only known once its series has been opened here: after the page was loaded again each was "No longer
+    // available". Found by its series, which the bookmark says now; an older one by what's been watched. 3.4.0)
+    var hist = null, seriesOf = function (b) {
+      var sk = b.sk || (S.data.progress[b.k] || {}).sk;
+      if (!sk) { if (!hist) { hist = {}; S.data.history.forEach(function (h) { if (h.sk) hist[h.k] = h.sk; }); } sk = hist[b.k]; }
+      var sh = sk ? V.entry(sk) : null;
+      return sh && sh.t === 'show' ? sh : null;
+    };
+    var want = [];
     body.innerHTML = bms.length ? '<ul class="bm-list">' + bms.map(function (b) {
-      var it = V.entry(b.k);
+      var it = V.entry(b.k), sh0 = it ? null : seriesOf(b);
+      if (sh0 && !sh0._eps && !sh0._bmAsked && want.indexOf(sh0) < 0) want.push(sh0);
+      if (!it && sh0 && !sh0._eps) it = { t: 'movie', n: b.n || sh0.n, i: sh0.i }; // (until its episodes are here)
       var show = it && it.t === 'episode' ? V.showOf(it) : null;
       return '<li data-id="' + V.esc(b.id) + '">' + V.art(it ? it.i || (show || {}).i : '', b.n, 'art bm-art') + '<div class="bm-b"><b>' + V.esc(show ? show.n + ' · ' + V.epLabel(it) : (it ? it.n : b.n)) + '</b><span class="dim">' + V.t('at {t} ·', { t: V.fmtDur(b.t) }) + ' ' + V.fmtAgo(b.at) + '</span>' + (b.note ? '<p>' + V.esc(b.note) + '</p>' : '') + '</div>' +
         '<div class="bm-acts">' + (it ? '<button class="btn sm primary" data-bm="play">' + V.icon('play') + ' ' + V.t('Play') + '</button>' : '<span class="dim">' + V.t('No longer available') + '</span>') + '<button class="icon-btn" data-bm="note" aria-label="' + V.t('Edit note') + '">' + V.icon('edit') + '</button><button class="icon-btn" data-bm="share" aria-label="' + V.t('Send to someone') + '">' + V.icon('send') + '</button><button class="icon-btn" data-bm="del" aria-label="' + V.t('Delete') + '">' + V.icon('trash') + '</button></div></li>';
     }).join('') + '</ul>' : V.empty(V.t('No bookmarks yet'), V.t('While watching, press {icon} (or B) to bookmark a moment and add a note.', { icon: V.icon('bookmark', 'tiny') }), '', 'bookmark');
+    want = want.slice(0, 12);
+    if (want.length) Promise.all(want.map(function (sh) { sh._bmAsked = 1; return V.loadEpisodes(sh).catch(function () {}); })).then(function () { if (body.isConnected && document.body.dataset.page === 'mine') V.redraw(); });
     body.onclick = function (e) {
       var b = e.target.closest('[data-bm]'); if (!b) return;
       var id = b.closest('[data-id]').dataset.id;
       var bm = S.data.bookmarks.filter(function (x) { return x.id === id; })[0];
       if (!bm) { V.router.refresh(); return; } // (deleted on another device since this was drawn: bm.k threw)
-      var it = V.entry(bm.k);
+      var it = V.entry(bm.k), act = b.dataset.bm, ser = !it && /^(play|share)$/.test(act) ? seriesOf(bm) : null;
+      if (ser) { V.entryOf(bm.k, ser.k).then(function (x) { if (!x) V.toast(V.t('That episode isn’t available any more'), { error: true }); else if (act === 'play') V.play(x, { startAt: bm.t }); else V.shareDialog(x, { pos: bm.t }); }); return; }
       if (b.dataset.bm === 'play') V.play(it, { startAt: bm.t });
       else if (b.dataset.bm === 'note') V.prompt(V.t('Note'), { value: bm.note, max: 500 }).then(function (n) { if (n !== null) { V.editBookmark(id, n); V.router.refresh(); } });
       else if (b.dataset.bm === 'share' && it) V.shareDialog(it, { pos: bm.t });
       else if (b.dataset.bm === 'del') { V.removeBookmark(id); V.router.refresh(); }
     };
   } else if (tab === 'shared') {
+    body.innerHTML = '<div class="spinner"></div>';
     V.loadSharedLists().then(function (soc) {
       var names = {};
       soc.profiles.forEach(function (p) { names[p.id] = p; });

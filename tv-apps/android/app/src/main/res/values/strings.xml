@@ -7,5 +7,8 @@
     <string name="ask_open">Open</string>
     <string name="ask_leave">Leave</string>
     <string name="err_address">That doesn’t look like an address. It starts with http:// or https://</string>
-    <string name="err_unreachable">Nothing answered at %1$s. Check the address, and that this device is on the same network as the server.</string>
+    <string name="err_unreachable">Nothing answered at %1$s. It’s looked for again every few seconds, and opens by itself once it answers. If it doesn’t: check the address, and that this device is on the same network as the server.</string>
+    <string name="err_certificate">The security certificate of %1$s isn’t valid: it may have run out, or be for another address. The server’s owner can put that right, or open its http:// address at home.</string>
+    <string name="err_no_app">There’s no app for that on this device.</string>
+    <string name="err_no_files">This app can’t save files. Open the server’s address in a browser for that.</string>
 </resources>

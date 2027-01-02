@@ -116,7 +116,7 @@
     t.up = false;
     clearTimeout(t.retry);
     if (t.hls) { try { t.hls.destroy(); } catch (e) {} t.hls = null; }
-    if (t.mts) { try { t.mts.destroy(); } catch (e) {} t.mts = null; }
+    if (t.mts) { if (V.freeTs) V.freeTs(t.mts); try { t.mts.destroy(); } catch (e) {} t.mts = null; }
     endSession(t);
     if (t.v) { try { t.v.removeAttribute('src'); t.v.load(); } catch (e) {} }
   }
@@ -177,14 +177,16 @@
     // (Can't be decoded here: the same bytes another way won't help, only a conversion. And that only then: a channel
     // that's down is no better converted.)
     while (r && (bad ? r.via !== 'session' : r.via === 'session' && i > 0)) r = routes[++i];
-    if (!r) return failed(t, why || V.t('This channel didn’t start.'));
+    // (One that was playing, and can't be had again at once: tried a few times more. The line gone for five seconds, each of them
+    // stood there with "This channel didn't start" and a button, one by one, long after the line was back. 3.4.0)
+    if (!r) return t.was && t.tries < 4 ? again(t) : failed(t, why || V.t('This channel didn’t start.'));
     var prep = r.via === 'session' ? convert(t, token) : r.via === 'relay'
       ? V.api('/api/play/relay', { body: { k: t.it.k, alt: t.alt, sniff: true, sign: V.signMedia() || undefined } }).then(function (x) { return { kind: x.kind, url: x.signed ? location.origin + x.signed : x.url }; }) // (a TV's own player has no sign-in: signed, as in player.js)
       : Promise.resolve({ kind: r.kind, url: r.url, native: r.native });
     prep.then(function (g) { return attach(t, token, g, r.via === 'direct' || r.via === 'split' ? 12000 : 25000); }).then(function () {
       if (token !== t.token) return;
       t.tries = 0;
-      t.up = true;
+      t.up = t.was = true; t.upAt = Date.now();
       msg(t, '');
     }, function (e) {
       if (token !== t.token) return;
@@ -192,7 +194,7 @@
       var d = (e && e.detail) || {};
       if (d.decode && r.via !== 'session') { bad = true; if (d.sure) V.noDirect(t.it, t.alt, true); }
       if (t.hls) { try { t.hls.destroy(); } catch (e) {} t.hls = null; }
-      if (t.mts) { try { t.mts.destroy(); } catch (e) {} t.mts = null; }
+      if (t.mts) { if (V.freeTs) V.freeTs(t.mts); try { t.mts.destroy(); } catch (e) {} t.mts = null; }
       tryRoute(t, token, routes, i + 1, bad, d.said ? V.tm(e.message) : why);
     });
   }
@@ -229,7 +231,7 @@
         (window.mpegts ? Promise.resolve() : V.loadScript('/vendor/mpegts.js')).then(function () {
           if (token !== t.token) return finish(new Error('gone'));
           if (!(window.mpegts && mpegts.getFeatureList().mseLivePlayback)) return finish(cantDecode());
-          var p = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: new URL(g.url, location.href).href }, { enableWorker: true, lazyLoad: false, autoCleanupSourceBuffer: true, liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 10, liveBufferLatencyMinRemain: 2 });
+          var p = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: new URL(g.url, location.href).href }, { enableWorker: true, lazyLoad: false, autoCleanupSourceBuffer: true, liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 20, liveBufferLatencyMinRemain: 8 });
           t.mts = p;
           p.on(mpegts.Events.ERROR, function (type, detail) { if (!done) finish(type === 'MediaError' || /Unsupported|Codec/i.test(detail) ? cantDecode() : new Error('ts error')); else lost(); });
           p.on(mpegts.Events.MEDIA_INFO, function (mi) {
@@ -253,6 +255,7 @@
   // It stopped after it had started: try again a few times, then say so.
   function again(t) {
     t.up = false;
+    if (Date.now() - t.upAt > 60000) t.revs = 0;
     if (++t.tries > 4) return failed(t, V.t('This channel stopped.'));
     msg(t, V.t('Reconnecting…'), true);
     clearTimeout(t.retry);
@@ -267,8 +270,23 @@
       if (now - t.ctAt > 15000) { t.ctAt = now; again(t); }
     });
   }
+  /**
+   * Those that stopped while they were on start again once the line is back — this device's, or the server's after a restart —
+   * and, as not every break is heard of (the provider's own), by themselves after half a minute, one, two, four and eight (due).
+   */
+  function revive(due) {
+    tiles.filter(function (t) { return t.lost && (due ? t.revs < 5 && Date.now() - t.lost > 30000 * Math.pow(2, t.revs) : Date.now() - t.lost < 30 * 60e3); }).reduce(function (pr, t) {
+      return pr.then(function () {
+        if (!active || !t.lost || tiles.indexOf(t) < 0) return;
+        t.lost = 0; t.tries = 0; t.revs++;
+        msg(t, V.t('Reconnecting…'), true);
+        return claim(t.it, tiles.indexOf(t), true).then(function (c) { if (!active || tiles.indexOf(t) < 0) return; if (!c || c.full) return failed(t, V.t('No free connection for “{n}”', { n: t.it.n })); t.alt = c.alt; start(t); return report(); });
+      });
+    }, Promise.resolve());
+  }
   function failed(t, text) {
     teardown(t);
+    t.lost = t.was ? Date.now() : 0; t.revs = t.revs || 0;
     report();
     var m = V.$('.mv-msg', t.el);
     if (!m) return;
@@ -396,7 +414,7 @@
       if (!active || tiles.indexOf(t) < 0) return; // (removed, or the page left, meanwhile)
       // (Cancelled: back to what it was — and reported again, as its connection was left out while it was asking.)
       if (!c) { start(t); report(); return; }
-      t.it = it; t.alt = c.alt; t.tries = 0;
+      t.it = it; t.alt = c.alt; t.tries = 0; t.was = false; t.lost = 0;
       state.keys = tiles.map(function (x) { return x.it.k; });
       save(); draw(); start(t); report();
     });
@@ -410,6 +428,7 @@
     return claim(it).then(function (c) { if (c && active && tiles.length < max() && !tiles.some(function (t) { return t.it.k === it.k; })) addTile(it, c.alt); });
   }
 
+  var own = function (c) { return /^mych:/.test(c.u || ''); }; // (one of the household's own channels is films and episodes: no stream for a tile. 3.4.0)
   /**
    * Choosing channels (3.2.0): the games on now, your channels and the ones people know, each with what's on it; or any
    * of them by name. many: how many more there's room for — several are ticked, then watched together. → [channel, …], or null.
@@ -418,14 +437,14 @@
   function pick(title, many) {
     var used = tiles.map(function (t) { return t.it.k; }), chosen = [], seen = {};
     many = many || 1;
-    var list = S.live.filter(function (c) { return used.indexOf(c.k) < 0; });
+    var list = S.live.filter(function (c) { return used.indexOf(c.k) < 0 && !own(c); });
     var tile = function (c, p, game) {
       var p0 = p || V.epg.nowNext(c).now, on = chosen.indexOf(c) >= 0;
-      var name = game && V.gameName ? V.gameName(p0.t) : c.n, sub = game ? c.n : p0 && !p0.ph ? p0.t : '';
+      var name = game && V.gameName ? V.gameName(p0.gt || p0.t) : c.n, sub = game ? c.n : p0 && !p0.ph ? p0.t : '';
       return '<button class="mv-c' + (on ? ' on' : '') + '" data-k="' + V.esc(c.k) + '"' + (many > 1 ? ' aria-pressed="' + on + '"' : '') + '>' + V.art(c.i, c.n, 'art') + '<span class="b"><b class="truncate">' + V.esc(name) + '</b><small class="dim truncate">' + V.esc(sub) + '</small></span><span class="mv-tick">' + V.icon('check') + '</span></button>';
     };
     var part = function (name, items) { // (each channel once, in the first of them that has it)
-      items = items.filter(function (x) { if (!x.c || used.indexOf(x.c.k) >= 0 || seen[x.c.k] || (x.c.lk && V.parental && !V.parental.open(x.c))) return false; seen[x.c.k] = 1; return true; });
+      items = items.filter(function (x) { if (!x.c || used.indexOf(x.c.k) >= 0 || seen[x.c.k] || own(x.c) || (x.c.lk && V.parental && !V.parental.open(x.c))) return false; seen[x.c.k] = 1; return true; });
       return items.length ? '<h3>' + name + '</h3><div class="mv-cs">' + items.map(function (x) { return tile(x.c, x.p, x.game); }).join('') + '</div>' : '';
     };
     var plain = function (c) { return { c: c }; };
@@ -474,6 +493,10 @@
   var room = function () { return max() - tiles.length; };
 
   function stopAll() { tiles.forEach(teardown); }
+  /** Is a channel playing here? */
+  function playing() { return active && tiles.some(function (t) { return t.v && !t.v.paused && !t.v.ended; }); }
+  /** The screen stays on for them as for a film: the player's own lock, which it isn't using meanwhile. */
+  function awake() { if (V.player && V.player._wakeLock && !(V.watch && V.watch.it)) V.player._wakeLock(playing()); }
   function full(i) {
     var t = tiles[i];
     if (!t) return;
@@ -503,12 +526,13 @@
     load();
     active = true;
     document.body.classList.add('mv-on');
-    tiles = state.keys.map(function (k) { return { it: V.entry(k), alt: -1, el: null, v: null, token: 0, tries: 0, live: false }; }).filter(function (t) { return t.it && t.it.t === 'live'; });
-    var tick = null, watch = setInterval(watchTiles, 2000);
-    V.pageCleanup = function () { clearInterval(tick); clearInterval(watch); stopAll(); active = false; document.body.classList.remove('mv-on'); report(); view = null; };
+    tiles = state.keys.map(function (k) { return { it: V.entry(k), alt: -1, el: null, v: null, token: 0, tries: 0, live: false }; }).filter(function (t) { return t.it && t.it.t === 'live' && !own(t.it); });
+    var tick = null, watch = setInterval(function () { watchTiles(); revive(true); awake(); }, 2000);
+    V.pageCleanup = function () { clearInterval(tick); clearInterval(watch); stopAll(); awake(); active = false; document.body.classList.remove('mv-on'); report(); view = null; };
     draw();
     tiles.forEach(function (t) { msg(t, '', true); }); // (they start one after another: not a black square until then)
     var adding = r.q.get('add') ? V.entry(r.q.get('add')) : null;
+    if (adding && own(adding)) adding = null;
     if (r.q.get('add')) history.replaceState(null, '', '#/multiview');
     // The channels already here start one after another (each asks whether its provider has a free connection).
     var chain = Promise.resolve();
@@ -532,6 +556,7 @@
       var b = e.target.closest('[data-mv], [data-lay], [data-act]');
       var tile = e.target.closest('.mv-tile');
       var i = tile ? +tile.dataset.i : -1;
+      if (b && !active && b.dataset.mv !== 'back') return V.router.refresh(); // (stopped by the sleep timer: back to them first)
       if (b && b.dataset.mv === 'back') return V.router.back('#/live');
       if (b && b.dataset.mv === 'add') return pick('', room()).then(addAll);
       if (b && b.dataset.lay) { state.layout = b.dataset.lay === 'big' ? 'big' : 'equal'; save(); return draw(); }
@@ -544,7 +569,7 @@
         else if (a === 'remove') removeTile(i);
         else if (a === 'retry') {
           var rt = tiles[i];
-          rt.tries = 0;
+          rt.tries = 0; rt.lost = 0;
           // (The same tile, not whatever is at that place by the time the answer comes.)
           claim(rt.it, i).then(function (c) { if (!c || !active || tiles.indexOf(rt) < 0) return; rt.alt = c.alt; start(rt); report(); });
         }
@@ -575,14 +600,33 @@
 
   // Back from a full-screen tile: the page draws again (V.closePlayer refreshes it) and the tiles start again.
   V.on('playing', function () { if (active && V.watch.it) { stopAll(); active = false; report(); } });
-  V.on('rt:connected', function () { if (active) report(); });
+  V.on('rt:connected', function () { if (active) { report(); revive(); } });
+  V.on('net-back', function () { if (active) revive(); });
 
   // ---------------------------------------------------------------- ways in
   V.multiview = {
     /** Opens multiview with this channel added (from the player, a channel's menu…). */
+    playing: playing,
     open: function (it) {
       if (V.watch && V.watch.it) V.closePlayer();
       V.router.go('#/multiview' + (it ? '?add=' + encodeURIComponent(it.k) : ''));
+    },
+    /** The sound that's heard: the one the sleep timer fades. */
+    heard: function () { var t = tiles[state.focus]; return t && t.v ? t.v : tiles.filter(function (x) { return x.v; })[0].v; },
+    /**
+     * Nobody there any more (the sleep timer, or four hours without a press — ask): the channels stop and let go of their connections,
+     * and one press has them back. (3.4.0)
+     */
+    rest: function (ask) {
+      if (!active || !view) return;
+      stopAll(); active = false; report();
+      var f = V.$('.mv-grid', view);
+      if (!f || !f.parentNode) return;
+      var d = document.createElement('div');
+      d.className = 'empty mv-rest';
+      d.innerHTML = '<h2>' + (ask ? V.t('Are you still watching{x}?', { x: '' }) : V.t('Sleep timer: stopped')) + '</h2><button class="btn primary" data-mv="again">' + V.t('Continue watching') + '</button>';
+      f.parentNode.replaceChild(d, f);
+      var b = V.$('button', d); if (b && V.tvMode) b.focus();
     },
     /** Someone took a connection one of the tiles was using (see watch.js "takeover"). */
     takeover: function (d) {

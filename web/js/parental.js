@@ -38,37 +38,31 @@ V.parental = (function () {
   }
   function schedule() { clearTimeout(timer); if (isOpen()) timer = setTimeout(close, Math.min(until - Date.now() + 500, 2147483000)); }
 
-  function ask(it) {
+  // (3.4.0: on the number pad, as a profile's PIN: it was a text box, which brings up a TV's own keyboard — or nothing at all.)
+  function ask(it, error) {
     if (S.profile && S.profile.kids) { V.toast(V.t('That’s locked.'), { error: true }); return Promise.resolve(false); }
     if (!S.settings.parentalPin) { V.toast(V.t('That’s locked, and no parental PIN has been set yet. Ask the admin (Admin → Channels).'), { error: true, ms: 7000 }); return Promise.resolve(false); }
-    return V.dialog({
-      title: V.t('Parental PIN'),
-      body: '<p>' + V.esc(it && it.n ? V.t('“{n}” is locked.', { n: it.n }) : V.t('This is locked.')) + ' ' + V.t('Enter the parental PIN to unlock locked channels on this device for 30 minutes.') + '</p><label class="field"><span>PIN</span><input class="input pin-in" data-pin type="password" inputmode="numeric" autocomplete="off" maxlength="8" autofocus></label><p class="err small" data-err hidden></p>',
-      actions: [{ label: V.t('Cancel'), value: false }, { label: V.t('Unlock'), primary: true, fn: function (d) { return submit(d); } }],
-      onOpen: function (d, finish) { V.$('[data-pin]', d).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(d).then(function (ok) { if (ok) finish(true); }, V.fail); } }); },
-    }).then(function (ok) { return !!ok; });
-  }
-  function submit(d) {
-    var pin = V.$('[data-pin]', d).value;
-    var err = V.$('[data-err]', d);
-    // (Enter and Unlock together, or Enter twice, send it once: a wrong PIN sent twice counts twice.)
-    if (d._busy) return Promise.resolve(false);
-    if (!pin) { err.hidden = false; err.textContent = V.t('Enter the PIN first.'); V.$('[data-pin]', d).focus(); return Promise.resolve(false); }
-    d._busy = true;
-    return V.api('/api/parental/unlock', { body: { pin: pin } }).then(function (r) {
-      until = local(r);
-      schedule();
-      return fill().then(function () { return true; }, function (e) { d._busy = false; throw e; });
-    }, function (e) { d._busy = false; err.hidden = false; err.textContent = V.tm(e.message); V.$('[data-pin]', d).value = ''; V.$('[data-pin]', d).focus(); return false; });
+    return V.pinPad(S.profile, error, {
+      title: V.t('Parental PIN'), icon: 'lock',
+      note: (it && it.n ? V.t('“{n}” is locked.', { n: it.n }) : V.t('This is locked.')) + ' ' + V.t('Enter the parental PIN to unlock what’s locked on this device for 30 minutes.'),
+    }).then(function (pin) {
+      if (!pin) return false;
+      return V.api('/api/parental/unlock', { body: { pin: pin } }).then(function (r) {
+        until = local(r);
+        schedule();
+        return fill().then(function () { return true; });
+      }).catch(function (e) { if (e && (e.status === 403 || e.status === 429)) return ask(it, e.message); V.fail(e); return false; });
+    });
   }
 
   // Playing something locked asks for the PIN first.
   var guard = function (name) {
     var orig = V[name];
     if (!orig || orig._parental) return;
-    V[name] = function (it) {
+    V[name] = function (it, o) {
       var args = arguments, self = this;
-      if (lockedOf(it) && !isOpen()) { ask(it).then(function (ok) { if (ok) orig.apply(self, args); }); return; }
+      // (o._addr: the player is up already, and the address it asked for turned out to be locked.)
+      if (lockedOf(it) && !isOpen()) { ask(it).then(function (ok) { if (ok) orig.apply(self, args); else if (o && o._addr) V.closePlayer(); }); return; }
       return orig.apply(self, args);
     };
     V[name]._parental = true;
@@ -82,13 +76,21 @@ V.parental = (function () {
   });
   guard('play'); guard('playCatchup');
   // Lists that show "Locked" in place of what's on: draw them again.
-  V.on('parental', function () { if (/^#\/(live|radio|guide|channel)/.test(location.hash)) V.router.refresh(); });
+  // (3.4.0: a film's or series' page too, unlocked by pressing Play: back from the film it still said it was locked. A moment
+  // later, behind the film.)
+  V.on('parental', function () {
+    var shut = function () { return /^#\/title\//.test(location.hash) && V.$('#view [data-unlock]'); };
+    if (/^#\/(live|radio|guide|channel)/.test(location.hash)) V.router.refresh();
+    else if (shut()) setTimeout(function () { if (shut()) V.router.refresh(); }, 1200);
+  });
 
   return {
     open: function (it) { return !lockedOf(it) || isOpen(); },
     locked: lockedOf,
     until: function () { return until; },
     unlock: function (it) { return ask(it); },
+    /** The server says it's locked, and this page didn't know: locked since, or unlocked before the server was restarted. The PIN, and then it plays. */
+    again: function (it, o) { var u = V.unit(it); u.lk = 1; until = 0; V.play(it, o); },
     lock: function () { V.api('/api/parental/lock', { method: 'POST' }).catch(function () {}); close(); },
   };
 })();

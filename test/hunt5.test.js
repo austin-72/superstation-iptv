@@ -212,7 +212,7 @@ test('an update is downloaded once: the service worker keeps the copy the page h
 });
 test('the app’s files, asked for by version, are kept by the browser; without it, or by another, checked each time', { timeout: 240000 }, async () => {
   const net = require('net'), os = require('os'), { spawn } = require('child_process');
-  const port = await new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const port = await require('./free-port')();
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'h5-')), NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = ''; app.stdout.on('data', (d) => { out += d; }); app.stderr.on('data', (d) => { out += d; });
   const base = `http://127.0.0.1:${port}`;

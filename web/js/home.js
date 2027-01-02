@@ -192,7 +192,7 @@ V.route('home', function (view) {
   var resumePct = !resumeIt ? 0 : cw0.wait ? cw0.wait.p / (cw0.wait.d || 1) : V.pctOf(resumeIt.k);
   var resumeMeta = function () {
     if (cw0.wait) return [V.cwOpts(cw0).sub];
-    var pr = V.progressOf(resumeIt.k), left = pr && pr.d && !pr.w ? Math.max(1, Math.round((pr.d - pr.p) / 60)) : 0;
+    var pr = V.progressOf(resumeIt.k), left = pr && pr.d && (!pr.w || V.midway(pr)) ? Math.max(1, Math.round((pr.d - pr.p) / 60)) : 0;
     return [resumeIt.t === 'episode' ? V.epLabel(resumeIt) + (resumeIt.et ? ' · ' + resumeIt.et : '') : heroIt.y, resumeNext ? V.t('Next episode') : left ? V.t('{left} min left', { left: left }) : ''].filter(Boolean);
   };
   // (What the banner shows isn't shown again in the Continue watching row right under it: inBanner. Everything else
@@ -556,7 +556,7 @@ V.cwOpts = function (c) {
   var it = c.it, p = c.wait || V.progressOf(it.k), ep = it.t === 'episode', show = ep ? V.showOf(it) || {} : it, o = {};
   if (c.fresh) o.fresh = true; // (that next episode has only just come: said on the card instead of "Next")
   if (c.wait && !c.next) o.progress = p.d ? V.clamp(p.p / p.d, 0, 1) : 0;
-  var left = !c.next && p && p.d && !p.w ? V.fmtLeft(p.d - p.p) : '';
+  var left = !c.next && p && p.d && (!p.w || V.midway(p)) ? V.fmtLeft(p.d - p.p) : '';
   o.sub = c.news ? V.newEpsLabel(it.k) : c.wait && c.next ? V.t('Next episode') : [ep ? V.epLabel(it) : c.wait ? V.epFrom(p.n) : '', left || (ep ? it.et || '' : it.y)].filter(Boolean).join(' · ');
   var pic = (ep && it.i) || show.bd || '';
   if (pic) o.img = pic.replace('/t/p/w1280/', '/t/p/w780/');
@@ -566,7 +566,7 @@ V.cwOpts = function (c) {
  *  (Not on a TV, where each would be one more stop for the remote: the card's page has Resume picked already.) */
 V.cwWrap = function (html, it) {
   var ep = it.t === 'episode', n = V.esc(ep ? (V.showOf(it) || {}).n || it.n : it.n), p = V.progressOf(it.k);
-  return '<div class="cw">' + html + '<button class="cw-play" type="button" data-cw-play="' + V.esc(it.k) + '" aria-label="' + (p && !p.w ? V.t('Resume') : V.t('Play')) + ' ' + n + (ep ? ' ' + V.esc(V.epLabel(it)) : '') + '">' + V.icon('play') + '</button>' +
+  return '<div class="cw">' + html + '<button class="cw-play" type="button" data-cw-play="' + V.esc(it.k) + '" aria-label="' + (p && (!p.w || V.midway(p)) ? V.t('Resume') : V.t('Play')) + ' ' + n + (ep ? ' ' + V.esc(V.epLabel(it)) : '') + '">' + V.icon('play') + '</button>' +
     '<button class="cw-more" type="button" data-cw-more="' + V.esc(it.k) + '" aria-haspopup="menu" aria-label="' + V.t('Options for {name}', { name: n }) + '">' + V.icon('dots') + '</button></div>';
 };
 /** On a TV, last in the row: taking things out of it. (Few remotes have a menu key.) */
@@ -764,6 +764,9 @@ V.details = function (k) {
   var p = V.api('/api/item/' + encodeURIComponent(k));
   c[k] = { at: Date.now(), p: p };
   p.catch(function () { if (c[k] && c[k].p === p) delete c[k]; });
+  // (The TV's idle screen asks for one every few seconds, for days: the old ones go. 3.4.0)
+  var ks = Object.keys(c);
+  if (ks.length > 30) ks.sort(function (a, b) { return c[a].at - c[b].at; }).slice(0, 10).forEach(function (x) { delete c[x]; });
   return p;
 };
 
@@ -988,7 +991,7 @@ V.surprise = function () {
   var it = pick();
   var draw = function (d) {
     var cur = it;
-    V.$('.surprise', d).innerHTML = '<div class="sp-art">' + V.art(it.i, it.n, 'art') + '</div><div class="sp-b"><div class="dim">' + V.esc(it.t === 'show' ? V.t('Series') : V.t('Movie')) + '</div><h3>' + V.esc(it.n) + '</h3><div class="dim">' + [it.y, it.r ? '★ ' + it.r : '', it.d ? V.fmtLen(it.d) : '', (it.gn || []).slice(0, 3).join(' · ')].filter(Boolean).map(V.esc).join(' · ') + '</div><p class="sp-plot dim clamp3"></p></div>';
+    V.$('.surprise', d).innerHTML = '<div class="sp-art">' + V.art(it.i, it.n, 'art') + '</div><div class="sp-b"><div class="dim">' + V.esc(it.t === 'show' ? V.t('Series') : V.t('Movie')) + '</div><h3>' + V.esc(it.n) + '</h3><div class="dim">' + [it.y, it.r ? '★ ' + it.r : '', it.d ? V.fmtLen(it.d) : '', (it.gn || []).slice(0, 3).map(function (g) { return V.t(g); }).join(' · ')].filter(Boolean).map(V.esc).join(' · ') + '</div><p class="sp-plot dim clamp3"></p></div>';
     V.details(it.k).then(function (x) { var p = V.$('.sp-plot', d); if (p && x.plot && it === cur) p.textContent = x.plot; }).catch(function () {});
   };
   V.dialog({

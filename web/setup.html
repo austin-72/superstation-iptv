@@ -12,6 +12,10 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #0b0d12; color: #e8eaf0; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   body { display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+  /* (3.4.0: higher than the screen — a phone on its side, or with its keyboard up — it begins at the top. In the middle, what went
+     over the top couldn't be scrolled to: the heading, and with the keyboard the box being typed in.) */
+  body { height: auto; min-height: 100%; }
+  main, form, #pair { margin: auto; }
   form { width: 100%; max-width: 360px; background: #151821; border: 1px solid #262b38; border-radius: 16px; padding: 28px 24px; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
   h1 { margin: 0 0 4px; font-size: 22px; font-weight: 650; }
   p { margin: 0 0 20px; color: #9aa3b5; font-size: 14px; }
@@ -55,7 +59,7 @@
   .field { margin-top: 16px; }
   .field:first-of-type { margin-top: 0; }
   .hint { margin: 6px 0 0; font-size: 13px; color: #9aa3b5; }
-  #pin { padding-right: 14px; letter-spacing: .3em; }
+  #pin { letter-spacing: .3em; }
   #name { padding-right: 14px; }
   .step { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #9aa3b5; margin: 22px 0 10px; padding-top: 16px; border-top: 1px solid #262b38; }
   .lead { margin-bottom: 18px; }
@@ -87,13 +91,18 @@
   <div class="step">{{Your profile}}</div>
   <div class="field">
     <label for="name">{{Your name}}</label>
-    <input id="name" name="name" maxlength="30" required aria-describedby="nameh" autocomplete="nickname">
+    <input id="name" name="name" maxlength="24" required aria-describedby="nameh" autocomplete="nickname">
     <p class="hint" id="nameh">{{Your profile is the admin: the only one that can add playlists and change the settings. Everyone else adds their own profile afterwards.}}</p>
   </div>
   <div class="field">
     <label for="pin">{{A PIN for it, 4 to 8 digits}}</label>
-    <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" required aria-describedby="pinh" autocomplete="new-password">
-    <p class="hint" id="pinh">{{So nobody else can open the admin settings.}}</p>
+    <div class="pw">
+      <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" required aria-describedby="pinh" autocomplete="off">
+      <button class="eye" type="button" id="pineye" aria-label="{{Show PIN}}" aria-pressed="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+    <p class="hint" id="pinh">{{So nobody else can open the admin settings. Write it down: you’re asked for it on every new device.}}</p>
   </div>
   <button type="submit" id="go">{{Set up and start}}</button>
   <div class="err" id="err" role="alert" aria-live="assertive"></div>

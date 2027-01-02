@@ -1,5 +1,6 @@
 {
   "manifest_version": 3,
+  "minimum_chrome_version": "121",
   "name": "Superstation IPTV – Direct Streams",
   "version": "1.0.0",
   "description": "Lets your self-hosted Superstation IPTV play streams straight from the provider, even when the provider doesn't allow web players.",

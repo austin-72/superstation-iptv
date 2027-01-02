@@ -1,0 +1,11 @@
+# On Windows, git gives text files Windows line endings. What runs inside Linux must keep its own: with others, an image
+# built there stopped at once, saying only "exec docker-entrypoint.sh: no such file or directory".
+*.sh                text eol=lf
+Dockerfile          text eol=lf
+Caddyfile           text eol=lf
+.env.example        text eol=lf
+*.yml               text eol=lf
+# And a batch file needs Windows', also in the zip GitHub makes: without, it can miss its own labels.
+*.bat               text eol=crlf
+# Released files as they came (VENDOR.md has their checksums).
+public/vendor/**    -text

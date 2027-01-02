@@ -114,6 +114,25 @@ V.search = (function () {
     ver++; cache = {};
     schedule();
   }
+  /**
+   * The catalogue changed here and there (store.js changeCatalog): what went — gone: key → title — is passed over from now
+   * on, and what came is on the end of `src`, from `pos`. (3.4.0: each new version, for a handful of new films, had all of a
+   * hundred thousand names read again: seconds of work on a TV, several times a day.)
+   */
+  var GONE = { k: '', t: 'gone', n: '' };
+  function change(gone, src, pos) {
+    var x = idx, id, it, n = 0;
+    if (!x || !x.done) { idx = fresh(src); ver++; cache = {}; schedule(); return; }
+    for (id = 0; gone.size && id < x.items.length; id++) {
+      it = x.items[id];
+      if (gone.get(it.k) !== it) continue;
+      x.items[id] = GONE; x.names[id] = ''; x.other.delete(id); n++;
+    }
+    x.gone = (x.gone || 0) + n;
+    if (x.gone > x.items.length / 10) { idx = fresh(src); } else { x.src = src; x.pos = pos; x.done = pos >= src.length; }
+    ver++; cache = {};
+    schedule();
+  }
   // (V.indexMore puts the longer list in S.items before it calls reset(true): a search in between found a list it
   // didn't know and started the whole index again, so most of the catalogue went missing from results until it was
   // rebuilt. reset(true) keeps what's indexed when the new list is the old one with more on the end, and starts again otherwise.)
@@ -424,7 +443,7 @@ V.search = (function () {
       });
     }
     var out = [], entry = new Map();
-    sc.forEach(function (s, id) { var en = { s: s, n: names[id], it: items[id] }; entry.set(id, en); out.push(en); });
+    sc.forEach(function (s, id) { if (items[id] === GONE) return; var en = { s: s, n: names[id], it: items[id] }; entry.set(id, en); out.push(en); });
     // Still being indexed (just after the catalogue came): look through some of what isn't yet, the slow way.
     if (!x.done) {
       urgent = true; schedule();
@@ -594,7 +613,7 @@ V.search = (function () {
     var out = [], my = mine(), hidden = S.data && S.data.hidden && S.data.hidden.length ? new Set(S.data.hidden) : null, best = 0;
     got.forEach(function (g, id) {
       var it = x.items[id], part = Math.min(1, g[0] / total);
-      if (part < 0.6 || (types && !types.has(it.t)) || (hidden && hidden.has(it.k))) return;
+      if (it === GONE || part < 0.6 || (types && !types.has(it.t)) || (hidden && hidden.has(it.k))) return;
       var n = x.names[id], s = 70 * part - 9 * g[1] + (TYPE_W[it.t] || 0) + fame(it) + (my[it.k] ? 6 : 0) + 8 * Math.min(1, g[0] / n.replace(/ /g, '').length) - Math.min(8, n.length / 8);
       if (s > best) best = s;
       out.push({ s: s, n: n, it: it });
@@ -656,5 +675,5 @@ V.search = (function () {
   function buildNow() { sync(); while (!idx.done) step(1000); }
 
   V.on('episodes-warm', function () { ver++; cache = {}; });
-  return { find: find, near: near, suggest: suggest, once: once, fame: fame, warm: warm, reset: reset, changed: function () { ver++; cache = {}; }, ready: function () { return !!idx && idx.done; }, buildNow: buildNow, dist: dist };
+  return { find: find, near: near, suggest: suggest, once: once, fame: fame, warm: warm, reset: reset, change: change, changed: function () { ver++; cache = {}; }, ready: function () { return !!idx && idx.done; }, buildNow: buildNow, dist: dist };
 })();

@@ -139,7 +139,7 @@ test('the server enforces locks and applies channel edits', { timeout: 240000 },
   const dir = tmp();
   // (A free port, not a fixed one: a fixed port collides with anything else on the machine — another run of the
   // tests, or a real server — and the test would then talk to that.)
-  const port = await new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+  const port = await require('./free-port')();
   const srv = startServer(dir, port);
   try {
     const api = client(port);

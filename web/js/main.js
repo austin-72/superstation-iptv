@@ -45,6 +45,8 @@ V._enterApp = function () {
     // Without a hashchange: nothing is drawn yet.
     if (V._shownPid && V._shownPid !== S.profile.id && location.hash === V.router.current && location.hash !== '#/home') { try { history.replaceState(null, '', '#/home'); } catch (e) {} }
     V._shownPid = S.profile.id;
+    if (S.profile.kids) V.ls.set('kidUsed', true); // (V.pinKept)
+    V.ls.set('kidHere', S.profile.kids ? S.profile.id : ''); // (for the downloads, when the server can't be reached)
     V.applyTheme(S.data.prefs.theme || 'midnight');
     V.ls.set('theme', S.data.prefs.theme || 'midnight');
     V.applyLook();
@@ -65,6 +67,7 @@ V._enterApp = function () {
     V.loadRecs();
     V.loadSharedLists().catch(function () {});
     V.downloads.load();
+    V.backWhere();
     // (Without a hashchange: that one came just after, and drew all of Home a second time at every start.)
     if (!location.hash || location.hash === '#' || location.hash === '#/') { try { history.replaceState(null, '', '#/home'); } catch (e) { location.replace('#/home'); } }
     if (V.startPage) V.startPage(); // (Settings → When the app opens: another page than Home)
@@ -98,6 +101,20 @@ V._enterApp = function () {
   });
 };
 
+/**
+ * Installed on an iPhone or iPad, the app is ended by the phone not long after another one is opened, and then starts at its
+ * beginning: a message answered, and the episode list one was in was gone. Opened again within half an hour, as the same
+ * person, it's on that page. (3.4.0. Any other browser opens its tab where it was by itself.)
+ */
+V.backWhere = function () {
+  if (!navigator.standalone || !S.profile) return;
+  var was = V.ls.get('place', null), name = was && (/^#\/([a-z]+)/.exec(was.h || '') || [])[1];
+  V.ls.del('place');
+  if ((location.hash && location.hash !== '#/') || !name || !V.routes[name] || /^(home|pair|play|remote|setup|admin|party|together|multiview|trailers)$/.test(name) || was.p !== S.profile.id || !(Date.now() - was.at < 30 * 60e3)) return;
+  try { history.replaceState(null, '', was.h); } catch (e) {}
+};
+document.addEventListener('visibilitychange', function () { if (document.hidden && navigator.standalone && S.profile && S.profile.id) V.ls.set('place', { h: location.hash, p: S.profile.id, at: Date.now() }); });
+
 /** Handoff: if this profile was watching something on another device a moment ago, offer to carry on here. */
 V.offerResume = function () {
   if (!S.profile || !S.data) return;
@@ -110,10 +127,14 @@ V.offerResume = function () {
   if (V.ls.session('playedHere') === cw.it.k) return;
   // (Home's banner is already offering it: "Continue watching … Resume".)
   if (document.body.dataset.page === 'home' && V.$('.hero [data-hero=play]') && V.$('.hero [data-hero=play]').textContent.indexOf(V.t('Resume')) >= 0) return; // (in the app's language: /Resume/ never matched "Reprendre")
+  // (Nor on its own page, whose button says so. 3.4.0)
+  if (document.body.dataset.page === 'title' && V.router.parse().args[0] === (cw.it.sk || cw.it.k)) return;
   var sig = cw.it.k + '|' + Math.round(p.p);
   if (V.ls.session('resumeOffered') === sig) return;
   V.ls.session('resumeOffered', sig);
-  V.toast(V.t('Continue “{x}” from {p}?', { x: (cw.it.t === 'episode' ? ((V.showOf(cw.it) || {}).n || cw.it.n) + ' ' + V.epLabel(cw.it) : cw.it.n), p: V.fmtDur(p.p) }), { action: { label: V.t('Resume'), fn: function () { V.play(cw.it); } }, ms: 12000 });
+  var shut = V.toast(V.t('Continue “{x}” from {p}?', { x: (cw.it.t === 'episode' ? ((V.showOf(cw.it) || {}).n || cw.it.n) + ' ' + V.epLabel(cw.it) : cw.it.n), p: V.fmtDur(p.p) }), { action: { label: V.t('Resume'), fn: function () { V.play(cw.it); } }, ms: 12000 });
+  // (Something else is played meanwhile: it asked that over the film's picture. 3.4.0)
+  var off = V.on('playing', function () { off(); if (shut) shut(); });
 };
 
 V.boot = function () {
@@ -138,6 +159,7 @@ V.boot = function () {
   // while something's playing, and not more than every 20 minutes: when you're next moving between pages.)
   // (Taken out for everyone — `now`, below — is drawn again whatever is typed on the page; the rest waits: V.redraw.)
   var staleReload = function () {
+    if (!S.profile) return; // (3.4.0: at "Who's watching?" meanwhile: whoever is picked gets all of it anyway)
     var must = S.catNow, had = (S.items || []).length;
     S.catStale = false; S.catNow = false; S.catLoadedAt = Date.now(); S.catMust = !!must;
     // (In pieces — the light one, on a TV: the page there stays until all of it has come, and is drawn again then —
@@ -146,7 +168,7 @@ V.boot = function () {
   };
   // (3.0.9: the wait is for a big one. A TV that opened on an empty or small one — the first list just added, on the
   // set-up pages here or from another device — showed an empty Home for up to 20 minutes, or until it was reloaded.)
-  var lightSoon = function () { return S.catNow || (S.items || []).length < 5000 || Date.now() - (S.catLoadedAt || 0) >= 20 * 60e3; };
+  var lightSoon = function () { return S.catNow || (S.items || []).length < 5000 || Date.now() - (S.catLoadedAt || 0) >= (S.catTag && S.catTag.items === S.items ? 2 : 20) * 60e3; }; // (3.4.0: soon when only what changed comes — V.loadCatalog)
   // (`now`: the admin took something out for everyone — adult content — so it isn't left for later, only until
   // what's playing is closed.)
   var staleNow = false;
@@ -214,6 +236,7 @@ V.boot = function () {
   var load = function () { V.api('/api/boot', { allow401: true }).then(function (b) {
     if (given) return; // (in Downloads: it looks for the server itself, and goes back in)
     done();
+    if (!V.$('#profiles').hidden) { V.$('#profiles').hidden = true; V.$('#profiles').innerHTML = ''; } // ("Can't reach the server", below)
     S.boot = b;
     S.settings = b;
     if (b.app && V.checkApp) V.checkApp(b.app); // (this script may be an older one than its page: "Who's watching?" has no live connection to say so)
@@ -230,7 +253,8 @@ V.boot = function () {
   }).catch(function (e) {
     if (given) return;
     // The server may just be restarting: give it a few seconds before falling back to downloads.
-    if ((e.offline && navigator.onLine !== false || e.status >= 502 && e.status <= 504) && ++tries < 5) {
+    var down = e.status >= 502 && e.status <= 504 || e.proxy; // (and what Cloudflare says for it: 520 to 530)
+    if ((e.offline && navigator.onLine !== false || down) && ++tries < 5) {
       V.loadMsg(V.t('Connecting to the server…'));
       if (e.offline) offer();
       return setTimeout(load, 1500 * tries);
@@ -243,6 +267,9 @@ V.boot = function () {
     V.$('#profiles').innerHTML = V.empty(V.t('Can’t reach the server'), V.esc(V.tm(e.message)), '<button class="btn primary" data-reload>' + V.t('Try again') + '</button>');
     var again = V.$('#profiles [data-reload]');
     if (again) again.onclick = function () { location.reload(); };
+    // (3.4.0: and goes on by itself: opened just as the server was down behind a proxy, a TV or a tablet on the wall stood on
+    // this page until somebody pressed the button.)
+    if (down) setTimeout(load, 10000);
   }); };
   load();
 };
@@ -250,8 +277,11 @@ V.boot = function () {
 /** No connection: show what's been downloaded on this device. */
 V.offlineMode = function () {
   S.settings = { brand: { name: '' }, allowDownloads: true, ffmpeg: false, routing: 'direct-only' };
-  S.profile = { id: '', name: V.t('Offline'), avatar: 0 };
-  S.data = { prefs: V.ls.get('offlinePrefs', {}), progress: {}, history: [], list: [], favs: [], hidden: [], ratings: {}, bookmarks: [], reminders: [], searches: [], home: { order: [], hidden: [], pinned: [] } };
+  // (As whoever used this device last had things: subtitles and their language, Skip intros automatically… It was read here and
+  // never written: every setting was as new without a connection. And a child's own downloads, not everybody's. 3.4.0)
+  var was = V.ls.get('offlineWho', null) || {};
+  S.profile = { id: '', name: V.t('Offline'), avatar: 0, langs: was.langs || [], was: was };
+  S.data = { prefs: V.ls.get('offlinePrefs', null) || {}, progress: {}, history: [], list: [], favs: [], hidden: [], ratings: {}, bookmarks: [], reminders: [], searches: [], home: { order: [], hidden: [], pinned: [] } };
   S.items = []; V.index([]);
   V.$('#shell').hidden = false;
   V.$('#profiles').hidden = true;

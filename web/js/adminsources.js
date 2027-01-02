@@ -90,7 +90,7 @@ V.adminTabs.outputs = function (body, A) {
     var logins = {};
     O.logins.forEach(function (x) { logins[x.profile] = x; });
     body.innerHTML =
-      '<section class="card-sec"><h2>' + V.icon('tv') + ' ' + V.t('A login for IPTV apps (Xtream Codes)') + '</h2>' +
+      '<section class="card-sec" data-now="' + V.esc(!O.xtream.enabled ? V.t('Off') : O.logins.length ? V.tn(O.logins.length, '{n} login', '{n} logins') : V.t('On')) + '"><h2>' + V.icon('tv') + ' ' + V.t('A login for IPTV apps (Xtream Codes)') + '</h2>' +
       '<p class="dim">' + V.t('TiviMate, IPTV Smarters, OTT Navigator and most other IPTV apps can sign in here as if this were a provider. Each profile gets its own login and sees what it sees here: its languages, age limit and categories, with duplicates already merged and names tidied. Streams go straight from your providers to the app where possible.') + '</p>' +
       '<label class="check"><input type="checkbox" data-o="xtream"' + (O.xtream.enabled ? ' checked' : '') + '><span>' + V.t('Turn on Xtream Codes logins') + '</span></label>' +
       (O.xtream.enabled ? copyRow(V.t('Server (in the app: “Xtream Codes” / “Xtream API”)'), base) +
@@ -98,14 +98,17 @@ V.adminTabs.outputs = function (body, A) {
           var l = logins[p.id];
           return '<li data-pid="' + V.esc(p.id) + '">' + V.avatar(p.avatar, 'sm') + ' <b>' + V.esc(p.name) + '</b>' + (p.kids ? ' <span class="chip sm">' + V.t('Kids') + '</span>' : '') + ' <span class="dim">· ' + (l ? V.t('username <code>{user}</code>', { user: V.esc(l.user) }) : V.t('no login')) + '</span>' +
             '<span class="sp"></span><button class="btn sm" data-login>' + (l ? V.t('New password') : V.t('Make a login')) + '</button>' + (l ? '<button class="btn sm" data-setpw>' + V.t('Choose password') + '</button><button class="icon-btn sm" data-nologin aria-label="' + V.t('Remove login') + '">' + V.icon('trash') + '</button>' : '') + '</li>';
-        }).join('') + '</ul><p class="dim small">' + V.t('The playlist and guide for the same login: <code>{base}/get.php?username=…&amp;password=…&amp;type=m3u_plus</code> and <code>/xmltv.php?username=…&amp;password=…</code>. The 24/7 channels from My channels aren’t included (only this app can play them).', { base: V.esc(base) }) + '</p>' : '') +
+        }).join('') + '</ul>' +
+        '<label class="check"><input type="checkbox" data-o="wait"' + (O.xtream.wait ? ' checked' : '') + '><span>' + V.t('Never take a connection somebody here is using') + ' <small class="dim">' + V.t('An app gets the copy whose provider has a connection free. When none has, it’s told so. Off: it’s sent to the provider all the same, which may cut off whoever is watching.') + '</small></span></label>' +
+        '<p class="dim small">' + V.t('The playlist and guide for the same login: <code>{base}/get.php?username=…&amp;password=…&amp;type=m3u_plus</code> and <code>/xmltv.php?username=…&amp;password=…</code>. The 24/7 channels from My channels aren’t included (only this app can play them).', { base: V.esc(base) }) + '</p>' : '') +
       '</section>' +
-      '<section class="card-sec"><h2>' + V.icon('server') + ' ' + V.t('A TV tuner for Plex, Jellyfin and Emby (HDHomeRun)') + '</h2>' +
+      '<section class="card-sec" data-now="' + V.esc(!O.hdhr.enabled ? V.t('Off') : O.hdhr.channels === undefined ? V.t('On') : V.plural(O.hdhr.channels, 'channel')) + '"><h2>' + V.icon('server') + ' ' + V.t('A TV tuner for Plex, Jellyfin and Emby (HDHomeRun)') + '</h2>' +
       '<p class="dim">' + V.t('Lets Plex, Jellyfin or Emby add your live channels as if this were an HDHomeRun tuner on the network — so they can show them, and record them with their own DVR. Only devices on your home network can use it, and there’s no password, so leave it off if you don’t need it.') + '</p>' +
       '<label class="check"><input type="checkbox" data-o="hdhr"' + (O.hdhr.enabled ? ' checked' : '') + '><span>' + V.t('Turn on the tuner') + '</span></label>' +
       (O.hdhr.enabled ? '<div class="grid2"><label class="field"><span>' + V.t('Tuners (streams at once)') + '</span><input class="input" type="number" min="1" max="8" data-o="tuners" value="' + O.hdhr.tuners + '"></label>' +
         '<label class="field"><span>' + V.t('Channels as seen by') + '</span><select class="input" data-o="profile">' + O.profiles.map(function (p) { return '<option value="' + V.esc(p.id) + '"' + ((O.hdhr.profile || '') === p.id || (!O.hdhr.profile && p.admin) ? ' selected' : '') + '>' + V.esc(p.name) + '</option>'; }).join('') + '</select></label></div>' +
         '<label class="check"><input type="checkbox" data-o="limits"' + (O.hdhr.limits ? ' checked' : '') + '><span>' + V.t('The tuner keeps to that profile’s screen time') + ' <small class="dim">' + V.t('What’s watched through it counts, and it stops at bedtime or when the time is up. A media server’s recordings stop too.') + '</small></span></label>' +
+        '<label class="check"><input type="checkbox" data-o="favs"' + (O.hdhr.favs ? ' checked' : '') + '><span>' + V.t('Only that profile’s favourite channels') + ' <small class="dim">' + (O.hdhr.channels === undefined ? '' : O.hdhr.channels ? V.tn(O.hdhr.channels, 'The tuner has {n} channel now.', 'The tuner has {n} channels now.') + ' ' : V.t('The tuner has no channels now.') + ' ') + V.t('Media servers are slow with thousands of them, and Plex takes only some hundreds.') + '</small></span></label>' +
         (home ? '' : '<p class="note">' + V.icon('info') + ' <span>' + V.t('This page is open at an address from outside your home. A media server needs this server’s address on the home network instead, such as http://192.168.1.20:8080.') + '</span></p>') +
         (home ? copyRow(V.t('Tuner address (Plex: Live TV &amp; DVR → Set up → enter it by hand; Jellyfin: Live TV → Tuner devices → HDHomeRun)'), home) +
         copyRow(V.t('TV guide for it (XMLTV)'), home + '/hdhr/epg.xml') : '') +
@@ -145,6 +148,8 @@ V.adminTabs.outputs = function (body, A) {
     else if (k === 'hdhr') save(e.target, { hdhr: { enabled: e.target.checked } });
     else if (k === 'tuners') { var n = V.adminNum(e.target, O.hdhr.tuners); if (n !== null) save(e.target, { hdhr: { tuners: n } }); }
     else if (k === 'profile') save(e.target, { hdhr: { profile: e.target.value } });
+    else if (k === 'wait') save(e.target, { xtream: { wait: e.target.checked } });
+    else if (k === 'favs') save(e.target, { hdhr: { favs: e.target.checked } });
     else if (k === 'limits') save(e.target, { hdhr: { limits: e.target.checked } });
   };
 };

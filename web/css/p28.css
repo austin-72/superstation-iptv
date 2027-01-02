@@ -653,6 +653,9 @@ html.tv .route-card:focus-within { box-shadow: 0 0 0 4px #fff; }
 html.tv .msg-page { grid-template-columns: 24rem 1fr; }
 html.tv .conv:focus, html.tv .conv-face:focus { outline: none; box-shadow: 0 0 0 4px #fff; }
 @media (max-width: 760px) { .msg-page { height: auto; min-height: calc(100vh - var(--top) - 2rem); } .convs { overflow: visible; } }
+/* (3.4.0: a conversation is as high as the screen again, as on a computer, and scrolls by itself: as high as all that was ever said in
+   it, it opened on the oldest message, with the box to write in some thirty screens further down.) */
+@media (max-width: 760px) { .msg-page.has-conv { height: calc(100vh - var(--top) - 2rem); height: calc(100dvh - var(--top) - 2rem); min-height: 16rem; } .msg-page.has-conv .msgs { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; } }
 
 /* ---- Who's watching: a strict grid (six across on a computer and TV, three on a phone, the last row starts at the
    left), Guest and Add profile in it like the others, one ring for where you are, the lock after the name, Kids and

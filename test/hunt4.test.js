@@ -198,7 +198,7 @@ test('TMDB asked about titles it doesn’t know: not a new catalogue for every d
   let asked = 0;
   const tm = http.createServer((req, res) => { asked++; res.setHeader('Content-Type', 'application/json'); res.end(/\/search\//.test(req.url) ? '{"results":[]}' : '{}'); });
   await new Promise((ok) => tm.listen(0, '127.0.0.1', ok));
-  const port = await new Promise((ok) => { const s = http.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const port = await require('./free-port')();
   const app = require('child_process').spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: tmp(), NO_RESPAWN: '1', SITE_PASSWORD: 'pw-test', TMDB_BASE: `http://127.0.0.1:${tm.address().port}` }, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => { app.kill('SIGKILL'); tm.close(); tm.closeAllConnections(); });
   let out = '', cookie = '';

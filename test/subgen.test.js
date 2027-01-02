@@ -16,7 +16,7 @@ const { SubGen } = require('../lib/subgen');
 const hasFfmpeg = spawnSync(cfg.ffmpeg, ['-version']).status === 0;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(100); } return false; };
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+const freePort = () => require('./free-port')();
 
 /**
  * A pretend whisper.cpp: the same options (-m -f -l -t -ovtt -of -pp), checks that what it's given is 16 kHz mono

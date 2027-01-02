@@ -23,6 +23,7 @@ function provider() {
     const live = kind === 'live';
     res.writeHead(200, live ? { 'Content-Type': 'video/mp2t' } : { 'Content-Type': 'video/mp4', 'Content-Length': 400e6 });
     const chunk = Buffer.alloc(64 * 1024, 0x47);
+    chunk.write(req.url, 1); // (each its own video: the same for two of them is a provider's notice — 3.4.0)
     if (live) { const t = setInterval(() => res.write(chunk), 40); res.on('close', () => clearInterval(t)); return; }
     let sent = 0;
     const pump = () => { while (sent < 400e6) { sent += chunk.length; if (!res.write(chunk)) return res.once('drain', pump); } res.end(); };

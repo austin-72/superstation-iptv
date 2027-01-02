@@ -147,6 +147,7 @@ test('waits for the provider slot, gives way, cancels cleanly, retries without o
     out.write('some bytes');
     deps.held.giveWay('provider', 1, 1);
   };
+  job.after = 0; // (looked at again after 20 seconds)
   await queue.next();
   assert.equal(job.state, 'waiting');
   deps.held.gave.clear();
@@ -154,6 +155,7 @@ test('waits for the provider slot, gives way, cancels cleanly, retries without o
     out.write('some bytes');
     queue.change(admin, job.id, 'cancel');
   };
+  job.after = 0;
   await queue.next();
   assert.equal(job.state, 'cancelled');
   assert.equal(deps.held.count('provider'), 0);
@@ -183,7 +185,15 @@ test('rejects a replaced mount, incomplete output and a symlinked destination', 
   state.short = true;
   await queue.add(admin, request);
   await queue.next();
-  assert.equal(queue.data.jobs[1].state, 'failed');
+  // (3.4.0: cut short by the provider: tried again later, three times, before it's given up.)
+  const cut = queue.data.jobs[1];
+  for (const min of [2, 20, 90]) {
+    assert.equal(cut.state, 'waiting');
+    assert.ok(Math.abs(cut.after - Date.now() - min * 60000) < 5000);
+    cut.after = 0;
+    await queue.next();
+  }
+  assert.equal(cut.state, 'failed');
   assert.deepEqual(names(dir), ['movies']);
   assert.deepEqual(fs.readdirSync(path.join(dir, 'movies')), []);
   state.short = false;

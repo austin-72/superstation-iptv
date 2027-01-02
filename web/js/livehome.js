@@ -5,6 +5,8 @@
 (function () {
   var NOTHING = /^\s*((paid|sponsored) program|infomercial|tele-?shopping|sign[\s-]*(off|on)\b|off[\s-]*air|close[\s-]*down|channel no longer|no (programme|program|broadcast|signal|event|information)|to be announced|station (is )?closed|sendepause|sendeschluss|\.?programmes? start at|fin des programmes)|paid programming/i;
   var nowOf = function (c) { var l = V.epg.listed ? V.epg.listed(c) : null, p = l || !V.epg.listed ? V.epg.nowNext(c).now : null; return p && !p.ph ? p : null; };
+  /** What's next on a channel whose programme has three minutes to go, or null: that's what somebody choosing now will see. (3.4.0) nn: V.epg.nowNext's. */
+  V.soonOn = function (nn) { var p = nn && nn.now, x = nn && nn.next, t = Date.now(); return p && !p.ph && x && !x.ph && p.e - t < 3 * 60000 && x.s - t < 5 * 60000 && x.s > t ? x : null; };
   var leftOf = function (p) { return V.fmtLeft((p.e - Date.now()) / 1000); };
   var pct = function (p) { return V.clamp((Date.now() - p.s) / (p.e - p.s), 0, 1) * 100; };
   var tidy = function (t) { return String(t || '').replace(/^\s*(live|new)\s*:\s*/i, ''); };
@@ -47,7 +49,7 @@
       var c = cand[i].c, p = cand[i].p, left, id;
       left = (p.e - t) / 60000;
       if (p.g && left > 4) {
-        id = 'g:' + V.norm(tidy(p.t)) + '|' + p.s;
+        id = 'g:' + V.norm(p.gt || tidy(p.t)) + '|' + p.s; // (gt: who plays, of one called "Live: NBA Basketball": two of those at seven are two)
         // (On a channel few here know, and nothing says it's live: likely an old one shown again.)
         var isLive = c.evc || /^\s*live\b/i.test(p.t);
         if (!seen[id]) { seen[id] = 1; games.push({ c: c, p: p, w: (p.g + (c.fm || 0) * 0.6) * (isLive || c.fm >= 25 ? 1 : 0.6) }); }
@@ -156,13 +158,13 @@
   };
   var chanArt = function (c) { return V.art(c.i, c.n, 'art lh-logo'); };
   var chanTile = function (c) {
-    var p = nowOf(c), playing = V.watch && V.watch.it && V.watch.it.k === c.k, locked = c.lk && !V.parental.open(c);
-    var sub = locked ? V.icon('lock', 'tiny') + ' ' + V.t('Locked') : p ? V.esc(tidy(p.t)) : c.ev ? V.eventLabel(c) : '<span class="dim">' + V.esc(c.es === 'none' ? V.t('No event right now') : V.catLabel ? V.catLabel(c) : c.g) + '</span>';
-    return tile({ c: c, cls: playing ? 'on' : '', art: chanArt(c), title: c.n, sub: sub, p: locked ? null : p, s: p ? p.s : 0, label: c.n + (p ? V.t(', now: {t}', { t: tidy(p.t) }) : '') });
+    var p = nowOf(c), soon = p ? V.soonOn(V.epg.nowNext(c)) : null, playing = V.watch && V.watch.it && V.watch.it.k === c.k, locked = c.lk && !V.parental.open(c);
+    var sub = locked ? V.icon('lock', 'tiny') + ' ' + V.t('Locked') : soon ? '<b class="num lh-w">' + V.fmtClock(soon.s) + '</b> ' + V.esc(tidy(soon.t)) : p ? V.esc(tidy(p.t)) : c.ev ? V.eventLabel(c) : '<span class="dim">' + V.esc(c.es === 'none' ? V.t('No event right now') : V.catLabel ? V.catLabel(c) : c.g) + '</span>';
+    return tile({ c: c, cls: playing ? 'on' : '', art: chanArt(c), title: c.n, sub: sub, p: locked || soon ? null : p, s: p ? p.s : 0, label: c.n + (p ? V.t(', now: {t}', { t: tidy(p.t) }) : '') });
   };
   var gameTile = function (x) {
     var live = /^\s*live\b/i.test(x.p.t) || x.c.es === 'live', about = V.aboutGame ? V.aboutGame(x.p) : '';
-    return tile({ c: x.c, cls: 'lh-g1', art: chanArt(x.c), title: V.gameName(x.p.t), sub: (live ? '<b class="ev-live">' + V.t('Live') + '</b> ' : '') + V.esc(x.c.n) + (about ? ' · ' + V.esc(about) : ''), p: x.p, s: x.p.s, label: V.gameName(x.p.t) + ', ' + V.t('{a} on {b}', { a: V.t('live now'), b: x.c.n }) });
+    return tile({ c: x.c, cls: 'lh-g1', art: chanArt(x.c), title: V.gameName(x.p.gt || x.p.t), sub: (live ? '<b class="ev-live">' + V.t('Live') + '</b> ' : '') + V.esc(x.c.n) + (about ? ' · ' + V.esc(about) : ''), p: x.p, s: x.p.s, label: V.gameName(x.p.gt || x.p.t) + ', ' + V.t('{a} on {b}', { a: V.t('live now'), b: x.c.n }) });
   };
   var filmTile = function (x) {
     return tile({ c: x.c, cls: 'lh-f', art: V.art(x.it.i, x.it.n, 'art lh-poster'), title: x.it.n, sub: (x.it.y ? '<span class="num">' + x.it.y + '</span> · ' : '') + V.esc(x.c.n), p: x.p, s: x.p.s, label: x.it.n + ', ' + V.t('{a} on {b}', { a: leftOf(x.p), b: x.c.n }) });

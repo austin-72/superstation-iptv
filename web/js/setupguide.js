@@ -1,6 +1,6 @@
 /* The setup guide (#/setup): after the setup page (web/setup.html) has made the admin, the rest of getting going, a
-   step at a time — the playlists, the TV guide, languages, TMDB, the time zone, how much of the app, and opening it
-   on the household's other devices. Every step can be skipped; Admin's overview offers it again until it's finished. */
+   step at a time — the playlists, the TV guide, languages, TMDB, the time zone, how much of the app, everybody's profiles (3.4.0), and
+   opening it on the household's other devices. Every step can be skipped; Admin's overview offers it again until it's finished. */
 'use strict';
 (function () {
   var STEPS = [
@@ -10,6 +10,7 @@
     { id: 'tmdb', t: V.t('Posters and details') },
     { id: 'tz', t: V.t('Time zone') },
     { id: 'extras', t: V.t('How much of the app') },
+    { id: 'people', t: V.t('Who’s watching') },
     { id: 'devices', t: V.t('Your other devices') },
   ];
   var browserTz = V.browserTz = function () { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } };
@@ -36,7 +37,7 @@
       var i = Math.max(0, STEPS.map(function (s) { return s.id; }).indexOf(cur));
       if (!cur) { var firstOpen = STEPS.filter(function (s) { return !done(s.id, A); })[0]; i = firstOpen ? STEPS.indexOf(firstOpen) : 0; }
       draw(view, A, i);
-    }).catch(function (e) { view.innerHTML = '<p class="err">' + V.esc(V.tm(e.message)) + '</p>'; });
+    }).catch(function (e) { view.innerHTML = V.failed(e); });
   });
 
   function go(i) { V.router.go('#/setup?s=' + STEPS[i].id, true); }
@@ -52,6 +53,9 @@
       '<section class="card-sec sg-body" aria-labelledby="sg-h"><h2 id="sg-h">' + V.esc(step.t) + '</h2><div class="sg-step"></div>' +
       '<div class="btn-row sg-nav">' + (i ? '<button class="btn" data-sg-back>' + V.icon('back') + ' ' + V.t('Back') + '</button>' : '') + '<span class="sp"></span>' +
       (last ? '<button class="btn primary" data-sg-finish>' + V.t('Finish') + '</button>' : '<button class="btn' + (done(step.id, A) ? ' primary' : '') + '" data-sg-next>' + (done(step.id, A) ? V.tc('step', 'Next') : V.t('Skip for now')) + ' ' + V.icon('next') + '</button>') + '</div></section></div></div>';
+    // (A phone: the steps are a row that scrolls, and the one it's at was past its edge.)
+    var ol = V.$('.sg-steps', view), at = V.$('a.on', ol);
+    if (at && ol.scrollWidth > ol.clientWidth) ol.scrollLeft = at.offsetLeft - ol.offsetLeft - (ol.clientWidth - at.offsetWidth) / 2;
     var body = V.$('.sg-step', view);
     var redraw = function () { return V.api('/api/admin').then(function (A2) { S.admin = A2; if (document.documentElement.contains(body)) draw(view, A2, i); }); };
     (RENDER[step.id] || function () {})(body, A, redraw);
@@ -70,7 +74,10 @@
           return '<li>' + (l.refreshing ? '<span class="spinner sm"></span>' : V.icon(st.error ? 'info' : 'check', st.error ? '' : 'ok')) + ' <b>' + V.esc(l.name) + '</b> <span class="dim">' + (l.refreshing ? V.t('Refreshing…') : st.error ? '<span class="err">' + V.esc(V.tm(st.error)) + '</span>' : V.plural(st.count || 0, 'item')) + '</span></li>';
         }).join('') + '</ul>' : '') +
         '<div class="btn-row"><button class="btn ' + (A.lists.length ? '' : 'primary') + '" data-add>' + V.icon('plus') + ' ' + (A.lists.length ? V.t('Add another') : V.t('Add a list')) + '</button>' + (A.lists.length ? '<a class="btn" href="#/admin/lists">' + V.t('All the lists') + '</a>' : '') + '</div>' +
-        '<p class="dim small">' + V.t('Also possible: a MAC portal, your own video folders, Jellyfin, Plex or Emby (in the same window).') + '</p>';
+        '<p class="dim small">' + V.t('Also possible: a MAC portal, your own video folders, Jellyfin, Plex or Emby (in the same window).') + '</p>' +
+        // (3.4.0: moving to another computer begins here, and nothing said so.)
+        (A.lists.length ? '' : '<p class="dim small">' + V.t('Moving from another computer? Put a backup from there back instead: everything comes with it.') + ' <button class="linkish" data-sg-bk>' + V.t('Put a backup back') + '</button></p>');
+      var bk = V.$('[data-sg-bk]', body); if (bk) bk.onclick = function () { V.adminGo('apps', 'Backups'); };
       V.$('[data-add]', body).onclick = function () { V.addListDialog().then(function (ok) { if (ok) redraw(); }); };
       // (A big list still on its way — the answer to adding it doesn't wait for more than 45 s: shown when it's in.)
       var look = function () { if (!document.documentElement.contains(body)) return; if (V.$('dialog[open]')) setTimeout(look, 4000); else redraw().catch(function () { setTimeout(look, 4000); }); };
@@ -124,11 +131,21 @@
         var b = e.target.closest('[data-areas]');
         if (!b) return;
         var simpleNow = b.dataset.areas === 'simple';
-        // (The same as Admin → Playback's two buttons: admin.js AREA_SW, the parts that aren't settings of their own.)
+        // (The same as Admin → Playback's two buttons: every part there is, V.AREAS. 3.4.0: a list of its own here had none of those
+        // added since 2.8, so Admin said "12 of 16 switched off" after "Simple" and what the button there did was something else.)
         var off2 = {};
-        if (simpleNow) ['messages', 'multiview', 'trailers', 'moods', 'queue', 'wishlist', 'follow', 'viewing', 'themes', 'rightnow'].forEach(function (k) { off2[k] = true; });
+        if (simpleNow) Object.keys(V.AREAS).forEach(function (k) { off2[k] = true; });
         V.adminSave({ off: off2, allowDownloads: !simpleNow, allowParties: !simpleNow }, simpleNow ? V.t('Simple: the extras are off') : V.t('Everything is on')).then(function () { if (V.applyAreas) V.applyAreas(); redraw(); });
       };
+    },
+    people: function (body, A, redraw) {
+      var kids = A.profiles.some(function (p) { return p.kids; });
+      body.innerHTML = '<p>' + V.t('Each person has a profile: their list, where they stopped and what’s suggested to them stay their own. Grown-ups can make theirs on their own device. <b>A child’s is best made here</b>: only children’s titles and channels, with an age limit, a bedtime and how long a day if you like.') + '</p>' +
+        '<ul class="sg-lists">' + A.profiles.map(function (p) { return '<li class="sg-who">' + V.avatar(p.avatar, 'sm') + ' <b>' + V.esc(p.name) + '</b>' + (p.kids ? ' <span class="chip sm">' + V.t('Kids') + '</span>' : p.admin ? ' <span class="chip sm">' + V.t('Admin') + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
+        '<div class="btn-row"><button class="btn' + (kids ? '' : ' primary') + '" data-who="kid">' + V.icon('plus') + ' ' + V.t('A child’s profile') + '</button><button class="btn" data-who="all">' + V.icon('plus') + ' ' + V.t('Another grown-up’s') + '</button>' + (kids ? '<a class="btn" href="#/children">' + V.icon('smile') + ' ' + V.t('Age limit and time for the children') + '</a>' : '') + '</div>' +
+        (kids ? '<label class="check"><input type="checkbox" data-aop' + (A.settings.adminOnlyProfiles ? ' checked' : '') + '><span>' + V.t('Only the admin can add profiles') + ' <small class="dim">' + V.t('— otherwise a child can make one without limits') + '</small></span></label>' : '');
+      body.onclick = function (e) { var b = e.target.closest('[data-who]'); if (b) V.addProfileDialog(redraw, b.getAttribute('data-who') === 'kid'); };
+      body.onchange = function (e) { if (e.target.hasAttribute('data-aop')) V.adminSave({ adminOnlyProfiles: e.target.checked }, V.t('Saved')).catch(redraw); };
     },
     devices: function (body, A) {
       var local = /^(localhost|127\.|\[?::1\]?$)/.test(location.hostname);

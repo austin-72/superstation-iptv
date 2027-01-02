@@ -10,7 +10,7 @@ const http = require('http');
 const { spawn } = require('child_process');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const freePort = () => require('./free-port')();
 const day = (n) => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10);
 
 test('a series’ coming episodes and the next one’s date; trailers from TMDB', { timeout: 240000 }, async () => {

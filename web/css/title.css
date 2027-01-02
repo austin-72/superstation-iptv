@@ -154,7 +154,7 @@ html.no-flexgap.tv .tp-panel .eps-more { margin-left: .6rem !important; }
   .tp-pills { display: flex; flex-wrap: nowrap; align-items: flex-start; justify-content: space-between; gap: .2rem; }
   .tp-pill { flex: 1 1 0; min-width: 0; justify-content: flex-start; line-height: 1.15; }
   .tp-src { gap: .3rem; padding: 0; border: 0; background: none; font-size: .72rem; color: inherit; }
-  .tp-src .tp-src-x, .tp-pill[data-a=shuffle] { display: none; }
+  .tp-src .tp-src-x, .tp-pill[data-a=shuffle], .tp-pill[data-a=allday] { display: none; }
   .tp-genres a { padding: .3rem 0; border-bottom: 0; }
   .tp-a .tp-credits > span { width: 100%; }
   .tp-a .tp-credits > .dot-sep { display: none; }

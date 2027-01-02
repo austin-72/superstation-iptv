@@ -2,29 +2,53 @@
    right point, with the normal player, and moves on to the next item when it ends. Plus the Admin → My channels tab. */
 'use strict';
 
-/** Plays a 24/7 channel (its catalogue entry has the address "mych:<id>"). opts.at: a time to look up instead of now. */
+/**
+ * Plays a 24/7 channel (its catalogue entry has the address "mych:<id>"). opts.at: what's on then, from its beginning, in
+ * place of what's on now; opts.auto: it goes on by itself (nobody pressed anything); opts.fails: so many of its titles in a
+ * row wouldn't play.
+ */
 V.mychPlay = function (ch, opts) {
   opts = opts || {};
-  var id = String(ch.u).slice(5);
+  var id = String(ch.u).slice(5), seq = V._playSeq;
   return V.api('/api/mychannels/' + encodeURIComponent(id) + '/now' + (opts.at ? '?t=' + Math.round(opts.at) : '')).then(function (r) {
+    if (seq !== V._playSeq) return; // (another channel meanwhile, or the player closed. 3.4.0: this one came back over it)
     if (!r.item) throw new Error(V.en('This channel has nothing to play right now.'));
     var entry = V.entry(r.item.k) || r.item;
-    var info = { id: id, ch: ch, name: r.channel.name, end: r.end, next: r.next };
-    V.play(entry, { startAt: r.offset, mych: info, resume: false });
+    var info = { id: id, ch: ch, name: r.channel.name, end: r.end, next: r.next, fails: opts.fails || 0 };
+    // (Channel up and down, and "Last channel", go by the channel, not the film on it: 3.4.0.)
+    if (V.watch.channel !== ch) { V.watch.lastChannel = V.watch.channel || V.watch.lastChannel; V.watch.channel = ch; }
+    V.play(entry, { startAt: opts.at ? 0 : r.offset, mych: info, resume: false, list: opts.list || (V.watch.list && V.watch.list.indexOf(ch) >= 0 ? V.watch.list : S.live), mini: opts.auto && V.watch.mini ? true : opts.mini });
     // Say which channel this is, under the title (the player shows the film or episode's own name).
     var mark = function () { var sub = V.player && V.$('.vp-sub', V.player.host); if (sub && V.watch.mych === info && sub.textContent.indexOf(info.name) !== 0) sub.textContent = info.name + (sub.textContent ? ' · ' + sub.textContent : ''); };
     setTimeout(mark, 300); setTimeout(mark, 2500);
     var left = Math.max(0, Math.round((r.end - Date.now()) / 60000));
     if (V.player && V.player.osd) V.player.osd(r.channel.name + ' · ' + (entry.n || '') + (r.next ? ' ' + V.t('· next: {n}', { n: (r.next.n || '') }) + (left ? ' ' + V.t('in {left} min', { left: left }) : '') : ''), 5000);
-  }).catch(V.fail);
+  }).catch(function (e) { if (seq === V._playSeq) V.fail(e); });
 };
 
-/** The item on a channel ended: on to the next one (even if it ended before its slot did). */
-V.mychNext = function () {
-  var m = V.watch.mych;
+/**
+ * The item on a channel ended: on to the next one (even if it ended before its slot did), from its beginning. (3.4.0: one
+ * that ran over its slot — its length wasn't known, or has adverts in it — was followed by the next from the middle.)
+ * Hours later (paused, a device asleep): what's on then. o: { press (somebody asked for it), fails }
+ */
+V.mychNext = function (o) {
+  var m = V.watch.mych, over = m && Date.now() - m.end;
   if (!m) return;
-  V.mychPlay(m.ch, { at: Date.now() < m.end ? m.end + 1000 : 0 });
+  o = o || {};
+  var go = function () { V.mychPlay(m.ch, { at: over < 45 * 60000 ? m.end + 1000 : 0, auto: !o.press, fails: o.fails }); };
+  // (As with any channel: nobody near it for four hours, and it asks. It went on through the night, with a connection.)
+  if (!o.press && Date.now() - (V.watch.lastTouch || 0) > 4 * 3600e3 && V.pref('stillWatching') !== false && !V.ls.session('noStillWatching') && V.askStillWatching) return V.askStillWatching(go);
+  go();
 };
+// One of its titles doesn't play (its file is gone, say): the next one, after a moment. It stopped there, a channel that's on
+// all day. (Not when none of the last three did: that's the provider, or the connection.)
+V.on('play-failed', function (pl) {
+  var m = V.watch.mych;
+  if (!m || !pl || pl.own !== m || m.fails >= 2) return;
+  var seq = V._playSeq, sub = V.$('.vp-msg .s, .vp-msg .sub', pl.host), say = V.t('On with what’s next on {name} in a moment…', { name: m.name });
+  if (sub) sub.textContent = say; else pl.osd(say, 6000);
+  setTimeout(function () { if (seq === V._playSeq && V.watch.mych === m && pl._failedWith) V.mychNext({ fails: m.fails + 1 }); }, 7000);
+});
 
 // ---------------------------------------------------------------- Admin → My channels
 V.adminTabs.mychannels = function (body) {

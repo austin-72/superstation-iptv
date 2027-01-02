@@ -214,7 +214,7 @@ test('the lock screen: films can be scrubbed, and it knows where they are; live 
   const src = read('web/js/player.js'), acts = {}, said = [], sought = [];
   const ms = { setActionHandler: (n, f) => { acts[n] = f; }, setPositionState: (x) => said.push(x && { ...x }) };
   const PP = {}, V = { skipLen: () => 10, epLabel: () => '', showOf: () => null, clamp: (x, a, b) => Math.max(a, Math.min(b, x)) };
-  vm.runInContext(/PP\._mediaSession = [\s\S]*?\n  \/\*\* Keeps the screen on/.exec(src)[0].replace(/\n[^\n]*$/, ''), vm.createContext({ PP, V, S: { settings: {} }, navigator: { mediaSession: ms }, MediaMetadata: function () {}, setTimeout, clearTimeout }));
+  vm.runInContext(/PP\._mediaMeta = [\s\S]*?\n  \/\*\* Keeps the screen on/.exec(src)[0].replace(/\n[^\n]*$/, ''), vm.createContext({ PP, V, S: { settings: {} }, navigator: { mediaSession: ms }, MediaMetadata: function () {}, window: {}, setTimeout, clearTimeout }));
   const p = Object.assign(Object.create(PP), { it: { t: 'movie', n: 'Film' }, vod: true, started: true, token: 1, duration: 5400, position: 1200, video: { playbackRate: 1.5 }, seek: (t) => sought.push(t), skip() {} });
   p._mediaSession();
   assert.deepStrictEqual(said.pop(), { duration: 5400, position: 1200, playbackRate: 1.5 });
@@ -248,7 +248,7 @@ test('messages: one that comes while a film covers its page, or in a tab nobody 
   Object.assign(V, { $: (s) => (nodes[s] = nodes[s] || Object.assign(el(), { value: '' })), route: (n, f) => { page = f; }, areaOff: () => false, loadSharedLists: async () => ({ conversations: [], profiles: [{ id: 'you', name: 'You' }], presence: [] }), avatar: () => '', icon: () => '', fmtDay: () => '', fmtClock: () => '', fmtAgo: () => '', art: () => '', updateUnread() {}, systemNote() {}, device: { touch: true }, empty: () => '', entry: () => null, entryOf: async () => null,
     api: async (u, o) => { if (o && o.method === 'POST') posts.push(u); return /messages\/you$/.test(u) ? [] : {}; } });
   const evs = {}; V.on = (n, f) => { (evs[n] = evs[n] || []).push(f); return () => { evs[n] = evs[n].filter((x) => x !== f); }; }; V.emit = (n, d) => (evs[n] || []).slice().forEach((f) => f(d));
-  V.watch = { it: null };
+  V.watch = { it: null }; V.midway = () => false;
   vm.createContext(w); vm.runInContext(src, w, { filename: 'social.js' });
   S.socialCache = { profiles: [{ id: 'you', name: 'You' }] };
   page(el(), { args: ['you'] }); await tick(20);

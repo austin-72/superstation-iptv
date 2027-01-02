@@ -5,7 +5,7 @@ var S = (V.S = {});
 
 V.$ = function (s, r) { return (r || document).querySelector(s); };
 V.$$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-V.esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+V.esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"'\u202d\u202e]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || ''; }); }; // (the last two turn round all that follows, the app's own words too. 3.4.0)
 V.icon = function (n, cls) { return '<svg class="i ' + (cls || '') + '" aria-hidden="true" focusable="false"><use href="#i-' + n + '" xlink:href="#i-' + n + '"/></svg>'; }; // (xlink:href for browsers before Chrome 50)
 V.uid = function () { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); };
 V.sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
@@ -133,7 +133,9 @@ V.initials = function (s) {
     var pre = w.length === 1 ? (w[0].replace(/[^\wÀ-￿+]/g, '').length <= 3 ? w[0] : w[0][0] + (/\+$/.test(w[0]) ? '+' : '')) : w.slice(0, 2).map(function (x) { return x[0]; }).join('');
     return (pre.toUpperCase() + ' ' + (m[2] || '0')).trim();
   }
-  return String(s || '?').replace(/[^\w\sÀ-￿]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase() || '?';
+  // (An emoji is two signs to a script: the first of them alone was a box with a question mark in it. 3.4.0)
+  var pic = /[\ud800-\udbff][\udc00-\udfff]/.exec(String(s || ''));
+  return String(s || '?').replace(/[^\w\sÀ-￿]|[\ud800-\udfff]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase() || (pic ? pic[0] : '?');
 };
 V.epLabel = function (it) { return it && it.s != null ? 'S' + it.s + ':E' + it.e : ''; };
 
@@ -185,8 +187,9 @@ V.device = (function () {
   var tv = /Tizen|SMART-TV|SmartTV|Web0S|webOS|NetCast|BRAVIA|AFT[A-Z]|CrKey|GoogleTV|Google TV|Android TV|AndroidTV|HbbTV|Viera|Roku|PlayStation|Xbox|SHIELD|Chromecast|MiTV|MIBOX|BeyondTV/i.test(ua) ||
     (/Android/.test(ua) && !/Mobile/.test(ua) && !touch) ||
     (!touch && !!window.matchMedia && matchMedia('(any-pointer: none)').matches);
-  var os = /iPhone/.test(ua) ? 'iPhone' : /iPad|Macintosh.*Mobile/.test(ua) ? 'iPad' : /Android/.test(ua) ? (/Mobile/.test(ua) ? V.t('Android phone') : tv ? V.t('Android TV') : V.t('Android tablet')) : tv ? 'TV' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? V.t('Windows PC') : /CrOS/.test(ua) ? 'Chromebook' : V.t('Computer');
-  var br = /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  // (3.4.0: a TV first: a Fire TV stick says "Mobile" too, and was "Chrome on Android phone" among the screens to control. And an iPad says it's a Mac, which has no touch screen.)
+  var os = /iPhone/.test(ua) ? 'iPhone' : /iPad|Macintosh.*Mobile/.test(ua) || (/Macintosh/.test(ua) && touch) ? 'iPad' : /Android/.test(ua) ? (tv ? V.t('Android TV') : /Mobile/.test(ua) ? V.t('Android phone') : V.t('Android tablet')) : /PlayStation/.test(ua) ? 'PlayStation' : /Xbox/.test(ua) ? 'Xbox' : tv ? 'TV' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? V.t('Windows PC') : /CrOS/.test(ua) ? 'Chromebook' : V.t('Computer');
+  var br = /SuperstationTV/.test(ua) ? '' /* (the app in tv-apps/: no browser to speak of) */ : /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
   return { id: id, tv: tv, touch: touch, ios: /iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && touch), name: V.ls.get('deviceName') || (br ? V.t('{br} on {os}', { br: br, os: os }) : os) };
 })();
 
@@ -220,7 +223,10 @@ V.overBack = (function () {
   });
   var over = function (close) {
     var none = function () {};
-    if (!V.device || !V.device.touch || V.tvMode) return none;
+    // (And a PlayStation's ○, which the browser keeps to itself: from a film it went to the page before the film's, and out of
+    // a menu or the subtitles too. 3.4.0)
+    var unheard = /PlayStation/.test(navigator.userAgent);
+    if (!unheard && (!V.device || !V.device.touch || V.tvMode)) return none;
     if (window.CloseWatcher) {
       var w = null;
       try { w = new window.CloseWatcher(); } catch (e) { return none; }
@@ -361,10 +367,12 @@ V.dialog = function (o) {
       if (done) return; done = true; try { d.close(); } catch (e) {}
       if (V._toasts && V._toasts.parentNode === d) document.body.appendChild(V._toasts); // (a message shown over it stays)
       d.remove(); if (veil) veil.remove(); if (escKey) document.removeEventListener('keydown', escKey, true); if (offBack) offBack();
-      var a = document.activeElement;
-      if ((!a || a === document.body) && before && before !== document.body && before.focus && document.documentElement.contains(before)) { try { before.focus({ preventScroll: true }); } catch (e) {} }
+      var nowhere = function () { var a = document.activeElement; return !a || a === document.body; };
+      if (nowhere() && before && before !== document.body && before.focus && document.documentElement.contains(before)) { try { before.focus({ preventScroll: true }); } catch (e) {} }
+      // (From the player's menu, which closed as this opened: the button it belongs to. Nothing had the focus, and a remote's Back left the video. 3.4.0)
+      if (nowhere() && before && before.closest && before.closest('.vp-menu') && V.player && V.player.toMenuButton) V.player.toMenuButton();
       // (Opened from something that has gone since — a note, a line drawn again: a remote goes on from the nearest thing. 3.2.0)
-      else if ((!a || a === document.body) && V.tvMode) setTimeout(function () { var b = document.activeElement; if ((!b || b === document.body) && !V.$('dialog[open]') && !V.$('.popmenu') && !(V.leaveNote && V.leaveNote()) && V.focusNear) V.focusNear(); }, 120);
+      if (nowhere() && V.tvMode) setTimeout(function () { if (nowhere() && !V.$('dialog[open]') && !V.$('.popmenu') && !(V.leaveNote && V.leaveNote()) && V.focusNear) V.focusNear(); }, 120);
       if (o.onClose) { try { o.onClose(v); } catch (e) { console.error(e); } } resolve(v); // (a page's onClose that throws mustn't leave whoever waits on the dialog hanging)
     };
     (o.actions || []).forEach(function (a) {
@@ -456,7 +464,12 @@ V.prompt = function (title, o) {
 /** The admin, or a profile the admin gave the manager role (channels, list refreshes, error reports, screen-time requests). */
 V.canManage = function () { return !!(S.profile && (S.profile.admin || (S.profile.manager && !S.profile.kids))); };
 V.AREAS = { messages: [], multiview: ['multiview'], trailers: ['trailers'], moods: ['mood', 'together'], viewing: ['viewing', 'review'], wishlist: ['wishlist'], queue: [], follow: ['follow'], themes: [], rightnow: [], people: ['person'], reviews: [], adbreaks: [], logos: [] };
-V.areaOff = function (area) { var o = S.settings && S.settings.off; return !!(o && o[area] === true); };
+// (A guest's visit isn't kept: these are the household's own, and the server turns a guest away from them. They were in its launcher and
+// on its pages all the same, and led Home, or to "Guests can't do that". 3.4.0)
+var NOT_GUESTS = { messages: 1, wishlist: 1, follow: 1 };
+V.areaOff = function (area) { var o = S.settings && S.settings.off; return !!(o && o[area] === true) || !!(NOT_GUESTS[area] && S.profile && S.profile.guest); };
+/** May this profile watch together with somebody? (Switched off for everyone in Admin, and not for a guest.) */
+V.canParty = function () { return !!(S.settings && S.settings.allowParties !== false && S.profile && !S.profile.guest); };
 V.pageOff = function (name) { for (var a in V.AREAS) if (V.AREAS.hasOwnProperty(a) && V.AREAS[a].indexOf(name) >= 0 && V.areaOff(a)) return true; return false; };
 V.applyAreas = function () {
   var b = document.body, a;
@@ -623,7 +636,9 @@ V.download = function (name, data, type) {
 };
 V.loadScript = (function () {
   var cache = {};
-  var one = function (src) { return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.async = true; s.onload = res; s.onerror = function () { s.remove(); rej(new Error(V.en('Couldn’t load {src}', { src: src }))); }; document.head.appendChild(s); }); };
+  // (A library is kept by the browser for a month: one that was changed is asked for by another address, or a TV went on with the old one. 3.4.0)
+  var NEWER = { '/vendor/mpegts.js': '?v=2' };
+  var one = function (src) { return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src + (NEWER[src] || ''); s.async = true; s.onload = res; s.onerror = function () { s.remove(); rej(new Error(V.en('Couldn’t load {src}', { src: src }))); }; document.head.appendChild(s); }); };
   return function (src) {
     // (A script that didn't arrive — the connection blinked: once more after a second, before saying so.)
     if (!cache[src]) cache[src] = one(src).catch(function () { return new Promise(function (ok) { setTimeout(ok, 1000); }).then(function () { return one(src); }); }).catch(function (e) { delete cache[src]; throw e; });

@@ -18,6 +18,7 @@
     var mine = HL.loading = V.api('/api/homelists').then(function (r) {
       if (!S.profile || S.profile.id !== who) return;
       var before = JSON.stringify(HL.rows);
+      HL.fails = 0;
       HL.rows = r.rows || [];
       HL.avail = r.available || null;
       syncDefs();
@@ -25,7 +26,12 @@
       // (One look at a time: each forced load that came meanwhile — a reconnect, a new catalogue — used to start a chain of its own.)
       if (HL.rows.some(function (x) { return x.loading; }) && !HL.again) HL.again = setTimeout(function () { HL.again = null; V.loadHomeLists(true); }, 6000);
       if (before !== JSON.stringify(HL.rows) && document.body.dataset.page === 'home') V.redraw();
-    }).catch(function () {}).then(function () { if (HL.loading === mine) HL.loading = null; });
+    }).catch(function () {
+      // (3.4.0: asked for again. One answer that didn't come, and Home was without these rows until something else had them loaded.)
+      if (HL.loading !== mine) return;
+      HL.at = 0; HL.fails = (HL.fails || 0) + 1;
+      if (!HL.again && HL.fails < 6) HL.again = setTimeout(function () { HL.again = null; V.loadHomeLists(true); }, 3000 * HL.fails);
+    }).then(function () { if (HL.loading === mine) HL.loading = null; });
     return mine;
   };
   /** The rows join the others in "Customise this page" (show / hide / order). */
@@ -197,7 +203,7 @@
       var here = items.filter(function (x) { return x.it; }), missing = items.filter(function (x) { return !x.it; });
       var list = show === 'here' ? here : show === 'missing' ? missing : items;
       var src = { 'tmdb-list': V.t('TMDB list'), 'tmdb-collection': V.t('TMDB collection'), 'tmdb-keyword': V.t('TMDB keyword'), 'tmdb-discover': V.t('Made by choosing, from TMDB'), mdblist: V.t('MDBList list'), 'mdblist-official': V.t('From MDBList') }[L.kind] || V.t('List');
-      box.innerHTML = V.pageHead(L.name, '<button class="btn" data-hl="refresh">' + V.icon('refresh') + ' ' + V.t('Check again') + '</button><button class="icon-btn" data-hl-menu="' + V.esc(L.id) + '" aria-label="' + V.t('Row options') + '">' + V.icon('dots') + '</button>') +
+      box.innerHTML = V.pageHead(L.name, '<button class="btn" data-hl="refresh" aria-label="' + V.t('Check again') + '">' + V.icon('refresh') + ' <span class="hl-w">' + V.t('Check again') + '</span></button><button class="icon-btn" data-hl-menu="' + V.esc(L.id) + '" aria-label="' + V.t('Row options') + '">' + V.icon('dots') + '</button>') +
         '<p class="hl-sum"><b>' + here.length + ' ' + V.t('of {total} here', { total: total }) + '</b> <span class="dim">· ' + V.esc(src) + (L.listName && L.listName !== L.name ? ': ' + V.esc(L.listName) : '') + (L.at ? ' ' + V.t('· checked {at}', { at: V.fmtAgo(L.at) }) : '') + '</span></p>' +
         (L.err ? '<p class="note warn">' + V.icon('info') + ' ' + V.t('The last check failed: {err}', { err: V.esc(V.tm(L.err)) }) + '</p>' : '') +
         V.chips([{ v: 'all', l: V.t('Everything'), n: items.length }, { v: 'here', l: V.t('Here'), n: here.length }, { v: 'missing', l: V.t('Not here'), n: missing.length }], show, 'show') +
@@ -260,12 +266,16 @@
       var f = impFile.files && impFile.files[0];
       if (!f) return;
       if (f.size > 2e6) return V.toast(V.t('That file is too big for a watchlist (2 MB at most).'), { error: true });
-      var rd = new FileReader();
+      var rd = new FileReader(), again = false;
       rd.onerror = function () { V.toast(V.t('Couldn’t read that file.'), { error: true }); };
       rd.onload = function () {
+        // (Saved by an older spreadsheet, not as UTF-8: every accent is a question mark, and no such title is ever found.)
+        if (!again && String(rd.result || '').indexOf('\ufffd') >= 0) { again = true; rd.readAsText(f, 'windows-1252'); return; }
         impBtn.disabled = true;
         V.api('/api/wishlist/import', { body: { csv: String(rd.result || '') } }).then(function (r) {
           wishes = r.list; drawList();
+          // (Their posters are being looked up: shown as they come, while this page is open.)
+          if (r.looking) [4000, 12000, 30000].forEach(function (ms) { setTimeout(function () { if (document.contains(listBox) && !listBox.contains(document.activeElement)) load(); }, ms); });
           var from = { letterboxd: 'Letterboxd', imdb: 'IMDb', csv: V.t('the file') }[r.format] || V.t('the file');
           var parts = [V.tn(r.added, '{count} added from {from}', '{count} added from {from}', { count: V.plural(r.added, 'title'), from: from })];
           if (r.here) parts.push(V.t('{here} already here', { here: r.here }));
@@ -280,7 +290,8 @@
     var load = function () { return V.api('/api/wishlist').then(function (r) { wishes = r.list; drawList(); }).catch(function (e) { listBox.innerHTML = V.failed(e); }); };
     // (3.2.0: posters, as what search doesn't find here is shown: it was a line for each, with its buttons under it.)
     var poster = function (x, attr, state, sub, label) {
-      return '<button type="button" class="card poster sr-mi' + (state === 'here' ? ' here' : '') + '" ' + attr + ' aria-pressed="' + (state !== 'no') + '" aria-label="' + V.esc(x.n + (x.y ? ' (' + x.y + ')' : '') + ' — ' + label) + '"><div class="card-art">' + V.art(x.p || (x.k && (V.entry(x.k) || {}).i), x.n, 'art') +
+      var pic = x.p || (x.k && (V.entry(x.k) || {}).i); // (without one: its name, as on any other card)
+      return '<button type="button" class="card poster sr-mi' + (state === 'here' ? ' here' : '') + '" ' + attr + ' aria-pressed="' + (state !== 'no') + '" aria-label="' + V.esc(x.n + (x.y ? ' (' + x.y + ')' : '') + ' — ' + label) + '"><div class="card-art"' + (pic ? '' : ' style="--tint:' + V.tint(x.n) + '"') + '>' + (pic ? V.art(pic, x.n, 'art') : '<span class="card-tt big">' + V.esc(x.n) + '</span>') +
         '<span class="sr-mw">' + V.icon(state === 'here' ? 'play' : state === 'on' ? 'check' : 'bell') + '</span></div><div class="card-meta"><div class="card-t">' + V.esc(x.n) + '</div><div class="card-s truncate">' + V.esc(sub) + '</div></div></button>';
     };
     var what = function (x) { return [x.y || '', x.t === 'show' ? V.t('Series') : V.t('Movie')].filter(Boolean).join(' · '); };
@@ -344,6 +355,7 @@
   S.alertsUnread = 0;
   var setUnread = function (n) { S.alertsUnread = n || 0; V.updateUnread(); };
   var countAlerts = V.debounce(function () { if (S.profile) V.api('/api/alerts').then(function (r) { setUnread(r.unread); V.emit('alerts', r); }).catch(function () {}); }, 1500);
+  V.on('rt:alerts', function (d) { if (S.data && d.newEps) S.data.newEps = d.newEps; setUnread(d.unread); });
   // Alerts that came while no device was open: shown once, next time the app opens.
   var takeUnseen = function () {
     V.api('/api/alerts/unseen').then(function (r) {
@@ -367,7 +379,22 @@
   });
   var listsFor = '';
   V.on('catalog', function () { if (!S.profile) return; var v = S.profile.id + '|' + S.catalogVersion; if (v === listsFor) return; listsFor = v; V.loadHomeLists(true); }); // (the rest of the same one: the server's answer is the same)
-  (function (orig) { V.notify = function (d) { orig(d); countAlerts(); }; })(V.notify);
+  // (Somebody there — a press within the last minutes, or something playing —, or a notification of the device's own: told.
+  // Else it's said again at the next press here, or when the app is next opened, unless another device has said it by then.)
+  var missed = false;
+  var someone = function () {
+    if (document.hidden) { try { return !!window.Notification && Notification.permission === 'granted'; } catch (e) { return false; } }
+    var v = V.watch.it && V.player && V.player.video;
+    return Date.now() - V.watch.lastTouch < 3 * 60e3 || !!(v && !v.paused);
+  };
+  // (A film or a channel fills the screen: said once it's over or made small, not across the picture for nine seconds with a
+  // button that took the remote, as a message isn't either. 3.4.0)
+  var filmOn = function () { return !document.hidden && V.watch.it && !V.watch.mini && !V.watch.dock; };
+  (function (orig) { V.notify = function (d) { if (d && (d.kind === 'episode' || d.kind === 'wish') && filmOn()) { missed = true; countAlerts(); return; } orig(d); countAlerts(); if (d && (d.kind === 'episode' || d.kind === 'wish')) { if (someone()) V.api('/api/alerts/seen', { method: 'POST' }).catch(function () {}); else missed = true; } }; })(V.notify);
+  var back = function () { if (!missed || document.hidden || !S.profile || filmOn()) return; missed = false; setTimeout(takeUnseen, 900); };
+  ['pointerdown', 'keydown'].forEach(function (n) { document.addEventListener(n, back, true); });
+  document.addEventListener('visibilitychange', back);
+  ['stopped', 'dock', 'route'].forEach(function (n) { V.on(n, function () { setTimeout(function () { if (Date.now() - V.watch.lastTouch < 3 * 60e3) back(); }, 600); }); }); // (stopped by somebody, not by the sleep timer)
 
   V.alertsPreview = function () { return S.alertsUnread ? V.plural(S.alertsUnread, 'new alert') : V.areaOff('wishlist') ? V.t('New episodes') : V.t('New episodes and wishlist arrivals'); };
   V.alertsThread = function (thread, done) {

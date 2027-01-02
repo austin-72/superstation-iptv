@@ -12,7 +12,7 @@ const { spawn } = require('child_process');
 const root = path.join(__dirname, '..');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 60000) => { for (const t = Date.now(); Date.now() - t < ms;) { const v = await fn(); if (v) return v; await wait(20); } return null; };
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+const freePort = () => require('./free-port')();
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), `n310-setup-${n}-`));
 
 /** The real server on its own data folder. `opts.args` go to Node, `opts.env` to the server. */

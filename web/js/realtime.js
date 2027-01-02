@@ -40,6 +40,7 @@ V.rt = (function () {
   setInterval(function () {
     var now = Date.now(), slept = now - looked > 45000;
     looked = now;
+    if (slept) V.emit('woke'); // (what goes by the clock is looked at now: epg.js. 3.4.0)
     if (slept) heard = Math.max(heard, now - 45000); // (the page was asleep, not the connection: what came meanwhile is on its way in)
     if (!es || !beats || !S.profile || now - heard < 80000) return;
     alive();
@@ -55,7 +56,9 @@ V.rt = (function () {
     es = new EventSource('/api/events?device=' + encodeURIComponent(V.device.id) + '&name=' + encodeURIComponent(V.device.name) + '&pid=' + encodeURIComponent(S.profile.id));
     es.onopen = function () { V._epsOk = {}; }; // (re)connected: the server may have restarted
     alive();
-    es.addEventListener('ka', function () { beats = true; alive(); });
+    // (Playing something: every other beat is answered, so the server knows it when this device goes without a word. lib/social.js lost. 3.4.0)
+    var beat = 0;
+    es.addEventListener('ka', function () { beats = true; alive(); if ((S.nowPlaying || (document.body.dataset || {}).page === 'multiview') && S.conn && beat++ % 2 === 0) V.api('/api/presence/here', { method: 'POST' }).catch(function () {}); });
     // (A new connection — the server may have restarted and forgotten who's watching what: always say it again, so it
     // doesn't hand someone else the provider connection this device is using, and the stream relay keeps it.)
     es.addEventListener('hello', function (e) { var hi = JSON.parse(e.data); S.conn = hi.conn; retry = 0; lastPresence = ''; V._rtEver = true; V.net.up(); V.emit('rt:connected'); V.rt.presence(S.nowPlaying || null); if (missed) { missed = false; catchUp(); } if (hi.app && V.checkApp) V.checkApp(hi.app); });
@@ -70,7 +73,17 @@ V.rt = (function () {
       V.emit('progress', d.k);
       V.emit('remote-progress', d);
     });
-    on('data', V.debounce(function () { V.refreshMe().catch(askAgain); }, 800)); // several changes in a burst → one refresh
+    var fetchAll = V.debounce(function () { V.refreshMe().catch(askAgain); }, 800); // several changes in a burst → one refresh
+    on('data', function (d) {
+      if (!d || !d.h || !S.data || !S.data.history) { fetchAll(); return; }
+      // (3.4.0: another device of this profile is playing something — told once a minute: what's new comes with it. That line
+      // alone: userdata.js played.)
+      var l = S.data.history, h = d.h, first = l[0] && l[0].k === h.k;
+      for (var i = 0; i < 6 && i < l.length; i++) if (l[i].k === h.k && h.s >= (l[i].s || 0) && h.at - l[i].at < 6 * 3600e3) { l.splice(i, 1); break; }
+      l.unshift(h);
+      if (!first) V.emit('data', 'history');
+    });
+    on('alerts', function (d) { V.emit('rt:alerts', d); }); // (a new episode was watched: nothing new about it any more: homelists.js)
     on('party', function (d) { V.emit('party', d); });
     on('who', function (d) { V.emit('who', d); }); // (somebody has started or stopped watching: rightnow.js)
     on('command', function (d) { V.emit('command', d); });
@@ -92,7 +105,7 @@ V.rt = (function () {
         if (!d.look && (!V.watch.it || V.watch.mini) && !(document.body.dataset.page === 'admin' && V.canManage())) V.router.refresh();
       }).catch(function () {});
     });
-    on('removed', function () { V.toast(V.t('This profile was removed.'), { error: true }); V.leaveProfile(); });
+    on('removed', function () { V._noProfile = true; setTimeout(function () { V._noProfile = false; }, 5000); V.toast(V.t('This profile was removed.'), { error: true }); V.leaveProfile(); });
     on('lists', function () { V.emit('shared-lists'); });
     on('notify', function (d) { V.notify(d); });
     on('dlfail', function (d) { V.toast((d.n ? d.n + ' — ' : '') + V.t('Download failed: {error}', { error: V.tm(d.error || '') }), { error: true, ms: 9000 }); }); // (saved as a file: downloads.js)
@@ -104,6 +117,7 @@ V.rt = (function () {
     on('dvr', function (d) { V.emit('dvr', d); });
     on('ads', function (d) { V.emit('ads', d); }); // (commercials on the channel being played: adbreak.js)
     on('subgen', function (d) { V.emit('subgen', d); }); // (subtitles made from a film's sound: integrations.js)
+    on('marks', function (d) { V.emit('marks', d); }); // (an intro or credits found while it plays: player.js)
     on('subsync', function (d) { V.emit('subsync', d); }); // (fetched subtitles checked against the sound: integrations.js)
     on('trending', function () { V.emit('trending-push'); }); // (TMDB's charts fetched again: smartcats.js)
     // The admin removed this device (Admin → Overview → Remove): what plays stops, and the page shows why (server.js

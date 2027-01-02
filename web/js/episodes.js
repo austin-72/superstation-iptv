@@ -176,7 +176,7 @@
     // An episode seen to its end while its series' page is under the small player, or on another device: ticked here too.
     var nSeen = function (l) { return l.reduce(function (n, x) { return n + x.seen; }, 0); }, wait = 0;
     // (And let go with the page: it kept each series opened, all its episodes drawn, until something was played.)
-    var gone = V.on('route', function () { if (!document.documentElement.contains(host)) { gone(); off(); } });
+    var gone = V.on('route', function () { if (!document.documentElement.contains(host)) { gone(); off(); if (offPlaying) offPlaying(); } });
     var off = V.on('progress', function () {
       if (!document.documentElement.contains(host)) return off();
       clearTimeout(wait);
@@ -241,13 +241,13 @@
     function episodeMenu(b, ep) {
       var p2 = V.progressOf(ep.k), upTo = ep.s ? unseen(eps.filter(function (e, i) { return e.s && i <= eps.indexOf(ep); })) : [];
       V.menu(b, [
-        { label: p2 && !p2.w && p2.p > 20 ? V.t('Resume') : V.t('Play'), icon: 'play', fn: function () { V.play(ep); } },
+        { label: V.midway(p2) ? V.t('Resume') : V.t('Play'), icon: 'play', fn: function () { V.play(ep); } },
         p2 ? { label: V.t('Play from the start'), icon: 'restart', fn: function () { V.play(ep, { startAt: 0 }); } } : null,
         { label: p2 && p2.w ? V.t('Mark as not watched') : V.t('Mark as watched'), icon: 'check', fn: function () { if (p2 && p2.w) V.del('/api/history?k=' + encodeURIComponent(ep.k)).then(function () { delete S.data.progress[ep.k]; again(ep.k); }).catch(V.fail); else { V.saveProgress(ep, ep.d || 1, ep.d || 1, true); again(ep.k); } } },
         upTo.length > 1 ? { label: V.t('Mark everything up to here as watched'), icon: 'check', fn: function () { mark(upTo, true, ep.k); } } : null,
         { label: V.t('Send to someone…'), icon: 'send', area: 'messages', fn: function () { V.shareDialog(ep); } },
         V.downloads && !V.device.tv ? V.downloads.menuItem(ep) : null,
-        { label: V.t('Watch together…'), icon: 'party', fn: function () { V.party.startDialog(ep); } },
+        V.canParty() ? { label: V.t('Watch together…'), icon: 'party', fn: function () { V.party.startDialog(ep); } } : null,
       ].concat(V.queue && !V.areaOff('queue') ? [{ sep: true }].concat(V.queue.menuItems(ep)) : [], tv && !strip ? [{ sep: true }].concat(seasonItems()) : []), tv ? { align: 'left', beside: true } : null);
     }
     function seasonMenu(b) { V.menu(b, [{ header: nameOf(shown) }].concat(seasonItems())); }

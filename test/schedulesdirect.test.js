@@ -15,7 +15,7 @@ const { spawn } = require('child_process');
 const { SchedulesDirect, stationCid } = require('../lib/schedulesdirect');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+const freePort = () => require('./free-port')();
 const sha1 = (s) => crypto.createHash('sha1').update(s).digest('hex');
 
 /** A pretend Schedules Direct with one account (viewer / the-right-password) and one lineup of two stations. */

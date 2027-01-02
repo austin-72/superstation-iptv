@@ -15,7 +15,7 @@ const { relayUrl, relayCfg, relayWire, pushRelaySettings, clearRelay, testRelay,
 
 const SECRET = 'test-secret-0123456789abcdef';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 
 async function startRelay(env) {
   const port = await freePort();
@@ -91,7 +91,7 @@ test('settings reach the relay only signed, are kept on its disk, and survive a 
     const t = await testRelay(r.base, SECRET, fetch);
     assert.strictEqual(t.cfg, want, 'still the same after a restart');
     assert.strictEqual(t.disk.limit, 30e9);
-    assert.strictEqual(String(t.version), '9');
+    assert.strictEqual(String(t.version), '10');
   } finally { await r.stop(); fs.rmSync(cache, { recursive: true, force: true }); }
 });
 

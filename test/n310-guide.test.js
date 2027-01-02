@@ -122,7 +122,7 @@ function guide({ n = 2000, progs, q = '', V: more = {}, w = 960 } = {}) {
         for (const m of html.matchAll(/<(?:button|div) class="(gp|g-ch)([^"]*)"[^>]*>/g)) {
           const at = (k) => { const x = new RegExp(` ${k}="([^"]*)"`).exec(m[0]); return x ? x[1] : null; };
           const cls = (m[1] + m[2]).split(' ');
-          const el2 = { cls, parentNode: b, style: Object.fromEntries((at('style') || '').split(';').map((x) => x.split(':'))), classList: { contains: (c) => cls.includes(c), add() {}, remove() {} }, dataset: { r: at('data-r'), k: at('data-k'), s: at('data-s') }, hasAttribute: (k) => at(k) !== null, getAttribute: at,
+          const el2 = { cls, parentNode: b, style: Object.fromEntries((at('style') || '').split(';').map((x) => x.split(':'))), classList: { contains: (c) => cls.includes(c), add() {}, remove() {} }, dataset: { r: at('data-r'), k: at('data-k'), s: at('data-s'), w: at('data-w') }, hasAttribute: (k) => at(k) !== null, getAttribute: at,
             get nextElementSibling() { return b.kids[b.kids.indexOf(el2) + 1] || null; }, closest: (s) => (s === '.gp' ? el2 : null), focus(o) { doc.activeElement = el2; if (!o) el2.scrollIntoView(); }, scrollIntoView() { const y = parseFloat(el2.style.top); body.scrollTop = Math.max(y - 576, Math.min(y, body.scrollTop)); } };
           b.kids.push(el2);
         }
@@ -294,7 +294,7 @@ test('trailers: the server away for a moment while looking ahead isn’t the end
   const parts = {}, said = [], items = Array.from({ length: 60 }, (_, i) => ({ k: 'k' + i, t: 'movie', n: 'F' + i, i: 'x', pp: 60 - i }));
   const V = { t: (s, o) => s.replace(/\{(\w+)\}/g, (m, k) => (o ? o[k] : m)), tm: (s) => s, esc: String, icon: () => '', empty: (a) => a, ls: { get: () => '0', set() {} }, inList: () => false, entry: (k) => items.find((x) => x.k === k), toast: (m) => said.push(m), route: (n, f) => { route = f; }, $: (s) => (s === 'dialog[open]' ? null : parts[s] || (parts[s] = el())), router: {},
     api: async (u) => { if (!up) throw new Error('away'); return Object.fromEntries(decodeURIComponent(u.split('k=')[1]).split(',').map((k) => [k, { v: 'abcdefghij' + k.slice(-1) }])); } };
-  vm.runInContext(js('trailers.js'), vm.createContext({ V, S: { movies: items, shows: [], data: {}, settings: { tmdb: 1 } }, document: { addEventListener() {}, removeEventListener() {}, activeElement: null }, setTimeout }));
+  vm.runInContext(js('trailers.js'), vm.createContext({ V, window: { addEventListener() {}, removeEventListener() {} }, location: { origin: 'http://tv.test' }, S: { movies: items, shows: [], data: {}, settings: { tmdb: 1 } }, document: { addEventListener() {}, removeEventListener() {}, activeElement: null }, setTimeout }));
   const view = Object.assign(el(), { addEventListener: (n, f) => { click = f; } }), tick = () => new Promise((r) => setTimeout(r, 2));
   route(view, { q: new URLSearchParams('') });
   await tick();

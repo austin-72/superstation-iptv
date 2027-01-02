@@ -8,7 +8,7 @@ const path = require('path');
 const net = require('net');
 const { spawn } = require('child_process');
 
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () => require('./free-port')();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const start = async (dir, extra = {}) => {

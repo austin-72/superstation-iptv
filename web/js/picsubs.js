@@ -102,7 +102,7 @@
     var poll = function () {
       if (tr.stopped) { tr.running = false; return; }
       var gen = tr.gen;
-      V.api(base + '?alt=' + alt + '&from=' + tr.got + '&at=' + Math.max(0, Math.floor((V.player && V.player.position) || 0))).then(function (r) {
+      V.api(base + '?alt=' + alt + '&from=' + tr.got + '&at=' + Math.max(0, Math.floor((V.player && V.player.position) || 0)) + '&r=' + (tr.readId || '') + '&offset=' + ((V.player && V.player.sessionId && V.player.offset) || 0)).then(function (r) {
         if (gen !== tr.gen) return; // (stopped and started again meanwhile: that one carries on)
         if (r.err && !(r.idx && r.idx.length) && r.done) { tr.failed = r.err; tr.running = false; if (V.player && V.player._pic === tr) V.player.osd(V.t('Subtitles: {err}', { err: r.err }), 4000); return; }
         // (Another reading than the one its places in the list are from — the page slept, the first one was stopped: afresh.)
@@ -136,7 +136,7 @@
       if (n <= 0 || n > 16e6) return;
       t.busy = true;
       var x = new XMLHttpRequest();
-      x.open('GET', base + '/data?alt=' + alt + '&o=' + o + '&n=' + n);
+      x.open('GET', base + '/data?alt=' + alt + '&o=' + o + '&n=' + n + '&r=' + (t.readId || ''));
       x.responseType = 'arraybuffer';
       x.onload = function () {
         t.busy = false;
@@ -255,7 +255,7 @@
     if (out.subs) out.subs.items = out.subs.items.map(function (x) {
       if (x.pic) return x;
       var fn = x.fn;
-      return { label: x.label, value: x.value, on: x.on, fn: function () { if (self._pic) self.picSub(null); fn(); } };
+      return Object.assign({}, x, { fn: function () { if (self._pic) self.picSub(null); fn(); } }); // (3.4.0: its language too: without, the C key took the first track in the file, Arabic as often as not)
     });
     return out;
   };
